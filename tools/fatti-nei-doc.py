@@ -285,9 +285,9 @@ def registro(repo: Path) -> dict[str, str]:
     return out
 
 
-def conta(repo: Path) -> tuple[dict[str, int], list[str]]:
-    """(i conteggi, le incoerenze fra fonti). Le incoerenze sono errori anche loro."""
-    incoerenze: list[str] = []
+def _immagini_pubblicate(repo: Path, incoerenze: list[str]) -> list[str]:
+    """Le immagini della matrice di release.yml; le altre tre fonti che devono dire lo stesso
+    (CI, scansione, ricostruzione mensile) aggiungono un'incoerenza se non lo dicono."""
     immagini = _matrice(repo, ".github/workflows/release.yml")
     if not immagini:
         incoerenze.append("release.yml: non trovo la matrice `service: [...]` — senza, il "
@@ -304,6 +304,44 @@ def conta(repo: Path) -> tuple[dict[str, int], list[str]]:
     if set(mensile) != set(immagini):
         incoerenze.append(f".github/workflows/rebuild-mensile.yml: il `for s in` dice "
                           f"{sorted(mensile)}, release.yml {sorted(immagini)}")
+    return immagini
+
+
+def _tabella_di_review(repo: Path, reg: dict[str, str], incoerenze: list[str]) -> None:
+    """REVIEW.md: la tabella delle voci non chiuse nomina ESATTAMENTE quelle del registro."""
+    tabella = {m.group(1): m.group(2) for m in re.finditer(
+        r"^\| (H\d+) \| \**(partial|accepted|open|closed)\** \|", _leggi(repo, "REVIEW.md"), re.M)}
+    attese = {i: s for i, s in reg.items() if s != "closed"}
+    if tabella != attese:
+        for i in sorted(set(attese) - set(tabella)):
+            incoerenze.append(f"REVIEW.md: {i} è `{attese[i]}` nel registro e la tabella "
+                              f"delle voci non chiuse non lo nomina")
+        for i in sorted(set(tabella) - set(attese)):
+            incoerenze.append(f"REVIEW.md: la tabella nomina {i} come `{tabella[i]}`, nel "
+                              f"registro è `{reg.get(i, 'assente')}`")
+        for i in sorted(set(tabella) & set(attese)):
+            if tabella[i] != attese[i]:
+                incoerenze.append(f"REVIEW.md: {i} è `{tabella[i]}` in tabella e "
+                                  f"`{attese[i]}` nel registro")
+
+
+def _famiglie_di_nb1777(repo: Path, n_tool: int, incoerenze: list[str]) -> None:
+    """docs/NB1777.md §2: le famiglie sommano al totale dei tool."""
+    nb = _leggi(repo, "docs/NB1777.md")
+    sez = re.search(r"^## §2\b.*?(?=^## §)", nb, re.M | re.S)
+    if sez:
+        famiglie = [int(x) for x in re.findall(r"^\*\*[^*\n]+\((\d+)\)\*\*", sez.group(0), re.M)]
+        if sum(famiglie) != n_tool:
+            incoerenze.append(f"docs/NB1777.md §2: le famiglie {famiglie} sommano a "
+                              f"{sum(famiglie)}, i tool sono {n_tool}")
+    else:
+        incoerenze.append("docs/NB1777.md: non trovo la sezione «## §2» con le famiglie dei tool")
+
+
+def conta(repo: Path) -> tuple[dict[str, int], list[str]]:
+    """(i conteggi, le incoerenze fra fonti). Le incoerenze sono errori anche loro."""
+    incoerenze: list[str] = []
+    immagini = _immagini_pubblicate(repo, incoerenze)
     compose = _leggi(repo, "compose.yaml")
     stack = [s for s in immagini if re.search(rf"/vps1777-{re.escape(s)}:", compose)]
     servizi = servizi_compose(compose)
@@ -324,32 +362,8 @@ def conta(repo: Path) -> tuple[dict[str, int], list[str]]:
         "rilievi_non_chiusi": len(stati) - stati.count("closed"),
     }
 
-    # REVIEW.md: la tabella delle voci non chiuse nomina ESATTAMENTE quelle del registro.
-    tabella = {m.group(1): m.group(2) for m in re.finditer(
-        r"^\| (H\d+) \| \**(partial|accepted|open|closed)\** \|", _leggi(repo, "REVIEW.md"), re.M)}
-    attese = {i: s for i, s in reg.items() if s != "closed"}
-    if tabella != attese:
-        for i in sorted(set(attese) - set(tabella)):
-            incoerenze.append(f"REVIEW.md: {i} è `{attese[i]}` nel registro e la tabella "
-                              f"delle voci non chiuse non lo nomina")
-        for i in sorted(set(tabella) - set(attese)):
-            incoerenze.append(f"REVIEW.md: la tabella nomina {i} come `{tabella[i]}`, nel "
-                              f"registro è `{reg.get(i, 'assente')}`")
-        for i in sorted(set(tabella) & set(attese)):
-            if tabella[i] != attese[i]:
-                incoerenze.append(f"REVIEW.md: {i} è `{tabella[i]}` in tabella e "
-                                  f"`{attese[i]}` nel registro")
-
-    # docs/NB1777.md §2: le famiglie sommano al totale.
-    nb = _leggi(repo, "docs/NB1777.md")
-    sez = re.search(r"^## §2\b.*?(?=^## §)", nb, re.M | re.S)
-    if sez:
-        famiglie = [int(x) for x in re.findall(r"^\*\*[^*\n]+\((\d+)\)\*\*", sez.group(0), re.M)]
-        if sum(famiglie) != conti["nb1777_tool"]:
-            incoerenze.append(f"docs/NB1777.md §2: le famiglie {famiglie} sommano a "
-                              f"{sum(famiglie)}, i tool sono {conti['nb1777_tool']}")
-    else:
-        incoerenze.append("docs/NB1777.md: non trovo la sezione «## §2» con le famiglie dei tool")
+    _tabella_di_review(repo, reg, incoerenze)
+    _famiglie_di_nb1777(repo, conti["nb1777_tool"], incoerenze)
     return conti, incoerenze
 
 
