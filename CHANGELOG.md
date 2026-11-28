@@ -10,8 +10,6 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   quel giorno. Corretti `features.yaml`, `docs/FEATURES-METODO.md`, `docs/OPS.md` e un commento; e «per un
   mese» senza aggiornamenti diventa «per due settimane» (dal 4 al 17 luglio, quando nacque il timer). La
   voce della 0.67.0 qui sotto porta ancora la data vecchia: le voci rilasciate non si riscrivono.
-
-### Corretto
 - Terzo giro sui presìdi del ledger e del registro (Arianna, 28/11). Due numeri sbagliati ma d'accordo fra
   loro passavano il controllo della scomposizione per origine di SECURITY.md («43 dalla campagna» → «44»
   insieme a «7 (`H44`-`H50`)» → «6 (`H45`-`H50`)»): il confine della campagna originaria ora lo dice il
