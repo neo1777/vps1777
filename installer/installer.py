@@ -12,7 +12,8 @@ se manca e aprono il browser. Oppure manuale:
     python installer/installer.py
 poi apri http://127.0.0.1:8777
 
-Tutto resta su 127.0.0.1: le credenziali non lasciano la tua macchina.
+La pagina ascolta solo su 127.0.0.1. Le credenziali NON restano tutte sul PC: vanno dove
+servono (la VPS, Tailscale, Telegram). Dove va ciascun dato è scritto in installer/README.md.
 """
 from __future__ import annotations
 
