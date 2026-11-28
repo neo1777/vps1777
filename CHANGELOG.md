@@ -5,6 +5,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Cambiato
+- `cmd_rollback` (`vps1777 rollback`) cede la conferma (`_rollback_chiedi_conferma`) e il ritorno dei file di
+  prima dell'update (`_rollback_ripristina_i_file`). Complessità da 11 a sotto 10 (QUA-04). L'ordine dei
+  passi non cambia. Comportamento identico: 5.000 scenari a confronto su esito, passi nell'ordine, testo,
+  stato salvato e file ricopiati, zero differenze, quattordici mutazioni viste. Dodici prove nuove di
+  comportamento (prima il rollback aveva solo prove che ne leggono il sorgente), verdi anche sul codice di
+  prima; tre tengono l'ordine dei passi: i file di prima tornano fra il `down` e il cambio di versione.
 - `codice_errore` del server nb1777 cede la lettura di un errore della CLI nlm (`_codice_di_un_errore_nlm`:
   timeout, rete, quota). Complessità da 12 a sotto 10 (QUA-04). Comportamento identico: 6.696 eccezioni
   (24 tipi per 279 testi) a confronto fra i due codici, zero differenze, sette mutazioni viste.
