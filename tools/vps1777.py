@@ -4831,9 +4831,9 @@ def cmd_rollback(repo: Path, args) -> int:
     return 2
 
 
-def cmd_status(repo: Path, args) -> int:
-    st = state_load(repo)
-    cur = current_version(repo)
+def _status_dell_ultimo_check(repo: Path) -> dict:
+    """Ciò che l'ultimo check ha scritto per la pagina (`update_status.json`); {} se il file
+    manca o non è JSON."""
     status_file = onboarding_dir(repo) / "update_status.json"
     status = {}
     if status_file.is_file():
@@ -4841,6 +4841,35 @@ def cmd_status(repo: Path, args) -> int:
             status = json.loads(status_file.read_text())
         except json.JSONDecodeError:
             status = {}
+    return status
+
+
+def _status_stampa(data: dict, st: dict, probe: bool) -> None:
+    """Lo stato in righe per una persona: versioni, ultimo check, canale firmato, update in
+    corso e, con `--probe`, i servizi e la salute profonda."""
+    print(f"versione corrente : {data['current']}")
+    print(f"precedente        : {data['previous'] or '-'}")
+    print(f"latest nota       : {data['latest_known'] or '?'}")
+    print(f"ultimo check      : {data['last_check'] or 'mai'}")
+    if data["check_error"]:
+        print(f"errore check      : {_redigi(str(data['check_error']))}")
+    canale = st.get("canale") or {}
+    if canale.get("esito") == "fermo":
+        print(f"⚠ canale firmato  : FERMO dal {canale.get('quando', '?')}: {_redigi(str(canale.get('motivo', '')))}")
+    elif canale.get("esito") == "ok":
+        print(f"canale firmato    : valido fino al {canale.get('scade_il', '?')} (visto il {canale.get('quando', '?')})")
+    if data["update_in_progress"]:
+        print(f"⚠ update in corso : {_redigi(str(data['update_in_progress']))}")
+    if probe:
+        for name, s in data.get("services", {}).items():
+            print(f"  {name:<14} {s['state']:<10} {s['health']}")
+        print(f"deep health       : {'ok' if data['deep_health'] else 'FAIL'}")
+
+
+def cmd_status(repo: Path, args) -> int:
+    st = state_load(repo)
+    cur = current_version(repo)
+    status = _status_dell_ultimo_check(repo)
     data = {
         "current": cur,
         "previous": st.get("previous"),
@@ -4860,23 +4889,7 @@ def cmd_status(repo: Path, args) -> int:
     if args.json:
         print(_redigi(json.dumps(data, indent=2)))
     else:
-        print(f"versione corrente : {data['current']}")
-        print(f"precedente        : {data['previous'] or '-'}")
-        print(f"latest nota       : {data['latest_known'] or '?'}")
-        print(f"ultimo check      : {data['last_check'] or 'mai'}")
-        if data["check_error"]:
-            print(f"errore check      : {_redigi(str(data['check_error']))}")
-        canale = st.get("canale") or {}
-        if canale.get("esito") == "fermo":
-            print(f"⚠ canale firmato  : FERMO dal {canale.get('quando', '?')}: {_redigi(str(canale.get('motivo', '')))}")
-        elif canale.get("esito") == "ok":
-            print(f"canale firmato    : valido fino al {canale.get('scade_il', '?')} (visto il {canale.get('quando', '?')})")
-        if data["update_in_progress"]:
-            print(f"⚠ update in corso : {_redigi(str(data['update_in_progress']))}")
-        if args.probe:
-            for name, s in data.get("services", {}).items():
-                print(f"  {name:<14} {s['state']:<10} {s['health']}")
-            print(f"deep health       : {'ok' if data['deep_health'] else 'FAIL'}")
+        _status_stampa(data, st, args.probe)
     return 0
 
 

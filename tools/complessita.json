@@ -85,10 +85,6 @@
   "tools/vps1777.py::_sorveglia_copertura_backup": {
    "complessita": 11,
    "stato": "da-esaminare"
-  },
-  "tools/vps1777.py::cmd_status": {
-   "complessita": 11,
-   "stato": "da-esaminare"
   }
  }
 }
