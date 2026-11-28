@@ -42,10 +42,6 @@
    "complessita": 12,
    "stato": "da-esaminare"
   },
-  "services/nb1777-mcp/app/server.py::codice_errore": {
-   "complessita": 12,
-   "stato": "da-esaminare"
-  },
   "security/check_no_leaks.py::righe_password_nuda": {
    "complessita": 11,
    "stato": "da-esaminare"
