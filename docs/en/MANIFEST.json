@@ -28,18 +28,18 @@
     },
     "docs/en/UPDATE.md": {
       "sorgente": "docs/UPDATE.md",
-      "sorgente_sha256": "003a68caa196a8d01c184d8fa5f672affc1a1d0c8e57782c2ebe30fd9490e573",
-      "traduzione_sha256": "45f4f1ca40cddfe927ff78946f7dedd4dd72b07c062255091e1e13a8c85f7351"
+      "sorgente_sha256": "e79af1993f511a0bf14cc27889cfde2631ef0dccfda5674b3548f8e3c07f4078",
+      "traduzione_sha256": "a951ff6c288c854a8ebab74e1f5f281dea097dc58fca64ca7f0311659bdac416"
     },
     "docs/en/BACKUP-RESTORE.md": {
       "sorgente": "docs/BACKUP-RESTORE.md",
-      "sorgente_sha256": "406969857d189e3b87755e4e1097ef7d83098c509a75cacb99a5122a6773c834",
-      "traduzione_sha256": "72b8aaed9e949cc2721608248232f1a3d6c0bf510012c5170163210c58249ad0"
+      "sorgente_sha256": "017c04ca644b92ede189ea2e8acfe8ccfe9f1832953ff6eb9db79390f8ebb26f",
+      "traduzione_sha256": "7d41af40c0846ec004acddf4ab1d24a59edfcdf1e9614350a40c0f076bd60227"
     },
     "docs/en/CLI.md": {
       "sorgente": "docs/CLI.md",
-      "sorgente_sha256": "584512ce0e8299848a631a66f912e44acd3037f508a6799ec1171348cb542b3b",
-      "traduzione_sha256": "557c9dc86414e670ff89760bc071dcb16d08aa7ac6787a9afcda53264e08c083"
+      "sorgente_sha256": "df3e2c57a8b74d7c8ff24a4e54f78d6643fc3b12a3e648ecded052080d8b396c",
+      "traduzione_sha256": "0904632332559306525add0dee9805bcbbccbce75cb1172a88b3f0d32e6cdd47"
     },
     "docs/en/MEMORIA-1777.md": {
       "sorgente": "docs/MEMORIA-1777.md",

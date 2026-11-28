@@ -188,12 +188,15 @@ snapshot the 2 volumes it contains (`gateway-data`, `archive-data`; the Notebook
 profile isn't there, see above): data written after that snapshot is lost — it's the
 right choice only if the update corrupted the data.
 
-⚠️ The snapshot it uses is **the most recent one** in `backups/pre-update/`, not
-necessarily the one of the update you are undoing: a failed update attempt (or one that
-rolled back by itself) also leaves one, taken a moment before that attempt. Before
-`--with-data` look at which one it will be: `ls -t backups/pre-update/ | head -1`, and in
-its `meta.json` the versions (`from_version`, `to_version`) and the time. If it isn't the
-one you need, the targeted restore is in [BACKUP-RESTORE.md](BACKUP-RESTORE.md).
+The snapshot it uses is the one **of the update you are undoing**: taken before the move
+from the previous version to the running one (its `meta.json` says so, with `from_version`
+and `to_version`). Not "the most recent one": a failed update, or one that rolled back by
+itself, also leaves its snapshot, and up to 0.98.29 the rollback took that one, that is the
+data of a moment before the attempt. Before asking for confirmation the command says which
+snapshot it will put back and when it was taken. If the right one isn't there (for example
+after a rollback already done) **it stops without touching anything** and lists the
+snapshots present; restoring a specific snapshot is in
+[BACKUP-RESTORE.md](BACKUP-RESTORE.md).
 
 ## Migrations
 

@@ -20,7 +20,7 @@ _spec.loader.exec_module(v)
 
 
 class Banco:
-    def __init__(self, monkeypatch, tmp_path, *, risposta="s", sano=(True, ""), snap="snap-1"):
+    def __init__(self, monkeypatch, tmp_path, *, risposta="s", sano=(True, "")):
         self.repo = tmp_path / "repo"
         self.repo.mkdir()
         self.staging = tmp_path / "staging"
@@ -59,8 +59,11 @@ class Banco:
         m(v, "staging_dir", lambda repo, ver: self.staging / str(ver))
         m(v, "restore_rollback_files", reg("restore_rollback_files"))
         m(v, "versione_set", versione)
-        m(v, "snapshot_latest", lambda repo: snap)
-        m(v, "snapshot_restore", reg("snapshot_restore"))
+        def ripristina(repo, snap):
+            self.eventi.append("snapshot_restore")
+            self.ripristinato = snap.name
+
+        m(v, "snapshot_restore", ripristina)
         m(v, "install_systemd_units", reg("install_systemd_units"))
         m(v, "assicura_webapp_secret", reg("assicura_webapp_secret"))
         m(v, "permessi_servizi", reg("permessi_servizi"))
@@ -74,6 +77,19 @@ class Banco:
         (d / "systemd").mkdir(parents=True)
         (d / "compose.yaml").write_text("di prima", encoding="utf-8")
         (d / "systemd" / "a.service").write_text("unit", encoding="utf-8")
+
+    def snapshot(self, da: str, a: str, eta: int, nome: str | None = None) -> Path:
+        """Uno snapshot completo «da → a», vecchio di `eta` secondi."""
+        import json
+        import os
+        import time
+        d = self.repo / "backups" / "pre-update" / (nome or f"{a}-{eta:06d}")
+        d.mkdir(parents=True)
+        (d / "meta.json").write_text(json.dumps({"from_version": da, "to_version": a,
+                                                 "created_at": f"2026-01-01T00:00:{eta % 60:02d}Z"}))
+        quando = time.time() - eta
+        os.utime(d, (quando, quando))
+        return d
 
     def corri(self, yes=True, with_data=False):
         return v.cmd_rollback(self.repo, SimpleNamespace(yes=yes, with_data=with_data))
@@ -89,9 +105,13 @@ def test_chi_risponde_no_annulla_prima_di_toccare_qualcosa(monkeypatch, tmp_path
 
 def test_la_conferma_dice_se_tornano_anche_i_dati(monkeypatch, tmp_path):
     b = Banco(monkeypatch, tmp_path, risposta=" SI ")
+    snap = b.snapshot("1.0.0", "1.1.0", 500)
     assert b.corri(yes=False, with_data=True) == 0
-    assert ("input", "Rollback 1.1.0 → 1.0.0 + RESTORE DATI dallo snapshot? [s/N]: ") in b.eventi
-    assert "snapshot_restore" in b.eventi
+    domanda = next(e[1] for e in b.eventi if isinstance(e, tuple) and e[0] == "input")
+    # dice QUALE snapshot, di QUANDO, e che cosa si perde
+    assert f"+ RESTORE DATI dallo snapshot {snap.name} del 2026-01-01T00:00:20Z" in domanda
+    assert "ciò che è stato scritto dopo va perso" in domanda
+    assert "snapshot_restore" in b.eventi and b.ripristinato == snap.name
 
 
 def test_con_yes_non_si_chiede_niente(monkeypatch, tmp_path):
@@ -142,11 +162,14 @@ def test_se_la_salute_non_torna_esce_2_e_lo_stato_e_gia_scambiato(monkeypatch, t
 
 
 def test_with_data_senza_snapshot_si_ferma(monkeypatch, tmp_path, capsys):
-    b = Banco(monkeypatch, tmp_path, snap=None)
+    b = Banco(monkeypatch, tmp_path)
     with pytest.raises(SystemExit) as e:
         b.corri(with_data=True)
-    assert e.value.code == 1 and "nessuno snapshot pre-update disponibile" in capsys.readouterr().err
-    assert "snapshot_restore" not in b.eventi and not b.salvato
+    detto = capsys.readouterr().err
+    assert e.value.code == 1 and "non c'è lo snapshot dei dati" in detto
+    assert "non c'è nessuno snapshot completo" in detto and "Niente è stato toccato" in detto
+    # si ferma PRIMA di toccare lo stack: prima lo scopriva a stack spento e versione cambiata
+    assert b.eventi == ["lock"] and not b.salvato
 
 
 # ── il POSTO del ritorno dei file (rilettura di Sagoma, 28/11/2026) ───────────────────────────
@@ -178,3 +201,123 @@ def test_i_digest_si_prendono_prima_del_down_e_la_chiave_prima_dell_up(monkeypat
     passi = [e for e in b.eventi if isinstance(e, str)]
     assert passi.index("capture") < passi.index("compose down")
     assert passi.index("assicura_webapp_secret") < passi.index("compose -d") < passi.index("health_gate")
+
+
+# ── QUALE snapshot torna con `--with-data` (28/11/2026) ───────────────────────────────────────
+# Ogni update fa uno snapshot prima di toccare i dati, anche quello che poi fallisce. «Il più
+# recente» dopo un tentativo fallito è lo snapshot di quel tentativo: `rollback --with-data`
+# rimetteva i dati di un attimo prima del tentativo, cioè quelli da cui si voleva tornare via.
+# In ogni caso qui sotto la macchina ha in esercizio la 1.1.0, arrivata dalla 1.0.0.
+
+def test_dopo_un_tentativo_fallito_tornano_i_dati_dell_update_giusto(monkeypatch, tmp_path):
+    """L'update verso la 1.2.0 è morto al pull, DOPO lo snapshot: il suo snapshot è il più
+    recente, ma non è quello che il rollback dalla 1.1.0 deve rimettere."""
+    b = Banco(monkeypatch, tmp_path)
+    giusto = b.snapshot("1.0.0", "1.1.0", 5000)
+    b.snapshot("1.1.0", "1.2.0", 100)
+    assert v.snapshot_latest(b.repo).name != giusto.name      # «il più recente» sbaglierebbe
+    assert b.corri(with_data=True) == 0
+    assert b.ripristinato == giusto.name
+
+
+def test_dopo_un_update_tornato_indietro_da_solo_e_ritentato(monkeypatch, tmp_path):
+    """Due tentativi verso la 1.2.0, tutti e due tornati indietro: due snapshot più recenti."""
+    b = Banco(monkeypatch, tmp_path)
+    giusto = b.snapshot("1.0.0", "1.1.0", 9000)
+    b.snapshot("1.1.0", "1.2.0", 800)
+    b.snapshot("1.1.0", "1.2.0", 60)
+    assert b.corri(with_data=True) == 0
+    assert b.ripristinato == giusto.name
+
+
+def test_fra_due_snapshot_dello_stesso_update_vale_il_piu_recente(monkeypatch, tmp_path):
+    """La 1.1.0 installata, tolta e reinstallata dalla 1.0.0: vale l'ultimo arrivo."""
+    b = Banco(monkeypatch, tmp_path)
+    b.snapshot("1.0.0", "1.1.0", 9000)
+    ultimo = b.snapshot("1.0.0", "1.1.0", 300)
+    assert b.corri(with_data=True) == 0
+    assert b.ripristinato == ultimo.name
+
+
+def test_un_rollback_in_avanti_non_trova_i_dati_di_allora(monkeypatch, tmp_path, capsys):
+    """Dopo un rollback manuale la precedente è la 1.1.0 e in esercizio c'è la 1.0.0. Lo snapshot
+    «verso la 1.0.0» è di quando la 1.0.0 fu installata, dalla 0.9.0: dati molto più vecchi.
+    Non è quello di questo passaggio: ci si ferma, dicendo che cosa c'è."""
+    b = Banco(monkeypatch, tmp_path)
+    b.stato["previous"] = "1.1.0"
+    monkeypatch.setattr(v, "current_version", lambda repo: "1.0.0")
+    b.snapshot("0.9.0", "1.0.0", 90000)
+    b.snapshot("1.0.0", "1.1.0", 5000)
+    with pytest.raises(SystemExit) as e:
+        b.corri(with_data=True)
+    detto = capsys.readouterr().err
+    assert e.value.code == 1 and "prima dell'update da 1.1.0 a 1.0.0" in detto
+    assert "da 0.9.0 a 1.0.0" in detto and "da 1.0.0 a 1.1.0" in detto      # l'elenco di ciò che c'è
+    assert "snapshot_restore" not in b.eventi and b.eventi == ["lock"]
+
+
+def test_le_versioni_si_confrontano_con_o_senza_la_v(monkeypatch, tmp_path):
+    b = Banco(monkeypatch, tmp_path)
+    giusto = b.snapshot("v1.0.0", "v1.1.0", 400, nome="1.1.0-con-la-v")
+    assert b.corri(with_data=True) == 0 and b.ripristinato == giusto.name
+
+
+def test_uno_snapshot_incompleto_o_col_meta_rotto_non_si_usa(monkeypatch, tmp_path):
+    b = Banco(monkeypatch, tmp_path)
+    base = b.repo / "backups" / "pre-update"
+    giusto = b.snapshot("1.0.0", "1.1.0", 5000)
+    (base / "1.1.0-a-meta").mkdir()                                   # senza meta.json
+    rotto = base / "1.1.0-rotto"
+    rotto.mkdir()
+    (rotto / "meta.json").write_text("{non json")
+    lista = base / "1.1.0-lista"
+    lista.mkdir()
+    (lista / "meta.json").write_text("[1, 2]")
+    assert b.corri(with_data=True) == 0 and b.ripristinato == giusto.name
+
+
+def test_senza_with_data_gli_snapshot_non_si_guardano(monkeypatch, tmp_path):
+    b = Banco(monkeypatch, tmp_path)
+    monkeypatch.setattr(v, "snapshot_verso", lambda *a, **k: pytest.fail("guardato senza --with-data"))
+    assert b.corri() == 0 and "snapshot_restore" not in b.eventi
+
+
+# ── la potatura non cancella lo snapshot della versione in esercizio ───────────────────────────
+
+def _nomi(repo: Path) -> set[str]:
+    return {d.name for d in (repo / "backups" / "pre-update").iterdir()}
+
+
+def test_due_tentativi_falliti_poi_il_check_giornaliero_lo_snapshot_utile_resta(monkeypatch, tmp_path):
+    """In esercizio la 1.1.0; falliti un update verso la 1.2.0 e uno verso la 1.3.0. Le «ultime
+    due versioni» per nome sono i due tentativi: lo snapshot della 1.1.0, l'unico che un rollback
+    coi dati può usare, usciva dalla protezione e la potatura del check lo cancellava."""
+    b = Banco(monkeypatch, tmp_path)
+    giusto = b.snapshot("1.0.0", "1.1.0", 9000)
+    b.snapshot("1.1.0", "1.2.0", 800)
+    b.snapshot("1.1.0", "1.3.0", 60)
+    v.snapshot_prune(b.repo, keep=v.snapshot_latest(b.repo))           # com'era: lo cancella
+    assert giusto.name not in _nomi(b.repo)
+    giusto = b.snapshot("1.0.0", "1.1.0", 9000)
+    v.snapshot_prune(b.repo, keep=v.snapshot_latest(b.repo),           # com'è nel check di oggi
+                     anche=v.snapshot_verso(b.repo, "1.1.0"))
+    assert _nomi(b.repo) == {giusto.name, "1.2.0-000800", "1.3.0-000060"}
+    assert b.corri(with_data=True) == 0 and b.ripristinato == giusto.name
+
+
+def test_il_check_giornaliero_protegge_lo_snapshot_della_versione_in_esercizio():
+    """Il cablaggio: la potatura del check passa `anche`, con la versione che il `.env` dichiara."""
+    import inspect
+    corpo = inspect.getsource(v)
+    assert "anche=snapshot_verso(repo, current_version(repo)))" in corpo
+    assert "snapshot_prune(repo, keep=snap, anche=snapshot_verso(repo, previous))" in corpo
+
+
+def test_la_potatura_senza_anche_resta_quella_di_prima(monkeypatch, tmp_path):
+    """`anche` può solo proteggere di più: senza, n e n-1 più `keep`, come dal 29/08."""
+    b = Banco(monkeypatch, tmp_path)
+    b.snapshot("0.8.0", "0.9.0", 9000)
+    b.snapshot("0.9.0", "1.0.0", 5000)
+    tenuto = b.snapshot("1.0.0", "1.1.0", 300)
+    v.snapshot_prune(b.repo, keep=None)
+    assert _nomi(b.repo) == {"1.0.0-005000", tenuto.name}

@@ -1950,6 +1950,66 @@ def snapshot_latest(repo: Path) -> Path | None:
     return snaps[0] if snaps else None
 
 
+def snapshot_meta(snap: Path) -> dict:
+    """Il `meta.json` di uno snapshot (da che versione a che versione, e quando); {} se manca
+    o non si legge."""
+    try:
+        dati = json.loads((snap / "meta.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return dati if isinstance(dati, dict) else {}
+
+
+def _stessa_versione(a: object, b: object) -> bool:
+    return bool(a) and bool(b) and norm_ver(str(a)) == norm_ver(str(b))
+
+
+def snapshot_verso(repo: Path, versione: object, da: object = None) -> Path | None:
+    """Lo snapshot fatto prima dell'update che ha portato a `versione` (e, se `da` è dato,
+    partendo proprio da `da`): il più recente fra quelli completi il cui `meta.json` lo dice.
+
+    PERCHÉ ESISTE (28/11/2026, rilettura dei documenti e poi di chi rilegge l'update). Ogni
+    update fa uno snapshot prima di toccare i dati, ANCHE quello che poi muore al pull o torna
+    indietro da solo. «Il più recente» (`snapshot_latest`) dopo un tentativo fallito è quindi
+    lo snapshot di quel tentativo, non quello dell'update che ha portato alla versione in
+    esercizio: `rollback --with-data` rimetteva i dati di un attimo prima del tentativo, cioè
+    proprio quelli da cui si voleva tornare indietro. Chi è stato scattato per che cosa lo dice
+    `meta.json` (`from_version`, `to_version`), che fino a qui nessuno rileggeva.
+
+    Il `da` serve al rollback: dopo un rollback manuale (in esercizio la 1.0, precedente la 1.1)
+    un secondo `rollback --with-data` troverebbe lo snapshot «verso la 1.0» di quando la 1.0 fu
+    installata, coi dati di allora. Con le due condizioni non trova niente, e si ferma."""
+    base = repo / "backups" / "pre-update"
+    if not base.is_dir() or not versione:
+        return None
+    buoni = []
+    for d in base.iterdir():
+        if not d.is_dir() or not snapshot_completo(d):
+            continue
+        meta = snapshot_meta(d)
+        if not _stessa_versione(meta.get("to_version"), versione):
+            continue
+        if da is not None and not _stessa_versione(meta.get("from_version"), da):
+            continue
+        buoni.append(d)
+    return max(buoni, key=lambda d: d.stat().st_mtime) if buoni else None
+
+
+def snapshot_elenco(repo: Path) -> list[str]:
+    """Gli snapshot completi, dal più recente, una riga ciascuno: nome, da che versione a che
+    versione, quando. Per dire a chi ha un guasto in corso che cosa c'è davvero."""
+    base = repo / "backups" / "pre-update"
+    if not base.is_dir():
+        return []
+    righe = []
+    for d in sorted((d for d in base.iterdir() if d.is_dir() and snapshot_completo(d)),
+                    key=lambda d: d.stat().st_mtime, reverse=True):
+        meta = snapshot_meta(d)
+        righe.append(f"{d.name}: da {meta.get('from_version') or '?'} a "
+                     f"{meta.get('to_version') or '?'}, del {meta.get('created_at') or '?'}")
+    return righe
+
+
 def snapshot_versioni_da_tenere(base: Path, quante: int = 3) -> set[Path]:
     """Lo snapshot più recente di ciascuna delle ultime `quante` VERSIONI.
 
@@ -1994,10 +2054,17 @@ def snapshot_versioni_da_tenere(base: Path, quante: int = 3) -> set[Path]:
     return {per_versione[v] for v in ultime}
 
 
-def snapshot_prune(repo: Path, keep: Path | None, keep_versioni: int = 2) -> None:
+def snapshot_prune(repo: Path, keep: Path | None, keep_versioni: int = 2,
+                   anche: Path | None = None) -> None:
     """Pota gli snapshot pre-update: restano l'ultimo delle ultime `keep_versioni`
-    VERSIONI (default n e n-1) più l'eventuale `keep` — tutto il resto va via
-    SUBITO, senza finestra a tempo.
+    VERSIONI (default n e n-1) più l'eventuale `keep` e l'eventuale `anche` — tutto il
+    resto va via SUBITO, senza finestra a tempo.
+
+    `anche` (28/11/2026) è lo snapshot della versione IN ESERCIZIO (`snapshot_verso`), l'unico
+    che un `rollback --with-data` può usare. «Le ultime due versioni» si contano sul nome,
+    cioè sulla versione verso cui si andava: dopo due tentativi falliti verso due versioni
+    diverse i protetti erano quelli dei due tentativi, e lo snapshot della versione in
+    esercizio veniva cancellato. Come `keep`, può solo proteggere di più.
 
     📜 LA STORIA DELLE DUE DECISIONI, perché questa funzione le porta entrambe:
     · 16/08 (voce f9818614, Neo: «sì penso sia meglio avere tutto»): la regola
@@ -2020,7 +2087,7 @@ def snapshot_prune(repo: Path, keep: Path | None, keep_versioni: int = 2) -> Non
     cutoff = time.time() - 72 * 3600      # SOLO per i nomi senza versione
     protetti = snapshot_versioni_da_tenere(base, keep_versioni)
     for d in sorted(d for d in base.iterdir() if d.is_dir()):
-        if keep and d == keep:
+        if d in (keep, anche):
             continue
         if d in protetti:
             continue
@@ -3331,13 +3398,15 @@ def cmd_check(repo: Path, args) -> int:
     # fallito e mai ritentato lasciava lo snapshot in chiaro a tempo
     # indeterminato. Qui gira col timer giornaliero, anche a stack rotto — e
     # PRIMA del fetch, perché non dipenda da GitHub raggiungibile.
-    # keep=snapshot_latest(repo), non keep=None: il check giornaliero protegge
-    # SEMPRE il punto di ripristino della versione attualmente in esecuzione,
-    # anche quando è più vecchio del cutoff — round-5 (audio e1cff3b1): con
+    # keep=snapshot_latest(repo), non keep=None — round-5 (audio e1cff3b1): con
     # keep=None, il primo giro dopo il rilascio di questo stesso fix avrebbe
     # cancellato tutti gli snapshot esistenti, incluso quello a cui tornare se
     # la versione corrente si rivelasse rotta.
-    snapshot_prune(repo, keep=snapshot_latest(repo))
+    # ⚠️ Ma «il più recente» NON è sempre il punto di ripristino della versione in
+    # esercizio: dopo un update fallito è lo snapshot di quel tentativo (28/11/2026).
+    # Quello della versione in esercizio lo protegge `anche`, e resta SEMPRE.
+    snapshot_prune(repo, keep=snapshot_latest(repo),
+                   anche=snapshot_verso(repo, current_version(repo)))
     # H51 (b): prima del fetch, perché il giorno che la macchina sta peggio è anche
     # quello in cui GitHub può risultare irraggiungibile — e da lì si esce subito.
     _sorveglia_raggiungibilita(repo, st, bool(getattr(args, "notify", False)))
@@ -3436,7 +3505,10 @@ def _rollback_routine(repo: Path, st: dict, target: str, previous: str,
     # keep=snap, non None: lo snapshot di QUESTO update serve più sotto per il
     # restore dati e resta l'unica via di `rollback --with-data` manuale se il
     # health-gate fallisce. Gli altri: n/n-1 restano, il resto va (dec. 29/08).
-    snapshot_prune(repo, keep=snap)
+    # `anche`: lo snapshot della versione a cui si sta tornando, che fra un attimo è di
+    # nuovo quella in esercizio (28/11/2026: dopo un altro tentativo fallito verso una
+    # versione diversa stava fuori da n/n-1, e questa potatura lo cancellava).
+    snapshot_prune(repo, keep=snap, anche=snapshot_verso(repo, previous))
     # i digest della versione precedente: catturati allo step 10 di QUESTO update
     prev_img = st.get("previous_images")
     env = versione_env(norm_ver(previous), prev_img)
@@ -4771,10 +4843,32 @@ def _update_concludi(repo: Path, st: dict, cur: str, target: str, snap: Path, st
     return 0
 
 
-def _rollback_chiedi_conferma(args, cur: object, prev: object) -> None:
-    """Senza `--yes` chiede conferma a chi sta alla tastiera; un no (o un invio) annulla."""
+def _rollback_snapshot_dei_dati(repo: Path, cur: object, prev: object) -> Path:
+    """Lo snapshot che `--with-data` ripristinerà: quello fatto prima dell'update che ha portato
+    da `prev` a `cur`. Se non c'è ci si ferma QUI, prima di toccare lo stack (prima si scopriva
+    a stack già spento e versione già cambiata), dicendo che cosa c'è."""
+    snap = snapshot_verso(repo, cur, da=prev)
+    if snap is None:
+        altri = snapshot_elenco(repo)
+        elenco = ("\n  ".join(["Quelli che ci sono:"] + altri) if altri
+                  else "In backups/pre-update/ non c'è nessuno snapshot completo.")
+        die(f"--with-data: non c'è lo snapshot dei dati fatto prima dell'update da {prev} a "
+            f"{cur}, quindi non so quali dati rimettere. Niente è stato toccato.\n  {elenco}\n"
+            f"  Senza --with-data il rollback torna alla versione di prima e lascia i dati come "
+            f"sono; per ripristinare a mano uno snapshot preciso: docs/BACKUP-RESTORE.md")
+    return snap
+
+
+def _rollback_chiedi_conferma(args, cur: object, prev: object, snap: Path | None = None) -> None:
+    """Senza `--yes` chiede conferma a chi sta alla tastiera; un no (o un invio) annulla. Coi
+    dati dice PRIMA quale snapshot torna, di quando è, e che ciò che è venuto dopo si perde."""
+    extra = ""
+    if snap is not None:
+        quando = snapshot_meta(snap).get("created_at") or "data ignota"
+        extra = (f" + RESTORE DATI dallo snapshot {snap.name} del {quando} "
+                 f"(ciò che è stato scritto dopo va perso)")
+        log(f"dati: tornano quelli dello snapshot {snap.name}, del {quando}")
     if not args.yes:
-        extra = " + RESTORE DATI dallo snapshot" if args.with_data else ""
         ack = input(f"Rollback {cur} → {prev}{extra}? [s/N]: ").strip().lower()
         if ack not in ("s", "si", "y", "yes"):
             die("annullato")
@@ -4805,7 +4899,8 @@ def cmd_rollback(repo: Path, args) -> int:
     prev = st.get("previous")
     if not prev:
         die("nessuna versione precedente registrata (state.json)")
-    _rollback_chiedi_conferma(args, cur, prev)
+    snap = _rollback_snapshot_dei_dati(repo, cur, prev) if args.with_data else None
+    _rollback_chiedi_conferma(args, cur, prev, snap)
     prev_img = st.get("previous_images")        # digest di `prev`, dall'ultimo update
     # I digest di `cur` si prendono ORA, finché le sue immagini sono quelle in uso: in fondo
     # `current` e `previous` si scambiano, e `previous_images` deve scambiarsi con loro. Prima
@@ -4817,10 +4912,7 @@ def cmd_rollback(repo: Path, args) -> int:
     run([*compose_cmd(repo), "down"], check=False, env=env)
     _rollback_ripristina_i_file(repo, cur, prev)
     versione_set(repo, norm_ver(prev), prev_img)
-    if args.with_data:
-        snap = snapshot_latest(repo)
-        if snap is None:
-            die("--with-data ma nessuno snapshot pre-update disponibile")
+    if snap is not None:
         snapshot_restore(repo, snap)
     install_systemd_units(repo, enable=False)
     # 27/09 (audit della doc): come l'update e l'auto-rollback. I secret non tornano indietro

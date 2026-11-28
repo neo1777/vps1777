@@ -49,7 +49,8 @@ Garanzie:
   L'archivio cifrato ha il suo passo settimanale dal cron notturno — qui lo copre
   lo snapshot (vedi [BACKUP-RESTORE.md](BACKUP-RESTORE.md), «I due livelli»).
   Lo snapshot esiste perché l'auto-rollback **non può dipendere dalla age-key**
-  (che spesso vive solo sul tuo PC); restano l'ultimo snapshot delle versioni n e n-1,
+  (che spesso vive solo sul tuo PC); restano l'ultimo snapshot delle versioni n e n-1 e,
+  sempre, quello della versione in esercizio (l'unico che `rollback --with-data` usa),
   potati dall'update riuscito e dal check giornaliero (vedi la tabella in fondo).
 - **Supply-chain**: il bundle di release porta `images.lock` con i digest
   immutabili delle immagini (una per servizio); dopo il pull, i digest locali DEVONO combaciare.
@@ -183,12 +184,14 @@ volumi che contiene (`gateway-data`, `archive-data`; il profilo NotebookLM non c
 sopra): i dati scritti dopo quello snapshot vanno persi — è la scelta giusta
 solo se l'update ha corrotto i dati.
 
-⚠️ Lo snapshot che usa è **il più recente** in `backups/pre-update/`, non per forza quello
-dell'update che stai annullando: anche un tentativo di update fallito (o tornato indietro
-da solo) ne lascia uno, fatto un attimo prima di quel tentativo. Prima di `--with-data`
-guarda quale sarà: `ls -t backups/pre-update/ | head -1`, e nel suo `meta.json` le versioni
-(`from_version`, `to_version`) e l'ora. Se non è quello che ti serve, il ripristino mirato
-è in [BACKUP-RESTORE.md](BACKUP-RESTORE.md).
+Lo snapshot che usa è quello **dell'update che stai annullando**: fatto prima del passaggio
+dalla versione precedente a quella in esercizio (lo dice il suo `meta.json`, con
+`from_version` e `to_version`). Non «il più recente»: anche un update fallito, o tornato
+indietro da solo, lascia il suo snapshot, e fino alla 0.98.29 il rollback prendeva quello,
+cioè i dati di un attimo prima del tentativo. Prima di chiedere conferma il comando dice
+quale snapshot rimetterà e di quando è. Se quello giusto non c'è (per esempio dopo un
+rollback già fatto) **si ferma senza toccare niente** ed elenca gli snapshot presenti; il
+ripristino di uno snapshot preciso è in [BACKUP-RESTORE.md](BACKUP-RESTORE.md).
 
 ## Migrazioni
 
