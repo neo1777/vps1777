@@ -4768,27 +4768,19 @@ def _update_concludi(repo: Path, st: dict, cur: str, target: str, snap: Path, st
     return 0
 
 
-def cmd_rollback(repo: Path, args) -> int:
-    _lock = _lock_o_riprova_dopo(repo, "update/rollback già in corso (lock attivo)")   # tenuto finché il comando gira
-    st = state_load(repo)
-    cur = current_version(repo)
-    prev = st.get("previous")
-    if not prev:
-        die("nessuna versione precedente registrata (state.json)")
+def _rollback_chiedi_conferma(args, cur: object, prev: object) -> None:
+    """Senza `--yes` chiede conferma a chi sta alla tastiera; un no (o un invio) annulla."""
     if not args.yes:
         extra = " + RESTORE DATI dallo snapshot" if args.with_data else ""
         ack = input(f"Rollback {cur} → {prev}{extra}? [s/N]: ").strip().lower()
         if ack not in ("s", "si", "y", "yes"):
             die("annullato")
-    prev_img = st.get("previous_images")        # digest di `prev`, dall'ultimo update
-    # I digest di `cur` si prendono ORA, finché le sue immagini sono quelle in uso: in fondo
-    # `current` e `previous` si scambiano, e `previous_images` deve scambiarsi con loro. Prima
-    # restava quello di `prev`: un secondo rollback (per tornare a `cur`) scriveva nel .env il
-    # tag di `cur` coi digest di `prev`, e il compose (tag@digest) faceva girare la versione
-    # vecchia sotto il nome della nuova, con health-gate verde (giro di revisione del 21/11).
-    cur_img = capture_current_images(repo, cur)
-    env = versione_env(norm_ver(prev), prev_img)
-    run([*compose_cmd(repo), "down"], check=False, env=env)
+
+
+def _rollback_ripristina_i_file(repo: Path, cur: str, prev: str | None) -> None:
+    """I file di prima dell'update (compose, unit, strumenti) tornano nel repo: col confronto
+    sul bundle di `cur` se c'è, altrimenti ricopiati così come sono; se mancano si avvisa, e
+    torna indietro solo il tag delle immagini."""
     rollback_dir = staging_dir(repo, prev) / "rollback-files"
     bundle = staging_dir(repo, cur) / "bundle"
     if rollback_dir.is_dir() and bundle.is_dir():
@@ -4801,6 +4793,26 @@ def cmd_rollback(repo: Path, args) -> int:
                 shutil.copy2(p, repo / rel)
     else:
         warn("rollback-files assenti: ripristino solo il tag immagine")
+
+
+def cmd_rollback(repo: Path, args) -> int:
+    _lock = _lock_o_riprova_dopo(repo, "update/rollback già in corso (lock attivo)")   # tenuto finché il comando gira
+    st = state_load(repo)
+    cur = current_version(repo)
+    prev = st.get("previous")
+    if not prev:
+        die("nessuna versione precedente registrata (state.json)")
+    _rollback_chiedi_conferma(args, cur, prev)
+    prev_img = st.get("previous_images")        # digest di `prev`, dall'ultimo update
+    # I digest di `cur` si prendono ORA, finché le sue immagini sono quelle in uso: in fondo
+    # `current` e `previous` si scambiano, e `previous_images` deve scambiarsi con loro. Prima
+    # restava quello di `prev`: un secondo rollback (per tornare a `cur`) scriveva nel .env il
+    # tag di `cur` coi digest di `prev`, e il compose (tag@digest) faceva girare la versione
+    # vecchia sotto il nome della nuova, con health-gate verde (giro di revisione del 21/11).
+    cur_img = capture_current_images(repo, cur)
+    env = versione_env(norm_ver(prev), prev_img)
+    run([*compose_cmd(repo), "down"], check=False, env=env)
+    _rollback_ripristina_i_file(repo, cur, prev)
     versione_set(repo, norm_ver(prev), prev_img)
     if args.with_data:
         snap = snapshot_latest(repo)
