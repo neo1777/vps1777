@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.28] — 2026-11-28
+
 ### Cambiato
 - `cmd_rollback` (`vps1777 rollback`) cede la conferma (`_rollback_chiedi_conferma`) e il ritorno dei file di
   prima dell'update (`_rollback_ripristina_i_file`). Complessità da 11 a sotto 10 (QUA-04). L'ordine dei
