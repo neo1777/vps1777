@@ -82,10 +82,6 @@
    "complessita": 11,
    "stato": "da-esaminare"
   },
-  "tools/fatti-nei-doc.py::servizi_compose": {
-   "complessita": 11,
-   "stato": "da-esaminare"
-  },
   "tools/gate-locale.py::autoprova": {
    "complessita": 11,
    "stato": "da-esaminare"

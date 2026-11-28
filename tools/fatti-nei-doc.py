@@ -208,6 +208,27 @@ def _matrice(repo: Path, rel: str) -> list[str]:
     return [s.strip() for s in m.group(1).split(",") if s.strip()] if m else []
 
 
+def _profili_in_linea(resto: str) -> list[str]:
+    """I profili scritti in linea, `[a, "b"]`: senza apici e senza le voci vuote."""
+    return [p.strip().strip("'\"") for p in resto.strip("[]").split(",") if p.strip()]
+
+
+def _riga_di_un_servizio(riga: str, profili: list[str], in_profili: bool) -> bool:
+    """Una riga dentro un servizio: aggiorna i suoi profili (in linea o voce d'elenco) e dice
+    se si è ancora dentro l'elenco aperto da `profiles:`."""
+    if m := re.match(r"^    profiles:\s*(.*)$", riga):
+        resto = m.group(1).strip()
+        if resto.startswith("["):
+            profili[:] = _profili_in_linea(resto)
+        return not resto
+    if in_profili and (m := re.match(r"^      -\s*(\S+)", riga)):
+        profili.append(m.group(1).strip("'\""))
+        return True
+    if re.match(r"^    \S", riga):
+        return False
+    return in_profili
+
+
 def servizi_compose(testo: str) -> dict[str, list[str]]:
     """{servizio: profili} letto per righe: i servizi sono le chiavi a due spazi sotto
     `services:`, i profili la riga `profiles:` del servizio (in linea o a elenco)."""
@@ -227,18 +248,7 @@ def servizi_compose(testo: str) -> dict[str, list[str]]:
             continue
         if cur is None:
             continue
-        if m := re.match(r"^    profiles:\s*(.*)$", riga):
-            resto = m.group(1).strip()
-            in_profili = not resto
-            if resto.startswith("["):
-                out[cur] = [p.strip().strip("'\"") for p in resto.strip("[]").split(",")
-                            if p.strip()]
-            continue
-        if in_profili and (m := re.match(r"^      -\s*(\S+)", riga)):
-            out[cur].append(m.group(1).strip("'\""))
-            continue
-        if re.match(r"^    \S", riga):
-            in_profili = False
+        in_profili = _riga_di_un_servizio(riga, out[cur], in_profili)
     return out
 
 
