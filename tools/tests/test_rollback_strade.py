@@ -44,11 +44,21 @@ class Banco:
         m(v, "current_version", lambda repo: "1.1.0")
         m(v, "input", chiedi, raising=False)
         m(v, "capture_current_images", reg("capture", {"gateway": "sha256:adesso"}))
-        m(v, "run", reg("run", SimpleNamespace(returncode=0)))
+        def lancia(cmd, **k):
+            self.eventi.append("compose " + cmd[-1] if cmd[:2] == ["docker", "compose"] else "run")
+            if cmd[-1] == "down":       # al `down` i file di prima non sono ancora tornati
+                self.nel_repo_al_down = (self.repo / "compose.yaml").exists()
+            return SimpleNamespace(returncode=0)
+
+        def versione(*a, **k):
+            self.eventi.append("versione_set")
+            self.nel_repo_a_versione_set = (self.repo / "compose.yaml").exists()
+
+        m(v, "run", lancia)
         m(v, "compose_cmd", lambda repo: ["docker", "compose"])
         m(v, "staging_dir", lambda repo, ver: self.staging / str(ver))
         m(v, "restore_rollback_files", reg("restore_rollback_files"))
-        m(v, "versione_set", reg("versione_set"))
+        m(v, "versione_set", versione)
         m(v, "snapshot_latest", lambda repo: snap)
         m(v, "snapshot_restore", reg("snapshot_restore"))
         m(v, "install_systemd_units", reg("install_systemd_units"))
@@ -137,3 +147,34 @@ def test_with_data_senza_snapshot_si_ferma(monkeypatch, tmp_path, capsys):
         b.corri(with_data=True)
     assert e.value.code == 1 and "nessuno snapshot pre-update disponibile" in capsys.readouterr().err
     assert "snapshot_restore" not in b.eventi and not b.salvato
+
+
+# ── il POSTO del ritorno dei file (rilettura di Sagoma, 28/11/2026) ───────────────────────────
+# Ora che il ritorno dei file è una riga sola del corpo, spostarla per sbaglio è facile: prima
+# del `down` i container girano ancora coi file nuovi sotto i piedi, dopo `versione_set` il
+# `.env` dice già la versione di prima mentre compose e unit sono ancora quelli nuovi.
+
+def test_col_bundle_i_file_tornano_fra_il_down_e_versione_set(monkeypatch, tmp_path):
+    b = Banco(monkeypatch, tmp_path)
+    b.file_di_prima()
+    (b.staging / "1.1.0" / "bundle").mkdir(parents=True)
+    assert b.corri() == 0
+    passi = [e for e in b.eventi if isinstance(e, str)]
+    assert (passi.index("compose down") < passi.index("restore_rollback_files")
+            < passi.index("versione_set") < passi.index("compose -d")), passi
+
+
+def test_senza_bundle_i_file_si_ricopiano_fra_il_down_e_versione_set(monkeypatch, tmp_path):
+    b = Banco(monkeypatch, tmp_path)
+    b.file_di_prima()
+    assert b.corri() == 0
+    assert b.nel_repo_al_down is False, "i file di prima sono tornati PRIMA del down"
+    assert b.nel_repo_a_versione_set is True, "a versione_set i file di prima non erano ancora tornati"
+
+
+def test_i_digest_si_prendono_prima_del_down_e_la_chiave_prima_dell_up(monkeypatch, tmp_path):
+    b = Banco(monkeypatch, tmp_path)
+    assert b.corri() == 0
+    passi = [e for e in b.eventi if isinstance(e, str)]
+    assert passi.index("capture") < passi.index("compose down")
+    assert passi.index("assicura_webapp_secret") < passi.index("compose -d") < passi.index("health_gate")
