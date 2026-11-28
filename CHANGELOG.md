@@ -5,6 +5,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Cambiato
+- `codice_errore` del server nb1777 cede la lettura di un errore della CLI nlm (`_codice_di_un_errore_nlm`:
+  timeout, rete, quota). Complessità da 12 a sotto 10 (QUA-04). Comportamento identico: 6.696 eccezioni
+  (24 tipi per 279 testi) a confronto fra i due codici, zero differenze, sette mutazioni viste.
 - `analizza` di `tools/doc-riferimenti.py` (il presidio dei file citati nei documenti) cede la
   classificazione di un riferimento (`_classe_del_riferimento`). Complessità da 11 a sotto 10 (QUA-04).
   Comportamento identico: 251 esecuzioni sul repo vero con testi iniettati, zero differenze, dieci

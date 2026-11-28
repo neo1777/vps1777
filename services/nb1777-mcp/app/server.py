@@ -79,6 +79,19 @@ class AuthAssente(RuntimeError):
 _QUOTA = ("quota", "rate limit", "resource_exhausted", "too many requests")
 
 
+def _codice_di_un_errore_nlm(exc: BaseException) -> str:
+    """Un errore della CLI nlm, letto dal suo testo: il timeout di `_run`, la rete, la quota
+    finita; altrimenti è un errore di nlm e basta."""
+    testo = str(exc).lower()
+    if testo.startswith("timeout "):
+        return "timeout"
+    if core.classifica_errore(testo) == "rete":
+        return "rete"
+    if any(p in testo for p in _QUOTA):
+        return "quota"
+    return "nlm"
+
+
 def codice_errore(exc: BaseException) -> str:
     """Il codice stabile di un'eccezione (P8). L'ordine conta: l'auth scaduta è anche un
     NLMError, il timeout di `_run` è un NLMError col suo testo, e un argomento rifiutato
@@ -95,14 +108,7 @@ def codice_errore(exc: BaseException) -> str:
     if isinstance(exc, core.NLMAuthError):
         return "auth_scaduta"
     if isinstance(exc, core.NLMError):
-        testo = str(exc).lower()
-        if testo.startswith("timeout "):
-            return "timeout"
-        if core.classifica_errore(testo) == "rete":
-            return "rete"
-        if any(p in testo for p in _QUOTA):
-            return "quota"
-        return "nlm"
+        return _codice_di_un_errore_nlm(exc)
     if isinstance(exc, (ValueError, KeyError, LookupError, TypeError, PermissionError)):
         return "argomento"
     if isinstance(exc, TimeoutError):
