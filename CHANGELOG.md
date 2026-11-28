@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.27] — 2026-11-28
+
 ### Corretto
 - La data del declassamento di Watchtower: i documenti e il ledger dicevano «10/06», ma il repo nasce il
   23/06 (con Watchtower scelto come auto-update) e il declassamento è del 04/07, come dicono i commit di
