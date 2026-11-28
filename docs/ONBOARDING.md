@@ -110,8 +110,9 @@ Cosa fa (via SSH):
   del tutto. Col profilo Tailscale il gateway resta su `127.0.0.1:8080`,
   raggiunto solo dal Funnel. Se il Funnel **non** risponde, come ripiego scrive
   `GATEWAY_BIND=0.0.0.0` e la 8080 si apre in HTTP su tutte le interfacce,
-  perché la macchina resti raggiungibile: quando il Funnel risponde, riporta
-  `GATEWAY_BIND=127.0.0.1` nel `.env` e ricrea il gateway
+  perché la macchina resti raggiungibile, e te lo dice. **Richiuderla tocca a te**: quando
+  il Funnel risponde, riporta `GATEWAY_BIND=127.0.0.1` nel `.env` e ricrea il gateway
+  (finché resta aperta, login e sessione passano in chiaro)
 - cancella `pending.json`
 - stampa l'URL HTTPS finale
 

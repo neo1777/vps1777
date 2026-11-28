@@ -12,7 +12,7 @@ Sequenza passo-passo dall'host vuoto a stack su.
 
 | Cosa | Versione | Note |
 |---|---|---|
-| Linux x86_64 (amd64) | qualsiasi recente | Le immagini di release sono pubblicate **solo per amd64**: su arm64 (Raspberry, VPS Ampere) il pull non trova un'immagine per l'architettura. Debian 12 consigliata (collaudo completo su macchina vergine, 27/08/2026 — su Debian 13 con volumi cifrati la VPS era instabile, voce `H56`) / Ubuntu 24+ / Fedora / Arch |
+| Linux x86_64 (amd64) | qualsiasi recente | Le immagini di release sono pubblicate **solo per amd64**: su arm64 (Raspberry, VPS Ampere) il pull non trova un'immagine per l'architettura. Debian 12 e 13 provate con un collaudo completo su macchina vergine (Debian 12 il 27/08/2026, Debian 13 il 23/11/2026: referto in `docs/collaudi/`), coi dischi in chiaro — Debian 13 con volumi cifrati, ad agosto e su un solo fornitore, era instabile (voce `H56`) / Ubuntu 24+ / Fedora / Arch |
 | Docker Engine | 24+ | con `docker compose` plugin v2 |
 | python3 **+ bcrypt** | 3.10+ | solo per `setup.sh` (calcola l'hash della password admin). Su Debian/Ubuntu `python3` è un pacchetto a sé: `sudo apt install python3 python3-bcrypt`. ⚠️ **`python3-pip` NON basta su Debian 12+ / Ubuntu 23.04+** — cioè proprio sulla distro consigliata: lì pip c'è già ed è l'*installazione* a essere vietata (PEP 668), quindi `pip install bcrypt` fallisce. Il pacchetto giusto è `python3-bcrypt` (Fedora: `sudo dnf install python3-bcrypt`). Se `bcrypt` c'è già, non serve altro — il preflight verifica la capacità, non il nome |
 | RAM / disco | 4 GB / ~2 GB liberi | il progetto è tarato su una VPS da 4 GB; le immagini occupano ~2 GB |
@@ -28,7 +28,10 @@ git clone https://github.com/neo1777/vps1777.git
 cd vps1777
 ./setup.sh                                      # wizard interattivo
 # solo se hai risposto «no» a «Procedo ora?»: lancia il comando che setup.sh ti ha
-# stampato (contiene anche l'overlay delle feature). Con Tailscale e le feature di default:
+# stampato (contiene anche l'overlay delle feature). Il ramo «sì» sistema anche i permessi
+# dei segreti per i servizi: se il tuo utente non ha uid 1000, prima lancia
+#   bash tools/permessi-servizi.sh .
+# Con Tailscale e le feature di default:
 docker compose -f compose.yaml -f compose.ingress.tailscale.yaml -f compose.ops.backup.yaml \
   --profile ingress.tailscale --profile ops.backup pull
 docker compose -f compose.yaml -f compose.ingress.tailscale.yaml -f compose.ops.backup.yaml \

@@ -14,7 +14,9 @@ Grazie per voler contribuire. Spiegazione veloce di come lavoriamo.
 ```bash
 git clone https://github.com/neo1777/vps1777.git   # o il tuo fork, se contribuisci
 cd vps1777
-./setup.sh                 # configura .env locale + secrets
+DEV_BUILD=1 ./setup.sh     # configura .env locale + secrets; a «Procedo ora?» rispondi NO
+                           # (con «sì» avvia lo stack e installa unit, timer, auto-update e
+                           # hardening sul TUO PC: vedi docs/PRIMI-15-MINUTI.md)
 docker compose -f compose.yaml -f compose.build.yaml -f compose.dev.yaml up --watch
 ```
 

@@ -185,8 +185,15 @@ vps1777 rollback --with-data  # anche i volumi dallo snapshot pre-update
 
 The default does NOT touch the data. `--with-data` restores from the pre-update
 snapshot the 2 volumes it contains (`gateway-data`, `archive-data`; the NotebookLM
-profile isn't there, see above): data written after that update is lost — it's the
+profile isn't there, see above): data written after that snapshot is lost — it's the
 right choice only if the update corrupted the data.
+
+⚠️ The snapshot it uses is **the most recent one** in `backups/pre-update/`, not
+necessarily the one of the update you are undoing: a failed update attempt (or one that
+rolled back by itself) also leaves one, taken a moment before that attempt. Before
+`--with-data` look at which one it will be: `ls -t backups/pre-update/ | head -1`, and in
+its `meta.json` the versions (`from_version`, `to_version`) and the time. If it isn't the
+one you need, the targeted restore is in [BACKUP-RESTORE.md](BACKUP-RESTORE.md).
 
 ## Migrations
 
@@ -267,7 +274,9 @@ reduced to one file: if more were ever needed, the way is TUF, not a second home
 migrations, health-gate, changelog and rollback, and its image is archived upstream.
 The update to 0.67.0 stops and removes the `vps1777-watchtower` container if it finds
 it (step 11, with a line in the log). If `VPS1777_FEATURES` still names `watchtower`,
-the CLI says so on every command and ignores it: remove it from `.env`. Automatic
+the CLI says so in the commands that talk to the stack (update, rollback and the others
+that build a `docker compose`; not `status` without `--probe`) and ignores it: remove it
+from `.env`. Automatic
 updating is the `autoupdate` feature (the timer, with quarantine and the safety net).
 
 ## Files and state (where everything lives)
@@ -289,13 +298,16 @@ updating is the `autoupdate` feature (the timer, with quarantine and the safety 
   rollback or bootstrap is at work. (The daily `vps1777 check` uses the same lock, but
   doesn't cause this message: the update waits for it up to two minutes (ten if it is the run
   re-executed by the freshly updated CLI), and if that is
-  not enough it exits with 75 saying «il controllo giornaliero sta ancora girando»; the
-  button click isn't lost, the update starts again by itself. The check, in turn, waits
-  for an update in progress.) The CLI exits with **75** (`EX_TEMPFAIL`, "try
+  not enough it exits with 75 saying «il controllo giornaliero (vps1777 check) sta ancora
+  girando»; the button click isn't lost, the update starts again by itself. The exception
+  is the run re-executed by the freshly updated CLI: there the button's request has already
+  been consumed, and if it exits 75 after the ten minutes you are left with the new CLI and
+  the previous stack until you run `vps1777 update` again (or press the button again, or
+  the timer comes round). The check, in turn, waits for an update in progress.) The CLI exits with **75** (`EX_TEMPFAIL`, "try
   again later"), which the update units count as success (`SuccessExitStatus=75`): a
   timer run that runs into an update in progress doesn't send a false "failed" on
-  Telegram. If it's a leftover from a crash: `vps1777 status` shows
-  `update_in_progress`; no active process → run `vps1777 update` again: before anything else
+  Telegram. If it's a leftover from a crash: `vps1777 status` shows the line
+  `⚠ update in corso` (`update_in_progress` with `--json`); no active process → run `vps1777 update` again: before anything else
   it closes the update left halfway, and that run ends there. If the tag is already the new
   one and the stack is healthy it records it as successful (exit 0); otherwise it goes back
   to the previous version (exit 1; 2 if manual intervention is needed), restoring the data

@@ -44,7 +44,7 @@ dettaglio che ti nascondiamo per farti provare: è il pezzo che costa una VPS.
 ### 1 · I prerequisiti — `~12 secondi`
 
 ```bash
-sudo apt install -y git python3 python3-bcrypt
+sudo apt install -y git curl python3 python3-bcrypt
 ```
 
 `setup.sh` calcola con `bcrypt` l'hash della tua password admin. Su Debian 12 e Ubuntu

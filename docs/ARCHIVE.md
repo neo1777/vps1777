@@ -171,7 +171,7 @@ documenti» mangerebbe, ignorando sessioni e log).
 
 | membro | cosa diventa | etichetta `project` |
 |---|---|---|
-| `sessions/<sessionId>.jsonl` (e `<sessionId>__fN.jsonl` per i filoni) | conversazioni: una riga per messaggio user/assistant, uuid nativi, `parent_uuid` nativo; più i titoli (`sender='title'`), gli allegati (`sender='attachment'`) e, dalla 0.62.1, i messaggi che l'utente **accoda** mentre la sessione lavora (`sender='user'`, cioè `speaker='human'`: Claude Code li scrive come allegati `queued_command`, e prima erano scartati) | ultima cartella della cwd della sessione |
+| `sessions/<sessionId>.jsonl` (e `<sessionId>__fN.jsonl` per i filoni) | conversazioni: una riga per messaggio user/assistant, uuid nativi, `parent_uuid` nativo; più i titoli (`sender='title'`, che però stanno sotto l'etichetta `titoli`, o `subagent:titoli` per i sub-agenti: una ricerca con `project=<cartella>` non li prende), gli allegati (`sender='attachment'`) e, dalla 0.62.1, i messaggi che l'utente **accoda** mentre la sessione lavora (`sender='user'`, cioè `speaker='human'`: Claude Code li scrive come allegati `queued_command`, e prima erano scartati) | ultima cartella della cwd della sessione |
 | `subagents/<sessionId>/agent-<hash>.jsonl` (dal 16/09/2026) | conversazioni dei sub-agenti; le righe user di un sub-agente sono `sender='mandato'` (le ha scritte la macchina) | `subagent:<etichetta-cwd>` |
 | `mcp-logs/<sessionId>/<server>/…` | log dei server MCP, a pezzi da 4000 caratteri | `mcp-log:<server>` |
 | `workfiles/<cwd-codificata>/…` | artefatti delle cartelle di lavoro: testo e codice a pezzi, PDF con testo, immagini via OCR, zip annidati (un livello); un backup di sessione (`.jsonl` di Claude Code) diventa conversazione; i binari lasciano una lapide `non-testo` | `workfile:<cwd-codificata>/<prima sottocartella>` |
@@ -469,7 +469,7 @@ nuovo il permesso sui tool.
 | `archive_stats(db_name)` | istogramma dei messaggi per **anno** — *quando* l'archivio è fitto, da sapere prima di cercare. La **prima** chiamata su un DB scandisce tutto (decine di secondi su archivi grandi); le successive sono **memoizzate per snapshot** |
 | `list_databases(schede)` | i nomi dei DB caricati; con `schede=true` ogni voce porta la sua carta d'identità (**ruolo**, righe, intervallo date, descrizione) — la scelta del DB è il primo bivio di ogni ricerca |
 | `describe_databases()` | scheda per DB: righe, intervallo date, etichette, **snapshot** (freschezza), **description**, **ruolo**, **voci** (quante righe per `voice`) |
-| `check_integrity(db_name)` | integrità degli archivi, `{per_db: {nome: {esito, dettaglio}}}`: `ok` · `sporco` (un `-journal` o un `-wal` caldo: un caricamento sta scrivendo, o lo scrittore è morto a metà; negli altri tool quel DB viene saltato e dichiarato in `saltati`) · `corrotto` · `non_misurabile` · `non_misurato` (su tutti i DB c'è un budget di 20 s: quelli oltre lo dichiarano invece di far morire la chiamata). Costa una scansione per DB: da chiamare quando un risultato sembra strano, non a ogni ricerca |
+| `check_integrity(db_name)` | integrità degli archivi, `{per_db: {nome: {esito, dettaglio}}}`: `ok` · `sporco` (un `-journal` o un `-wal` caldo: un caricamento sta scrivendo, o lo scrittore è morto a metà; negli altri tool quel DB viene saltato: `count`, `check_term`, `search_ibrida`, `precedenti` e `get_many` lo dichiarano in `saltati`; `search` e gli elenchi lo saltano e lo scrivono solo nel log del server) · `corrotto` · `non_misurabile` · `non_misurato` (su tutti i DB c'è un budget di 20 s: quelli oltre lo dichiarano invece di far morire la chiamata). Costa una scansione per DB: da chiamare quando un risultato sembra strano, non a ogni ricerca |
 | `set_description(db_name, description)` | scrive/aggiorna la **descrizione** dell'archivio (tocca la scheda, mai i messaggi) |
 | `set_ruolo(db_name, ruolo)` | dichiara il **ruolo** dell'archivio a vocabolario chiuso — vedi sotto |
 
@@ -810,7 +810,8 @@ Cosa fa, su un file che non è testo: crea un notebook usa-e-getta, ci mette il 
 indicizza il testo nell'archivio e pulisce il notebook. Funziona con PDF-immagine,
 scansioni, **audio** e qualunque file che NotebookLM sappia leggere. Un file già testuale
 (`.md`, `.txt`, `.markdown`, `.rst`, `.log`, `.csv`, `.json`, `.jsonl`) va invece
-**diretto** all'indexer, senza NotebookLM (#285); `--nlm` forza comunque il giro
+**diretto** all'indexer, senza NotebookLM (#285), e dalla 0.98.15 anche uno `.zip`
+(un bundle, un export: l'indexer lo riconosce dal contenuto); `--nlm` forza comunque il giro
 NotebookLM. `--project` dà l'etichetta (default: il nome del DB).
 
 Dalla 0.84 (P17) il testo è quello che NotebookLM ha indicizzato per la fonte, non la
@@ -939,7 +940,9 @@ scrivevano lo decide la forma del testo, ed è una stima.
 Un valore di `speaker` o di `voice` che non esiste è un **errore** (dalla 0.63.0), come
 per `campi`: prima rispondeva 0 righe, e «speaker='neo'» si leggeva «non l'ha mai detto».
 `voice` è **di chi è la voce** nel contenuto, una stima euristica (`own` ·
-`pasted_transcript` · `pasted_ai` · `character` · `mixed` · `unknown`), con la sua
+`pasted_transcript` · `pasted_ai` · `character` · `mixed` · `unknown`; il filtro accetta
+anche tre alias: `direct` = `own` con poca citazione, `quoted_share` < 0,2; `quoted` =
+soprattutto citato, `quoted_share` ≥ 0,5; `none` = mai classificata, che non è `unknown`), con la sua
 confidenza e le bandiere che la spiegano. Escono **popolate** da ogni percorso
 d'ingest.
 
@@ -955,7 +958,8 @@ answered»: la forma cambia con la versione di Claude Code) e i **rifiuti motiva
 («The user doesn't want to proceed with this tool use… the user said:» seguito dalle sue
 parole). Il riconoscimento è ancorato all'inizio del testo: la stessa frase dentro
 l'output di un `grep` resta `tool`. Un tool_result dentro una sidechain resta
-`mandato`, come prima.
+`sender='mandato'`, come prima, cioè `speaker='assistant'`: il filtro `speaker='tool'` non
+prende gli output dei comandi dei sub-agenti.
 
 I DB **già caricati** non vanno ri-ingeriti: la cura è una migrazione, perché il testo
 non cambia (`sender` e `speaker` non stanno nell'FTS né nei vettori, e l'indice

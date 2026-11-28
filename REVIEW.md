@@ -63,22 +63,25 @@ riscoprire il fatto.
   causa e cura, anche a costo di essere lungo. Non suggerire di accorciarli.
 - Le **docstring narrative** (con storia, date, «PERCHÉ ESISTE») sono lo stile del
   repo, non verbosità da ripulire.
-- I messaggi utente sono in **italiano** per scelta; il codice e gli identificatori in
-  inglese.
+- I messaggi utente sono in **italiano** per scelta, e così molti identificatori del
+  codice (`lucchetto_archivio`, `censisci`, `stato_indice`): non segnalarlo.
 - `features.yaml` è un **ledger con prova bidirezionale in CI**: ogni `verify` è una
   prova macchina (`path_exists`, `file_contains` con un pattern **regex**, `python_def`,
   `grep_count`, `mcp_tool`…), non una stringa libera. Una voce senza prova verificabile
   è un difetto.
 - Nei testi destinati a GitHub, «Chiude #N» in italiano NON chiude la issue: la parola
   che GitHub legge è `Closes`. Segnalalo se lo trovi in template o script.
-- L'update di produzione passa SOLO dalla unit systemd dedicata, mai da root nudo:
-  qualunque suggerimento di «basta lanciare X da root» è un difetto, non una semplificazione.
+- L'update di produzione gira SEMPRE come operatore non-root: a mano (`vps1777 update`),
+  dal timer o dal pulsante della pagina admin, mai da root nudo. Qualunque suggerimento di
+  «basta lanciare X da root» è un difetto, non una semplificazione.
 - Dentro i container `cap_drop: ALL` nega CAP_CHOWN anche a root: le riparazioni di
   ownership si fanno dal host sul mountpoint. Non proporre chown in-container.
 
 ## Cosa saltare
 
-- `docs/en/` — traduzioni generate, allineate da `tools/aggiorna-traduzioni.py`.
+- `docs/en/`, `README.md`, `CONTRIBUTING.md` — traduzioni scritte a mano (lo strumento
+  `tools/aggiorna-traduzioni.py` ne registra solo l'impronta): non rivederne lo stile, ma
+  **segnala** se dicono una cosa diversa dal sorgente italiano.
 - `releases/`, `backups/`, `var/`, `images.lock`, `uv.lock` (per i lock esiste
   `tools/lock-salti.py`).
 - Lo stile dei commenti e la lunghezza delle funzioni negli script di `tools/`:

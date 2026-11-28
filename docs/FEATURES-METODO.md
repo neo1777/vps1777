@@ -19,7 +19,7 @@ Il caso che ha fatto nascere tutto questo — **l'auto-update**:
    *(oggi sì: vedi «L'epilogo — il cerchio si è chiuso» in fondo).*
 3. Nessun documento mentiva: Watchtower *era* opt-in, come scritto. Ma **l'auto-update, come
    capacità, era svanito** — caduto nel buco fra «Watchtower via» e «timer mai fatto».
-4. Un reformat della VPS (~luglio) non ri-accese i profili opt-in. Nessuno se ne accorse per un mese.
+4. Un reformat della VPS (~luglio) non ri-accese i profili opt-in. Nessuno se ne accorse per due settimane.
 
 **Una decisione tracciata + un lavoro non tracciato = una feature che sparisce senza che un documento
 menta.** È il buco più insidioso, perché non c'è nulla di *sbagliato* da trovare: c'è solo qualcosa
@@ -152,7 +152,7 @@ migliore che il metodo tiene, non una postilla di comodo:
   diventerebbe rossa (ledger→realtà); se Watchtower rientrasse senza voce la CI lo pretenderebbe
   nel ledger (realtà→ledger). Il buco da cui questo doc è nato **non può più riaprirsi in silenzio.**
 
-Il buco durò un mese perché nessuna macchina guardava. Ora una macchina guarda. E questa sezione è
+Il buco durò due settimane perché nessuna macchina guardava. Ora una macchina guarda. E questa sezione è
 essa stessa un pezzo del metodo: **un doc che descrive un problema risolto deve dire che è risolto**,
 o invecchia in una bugia — la stessa freschezza (separa *origine* da *impatto*) che il ledger impone
 alle feature, applicata al doc che lo spiega.

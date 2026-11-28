@@ -14,7 +14,7 @@ Step-by-step sequence from an empty host to a running stack.
 
 | What | Version | Notes |
 |---|---|---|
-| Linux x86_64 (amd64) | any recent | Release images are published **for amd64 only**: on arm64 (Raspberry Pi, Ampere VPSes) the pull finds no image for the architecture. Debian 12 recommended (full shakedown on a virgin machine, 27/08/2026 — on Debian 13 with encrypted volumes the VPS was unstable, entry `H56`) / Ubuntu 24+ / Fedora / Arch |
+| Linux x86_64 (amd64) | any recent | Release images are published **for amd64 only**: on arm64 (Raspberry Pi, Ampere VPSes) the pull finds no image for the architecture. Debian 12 and 13 both tested with a full shakedown on a virgin machine (Debian 12 on 27/08/2026, Debian 13 on 23/11/2026: report in `docs/collaudi/`), with plain disks — Debian 13 with encrypted volumes, in August and on a single provider, was unstable (entry `H56`) / Ubuntu 24+ / Fedora / Arch |
 | Docker Engine | 24+ | with the `docker compose` plugin v2 |
 | python3 **+ bcrypt** | 3.10+ | only for `setup.sh` (computes the admin password hash). On Debian/Ubuntu `python3` is a package of its own: `sudo apt install python3 python3-bcrypt`. ⚠️ **`python3-pip` is NOT enough on Debian 12+ / Ubuntu 23.04+** — that is, on the very distro we recommend: there pip is already present and it is the *installation* that is forbidden (PEP 668), so `pip install bcrypt` fails. The right package is `python3-bcrypt` (Fedora: `sudo dnf install python3-bcrypt`). If `bcrypt` is already there, nothing else is needed — the preflight checks the capability, not the name |
 | RAM / disk | 4 GB / ~2 GB free | the project is sized for a 4 GB VPS; the images take ~2 GB |

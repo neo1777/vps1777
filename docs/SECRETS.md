@@ -221,7 +221,8 @@ vecchi) vedi [BACKUP-RESTORE.md](BACKUP-RESTORE.md#rotazione-della-chiave-age-h3
 - Container vede solo i propri `/run/secrets/<name>`, montati in sola lettura con i
   permessi e il proprietario del file sull'host (`600`, UID 1000)
 - **Log redatti** (v0.24.0): un filtro di logging (`app/logredact.py`) sostituisce
-  il `gateway_secret` con `***` in ogni riga del gateway *prima* che venga scritta (gli
+  il `gateway_secret` con `***` in ogni riga del gateway *prima* che venga scritta, e dalla
+  0.98.9 anche i gettoni dei link firmati (`?t=…`, `/carica/<gettone>`: `H101`) (gli
   altri secret non passano dai log; il token del bot lo maschera a parte il bot, con
   `app/registro.py`). Il `gateway_secret` vive nel PATH del proxy MCP (`/<SECRET>/<service>/mcp`) e
   finirebbe nella request-line dell'access-log di uvicorn: ora compare come

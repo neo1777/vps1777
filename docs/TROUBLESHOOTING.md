@@ -421,18 +421,19 @@ non va cancellato. Dentro c'è scritto l'ultimo che l'ha preso: `update` (anche 
 e bootstrap) o `check`, col pid e l'ora. Il controllo giornaliero (`vps1777 check`) prende lo
 stesso lock mentre gira, e accanto tiene `var/check.lock`: un update che lo trova lì lo
 aspetta fino a due minuti (dieci se è il giro rieseguito dalla CLI appena aggiornata), e se non basta esce con 75 e il messaggio «il controllo
-giornaliero sta ancora girando» (non c'è nessun update in corso: basta riprovare).
+giornaliero (vps1777 check) sta ancora girando» (non c'è nessun update in corso: basta riprovare).
 
 Diagnosi:
 ```bash
-vps1777 status                                                  # update_in_progress, se c'è
+vps1777 status                                                  # la riga «⚠ update in corso», se c'è
 journalctl -u vps1777-auto-update --no-pager | tail -30         # l'auto-update del timer
 journalctl -u vps1777-update --no-pager | tail -30              # quello del pulsante admin
 tail -20 onboarding/update_journal.ndjson                       # una riga per step, di ogni update
 ```
-`update_in_progress` in `vps1777 status` si accende solo dallo step 10 (il punto di
+La riga `⚠ update in corso` di `vps1777 status` (`update_in_progress` con `--json`) si
+accende solo dallo step 10 (il punto di
 non ritorno): un update ancora nei primi step tiene il lock ma lì non compare. E se
-l'update è morto dopo lo step 10, `update_in_progress` resta scritto anche senza
+l'update è morto dopo lo step 10, resta scritta anche senza
 lock: è il segno di un update interrotto a metà, non di uno in corso. Quando nessun
 processo è attivo, riprova. Dettagli in [UPDATE.md](UPDATE.md).
 

@@ -3,33 +3,33 @@
   "traduzioni": {
     "README.md": {
       "sorgente": "README.it.md",
-      "sorgente_sha256": "f75c1151d1f46735a84be1d1e72485f0ac26d92abd6484991d5e29ec7c12a1a5",
-      "traduzione_sha256": "78cbeadaf980cb4aca3a72739a96434b9df7b46b379da0324788b5fa3910181d"
+      "sorgente_sha256": "d4d886d65c1e4d0d4b54ffd2c4fc18e9c4039b626cbcf65c4b7df940e76afd58",
+      "traduzione_sha256": "a86e9a91772433915d87372864c63b28cab3f5e5169580232b981e1463a02953"
     },
     "CONTRIBUTING.md": {
       "sorgente": "CONTRIBUTING.it.md",
-      "sorgente_sha256": "e2283af1a99049b215dedbf1ccda617e1365e3deac59a0ed736d95e15f4e533e",
-      "traduzione_sha256": "e195d1a956fc0a9bbdc5b0588540fe7ac75bb2d0a526d6696c2cbb846eb943ea"
+      "sorgente_sha256": "a2c77ea40f1beeae76be071db827754b24edf1bf93ec1a6fc821c4cf31266f1c",
+      "traduzione_sha256": "213c36bb6e8f333bb05f2e2b94d1c03f7ff456046ccf9912ddaaaf0f1e142821"
     },
     "docs/en/ARCHITECTURE.md": {
       "sorgente": "docs/ARCHITECTURE.md",
-      "sorgente_sha256": "52fa53f8fa878e66a03db83536582b1d85399f155e94f9e2ecf94969eb2fa3ec",
-      "traduzione_sha256": "84d2e824985091b8ca9cc05fbc27ad0750f0593171f2793d76f69e936d88b555"
+      "sorgente_sha256": "74d27a6d2f241bfee04d4b336042fd5d9c32147e66c0b6dd0f59a5abe04aae2d",
+      "traduzione_sha256": "17428c899312a4908bf4cd5100ee6b49486e40279deab738a76311eac3c2fa69"
     },
     "docs/en/ARCHIVE.md": {
       "sorgente": "docs/ARCHIVE.md",
-      "sorgente_sha256": "c17f9ef970b16eae3a59212c0dde2c1020d008f9157852edfb143fb2d92ed1c5",
-      "traduzione_sha256": "0194722d42b31b300bf4c5ddc73bdc8e21f2fb2f1242cdeadfc5edb6a2a1d992"
+      "sorgente_sha256": "70125ad1ba7b9eb55a2984d2d8fa440d041affc766ac657e179a39d6ddcfeb6d",
+      "traduzione_sha256": "aa9a7f9d574b15b82db1355dd18cc7d73d2e8b4011cbf319b34b31ad5d04d21d"
     },
     "docs/en/INSTALL.md": {
       "sorgente": "docs/INSTALL.md",
-      "sorgente_sha256": "2e8ee42f2986d3c52eba2d97290e468e6a83cf01118f3ae66d05853ec14043e3",
-      "traduzione_sha256": "0baee13e632f2fa78e4dcee1274e362c38ec8fdcdc37e07022d8470ac0198404"
+      "sorgente_sha256": "ac954967178b6233c2f304b9a514317a4904f16e432a24efd151efce6d81664b",
+      "traduzione_sha256": "28bebe04702d302c7f2d0272b3e06adb309b3dbd09280034559b76d2ba466f14"
     },
     "docs/en/UPDATE.md": {
       "sorgente": "docs/UPDATE.md",
-      "sorgente_sha256": "7a9ce59873e85b4eaf211886c94ef3d6f1d537480fdd27b3c091531c8c52cacf",
-      "traduzione_sha256": "01db72b9bbab38e39eae0e7aa33e5d322c1dca05d10440b390c0761471f075ae"
+      "sorgente_sha256": "003a68caa196a8d01c184d8fa5f672affc1a1d0c8e57782c2ebe30fd9490e573",
+      "traduzione_sha256": "45f4f1ca40cddfe927ff78946f7dedd4dd72b07c062255091e1e13a8c85f7351"
     },
     "docs/en/BACKUP-RESTORE.md": {
       "sorgente": "docs/BACKUP-RESTORE.md",
@@ -38,8 +38,8 @@
     },
     "docs/en/CLI.md": {
       "sorgente": "docs/CLI.md",
-      "sorgente_sha256": "71aa695af416f7059b6da8ad8ea5a273f260b4af7b461dafe7963ae9d5415480",
-      "traduzione_sha256": "5620bd95da9a8ed230f1c770e268ea8515c9398cf583d41c583709259efe78dc"
+      "sorgente_sha256": "584512ce0e8299848a631a66f912e44acd3037f508a6799ec1171348cb542b3b",
+      "traduzione_sha256": "557c9dc86414e670ff89760bc071dcb16d08aa7ac6787a9afcda53264e08c083"
     },
     "docs/en/MEMORIA-1777.md": {
       "sorgente": "docs/MEMORIA-1777.md",
@@ -48,13 +48,13 @@
     },
     "docs/en/RICERCA-IBRIDA.md": {
       "sorgente": "docs/RICERCA-IBRIDA.md",
-      "sorgente_sha256": "5ee8987ca5a7526692998b4280b512ebe018d31887677f5e07d0eb112504d07a",
-      "traduzione_sha256": "bd78291f9c7ba02cd9c1d3466bb0b8c200a29d0502c3008c6c90830cac85610d"
+      "sorgente_sha256": "ac556e4986e33d81ec1c9641fde53347bd721eb5bc53b5c1aeb073eeed0c0ffe",
+      "traduzione_sha256": "75e72c9ad9b3005a7905410a7016a30180310fbf5add710b22dc39fcd93d3e56"
     },
     "docs/en/PRIMI-15-MINUTI.md": {
       "sorgente": "docs/PRIMI-15-MINUTI.md",
-      "sorgente_sha256": "950d2d92b45d2b6a4dfe42f88c37d874989ac07a1d9741594974a3a2e864c6cd",
-      "traduzione_sha256": "c68019b6b2d3660e5418a8397c53ed17db29a77b37b2a98dd8b079c5f77fe5bc"
+      "sorgente_sha256": "0b9b04219b438fcfa58b6b88a172b08190fdeaa0942dda53362488e117c05627",
+      "traduzione_sha256": "9c9261583b9e4488ac1b37754ba38d7a589dfafd801d022642f1b2e00e0ef526"
     }
   },
   "solo_italiano": {

@@ -95,7 +95,9 @@ ricerca sarebbe passata da 0,2 ms a **310 ms**: non 1,75x, **millecinquecento vo
 🔴 **E il costo si moltiplica per il numero di DB — rilievo di b82df434, verificato.**
 `_open()` sta **dentro il loop** `for name in _targets(db)` (in `search()` e negli altri
 tool che attraversano i DB), e `_targets("")` restituisce **tutti** i database (ramo
-`if not db`). Una ricerca senza filtro apre quindi **una connessione per DB**:
+`if not db`). Una ricerca senza filtro apre quindi **una connessione per DB**
+*(così al 16/08; dal 05/10 `search` cicla su `_perimetro()`, che senza `db` prende solo i DB
+primari e i non dichiarati: il moltiplicatore è «i DB nel perimetro», non più tutti)*:
 
 ```
   3 DB oggi   →  3 × 299 ms  ≈  **0,9 s per ricerca**, solo per derivare le chiavi
