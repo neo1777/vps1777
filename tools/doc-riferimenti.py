@@ -97,6 +97,22 @@ def _git(*args: str) -> list[str]:
     return out.stdout.split()
 
 
+def _classe_del_riferimento(p: str, f: str, tracciati: set[str],
+                            per_nome: dict[str, list[str]]) -> str:
+    """Che cosa è il percorso `p` citato nel documento `f`: `assoluti`, `runtime`, `esatti`
+    (tracciato, dalla radice o accanto al documento), `imprecisi` (esiste un file con quel nome,
+    altrove), `introvabili`, oppure `attesi` (introvabile ma previsto: non si conta)."""
+    if p.startswith("/"):
+        return "assoluti"
+    if RUNTIME.search(p):
+        return "runtime"
+    if p in tracciati or os.path.join(os.path.dirname(f), p) in tracciati:
+        return "esatti"
+    if os.path.basename(p) in per_nome:
+        return "imprecisi"
+    return "attesi" if p in ATTESI else "introvabili"
+
+
 def analizza(iniettato: tuple[str, str] | None = None):
     tracciati = set(_git("ls-files"))
     per_nome: dict[str, list[str]] = {}
@@ -117,16 +133,12 @@ def analizza(iniettato: tuple[str, str] | None = None):
             testo += iniettato[1]
         for m in RIF.finditer(testo):
             p = m.group(1)
-            if p.startswith("/"):
-                conteggi["assoluti"] += 1
-            elif RUNTIME.search(p):
-                conteggi["runtime"] += 1
-            elif p in tracciati or os.path.join(os.path.dirname(f), p) in tracciati:
-                conteggi["esatti"] += 1
-            elif os.path.basename(p) in per_nome:
-                conteggi["imprecisi"] += 1
+            classe = _classe_del_riferimento(p, f, tracciati, per_nome)
+            if classe in conteggi:
+                conteggi[classe] += 1
+            if classe == "imprecisi":
                 imprecisi.setdefault(p, set()).add(f)
-            elif p not in ATTESI:
+            elif classe == "introvabili":
                 introvabili.setdefault(p, set()).add(f)
     return conteggi, imprecisi, introvabili, len(vivi)
 

@@ -4,6 +4,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Cambiato
+- `analizza` di `tools/doc-riferimenti.py` (il presidio dei file citati nei documenti) cede la
+  classificazione di un riferimento (`_classe_del_riferimento`). Complessità da 11 a sotto 10 (QUA-04).
+  Comportamento identico: 251 esecuzioni sul repo vero con testi iniettati, zero differenze, dieci
+  mutazioni viste. Sette prove nuove, una per classe di riferimento, verdi anche sul codice di prima.
+
 ## [0.98.27] — 2026-11-28
 
 ### Corretto
