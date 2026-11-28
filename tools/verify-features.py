@@ -531,7 +531,7 @@ def _schema_voce(e: dict, ids: set, hard_fail: list[str]) -> None:
                          "allo storico (perché/quando fu deciso?)")
     # CHE COSA C'È AL POSTO SUO (28/11/2026, rilievo di Arianna): una voce `opt-in` o
     # `removed` non è accesa per chi installa. Watchtower fu declassato a «opt-in, non
-    # supportato» senza dire che cosa aggiornava la macchina al posto suo, e per un mese
+    # supportato» senza dire che cosa aggiornava la macchina al posto suo, e per due settimane
     # niente la aggiornò. La `decisione` dice perché; `al_posto_suo` dice che cosa copre
     # quel bisogno per chi non la attiva, oppure «niente: è un di più» detto in chiaro.
     # ⚠️ È testo libero: la macchina obbliga a DIRLO, non può sapere se è vero. Che sia vero
