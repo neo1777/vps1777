@@ -4,6 +4,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Cambiato
+- `censisci` del servizio nb1777 (il censimento dei notebook e l'export) cede la voce di una fonte
+  (`_fonte_censita`). Complessità da 11 a sotto 10 (QUA-04). Comportamento identico: 3.000 scenari a
+  confronto fra i due codici su ritorno, eccezioni e file scritto, zero differenze, sette mutazioni viste.
+
 ### Documentazione
 - Tutti i documenti riletti contro il codice (28/11, sei lettori in sola lettura, ogni rilievo verificato
   prima della cura): 40 correzioni in 25 file, in italiano e in inglese. Le più utili per chi usa il sistema:
