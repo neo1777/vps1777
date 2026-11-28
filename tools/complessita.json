@@ -78,10 +78,6 @@
    "complessita": 11,
    "stato": "da-esaminare"
   },
-  "tools/doc-riferimenti.py::analizza": {
-   "complessita": 11,
-   "stato": "da-esaminare"
-  },
   "tools/gate-locale.py::autoprova": {
    "complessita": 11,
    "stato": "da-esaminare"
