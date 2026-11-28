@@ -4,6 +4,13 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Cambiato
+- `cmd_status` (`vps1777 status`) è spezzata in tre: lo stato messo insieme, ciò che l'ultimo check ha
+  scritto per la pagina (`_status_dell_ultimo_check`) e le righe per una persona (`_status_stampa`).
+  Complessità da 11 a sotto 10 (QUA-04). Comportamento identico: 6.000 scenari a confronto su codice
+  d'uscita, eccezioni e testo stampato, zero differenze, tredici mutazioni viste. Dieci prove nuove di
+  ciò che il comando dice, verdi anche sul codice di prima.
+
 ## [0.98.27] — 2026-11-28
 
 ### Corretto
