@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.29] — 2026-11-28
+
 ### Cambiato
 - `censisci` del servizio nb1777 (il censimento dei notebook e l'export) cede la voce di una fonte
   (`_fonte_censita`). Complessità da 11 a sotto 10 (QUA-04). Comportamento identico: 3.000 scenari a
