@@ -15,6 +15,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   Dichiarato il limite che resta: a quale giro appartenga un rilievo nato dopo la campagna lo dice solo la
   prosa. Sedici prove nuove.
 
+### Cambiato
+- `conta` di `tools/fatti-nei-doc.py` (il presidio dei numeri scritti nei documenti) è spezzata in quattro: le
+  immagini pubblicate e le tre fonti che devono dire lo stesso (`_immagini_pubblicate`), la tabella di
+  REVIEW.md (`_tabella_di_review`), le famiglie dei tool in NB1777.md (`_famiglie_di_nb1777`). Complessità da
+  12 a sotto 10 (QUA-04). Comportamento identico, a confronto su repo minimi variati.
+
 ## [0.98.26] — 2026-11-28
 
 ### Corretto

@@ -46,10 +46,6 @@
    "complessita": 12,
    "stato": "da-esaminare"
   },
-  "tools/fatti-nei-doc.py::conta": {
-   "complessita": 12,
-   "stato": "da-esaminare"
-  },
   "tools/vps1777.py::cmd_rollback": {
    "complessita": 11,
    "stato": "da-esaminare"
