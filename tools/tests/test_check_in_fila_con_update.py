@@ -273,13 +273,17 @@ def test_il_giro_rieseguito_dalla_cli_nuova_aspetta_il_check_piu_a_lungo(tmp_pat
 
 
 def test_anche_il_giro_rieseguito_alla_fine_si_arrende(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(v, "LOCK_ATTESA_CHECK_S", 0.1)
+    monkeypatch.setattr(v, "LOCK_ATTESA_CHECK_S", 0.6)
     monkeypatch.setattr(v, "LOCK_GIRI_DOPO_REEXEC", 2)
     del_check = v._lock_del_check(tmp_path)
     with pytest.raises(SystemExit) as e:
         v._update_lock(tmp_path, SimpleNamespace(from_intent=None, skip_self_update=True))
     assert e.value.code == v.ESITO_LOCK_OCCUPATO
-    assert "controllo giornaliero" in capsys.readouterr().err
+    detto = capsys.readouterr().err
+    assert "controllo giornaliero" in detto
+    # il messaggio dice i secondi aspettati DAVVERO (due giri da 0,6: misurati, arrotondati),
+    # non quelli di un giro solo
+    assert "dopo 1 secondi" in detto, detto
     del_check.close()
 
 

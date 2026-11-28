@@ -1693,7 +1693,6 @@ def _riga_delta(r: sqlite3.Row) -> dict[str, Any]:
             "snippet": testo[:200] + ("…" if len(testo) > 200 else "")}
 
 
-@_serializzata
 class _ContoDelta:
     """I conti di un delta mentre si scorre: i totali, quelli per progetto, e gli esempi più recenti
     di ogni tipo. Era lo stato locale di `delta`, con la chiusura `conta` che lo aggiornava."""
@@ -1765,6 +1764,7 @@ def _delta_note(out: dict[str, Any], parziale: bool, arrivato_a: str, piu_piccol
         out["nota"] = " ".join(note)
 
 
+@_serializzata
 def delta(vecchio: str, nuovo: str, *, limit: int = DELTA_ESEMPI,
           project: str = "") -> dict[str, Any]:
     """Il confronto per uuid fra due DB: righe sparite, nuove e col testo cambiato,

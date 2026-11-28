@@ -346,6 +346,11 @@ services:
       GATEWAY_PUBLIC_BASE: ${PUBLIC_BASE:-}
       # Ogni quante ore la sonda viva prova la sessione Google (docs/NB1777.md §4); 0 = spenta.
       NB1777_SONDA_ORE: ${NB1777_SONDA_ORE:-4}
+      # Quanto restano gli artefatti e quanto possono pesare in tutto (docs/NB1777.md §3). Il
+      # codice le leggeva, ma da qui non arrivavano: metterle nel `.env` non cambiava niente
+      # (rilettura del 28/11/2026).
+      NLM_ARTIFACTS_GIORNI: ${NLM_ARTIFACTS_GIORNI:-30}
+      NLM_ARTIFACTS_MAX_MB: ${NLM_ARTIFACTS_MAX_MB:-5000}
       FASTMCP_STATELESS_HTTP: "true"
       # Segreto condiviso per gli endpoint INTERNI /internal/nlm/* (H6): solo
       # gateway e bot, che lo hanno, possono chiedere lo stato o installare il

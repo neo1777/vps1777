@@ -176,7 +176,7 @@ def apri_modello(model_dir: Path, *, thread: int = 2) -> tuple[Any, Any]:
             f"Modello di embedding assente: mancano {', '.join(mancanti)}.\n"
             f"La ricerca ibrida ha bisogno di {MODELLO_ATTESO} esportato in ONNX "
             f"(model.onnx + tokenizer.json) in {model_dir}.\n"
-            "Si genera sul PC e si copia sul volume dell'archivio "
+            "Si scarica sulla VPS con `vps1777 indice-modello` "
             "(vedi docs/RICERCA-IBRIDA.md). Nel frattempo `search` (FTS5) "
             "funziona normalmente: nessun'altra capacità è compromessa."
         )
