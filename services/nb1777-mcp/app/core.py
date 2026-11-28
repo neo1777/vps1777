@@ -619,6 +619,24 @@ def source_describe(source_id: str) -> dict:
 # 2 h 53 min. `censisci` fa lo stesso dentro nb1777, come lavoro lungo (P6), e scrive un file
 # JSON nella cartella degli artefatti, che si scarica col link firmato (P15). Un errore su
 # una fonte si scrive nella fonte e si conta: non ferma il resto.
+def _fonte_censita(nb_id: str, f: dict, descrizioni: bool, contenuti: bool) -> dict:
+    """Una fonte nel censimento: i suoi dati e, se chiesti, contenuto e descrizione. Un errore
+    di nlm resta scritto nella voce (`errore`) e non ferma il giro; la sessione scaduta sì."""
+    sid = _source_id_of(f)
+    fonte = {"id": sid, "title": f.get("title"), "type": f.get("type"),
+             "url": f.get("url")}
+    try:
+        if contenuti and sid:
+            fonte["contenuto"] = source_get_content(nb_id, sid)
+        if descrizioni and sid:
+            fonte["descrizione"] = source_describe(sid)
+    except NLMAuthError:
+        raise
+    except NLMError as e:
+        fonte["errore"] = str(e)[:300]
+    return fonte
+
+
 def censisci(notebook_ids: Optional[list[str]], *, descrizioni: bool = False,
              contenuti: bool = False) -> dict:
     """notebook_ids None = tutti. Ritorna {name, bytes, notebooks, fonti, errori}."""
@@ -643,19 +661,8 @@ def censisci(notebook_ids: Optional[list[str]], *, descrizioni: bool = False,
         for f in fonti:
             if not isinstance(f, dict):
                 continue
-            sid = _source_id_of(f)
-            fonte = {"id": sid, "title": f.get("title"), "type": f.get("type"),
-                     "url": f.get("url")}
-            try:
-                if contenuti and sid:
-                    fonte["contenuto"] = source_get_content(nb["id"], sid)
-                if descrizioni and sid:
-                    fonte["descrizione"] = source_describe(sid)
-            except NLMAuthError:
-                raise
-            except NLMError as e:
-                fonte["errore"] = str(e)[:300]
-                errori += 1
+            fonte = _fonte_censita(nb["id"], f, descrizioni, contenuti)
+            errori += "errore" in fonte
             voce["sources"].append(fonte)
             n_fonti += 1
         uscita.append(voce)
