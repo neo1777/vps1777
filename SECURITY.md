@@ -641,6 +641,9 @@ giornaliero, invece, un falso allarme costa un avviso e non un ripristino. Dal
 `v0.43.4` il bundle di rilascio porta con sé `tools/prove-empiriche/`, quindi sulla
 macchina le prove vanno solo lanciate, non più copiate a mano — e il primo collaudo
 completo sul sistema in esercizio (27/08/2026) le ha viste 8 verdi su 8 eseguibili.
+**Resta parziale**: fra due giri del controllo giornaliero un servizio irraggiungibile da
+fuori resta invisibile, fino a 24 ore. Una sonda continua verso Internet si può fare; non
+è decisa.
 
 `H52` non l'abbiamo trovato noi: l'ha nominato l'analisi esterna del round-7. Le garanzie di irrobustimento dei servizi di sistema erano certificate
 **leggendo una stringa nel file di configurazione**, non chiedendo al sistema che
@@ -955,7 +958,7 @@ a ogni giro** invece di lasciarlo dedurre, che è tutto quello che poteva fare.
 📌 E su `H60`, «chiuso» significa **il controllo**, non il dato: l'indirizzo resta nella
 storia del repo e nelle tre versioni, per decisione del proprietario.
 
-Gli altri **7 parziali** non sono lavoro a metà: sono **scelte** o **rinvii dichiarati**, con
+Gli altri **8 parziali** non sono lavoro a metà: sono **scelte** o **rinvii dichiarati**, con
 il loro *perché* nel registro:
 
 - **Scelte deliberate** (resteranno tali): il *contatore globale* di `H4` (auto-lockout
@@ -973,6 +976,9 @@ il loro *perché* nel registro:
   i servizi girano come uid 1000 fisso e altrimenti non partirebbero. Sulle macchine con
   l'operatore a uid 1000 (una VPS vuota) non cambia niente. Si toglie quando i servizi
   gireranno col numero dell'operatore.
+- **Parziale per come è fatta l'immagine** (`H82`): il container dei backup resta root, col
+  rootfs scrivibile e una rete che esce su Internet, perché a ogni avvio installa i suoi
+  strumenti. Toglierli vuol dire costruire un'immagine di backup del progetto.
 - E, fuori dai parziali, un **rischio accettato con data di revisione**: l'approvazione
   manuale dei rilasci in `H24`. Con un solo account non sarebbe un confine; il rischio che copriva lo copre la
   **quarantena di 48 ore** dell'auto-update (postilla sotto).
@@ -1072,9 +1078,10 @@ datate, scritte perché chi adotta il progetto le trovi qui e non le scopra.
   rete fra la macchina e GitHub potrebbe continuare a servirle una release vecchia e autentica (un
   «congelamento»). Per questo un workflow firma ogni settimana un canale che dice «l'ultima stabile
   è la X» e scade dopo 45 giorni; l'aggiornamento automatico, se il canale è scaduto, assente o con
-  una firma che non torna, si ferma e avvisa (`docs/UPDATE.md`, «Il canale firmato»). Restano due
-  limiti: l'aggiornamento a mano non guarda il canale, e un congelamento più corto della vita del
-  canale (fino a 45 giorni) non si vede. È l'idea del «timestamp» di TUF ridotta a un file: non c'è
+  una firma che non torna, si ferma e avvisa (`docs/UPDATE.md`, «Il canale firmato»). Restano tre
+  limiti: l'aggiornamento a mano non guarda il canale; nemmeno l'automatico lo guarda se la
+  macchina segue le prerelease (`VPS1777_RELEASE_CHANNEL=prerelease`); e un congelamento più
+  corto della vita del canale (fino a 45 giorni) non si vede. È l'idea del «timestamp» di TUF ridotta a un file: non c'è
   rotazione né revoca di chiavi.
 
 ## Postilla — l'hardening che faremo al 100% più avanti

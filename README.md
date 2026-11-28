@@ -101,8 +101,9 @@ the end you see the **public URL, the admin password and the connectors** to pas
 into claude.ai. Details: [installer/README.md](installer/README.md) (Italian).
 
 > **Truly cross-OS**: the engine is pure Python (paramiko over SSH) — it runs on
-> **native Windows**, Mac and Linux, no bash, no WSL. Credentials never leave your PC
-> (bound to `127.0.0.1`). The deploy **survives a page refresh**.
+> **native Windows**, Mac and Linux, no bash, no WSL. The page listens on `127.0.0.1` only;
+> credentials go where they are needed (the VPS, Tailscale, Telegram): where each piece of
+> data goes is written in [installer/README.md](installer/README.md). The deploy **survives a page refresh**.
 
 ### 🚀 CLI — one command from your PC
 
@@ -122,7 +123,7 @@ URL and the connectors.
 ```bash
 # setup.sh prerequisites: Docker Engine + Compose v2, which setup.sh does NOT install
 # (https://docs.docker.com/engine/install/), plus:
-sudo apt install git python3 python3-bcrypt         # NOT python3-pip: PEP 668
+sudo apt install git curl python3 python3-bcrypt    # NOT python3-pip: PEP 668
 git clone https://github.com/neo1777/vps1777.git && cd vps1777
 ./setup.sh                                          # interactive wizard
 # if you answered "no" to "Proceed now?", run the command setup.sh prints; with the

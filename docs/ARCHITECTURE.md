@@ -53,7 +53,7 @@ Tre reti base, tre ruoli distinti (H25):
 
 | Volume | Path container | Contenuto |
 |---|---|---|
-| `gateway-data` | `/var/lib/gateway` | audit log, audit.jsonl |
+| `gateway-data` | `/var/lib/gateway` | `audit.jsonl` (l'audit log), i client OAuth registrati (`oauth_clients.json`), le liste di revoca dei token e delle sessioni admin (`oauth_revoked.json`, `admin_revoked.json`), la coda degli avvisi (`notifiche.json`): perdere il volume cancella i connettori registrati e le revoche |
 | `archive-data` | `/var/lib/archive` | `data/` (sources) + `db/` (SQLite FTS5: i messaggi e, dai bundle di Recupero Sessioni, le tabelle `sessioni`/`archi`/`memorie` — vedi [ARCHIVE.md](ARCHIVE.md)) + `models/` e gli indici `<db>.vec.db` della ricerca per senso ([RICERCA-IBRIDA.md](RICERCA-IBRIDA.md)). Lo scrivono il job `ingest` (i DB indicizzati, dalla 0.84: il gateway gli passa i file in `coda/`), il gateway (i `.db` drop-in, che mette direttamente in `db/`, le cancellazioni e le schede `description`/`ruolo` inoltrate da archive-mcp) e il job `indice-notturno` (gli indici); `archive-mcp` lo monta in sola lettura |
 | `nlm-auth` | `/var/lib/nlm` | profilo NotebookLM `profiles/default/` + `AUTH_PENDING.flag` |
 | `nlm-artifacts` | `/var/lib/nlm-artifacts` | gli artefatti Studio scaricati da nb1777-mcp e i file in transito di `archive-ingest` e dei link di caricamento `/carica`. Niente segreti |
@@ -214,7 +214,7 @@ registro che la CI verifica.
 - Servizi dello stack non-root, `cap_drop: ALL`, `no-new-privileges`. Gli overlay
   operativi fanno eccezione e lo dichiarano: `backup` resta root (lo vogliono `apk add` e crond) ma con
   `no-new-privileges`, `cap_drop: ALL` e tre sole capability riaggiunte (`DAC_OVERRIDE`, `SETUID`,
-  `SETGID`: H82); `watchtower`, che girava senza queste opzioni, è stato tolto nella 0.67.0; `portainer` ha solo `no-new-privileges` (e il socket Docker: è
+  `SETGID`: H82); `watchtower`, che girava senza queste opzioni, è stato tolto nella 0.67.0; `caddy` (se scegli quell'ingresso) gira come root con `cap_drop: ALL` e la sola `NET_BIND_SERVICE` riaggiunta, più `DAC_OVERRIDE` con `caddy-dns01`; `portainer` ha solo `no-new-privileges` (e il socket Docker: è
   accesso root all'host, per questo è un profilo opt-in su loopback).
 - Gateway **senza** `docker.sock`; dell'host vede solo la cartella `onboarding/`
   (bind-mount, dove passano intent e stato dell'update). Vede i
@@ -246,7 +246,7 @@ quella versione, non lo stato di oggi (per quello, la tabella dopo e SECURITY.md
 
 | Versione | Hardening |
 |---|---|
-| v0.40.x | Il gateway **perde l'uscita Internet** (H50, misurata sul vivo); il gateway non monta più il token del bot (H54, chiuso del tutto con la #61); nessun servizio pubblica porte in `compose.yaml` (H48); Portainer solo su loopback e opt-in (H47); hardening dell'host in tutti e tre gli installer (H45); ritenzione dei backup contata in giorni (H57-H59). |
+| v0.40.x | Col profilo Tailscale il gateway **perde l'uscita Internet** (H50, misurata sul vivo; resta parziale: con Caddy e Cloudflared sta su `ingress` e può ancora uscire); il gateway non monta più il token del bot (H54, chiuso del tutto con la #61); nessun servizio pubblica porte in `compose.yaml` (H48); Portainer solo su loopback e opt-in (H47); hardening dell'host in tutti e tre gli installer (H45); ritenzione dei backup contata in giorni (H57-H59). |
 | v0.43.1 | Quattro garanzie vere ma non presidiate diventano test (action pinnate a SHA H65, immagini di terzi a digest H66, gateway senza Docker H67, segreti solo come file H68); l'anagrafica dell'account esce redatta dai tool dell'archivio (H64). |
 | v0.58.0 | Rootfs `read_only` anche su nb1777-mcp: ora su **tutti** i servizi (H43); **quarantena di 48 ore** dell'auto-update; H24 (protezione dei tag) diventa **rischio accettato** fino al 27/12/2026. |
 | v0.59.0 | I **digest** delle immagini nel `.env` e nel compose (H22, parziale: un'installazione nuova li ha dal primo update). |

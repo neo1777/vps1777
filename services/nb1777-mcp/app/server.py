@@ -66,10 +66,11 @@ ISTRUZIONI_ERRORI = (
     "ERRORI — ogni errore di un tool di nb1777 comincia con un codice fra quadre: "
     "[auth_assente] (nessun profilo Google sulla VPS: va caricato da /admin/nlm), "
     "[auth_scaduta] (la sessione Google è scaduta: stesso rimedio), [rete], [timeout], "
-    "[quota] (la quota di Gemini Notebook è finita: usage_get), [argomento] (un id, un "
-    "gettone o un valore sbagliato, anche rifiutato prima di chiamare NotebookLM: "
-    "correggilo e riprova), [nlm] (un errore della CLI nlm), [interno]. Su [auth_*] e "
-    "[quota] riprovare non serve.")
+    "[quota] (la quota di Gemini Notebook è finita: usage_get), [argomento] (un gettone "
+    "o un valore che nb1777 rifiuta da sé, prima di chiamare NotebookLM: correggilo e "
+    "riprova), [nlm] (un errore della CLI nlm, anche un id che NotebookLM non conosce), "
+    "[interno]. Su [auth_*] e [quota] riprovare non serve. Un argomento che lo schema "
+    "rifiuta (mancante, o del tipo sbagliato) esce senza codice.")
 
 
 class AuthAssente(RuntimeError):

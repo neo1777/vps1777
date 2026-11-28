@@ -22,8 +22,9 @@
   con quali volumi e reti.
 - **healthy** — il container risponde al proprio controllo di salute; `docker ps`
   lo mostra accanto allo stato.
-- **Unit systemd** — un servizio del sistema operativo dell'host. L'update gira
-  dentro una unit (`vps1777-auto-update.service`) come utente non-root.
+- **Unit systemd** — un servizio del sistema operativo dell'host. L'update automatico e
+  quello del pulsante girano dentro una unit (`vps1777-auto-update.service`,
+  `vps1777-update.service`); quello a mano nel terminale. Sempre come utente non-root.
 
 ## Versioni e rilasci
 

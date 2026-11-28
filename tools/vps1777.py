@@ -5811,7 +5811,8 @@ def cmd_archive_retag(repo: Path, args) -> int:
 # per ciò che testo non è (PDF-immagine, scansioni, audio).
 _TESTO_EXTS = {".md", ".txt", ".markdown", ".rst", ".log", ".csv", ".json", ".jsonl"}
 # Uno .zip va diretto all'indexer anche lui (25/11/2026): l'indexer riconosce dal contenuto
-# un export di claude.ai, un bundle di Recupero Sessioni o un export di Roo/Cline. Prima
+# un export di claude.ai, un bundle di Recupero Sessioni, un export di Telegram, o lo prende
+# come zip di documenti (le conversazioni di Roo e Cline arrivano dentro un bundle). Prima
 # finiva sul giro di NotebookLM, che lo rifiuta sempre («Unsupported file type: .zip»),
 # dopo aver provato a mandarlo a Google: un bundle non si poteva caricare dalla CLI.
 _DIRETTI_EXTS = _TESTO_EXTS | {".zip"}

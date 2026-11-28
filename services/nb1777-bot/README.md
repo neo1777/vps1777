@@ -9,7 +9,7 @@ Bot Telegram owner-only: apre il pannello (la Mini App) e recapita i promemoria 
 |---|---|---|
 | `TELEGRAM_BOT_TOKEN_FILE` | — (in `compose.yaml` `/run/secrets/telegram_bot_token`) | path al file con il token di BotFather (in dev: `TELEGRAM_BOT_TOKEN`) |
 | `TELEGRAM_OWNER_ID` | (none) | il TUO Telegram numeric ID |
-| `GATEWAY_PUBLIC_BASE` | (none; in `compose.yaml` viene da `PUBLIC_BASE`) | URL pubblico del gateway: il bottone della Mini App (`<base>/app`, solo se https) e il link `/admin/nlm` |
+| `GATEWAY_PUBLIC_BASE` | (none; in `compose.yaml` è `PUBLIC_BASE`, o `http://gateway:8080` se manca: un indirizzo interno, il link che il bot scrive non si apre dal browser) | URL pubblico del gateway: il bottone della Mini App (`<base>/app`, solo se https) e il link `/admin/nlm` |
 | `NLM_INTERNAL_BASE` | `http://nb1777-mcp:8003` | dove chiedere lo stato dell'auth, le notifiche e l'ack (`/internal/*`); il bot non monta i cookie di Google: li tiene solo nb1777-mcp |
 | `GATEWAY_SECRET_FILE` | — (in `compose.yaml` `/run/secrets/gateway_secret`) | segreto condiviso per gli `/internal/*` di nb1777-mcp: senza, stato dell'auth, notifiche e ack falliscono |
 | `GATEWAY_INTERNAL_BASE` | `http://gateway:8080` | la coda degli avvisi del gateway (un connettore appena autorizzato); vuoto = non la si legge |

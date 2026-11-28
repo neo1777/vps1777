@@ -44,7 +44,7 @@ to get you to try: it is the piece that costs a VPS.
 ### 1 · Prerequisites — `~12 seconds`
 
 ```bash
-sudo apt install -y git python3 python3-bcrypt
+sudo apt install -y git curl python3 python3-bcrypt
 ```
 
 `setup.sh` uses `bcrypt` to compute the hash of your admin password. On Debian 12 and

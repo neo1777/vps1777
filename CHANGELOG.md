@@ -24,6 +24,29 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   - L'installer grafico diceva «le credenziali non lasciano il tuo PC», che `installer/README.md` smentisce
     di proposito: vanno alla VPS, a Tailscale e a Telegram. Ora la pagina e il sorgente dicono la stessa cosa.
 
+### Documentazione
+- Tutti i documenti riletti contro il codice (28/11, sei lettori in sola lettura, ogni rilievo verificato
+  prima della cura): 40 correzioni in 25 file, in italiano e in inglese. Le più utili per chi usa il sistema:
+  - `rollback --with-data` ripristina lo snapshot **più recente**, che dopo un tentativo di update fallito
+    non è quello dell'update da annullare: ora è scritto, con come guardare quale sarà.
+  - Il click del pulsante «Aggiorna» può perdersi nel giro rieseguito dalla CLI nuova; `vps1777 status`
+    scrive `⚠ update in corso`, non `update_in_progress`; la unit dell'auto-update la avvia root, non
+    l'operatore.
+  - `secrets/README.md` descriveva un rollback che non avviene più: l'update si ferma prima, al controllo
+    dei segreti, e il rimedio dipende da quale segreto manca.
+  - SECURITY.md: i parziali raccontati erano 7 su 8 (mancava `H82`), `H51` non diceva che cosa resta
+    aperto, e i limiti del canale firmato sono tre.
+  - ARCHITECTURE: il gateway perde l'uscita Internet solo col profilo Tailscale; Caddy gira come root;
+    il volume del gateway contiene anche i connettori registrati e le revoche.
+  - Archivio e ricerca per senso: gli alias di `voice`, dove sta `saltati`, i titoli sotto `titoli`,
+    `mandato` è `speaker='assistant'`, `pezzo` c'è solo con `passaggio=0`.
+  - nb1777: `studio_wait` al tetto non è un errore; un id che NotebookLM non conosce è `[nlm]`; il tetto
+    di quattro domande insieme; un'aggiunta riuscita può tornare come errore «non riprovare»; il bot
+    senza proprietario risponde «Bot privato.», è muto senza token. Corrette anche le istruzioni che il
+    server dichiara ai client.
+  - Installazione: Debian 12 e 13 entrambe provate; `curl` fra i prerequisiti; che cosa fa `setup.sh` sul
+    PC di chi contribuisce; l'esempio `docker run` del gateway ora parte davvero.
+
 ## [0.98.28] — 2026-11-28
 
 ### Cambiato

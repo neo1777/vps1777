@@ -35,11 +35,23 @@ ampliamento di privilegio che questa separazione esiste per evitare.
 
 ## Se manca un file
 
-Lo stack **non parte** (il compose dichiara il secret) → health-gate rosso →
-auto-rollback. Sembra una release rotta, ma manca solo un file: rilancia
-`setup.sh`, che lo genera senza toccare gli altri.
-Un file **vuoto** è peggio di uno assente: lo stack parte e il canale resta
-fail-closed, cioè un difetto di provisioning travestito da bug del codice.
+`vps1777 update` **si ferma prima di toccare lo stack**, al controllo dei segreti: un file
+assente o vuoto lo blocca, senza backup, senza scaricare immagini e senza rollback, e il
+messaggio dice quale file e come rimediare. Il rimedio dipende dalla natura del segreto:
+
+- i tre casuali (`gateway_secret`, `archive_desc_secret`, `oauth_signing_secret`) li rigenera
+  `setup.sh`, senza toccare gli altri;
+- la password dell'admin non si genera: si sceglie di nuovo con
+  `./tools/rotate-secret.sh admin_password`;
+- i token (Telegram, Cloudflare) li rilascia il fornitore, e si rimettono con
+  `./tools/rotate-secret.sh`.
+
+Fa eccezione il token del bot lasciato vuoto di proposito (bot «in attesa»): è uno stato
+ammesso, e l'update prosegue.
+
+Con un `docker compose up` **a mano**, invece, nessuno controlla: senza il file lo stack non
+parte, e con un file **vuoto** parte e il canale resta fail-closed, cioè un difetto di
+provisioning travestito da bug del codice.
 
 ## Rotazione
 

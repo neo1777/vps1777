@@ -95,7 +95,8 @@ wins on vectors alone.
 | `riformulazioni` | none | up to 3 other ways of asking the question. Each one brings its own two lists, the fusion stays single and the `limit` the same (below). Empty ones and duplicates are dropped, more than 3 is an error; `query_fts` applies to the question only |
 
 With a filter (`speaker`, `since`, `until`) the vector branch asks the knn for more
-neighbours (10 times `limit` instead of 3), so that after the discards a real list
+neighbours (10 times `max(limit, 40)` instead of 3, within the 400 chunks the knn returns
+at most), so that after the discards a real list
 is left to fuse. The filter applies **after** the knn: if nothing in the window is
 close to the question, the vector branch comes back empty and the answer is FTS5's.
 
@@ -137,7 +138,9 @@ worse, the candidate floor +0.014. No extra tokens in the response.
 was thousands of characters further on. The index knows which chunk won: its rowid minus
 the register's `primo_chunk` gives the window, and the snippet (60 words, around the
 question's terms when there are any) is taken from there. The row says so in `pezzo` (0 =
-the first). It holds only if the text is still the indexed one: if the fingerprint does not
+the first). **This holds only with `passaggio=0`**: with the default (`passaggio=120`,
+since 0.90.0) the densest window of the whole text comes instead of the snippet, and the
+`pezzo` field is not there. And it holds only if the text is still the indexed one: if the fingerprint does not
 match, the start stays. The chunk can fall in the actions (the index also reads `tools` and
 `attachments`), and then that is the snippet. Rows also found by FTS5 keep the FTS5 snippet.
 

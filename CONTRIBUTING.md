@@ -17,7 +17,9 @@ Thanks for wanting to contribute. A quick tour of how we work.
 ```bash
 git clone https://github.com/neo1777/vps1777.git   # or your fork, if contributing
 cd vps1777
-./setup.sh                 # configures local .env + secrets
+DEV_BUILD=1 ./setup.sh     # configures local .env + secrets; answer NO to «Procedo ora?»
+                           # ("yes" starts the stack and installs units, timers, auto-update
+                           # and hardening on YOUR PC: see docs/en/PRIMI-15-MINUTI.md)
 docker compose -f compose.yaml -f compose.build.yaml -f compose.dev.yaml up --watch
 ```
 

@@ -65,13 +65,18 @@ Per buildare in locale in sviluppo, il tag corto `vps1777/gateway:dev` vive
 solo nell'overlay `compose.build.yaml`:
 
 ```bash
-docker build -t vps1777/gateway:dev .
-docker run --rm -p 8080:8080 \
+# dalla RADICE del repo: è lì che sta `secrets/`, coi file creati da setup.sh
+docker build -t vps1777/gateway:dev services/gateway
+docker run --rm -p 127.0.0.1:8080:8080 \
   -e GATEWAY_PUBLIC_BASE=http://127.0.0.1:8080 \
   -e OAUTH_ALLOWED_EMAILS=tu@example.invalid \
-  -e GATEWAY_SECRET_FILE=/run/secrets/gateway_secret \
-  -e OAUTH_SIGNING_SECRET_FILE=/run/secrets/oauth_signing_secret \
-  -e OAUTH_PWD_HASH_FILE=/run/secrets/admin_password_bcrypt \
-  -v $(pwd)/secrets:/run/secrets:ro \
+  -e GATEWAY_UPSTREAMS=archive=archive-mcp:8002,nb1777=nb1777-mcp:8003 \
+  -e GATEWAY_SECRET_FILE=/run/secrets/gateway_secret.txt \
+  -e OAUTH_SIGNING_SECRET_FILE=/run/secrets/oauth_signing_secret.txt \
+  -e OAUTH_PWD_HASH_FILE=/run/secrets/admin_password_bcrypt.txt \
+  -v "$PWD/secrets:/run/secrets:ro" \
   vps1777/gateway:dev
 ```
+
+Se un file dei segreti manca il gateway parte lo stesso e nega tutto (fail-closed), con un
+solo avviso nel log: controlla i nomi prima di cercare un guasto altrove.

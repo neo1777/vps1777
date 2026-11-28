@@ -55,7 +55,7 @@ Three base networks, three distinct roles (H25):
 
 | Volume | Container path | Contents |
 |---|---|---|
-| `gateway-data` | `/var/lib/gateway` | audit log, audit.jsonl |
+| `gateway-data` | `/var/lib/gateway` | `audit.jsonl` (the audit log), the registered OAuth clients (`oauth_clients.json`), the revocation lists for tokens and admin sessions (`oauth_revoked.json`, `admin_revoked.json`), the notification queue (`notifiche.json`): losing the volume wipes the registered connectors and the revocations |
 | `archive-data` | `/var/lib/archive` | `data/` (sources) + `db/` (SQLite FTS5: the messages and, from Session Recovery bundles, the `sessioni`/`archi`/`memorie` tables — see [ARCHIVE.md](ARCHIVE.md)) + `models/` and the `<db>.vec.db` indexes of search by meaning ([RICERCA-IBRIDA.md](RICERCA-IBRIDA.md)). Written by the `ingest` job (the indexed DBs, since 0.84: the gateway hands it the files in `coda/`), by the gateway (drop-in `.db`s, which it puts straight into `db/`, deletions, and the `description`/`ruolo` cards forwarded by archive-mcp) and by the `indice-notturno` job (the indexes); `archive-mcp` mounts it read-only |
 | `nlm-auth` | `/var/lib/nlm` | NotebookLM profile `profiles/default/` + `AUTH_PENDING.flag` |
 | `nlm-artifacts` | `/var/lib/nlm-artifacts` | the Studio artifacts downloaded by nb1777-mcp and the in-transit files of `archive-ingest` and of the `/carica` upload links. No secrets |
@@ -216,7 +216,7 @@ the summary, there the register that CI verifies.
 - Stack services non-root, `cap_drop: ALL`, `no-new-privileges`. The operational
   overlays are exceptions and say so: `backup` still runs as root (`apk add` and crond need it) but
   with `no-new-privileges`, `cap_drop: ALL` and only three capabilities added back (`DAC_OVERRIDE`,
-  `SETUID`, `SETGID`: H82); `watchtower`, which ran without these options, was removed in 0.67.0; `portainer` has only `no-new-privileges` (and the Docker socket: it is root
+  `SETUID`, `SETGID`: H82); `watchtower`, which ran without these options, was removed in 0.67.0; `caddy` (if you choose that ingress) runs as root with `cap_drop: ALL` and only `NET_BIND_SERVICE` added back, plus `DAC_OVERRIDE` with `caddy-dns01`; `portainer` has only `no-new-privileges` (and the Docker socket: it is root
   access to the host, which is why it is an opt-in profile on loopback).
 - Gateway **without** `docker.sock`; of the host it sees only the `onboarding/` folder
   (bind-mount, where the update's intent and status go through). It sees the 5 Docker
@@ -248,7 +248,7 @@ version, not today's state (for that, the table after it and SECURITY.md).
 
 | Version | Hardening |
 |---|---|
-| v0.40.x | The gateway **loses its Internet exit** (H50, measured live); the gateway no longer mounts the bot token (H54, fully closed with #61); no service publishes ports in `compose.yaml` (H48); Portainer only on loopback and opt-in (H47); host hardening in all three installers (H45); backup retention counted in days (H57-H59). |
+| v0.40.x | With the Tailscale profile the gateway **loses its Internet exit** (H50, measured live; still partial: with Caddy and Cloudflared it sits on `ingress` and can still go out); the gateway no longer mounts the bot token (H54, fully closed with #61); no service publishes ports in `compose.yaml` (H48); Portainer only on loopback and opt-in (H47); host hardening in all three installers (H45); backup retention counted in days (H57-H59). |
 | v0.43.1 | Four true but unguarded guarantees become tests (actions pinned to SHA H65, third-party images to digest H66, gateway without Docker H67, secrets only as files H68); the account's personal details leave the archive tools redacted (H64). |
 | v0.58.0 | `read_only` rootfs on nb1777-mcp too: now on **all** services (H43); a **48-hour quarantine** for auto-update; H24 (tag protection) becomes an **accepted risk** until 27/12/2026. |
 | v0.59.0 | Image **digests** in the `.env` and in the compose (H22, partial: a fresh installation gets them from its first update). |

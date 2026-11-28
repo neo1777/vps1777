@@ -87,7 +87,7 @@ Updates to the most recent release (or to an explicit version): download of the
 **signed** bundle (sha256 and cosign verification), check of the secrets the release
 requires, backup and volume snapshots, image pull by digest, restart, health gate — and
 automatic rollback if anything doesn't check out. This is the command the `vps1777-auto-update.service` unit
-runs: from the host you normally start **that one**, not this by hand.
+runs when its timer fires; by hand you run `vps1777 update`, as the operator.
 
 **The quarantine kicks in only with `--eta-minima HOURS`**, and it is the unit that
 passes it (`--eta-minima 48`): it installs the latest release only if it was published at
@@ -124,14 +124,14 @@ needed) and installs nothing else in that run.
 If another update, a rollback or a bootstrap is already running it exits with **75** ("try
 again later"), which the units count as success: it isn't a fault and doesn't send the failure
 alert. It also exits 75 if the daily check (`vps1777 check`) has been holding the lock for
-more than two minutes: the message says so («il controllo giornaliero sta ancora girando»),
+more than two minutes: the message says so («il controllo giornaliero (vps1777 check) sta ancora girando»),
 and the click on the «Aggiorna» button stays pending and starts again by itself. It exits **1** if the update fails and the auto-rollback brings back the previous
 version (with a Telegram message), **2** if not even the rollback comes back healthy: that
 needs manual intervention.
 
 ```bash
-sudo systemctl start vps1777-auto-update.service   # the normal way (with the quarantine)
 vps1777 update                                     # by hand: the latest release, right away (asks for confirmation)
+systemctl start vps1777-auto-update.service        # AS ROOT: the timer's run, with the quarantine (the operator cannot start a unit)
 vps1777 update --version v0.44.0 --yes             # explicit target, right away (e.g. an rc)
 ```
 
@@ -139,7 +139,8 @@ vps1777 update --version v0.44.0 --yes             # explicit target, right away
 
 Goes back to the previous version (images + managed files, and in `.env` the tag and
 digests of the previous version). With `--with-data` it also restores the volumes from
-the pre-update snapshot — that is the invasive option. **It always asks for
+the **most recent** pre-update snapshot (it may be the one of a later failed attempt: see
+[UPDATE.md](UPDATE.md)) — that is the invasive option. **It always asks for
 confirmation**, with or without `--with-data`: only `--yes` skips it.
 
 It exits **75** if an update, a bootstrap or another rollback is running (the same lock as
@@ -212,7 +213,7 @@ Indexes a file into the search archive. The extension picks the route:
 - **text files** (`.md` `.txt` `.markdown` `.rst` `.log` `.csv` `.json` `.jsonl`) →
   **straight to the indexer**, without NotebookLM (`.markdown`, `.rst`, `.log` and `.csv`
   reach the indexer as `.txt`);
-- **`.zip` archives** (a claude.ai export, a Recupero Sessioni bundle, a Roo/Cline export)
+- **`.zip` archives** (a claude.ai export, a Recupero Sessioni bundle, a Telegram Desktop export, or a zip of documents)
   → **straight to the indexer**, which recognises them by their content (since 0.98.15;
   before, they went to NotebookLM, which rejects them);
 - **everything else** (scanned PDFs, photos of documents…) → **going through NotebookLM**

@@ -55,6 +55,11 @@ STORICI = ("CHANGELOG", "SELF_UPDATE_PLAN", "BRIEF")
 # 🖐️ Le eccezioni si dichiarano CON LA RAGIONE, non si nascondono: se una diventa un
 #    file vero, la riga qui resta a dire perché era esclusa — e si può togliere.
 ATTESI = {
+    "admin_revoked.json": "file che il gateway CREA a esecuzione nel volume gateway-data "
+        "(le sessioni admin revocate): ARCHITECTURE lo nomina per dire che cosa si perde col volume",
+    "notifiche.json": "come sopra: la coda degli avvisi del gateway, creata a esecuzione",
+    "meta.json": "sta dentro ogni snapshot in backups/pre-update/, scritto dall'update: "
+        "UPDATE.md lo nomina per dire dove leggere di quale update è uno snapshot",
     "02-LOOP-SU-CODICE.md": "citazione di un corpus esterno al repo (lezione C9)",
     "aperti.sh": "strumento del tavolo 1777, vive in un altro repo",
     "run.py": "TEMPLATE del contratto migrazioni: 0001-<slug>/run.py va creato, non esiste",

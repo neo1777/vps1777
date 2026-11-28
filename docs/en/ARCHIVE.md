@@ -175,7 +175,7 @@ would swallow, ignoring sessions and logs).
 
 | member | what it becomes | `project` label |
 |---|---|---|
-| `sessions/<sessionId>.jsonl` (and `<sessionId>__fN.jsonl` for the strands) | conversations: one row per user/assistant message, native uuids, native `parent_uuid`; plus the titles (`sender='title'`), the attachments (`sender='attachment'`) and, since 0.62.1, the messages the user **queues** while the session is working (`sender='user'`, i.e. `speaker='human'`: Claude Code writes them as `queued_command` attachments, and before they were discarded) | last folder of the session's cwd |
+| `sessions/<sessionId>.jsonl` (and `<sessionId>__fN.jsonl` for the strands) | conversations: one row per user/assistant message, native uuids, native `parent_uuid`; plus the titles (`sender='title'`, which however sit under the label `titoli`, or `subagent:titoli` for sub-agents: a search with `project=<folder>` does not pick them up), the attachments (`sender='attachment'`) and, since 0.62.1, the messages the user **queues** while the session is working (`sender='user'`, i.e. `speaker='human'`: Claude Code writes them as `queued_command` attachments, and before they were discarded) | last folder of the session's cwd |
 | `subagents/<sessionId>/agent-<hash>.jsonl` (since 16/09/2026) | sub-agent conversations; a sub-agent's user rows are `sender='mandato'` (the machine wrote them) | `subagent:<cwd-label>` |
 | `mcp-logs/<sessionId>/<server>/…` | MCP server logs, in 4000-character chunks | `mcp-log:<server>` |
 | `workfiles/<encoded-cwd>/…` | artefacts of the working folders: text and code in chunks, PDFs with text, images via OCR, nested zips (one level); a session backup (a Claude Code `.jsonl`) becomes a conversation; binaries leave a `non-testo` tombstone | `workfile:<encoded-cwd>/<first subfolder>` |
@@ -473,7 +473,7 @@ tools again.
 | `archive_stats(db_name)` | histogram of messages per **year** — *when* the archive is dense, worth knowing before searching. The **first** call on a DB scans everything (tens of seconds on large archives); later ones are **memoised per snapshot** |
 | `list_databases(schede)` | the names of the loaded DBs; with `schede=true` each entry carries its identity card (**role**, rows, date range, description) — choosing the DB is the first fork of every search |
 | `describe_databases()` | card per DB: rows, date range, labels, **snapshot** (freshness), **description**, **ruolo** (role), **voci** (rows per `voice`) |
-| `check_integrity(db_name)` | integrity of the archives, `{per_db: {name: {esito, dettaglio}}}`: `ok` · `sporco` (dirty: a hot `-journal` or `-wal`: an upload is writing, or the writer died halfway; in the other tools that DB is skipped and declared in `saltati`) · `corrotto` (corrupt) · `non_misurabile` (not measurable) · `non_misurato` (not measured: across all DBs there is a 20 s budget, and those beyond it say so instead of killing the call). It costs a scan per DB: call it when a result looks odd, not on every search |
+| `check_integrity(db_name)` | integrity of the archives, `{per_db: {name: {esito, dettaglio}}}`: `ok` · `sporco` (dirty: a hot `-journal` or `-wal`: an upload is writing, or the writer died halfway; in the other tools that DB is skipped: `count`, `check_term`, `search_ibrida`, `precedenti` and `get_many` declare it in `saltati`; `search` and the listings skip it and write it only to the server log) · `corrotto` (corrupt) · `non_misurabile` (not measurable) · `non_misurato` (not measured: across all DBs there is a 20 s budget, and those beyond it say so instead of killing the call). It costs a scan per DB: call it when a result looks odd, not on every search |
 | `set_description(db_name, description)` | writes/updates the archive's **description** (touches the card, never the messages) |
 | `set_ruolo(db_name, ruolo)` | declares the archive's **role** from a closed vocabulary — see below |
 
@@ -823,7 +823,8 @@ with `--verify` asks NotebookLM to **check the faithfulness** (doer + checker), 
 indexes the text into the archive and cleans up the notebook. It works with image PDFs,
 scans, **audio** and any file NotebookLM can read. A file that is already text (`.md`,
 `.txt`, `.markdown`, `.rst`, `.log`, `.csv`, `.json`, `.jsonl`) goes **straight** to the
-indexer instead, without NotebookLM (#285); `--nlm` forces the NotebookLM round anyway.
+indexer instead, without NotebookLM (#285), and since 0.98.15 so does a `.zip` (a bundle,
+an export: the indexer recognises it from its contents); `--nlm` forces the NotebookLM round anyway.
 `--project` sets the label (default: the DB name).
 
 Since 0.84 (P17) the text is what NotebookLM indexed for the source, not the answer to
@@ -950,7 +951,10 @@ that are Telegram exports. `system` comes from the record's field (`origin`, `is
 versions that did not write it, the shape of the text decides, and it is an estimate.
 A `speaker` or `voice` value that does not exist is an **error** (since 0.63.0), as for
 `campi`: it used to return 0 rows, and «speaker='neo'» read as «never said it». `voice` is **whose voice** is in the content, a heuristic estimate
-(`own` · `pasted_transcript` · `pasted_ai` · `character` · `mixed` · `unknown`),
+(`own` · `pasted_transcript` · `pasted_ai` · `character` · `mixed` · `unknown`; the filter
+also accepts three aliases: `direct` = `own` with little quotation, `quoted_share` < 0.2;
+`quoted` = mostly quoted, `quoted_share` ≥ 0.5; `none` = never classified, which is not
+`unknown`),
 with its confidence and the flags that explain it. They come out **populated** from
 every ingest path.
 
@@ -965,7 +969,9 @@ user's words delivered inside a tool_result: the **answers to multiple-choice qu
 form changes with the Claude Code version) and **reasoned rejections** ("The user doesn't
 want to proceed with this tool use… the user said:" followed by their words). Recognition
 is anchored at the start of the text: the same sentence inside the output of a `grep`
-stays `tool`. A tool_result inside a sidechain stays `mandato`, as before.
+stays `tool`. A tool_result inside a sidechain stays `sender='mandato'`, as before,
+that is `speaker='assistant'`: the `speaker='tool'` filter does not pick up the command
+outputs of sub-agents.
 
 DBs **already loaded** don't need a re-ingest: the cure is a migration, because the text
 doesn't change (`sender` and `speaker` are neither in the FTS nor in the vectors, and the

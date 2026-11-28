@@ -84,7 +84,7 @@ Aggiorna alla release più recente (o a una versione esplicita): download del
 bundle **firmato** (verifica sha256 e cosign), controllo dei segreti che la release
 pretende, backup e snapshot dei volumi, pull delle immagini per digest, riavvio,
 health-gate — e rollback automatico se qualcosa non torna. È il comando che la unit `vps1777-auto-update.service`
-esegue: dall'host di solito si avvia **quella**, non questo a mano.
+esegue quando scatta il suo timer; a mano si lancia `vps1777 update`, come operatore.
 
 **La quarantena scatta solo con `--eta-minima ORE`**, ed è la unit a passarla
 (`--eta-minima 48`): installa l'ultima release solo se è stata pubblicata da almeno 48 ore,
@@ -119,15 +119,15 @@ intervento a mano) e non installa altro in quel giro.
 Se un altro update, un rollback o un bootstrap è già in corso esce con **75** («riprova più
 tardi»), che le unit contano come successo: non è un guasto e non manda l'avviso di fallimento.
 Esce 75 anche se il controllo giornaliero (`vps1777 check`) tiene il lucchetto da più di due
-minuti: lo dice il messaggio («il controllo giornaliero sta ancora girando»), e il click del
+minuti: lo dice il messaggio («il controllo giornaliero (vps1777 check) sta ancora girando»), e il click del
 pulsante «Aggiorna» resta in attesa e riparte da solo.
 Esce **1** se l'update fallisce e l'auto-rollback riporta la versione di prima (con un
 messaggio su Telegram), **2** se nemmeno il rollback torna in salute: lì serve intervento
 manuale.
 
 ```bash
-sudo systemctl start vps1777-auto-update.service   # la via normale (con la quarantena)
 vps1777 update                                     # a mano: l'ultima release, subito (chiede conferma)
+systemctl start vps1777-auto-update.service        # DA ROOT: il giro del timer, con la quarantena (l'operatore non può avviare una unit)
 vps1777 update --version v0.44.0 --yes             # target esplicito, subito (es. una rc)
 ```
 
@@ -135,7 +135,8 @@ vps1777 update --version v0.44.0 --yes             # target esplicito, subito (e
 
 Torna alla versione precedente (immagini + file gestiti, e nel `.env` tag e digest della
 versione precedente). Con `--with-data` ripristina anche i volumi dallo snapshot
-pre-update — è l'opzione invasiva. **Chiede sempre conferma**, con o senza `--with-data`:
+pre-update **più recente** (può essere quello di un tentativo fallito dopo: vedi
+[UPDATE.md](UPDATE.md)) — è l'opzione invasiva. **Chiede sempre conferma**, con o senza `--with-data`:
 la salta solo `--yes`.
 
 Esce **75** se un update, un bootstrap o un altro rollback è in corso (lo stesso lock di
@@ -205,7 +206,7 @@ Indicizza un file nell'archivio di ricerca. La strada la sceglie l'estensione:
   **diretti all'indexer**, senza NotebookLM (`.markdown`, `.rst`, `.log` e `.csv`
   arrivano all'indexer come `.txt`);
 - **archivi `.zip`** (un export di claude.ai, un bundle di Recupero Sessioni, un export di
-  Roo/Cline) → **diretti all'indexer**, che li riconosce dal contenuto (dalla 0.98.15;
+  Telegram Desktop, o uno zip di documenti) → **diretti all'indexer**, che li riconosce dal contenuto (dalla 0.98.15;
   prima finivano su NotebookLM, che li rifiuta);
 - **tutto il resto** (PDF-scansione, foto di documenti…) → **passando da NotebookLM**
   (lettura multimodale/OCR). ⚠️ Il file viene mandato a Google.

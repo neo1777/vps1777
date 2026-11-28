@@ -180,8 +180,15 @@ vps1777 rollback --with-data  # anche i volumi dallo snapshot pre-update
 
 Il default NON tocca i dati. `--with-data` ripristina dallo snapshot pre-update i 2
 volumi che contiene (`gateway-data`, `archive-data`; il profilo NotebookLM non c'è, vedi
-sopra): i dati scritti dopo quell'update vanno persi — è la scelta giusta
+sopra): i dati scritti dopo quello snapshot vanno persi — è la scelta giusta
 solo se l'update ha corrotto i dati.
+
+⚠️ Lo snapshot che usa è **il più recente** in `backups/pre-update/`, non per forza quello
+dell'update che stai annullando: anche un tentativo di update fallito (o tornato indietro
+da solo) ne lascia uno, fatto un attimo prima di quel tentativo. Prima di `--with-data`
+guarda quale sarà: `ls -t backups/pre-update/ | head -1`, e nel suo `meta.json` le versioni
+(`from_version`, `to_version`) e l'ora. Se non è quello che ti serve, il ripristino mirato
+è in [BACKUP-RESTORE.md](BACKUP-RESTORE.md).
 
 ## Migrazioni
 
@@ -261,7 +268,8 @@ un file: se un giorno servisse di più, la strada è TUF, non un secondo sistema
 migrazioni, health-gate, changelog e rollback, e la sua immagine è archiviata a monte.
 L'update alla 0.67.0 ferma e rimuove il container `vps1777-watchtower` se lo trova
 (step 11, con una riga nel log). Se `VPS1777_FEATURES` nomina ancora `watchtower`, la
-CLI lo dice a ogni comando e la ignora: toglila dal `.env`. L'aggiornamento automatico
+CLI lo dice nei comandi che parlano con lo stack (update, rollback e gli altri che
+costruiscono un `docker compose`; non `status` senza `--probe`) e la ignora: toglila dal `.env`. L'aggiornamento automatico
 è la feature `autoupdate` (il timer, con quarantena e rete di sicurezza).
 
 ## File e stato (dove vive cosa)
@@ -283,12 +291,16 @@ CLI lo dice a ogni comando e la ignora: toglila dal `.env`. L'aggiornamento auto
   rollback o bootstrap sta lavorando. (Il controllo giornaliero `vps1777 check` usa lo
   stesso lock, ma non dà questo messaggio: l'update lo aspetta fino a due minuti (dieci se è
   il giro rieseguito dalla CLI appena aggiornata), e se
-  non basta esce con 75 dicendo «il controllo giornaliero sta ancora girando»; il click
-  del pulsante non si perde, l'update riparte da solo. A sua volta il check aspetta un
-  update in corso.) La CLI esce con **75** (`EX_TEMPFAIL`, «riprova
+  non basta esce con 75 dicendo «il controllo giornaliero (vps1777 check) sta ancora
+  girando»; il click del pulsante non si perde, l'update riparte da solo. Fa eccezione il
+  giro rieseguito dalla CLI appena aggiornata: lì la richiesta del pulsante è già stata
+  consumata, e se esce 75 dopo i dieci minuti resta la CLI nuova con lo stack di prima
+  finché non rilanci `vps1777 update` (o ripremi il pulsante, o passa il timer). A sua
+  volta il check aspetta un update in corso.) La CLI esce con **75** (`EX_TEMPFAIL`, «riprova
   più tardi»), che le unit di update contano come successo (`SuccessExitStatus=75`):
   un giro del timer che incontra un update in corso non manda un falso «fallito» su
-  Telegram. Se è un residuo di un crash: `vps1777 status` mostra `update_in_progress`;
+  Telegram. Se è un residuo di un crash: `vps1777 status` mostra la riga `⚠ update in corso`
+  (`update_in_progress` con `--json`);
   nessun processo attivo → rilancia `vps1777 update`: prima di ogni altra cosa chiude l'update
   rimasto a metà, e quel giro finisce lì. Se il tag è già quello nuovo e lo stack è sano lo
   registra come riuscito (esce 0); altrimenti torna alla versione precedente (esce 1; 2 se

@@ -87,7 +87,8 @@ modello che vinca sui soli vettori.
 | `riformulazioni` | nessuna | fino a 3 altri modi di dire la domanda. Ognuno porta le sue due liste, la fusione resta una e il `limit` lo stesso (sotto). Vuote e doppioni si scartano, più di 3 è un errore; `query_fts` vale solo per la domanda |
 
 Con un filtro (`speaker`, `since`, `until`) il ramo vettoriale chiede al knn più
-vicini (10 volte `limit` invece di 3), perché dopo gli scarti resti una lista vera
+vicini (10 volte `max(limit, 40)` invece di 3, entro i 400 pezzi che il knn restituisce al
+più), perché dopo gli scarti resti una lista vera
 da fondere. Il filtro si applica **dopo** il knn: se nella finestra non c'è niente
 di vicino alla domanda, il ramo vettoriale torna vuoto e la risposta è quella di FTS5.
 
@@ -128,7 +129,9 @@ nessuna domanda peggiorata, il minimo di candidati +0,014. Nessun token in più 
 (P4). Prima era l'inizio del messaggio, anche quando il pezzo vicino alla domanda stava
 migliaia di caratteri più in là. L'indice sa quale pezzo ha vinto: il suo rowid meno il
 `primo_chunk` del registro dà la finestra, e lo snippet (60 parole, attorno ai termini
-della domanda se ci sono) si prende da lì. La riga lo dice in `pezzo` (0 = il primo). Vale
+della domanda se ci sono) si prende da lì. La riga lo dice in `pezzo` (0 = il primo). **Vale solo con
+`passaggio=0`**: col default (`passaggio=120`, dalla 0.90.0) al posto dello snippet arriva
+la finestra più fitta del testo intero, e il campo `pezzo` non c'è. E vale
 solo se il testo è ancora quello indicizzato: se l'impronta non combacia resta l'inizio.
 Il pezzo può cadere nelle azioni (l'indice legge anche `tools` e `attachments`), e allora
 lo snippet è quello. Le righe trovate anche da FTS5 tengono lo snippet di FTS5.

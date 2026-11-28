@@ -45,16 +45,21 @@ Il punto che il collaudo deve provare, per qualunque via: la versione risolta da
 >    Chrome moriva in silenzio al click su Autorizza (`H69`, curato in `0.43.2`): fu il
 >    primo attraversamento reale di quel ramo dalla sua nascita (`0.33.0`).
 
-A macchina formattata e **prima** dell'installer, la seconda fotografia:
+A macchina formattata e **prima** dell'installer, la seconda fotografia. Le prove sulla
+macchina vuota non ci sono ancora: si portano col clone (o con `scp` dal PC, come per la
+fase pre-format):
 
 ```bash
+git clone https://github.com/neo1777/vps1777.git && cd vps1777
 bash tools/prove-empiriche/lancia-tutte.sh --fase macchina-nuda
 ```
 
-poi l'installazione manuale e il controllo di versione:
+poi l'installazione manuale e il controllo di versione. `setup.sh` **non installa Docker**
+(si ferma con «Docker non installato»): su una macchina vuota va messo prima, oppure si
+installa con `deploy.sh` o con l'installer grafico, che lo fanno da sé.
 
 ```bash
-git clone https://github.com/neo1777/vps1777.git && cd vps1777 && ./setup.sh
+./setup.sh
 vps1777 version && vps1777 check   # atteso: tag == container (version), nessuna release più nuova (check)
 ```
 
