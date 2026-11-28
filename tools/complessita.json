@@ -46,10 +46,6 @@
    "complessita": 12,
    "stato": "da-esaminare"
   },
-  "tools/vps1777.py::cmd_rollback": {
-   "complessita": 11,
-   "stato": "da-esaminare"
-  },
   "security/check_no_leaks.py::righe_password_nuda": {
    "complessita": 11,
    "stato": "da-esaminare"
