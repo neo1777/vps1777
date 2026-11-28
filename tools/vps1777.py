@@ -2426,11 +2426,11 @@ def _lock_o_riprova_dopo(repo: Path, occupato: str):
     return lock
 
 
-def _muori_per_il_check(attesa: int = LOCK_ATTESA_CHECK_S) -> None:
+def _muori_per_il_check(attesa: float = LOCK_ATTESA_CHECK_S) -> None:
     # `attesa`: i secondi aspettati DAVVERO. Il giro rieseguito dalla CLI nuova ne aspetta
     # cinque volte tanti, e il messaggio diceva lo stesso «120» (rilettura del 28/11/2026).
     die(f"il controllo giornaliero (vps1777 check) sta ancora girando dopo "
-        f"{attesa} secondi: non c'è nessun update in corso, riprova fra poco",
+        f"{round(attesa)} secondi: non c'è nessun update in corso, riprova fra poco",
         ESITO_LOCK_OCCUPATO)
 
 
@@ -4141,6 +4141,7 @@ def _update_lock(repo: Path, args):
     # nuova con lo stack vecchio e l'aggiornamento chiesto a metà.
     giri = LOCK_GIRI_DOPO_REEXEC if getattr(args, "skip_self_update", False) else 1
     lock = None
+    inizio = time.monotonic()       # l'attesa che il messaggio dice è misurata, non un conto
     for giro in range(giri):
         try:
             lock = acquire_lock(repo)
@@ -4150,7 +4151,7 @@ def _update_lock(repo: Path, args):
                 continue
             # NON è un update in corso: l'intent del pulsante RESTA, e la path unit rilancia
             # questo giro appena esce. Cancellarlo qui perderebbe il click in silenzio.
-            _muori_per_il_check(giri * LOCK_ATTESA_CHECK_S)
+            _muori_per_il_check(time.monotonic() - inizio)
     if lock is None:
         if args.from_intent:
             Path(args.from_intent).unlink(missing_ok=True)
