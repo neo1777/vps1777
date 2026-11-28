@@ -58,10 +58,6 @@
    "complessita": 11,
    "stato": "da-esaminare"
   },
-  "services/nb1777-mcp/app/core.py::censisci": {
-   "complessita": 11,
-   "stato": "da-esaminare"
-  },
   "services/nb1777-mcp/app/server.py::internal_nlm_carica": {
    "complessita": 11,
    "stato": "da-esaminare"

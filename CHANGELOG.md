@@ -4,6 +4,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Cambiato
+- `censisci` del servizio nb1777 (il censimento dei notebook e l'export) cede la voce di una fonte
+  (`_fonte_censita`). Complessità da 11 a sotto 10 (QUA-04). Comportamento identico: 3.000 scenari a
+  confronto fra i due codici su ritorno, eccezioni e file scritto, zero differenze, sette mutazioni viste.
+
 ### Corretto
 - Cinque difetti di codice trovati rileggendo tutti i documenti contro il codice (28/11):
   - `delta` dell'archivio girava fuori dal limite di due ricerche alla volta: spezzandola il 25/11 il
