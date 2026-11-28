@@ -279,7 +279,10 @@ def test_anche_il_giro_rieseguito_alla_fine_si_arrende(tmp_path, monkeypatch, ca
     with pytest.raises(SystemExit) as e:
         v._update_lock(tmp_path, SimpleNamespace(from_intent=None, skip_self_update=True))
     assert e.value.code == v.ESITO_LOCK_OCCUPATO
-    assert "controllo giornaliero" in capsys.readouterr().err
+    detto = capsys.readouterr().err
+    assert "controllo giornaliero" in detto
+    # il messaggio dice i secondi aspettati DAVVERO (due giri da 0,1), non quelli di un giro solo
+    assert "dopo 0.2 secondi" in detto, detto
     del_check.close()
 
 

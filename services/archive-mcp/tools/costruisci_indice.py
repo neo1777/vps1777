@@ -496,9 +496,9 @@ def _controlla_vettori(blobs: list[bytes], n_testi: int) -> None:
     n = _norma(blobs[0])
     if abs(n - 1.0) > 1e-3:
         raise ErroreCostruttore(
-            f"vettore di norma {n:.4f}, atteso 1: il grafo ONNX non normalizza. "
-            "L'export deve avere pooling e L2 DENTRO il grafo (docs/RICERCA-IBRIDA.md), "
-            "come quello che il server usa per le query.")
+            f"vettore di norma {n:.4f}, atteso 1: i vettori non escono normalizzati. "
+            f"Non è il modello {semantica.MODELLO_ATTESO} che `vps1777 indice-modello` scarica "
+            "(docs/RICERCA-IBRIDA.md), o il file è guasto: lo stesso modello serve le query.")
 
 
 def _aggiungi(conn: sqlite3.Connection, src: sqlite3.Connection, rowids: list[int],

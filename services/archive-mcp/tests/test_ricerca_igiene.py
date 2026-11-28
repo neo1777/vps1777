@@ -124,3 +124,22 @@ def test_terza_ricerca_aspetta_il_turno(db) -> None:
     db._RICERCHE.release()
     t.join(5)
     assert not t.is_alive() and esito and esito[0]["total"] >= 1
+
+
+def test_anche_delta_aspetta_il_turno(db) -> None:
+    """`delta` scorre due DB interi: sta nel limite delle due ricerche come le altre. Spezzandola
+    (25/11/2026) il limite era finito sulla classe dei conti, che lo prendeva solo per nascere,
+    e `delta` girava fuori dalla fila (rilettura dei documenti del 28/11/2026)."""
+    db._RICERCHE.acquire()
+    db._RICERCHE.acquire()
+    esito: list = []
+    t = threading.Thread(target=lambda: esito.append(db.delta("uno", "due")))
+    t.start()
+    t.join(0.4)
+    assert t.is_alive(), "delta è passata coi due permessi occupati: non è nella fila"
+    db._RICERCHE.release()
+    db._RICERCHE.release()
+    t.join(10)
+    assert not t.is_alive() and esito and isinstance(esito[0], dict)
+    assert isinstance(db._ContoDelta, type), "il limite sta sulla funzione, non sulla classe"
+

@@ -4,6 +4,21 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- Cinque difetti di codice trovati rileggendo tutti i documenti contro il codice (28/11):
+  - `delta` dell'archivio girava fuori dal limite di due ricerche alla volta: spezzandola il 25/11 il
+    limite era finito sulla classe dei conti invece che sulla funzione. Ora aspetta il suo turno come le
+    altre, e una prova lo tiene.
+  - Le variabili `NLM_ARTIFACTS_GIORNI` e `NLM_ARTIFACTS_MAX_MB` erano documentate e lette dal servizio
+    nb1777, ma `compose.yaml` non le passava: metterle nel `.env` non cambiava niente. Ora arrivano, e
+    stanno in `.env.example`.
+  - Un update rieseguito dalla CLI nuova che si arrende davanti a un check lento diceva «dopo 120 secondi»
+    avendone aspettati 600: ora dice i secondi veri.
+  - Due messaggi d'errore dell'indice per senso indicavano la strada abbandonata dalla 0.55.0 (generare il
+    modello sul PC, pooling e norma dentro il grafo): ora indicano `vps1777 indice-modello`.
+  - L'installer grafico diceva «le credenziali non lasciano il tuo PC», che `installer/README.md` smentisce
+    di proposito: vanno alla VPS, a Tailscale e a Telegram. Ora la pagina e il sorgente dicono la stessa cosa.
+
 ## [0.98.28] — 2026-11-28
 
 ### Cambiato
