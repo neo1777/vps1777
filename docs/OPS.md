@@ -53,7 +53,7 @@ le elenca (e `deploy.sh` con un blocco equivalente):
 > **Perché questa riga esiste — ed è il cuore del "non perdere funzioni".** Prima di v0.38.0
 > queste erano profili **opt-in**: attivati a mano, e un reformat della VPS li perdeva **in
 > silenzio** — nessun documento mentiva, ma la funzione spariva. È successo davvero con
-> l'auto-update: declassato a giugno, il rimpiazzo mai costruito, e per un mese la VPS non si
+> l'auto-update: declassato il 4 luglio, il rimpiazzo costruito il 17, e per due settimane la VPS non si
 > auto-aggiornava senza che nessuno se ne accorgesse.
 >
 > La cura non è "ricordarsi meglio" (la memoria di chi installa, o di una sessione di lavoro,
@@ -171,7 +171,7 @@ container, stack, log e volumi.
 
 Watchtower (profilo `ops.autoupdate`, con un overlay suo) fu l'auto-update d'origine:
 pullava e riavviava i container a ogni tag nuovo, **senza** backup, migrazioni, health-gate
-né rollback. Declassato il 10/06/2026, è stato **tolto nella 0.67.0**: l'immagine
+né rollback. Declassato il 04/07/2026, è stato **tolto nella 0.67.0**: l'immagine
 `containrrr/watchtower` è archiviata a monte (ultima release v1.7.1, novembre 2023) e
 montava il Docker socket, cioè accesso root all'host, su un'immagine che nessuno patcha più.
 Il suo posto è dell'**auto-update sicuro** (il timer sopra), acceso di default.

@@ -2,7 +2,7 @@
 
 > **A chi legge:** questo file spiega il *perché* e il *come* del ledger (`features.yaml`).
 > Non è il ledger — è la sua ragione d'essere e la disciplina che lo tiene vero.
-> Scritto dopo aver perso una feature vera (l'auto-update) per un mese senza che nessuno se ne
+> Scritto dopo aver perso una feature vera (l'auto-update) per due settimane senza che nessuno se ne
 > accorgesse. Non è teoria: ogni riga qui è un errore già pagato.
 
 ## Il problema, in una frase
@@ -13,7 +13,7 @@ cattura il divario.** Non si perde per cattiveria né per pigrizia: si perde per
 
 Il caso che ha fatto nascere tutto questo — **l'auto-update**:
 
-1. Il 10/06 fu deciso di **declassare Watchtower** (l'auto-update d'allora) a «opt-in, non supportato».
+1. Il 04/07 fu deciso di **declassare Watchtower** (l'auto-update d'allora) a «opt-in, non supportato».
    Decisione **giusta e documentata**.
 2. Il rimpiazzo — un timer sicuro — doveva sostituirlo. **All'epoca non fu mai costruito**
    *(oggi sì: vedi «L'epilogo — il cerchio si è chiuso» in fondo).*
@@ -56,7 +56,7 @@ Non è una regola nuova — è un pattern già validato altrove, voltato sulle f
 - **Come «"fatto" si dice con l'output della verifica»**: *«declassato»* si dice con la voce **e** il
   follow-up, non a parole.
 
-Riscritto sotto questa regola, l'auto-update non si sarebbe perso: il 10/06 la voce sarebbe stata
+Riscritto sotto questa regola, l'auto-update non si sarebbe perso: il 04/07 la voce sarebbe stata
 `Watchtower · deferred · follow_up: {systemd_unit: vps1777-auto-update.timer}`. Senza follow_up la
 CI è rossa (è la regola di cattura); con il follow_up la CI resta verde ma lo sorveglia, e il giorno
 in cui il timer esiste lo segnala con `[PROMUOVI]` (vedi sotto). La voce aperta sarebbe rimasta

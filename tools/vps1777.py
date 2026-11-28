@@ -748,7 +748,7 @@ OPS_COMPOSE_FEATURES: dict[str, tuple[str, str | None]] = {
 # che la macchina deve poter continuare a fare. Quindi: si AVVISA e si ignora.
 # `watchtower` (01/10/2026, decisione di Neo): l'immagine containrrr/watchtower è
 # ARCHIVIATA a monte (repo archived dal 2025, ultima release v1.7.1 del 11/11/2023,
-# verificato con `gh api` il 01/10/2026) e la feature era già declassata dal 10/06.
+# verificato con `gh api` il 01/10/2026) e la feature era già declassata dal 04/07.
 # Il container eventualmente rimasto acceso lo toglie `rimuovi_watchtower_orfano`.
 FEATURE_RIMOSSE: dict[str, str] = {"watchtower": "0.67.0"}
 # Il rimpiazzo, da dire nell'avviso: chi aveva la feature voleva QUELLA capacità.

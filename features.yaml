@@ -73,7 +73,7 @@ _schema:
               Un `removed`/`deferred` senza decisione è invisibile allo storico → CI rossa."
   al_posto_suo: "OBBLIGATORIO per opt-in/removed (dal 28/11/2026): che cosa copre quel bisogno
                  per chi NON la attiva, o «niente: è un di più» detto in chiaro. Watchtower fu
-                 declassato a opt-in senza dirlo, e per un mese niente aggiornò la macchina.
+                 declassato a opt-in senza dirlo, e per due settimane niente aggiornò la macchina.
                  Una FRASE: almeno due parole, non un segnaposto ripetuto."
   verify:
     _nota: "COME la macchina prova che la feature c'è (e, dove possibile, funziona).
@@ -193,7 +193,7 @@ features:
     status: active-default    # PROMOSSA da deferred: rilasciata in v0.38.0, ora reale su main
     since: "0.38.0"
     decisione: "auto-install sicuro di default (Neo, 17/07). NON Watchtower — quello fu
-                declassato il 10/06 perché bypassa le protezioni. [conv 2026-06-10 b82df434]
+                declassato il 04/07 perché bypassa le protezioni. [conv 2026-07-04 b82df434]
                 Promossa da deferred quando il timer è atterrato su main [rilascio v0.38.0,
                 il verificatore ha segnalato PROMUOVI]. Acceso solo se 'autoupdate' in VPS1777_FEATURES (default sì)."
     verify:
@@ -347,7 +347,7 @@ features:
     nome: "Watchtower — auto-update d'origine (RIMOSSO nella 0.67.0)"
     cosa: "Auto-update via container Watchtower (overlay compose.ops.watchtower.yaml, profilo
            ops.autoupdate). Bypassava le protezioni (niente backup, health-gate, rollback):
-           declassato il 10/06, tolto nella 0.67.0. Il RUOLO auto-update è di
+           declassato il 04/07, tolto nella 0.67.0. Il RUOLO auto-update è di
            update.auto-timer (active-default). Una riga `watchtower` rimasta in
            VPS1777_FEATURES viene avvisata e ignorata (FEATURE_RIMOSSE in tools/vps1777.py);
            il container rimasto da prima lo ferma e rimuove l'update (rimuovi_watchtower_orfano)."
@@ -358,10 +358,13 @@ features:
                       # le due cose insieme. Il `dove` resta: è la coordinata con cui il verso
                       # reale→dichiarato riconosce il profilo — se `ops.autoupdate` ricomparisse
                       # in un compose, removed+reale = [STATO≠REALTÀ], CI rossa.
-    since: "declassato 2026-06-10 · rimosso 0.67.0"
-    decisione: "declassato il 10/06 a 'opt-in, NON supportato' perché bypassa backup/health-gate/
-                rollback [conv 2026-06-10 b82df434 · verbatim: «Watchtower (ops.autoupdate)
-                DECLASSATO — resta opt-in ma dichiarato NON supportato»]. RIMOSSO il 01/10/2026
+    since: "declassato 2026-07-04 · rimosso 0.67.0"
+    decisione: "declassato il 04/07 a 'opt-in, NON supportato' perché bypassa backup/health-gate/
+                rollback [conv 2026-07-04 b82df434 · verbatim: «Watchtower (ops.autoupdate)
+                DECLASSATO — resta opt-in ma dichiarato NON supportato»; commit fb16f80 e
+                653e615 dello stesso giorno. Fino al 28/11/2026 qui c'era scritto «10/06»: una
+                data impossibile, il repo nasce il 23/06 con Watchtower scelto come auto-update.
+                Corretta su domanda di chi rileggeva, con l'archivio e la storia git]. RIMOSSO il 01/10/2026
                 (decisione di Neo, 0.67.0): l'immagine containrrr/watchtower è archiviata a monte
                 (repo archived, ultima release v1.7.1 del 11/11/2023, verificato con gh api il
                 01/10/2026) — un container col docker.sock montato su un'immagine che nessuno
