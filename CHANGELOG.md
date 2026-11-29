@@ -10,6 +10,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   generati: stesso HTML, e in nessuna uscita un tag che non sia fra gli ammessi. Cinque prove nuove (un link
   è solo `https` e senza spazi, ciò che si apre si chiude): le prove di prima vedevano sei mutazioni su
   tredici, ora tutte.
+- `stato_indice` (com'è l'indice per senso di ogni archivio, nel pannello) spezzata in lettura e verdetto;
+  sotto 10 (QUA-04, restano 9 funzioni). Banco vecchio/nuovo su 2.700 combinazioni di archivio e indice:
+  nessuna differenza. Tre prove nuove (gli otto caratteri dell'impronta, i messaggi dichiarati da un indice
+  senza registro, le date uguali): con loro le undici mutazioni piantate sono tutte viste, prima otto.
 
 ## [0.98.33] — 2026-11-29
 

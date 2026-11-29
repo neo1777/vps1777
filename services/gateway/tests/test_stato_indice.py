@@ -95,3 +95,32 @@ def test_db_toccato_senza_righe_nuove_resta_allineato(tmp_path):
     s = ai.stato_indice(db, cache=False)
     assert s["stato"] == "allineato" and s["dopo"] == 0
     assert "metadati" in s["nota"]
+
+
+def test_dell_impronta_del_modello_si_mostrano_otto_caratteri(tmp_path):
+    db = _db(tmp_path, "a", 3)
+    _indice(db, 3)
+    assert ai.stato_indice(db, cache=False)["impronta"] == "12abb311"
+
+
+def test_senza_registro_i_messaggi_sono_quelli_che_l_indice_dichiara(tmp_path):
+    """Un indice vecchio non ha il registro da contare: il numero viene dai suoi metadati,
+    e se lì non c'è un numero resta «non so», non zero."""
+    db = _db(tmp_path, "vecchio", 3)
+    _indice(db, 3, registro=False)
+    assert ai.stato_indice(db, cache=False)["messaggi"] == 3
+    altro = _db(tmp_path, "altro", 3)
+    _indice(altro, None, registro=False, meta={"messaggi": "tanti"})
+    assert ai.stato_indice(altro, cache=False)["messaggi"] is None
+
+
+def test_con_le_date_uguali_e_righe_dopo_non_e_da_aggiornare(tmp_path):
+    """Si chiede l'aggiornamento solo se il DB è PIÙ RECENTE dell'indice: con la stessa data
+    (un DB e il suo indice scritti nello stesso istante) il timer non avrebbe niente da fare."""
+    db = _db(tmp_path, "a", 5)
+    v = _indice(db, 3)
+    t = 1_700_000_000
+    os.utime(db, (t, t))
+    os.utime(v, (t, t))
+    s = ai.stato_indice(db, cache=False)
+    assert (s["stato"], s["dopo"], s["cura"]) == ("allineato", 2, "")
