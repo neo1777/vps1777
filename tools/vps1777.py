@@ -4852,8 +4852,9 @@ def _rollback_snapshot_dei_dati(repo: Path, cur: object, prev: object) -> Path:
         altri = snapshot_elenco(repo)
         elenco = ("\n  ".join(["Quelli che ci sono:"] + altri) if altri
                   else "In backups/pre-update/ non c'è nessuno snapshot completo.")
-        die(f"--with-data: non c'è lo snapshot dei dati fatto prima dell'update da {prev} a "
-            f"{cur}, quindi non so quali dati rimettere. Niente è stato toccato.\n  {elenco}\n"
+        # le due versioni scritte allo stesso modo: una viene dal `.env`, l'altra dallo stato
+        die(f"--with-data: non c'è lo snapshot dei dati fatto prima dell'update da "
+            f"{norm_ver(str(prev))} a {norm_ver(str(cur))}, quindi non so quali dati rimettere. Niente è stato toccato.\n  {elenco}\n"
             f"  Senza --with-data il rollback torna alla versione di prima e lascia i dati come "
             f"sono; per ripristinare a mano uno snapshot preciso: docs/BACKUP-RESTORE.md")
     return snap
