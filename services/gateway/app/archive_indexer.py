@@ -1746,6 +1746,28 @@ def _tool_line(b: dict) -> str:
     return ""
 
 
+def _blocchi_di_una_lista(content: list) -> Blocks:
+    """La lista di blocchi di un messaggio: il parlato, le azioni (una riga ciascuna), il pensiero."""
+    texts: list[str] = []
+    tools: list[str] = []
+    thinks: list[str] = []
+    for b in content:
+        if not isinstance(b, dict):
+            continue
+        kind = b.get("type")
+        if kind == "text" and b.get("text"):
+            texts.append(str(b["text"]))
+        elif kind in ("tool_use", "tool_result"):
+            line = _tool_line(b)
+            if line:
+                tools.append(line)
+        elif kind == "thinking" and b.get("thinking"):
+            thinks.append(str(b["thinking"]))
+    return Blocks("\n".join(texts).strip(),
+                  "\n".join(tools).strip(),
+                  "\n".join(thinks).strip())
+
+
 def extract_blocks(content: object) -> Blocks:
     """Scompone un campo `content` (stringa, lista di blocchi, dict) nei suoi pezzi.
 
@@ -1762,24 +1784,7 @@ def extract_blocks(content: object) -> Blocks:
     if isinstance(content, str):
         return Blocks(content.strip(), "", "")
     if isinstance(content, list):
-        texts: list[str] = []
-        tools: list[str] = []
-        thinks: list[str] = []
-        for b in content:
-            if not isinstance(b, dict):
-                continue
-            kind = b.get("type")
-            if kind == "text" and b.get("text"):
-                texts.append(str(b["text"]))
-            elif kind in ("tool_use", "tool_result"):
-                line = _tool_line(b)
-                if line:
-                    tools.append(line)
-            elif kind == "thinking" and b.get("thinking"):
-                thinks.append(str(b["thinking"]))
-        return Blocks("\n".join(texts).strip(),
-                      "\n".join(tools).strip(),
-                      "\n".join(thinks).strip())
+        return _blocchi_di_una_lista(content)
     if isinstance(content, dict):
         inner = content.get("content")
         if inner is None:
