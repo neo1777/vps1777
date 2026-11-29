@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.32] — 2026-11-29
+
 ### Cambiato
 - `_iter_bundle_zip` (l'indexer dell'archivio, il bundle di Claude Code) spezzata: i log MCP e i file che il
   bundle porta per nome hanno la loro funzione; da 11 a sotto 10 (QUA-04, restano 14 funzioni). Banco
