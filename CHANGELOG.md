@@ -4,6 +4,13 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Cambiato
+- `_iter_bundle_zip` (l'indexer dell'archivio, il bundle di Claude Code) spezzata: i log MCP e i file che il
+  bundle porta per nome hanno la loro funzione; da 11 a sotto 10 (QUA-04, restano 14 funzioni). Banco
+  vecchio/nuovo su 142 bundle: nessuna differenza. Quattro prove nuove per le strade che nessuna guardava
+  (nome del server nell'etichetta di un log, pezzi larghi per log e inventario, la lapide del membro
+  sconosciuto).
+
 ## [0.98.31] — 2026-11-29
 
 ### Aggiunto

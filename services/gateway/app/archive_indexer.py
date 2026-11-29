@@ -3630,6 +3630,53 @@ def _iter_documento_bundle(z: zipfile.ZipFile, info: zipfile.ZipInfo, label: str
             yield _Skip(fonte, "non-testo", name, ts)
 
 
+def _iter_log_mcp(z: zipfile.ZipFile, name: str, budget: _Budget) -> Iterator:
+    """Un membro di `mcp-logs/`: documento a pezzi, col nome del server nell'etichetta."""
+    # log MCP → documento chunked cercabile, col server nell'etichetta.
+    # Chunk larghi (4000): righe JSON dense, meno righe-indice.
+    info = z.getinfo(name)
+    with z.open(info) as f:
+        raw = _read_capped(f, name, budget)
+    parts = name.split("/")
+    server = parts[2] if len(parts) >= 4 else "mcp"
+    yield from _chunk_rows(raw.decode("utf-8", errors="replace"),
+                           f"mcp-log:{server}", _zipinfo_ts(info), name,
+                           chunk_chars=4000)
+
+
+def _iter_file_di_radice(z: zipfile.ZipFile, name: str, budget: _Budget,
+                         ha_recupero: bool) -> Iterator:
+    """I file che il bundle porta per NOME (inventario, manifest, meta), e ciò che nessuno conosce."""
+    if name == "inventario/inventario-sessioni.tsv":
+        info = z.getinfo(name)
+        with z.open(info) as f:
+            raw = _read_capped(f, name, budget)
+        yield from _chunk_rows(raw.decode("utf-8", errors="replace"),
+                               "inventario", _zipinfo_ts(info), name,
+                               chunk_chars=4000)
+    elif name == "MANIFEST.md":
+        info = z.getinfo(name)
+        with z.open(info) as f:
+            raw = _read_capped(f, name, budget)
+        yield from _chunk_rows(raw.decode("utf-8", errors="replace"),
+                               "manifest", _zipinfo_ts(info), name)
+    elif name in BUNDLE_FILE_IN_META:
+        yield from _iter_manifest_json(z, name, budget)
+    elif name in BUNDLE_FILE_RIDONDANTI:
+        # inventario-sessioni.json: non si indicizza (la parte leggibile è
+        # il .tsv), e il motivo dice se ciò che porta di suo è entrato da
+        # un'altra parte — dichiarato, non sparito.
+        motivo, perche = _motivo_inventario_json(ha_recupero)
+        yield _Skip("bundle", motivo, f"{name}: {perche}", "")
+    else:
+        # Un membro che NESSUN ramo conosce: cartella nuova del bundle
+        # (il caso `subagents/` del 16/09) o file inatteso. Lapide con un
+        # motivo SUO, distinto da «ridondante»: ridondante è un verdetto,
+        # questo è un'ammissione — e un `count(*)` su questo motivo dopo
+        # un ingest dice subito se il bundle è cresciuto più dell'indexer.
+        yield _Skip("bundle", "membro-sconosciuto", name, "")
+
+
 def _iter_bundle_zip(zip_path: Union[str, Path], budget: _Budget) -> Iterator:
     with zipfile.ZipFile(zip_path) as z:
         names = [n for n in z.namelist() if not n.endswith("/")]
@@ -3653,16 +3700,7 @@ def _iter_bundle_zip(zip_path: Union[str, Path], budget: _Budget) -> Iterator:
                 # 16/09/2026 cadeva nell'`else` come «ridondante» — non lo era.
                 yield from _iter_subagent_member(z, name)
             elif top == "mcp-logs":
-                # log MCP → documento chunked cercabile, col server nell'etichetta.
-                # Chunk larghi (4000): righe JSON dense, meno righe-indice.
-                info = z.getinfo(name)
-                with z.open(info) as f:
-                    raw = _read_capped(f, name, budget)
-                parts = name.split("/")
-                server = parts[2] if len(parts) >= 4 else "mcp"
-                yield from _chunk_rows(raw.decode("utf-8", errors="replace"),
-                                       f"mcp-log:{server}", _zipinfo_ts(info), name,
-                                       chunk_chars=4000)
+                yield from _iter_log_mcp(z, name, budget)
             elif top in _BUNDLE_CARTELLE_DOCUMENTI:
                 # workfiles/ (artefatti delle cwd) e documents/ (i documenti che
                 # l'`export` consegna, dal 25/09/2026): la STESSA trafila, cambia
@@ -3670,34 +3708,8 @@ def _iter_bundle_zip(zip_path: Union[str, Path], budget: _Budget) -> Iterator:
                 fonte, etichetta = _BUNDLE_CARTELLE_DOCUMENTI[top]
                 yield from _iter_documento_bundle(z, z.getinfo(name), etichetta(name),
                                                   budget, fonte=fonte)
-            elif name == "inventario/inventario-sessioni.tsv":
-                info = z.getinfo(name)
-                with z.open(info) as f:
-                    raw = _read_capped(f, name, budget)
-                yield from _chunk_rows(raw.decode("utf-8", errors="replace"),
-                                       "inventario", _zipinfo_ts(info), name,
-                                       chunk_chars=4000)
-            elif name == "MANIFEST.md":
-                info = z.getinfo(name)
-                with z.open(info) as f:
-                    raw = _read_capped(f, name, budget)
-                yield from _chunk_rows(raw.decode("utf-8", errors="replace"),
-                                       "manifest", _zipinfo_ts(info), name)
-            elif name in BUNDLE_FILE_IN_META:
-                yield from _iter_manifest_json(z, name, budget)
-            elif name in BUNDLE_FILE_RIDONDANTI:
-                # inventario-sessioni.json: non si indicizza (la parte leggibile è
-                # il .tsv), e il motivo dice se ciò che porta di suo è entrato da
-                # un'altra parte — dichiarato, non sparito.
-                motivo, perche = _motivo_inventario_json(ha_recupero)
-                yield _Skip("bundle", motivo, f"{name}: {perche}", "")
             else:
-                # Un membro che NESSUN ramo conosce: cartella nuova del bundle
-                # (il caso `subagents/` del 16/09) o file inatteso. Lapide con un
-                # motivo SUO, distinto da «ridondante»: ridondante è un verdetto,
-                # questo è un'ammissione — e un `count(*)` su questo motivo dopo
-                # un ingest dice subito se il bundle è cresciuto più dell'indexer.
-                yield _Skip("bundle", "membro-sconosciuto", name, "")
+                yield from _iter_file_di_radice(z, name, budget, ha_recupero)
 
 
 # ── dispatch ─────────────────────────────────────────────────────────────────
