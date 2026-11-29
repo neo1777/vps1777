@@ -270,6 +270,13 @@ tutti i default. Ogni voce cita la versione in cui è entrata.
   pubblico sono pubblici. Il `.gitignore` da solo
   non basta — non ferma `git add -f` e non fa nulla per un file già tracciato. Regola
   che il gate ricorda a chi lo incontra: **un segreto passato non si toglie, si ruota.**
+- **Niente dati personali, e un controllo che ne riconosce la forma**
+  (`security/check_dati_personali.py`, in CI a ogni PR): email, telefoni, profili di persone,
+  codici fiscali e IBAN, anche dentro i documenti compressi e nei nomi dei file. Su una pull
+  request guarda le righe aggiunte, con le eccezioni lette dalla base; non stampa mai il dato
+  intero. **Non vede i nomi di persone né le storie**, e non legge PDF e immagini (lo dice a
+  ogni corsa): lì resta la rilettura di chi unisce. Anche questo si può usare da un altro
+  repository (`.github/actions/dati-personali`).
 
 ### Contenimento dei container
 

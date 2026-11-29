@@ -143,6 +143,12 @@ jobs:
       # perché dopo non si disfa: resta nella storia, nei diff e in ogni clone.
       - name: Gate anti-leak — online solo ciò che online si può
         run: python3 security/check_no_leaks.py
+      # I dati personali che si riconoscono per forma (29/11/2026): email, telefoni, profili,
+      # codici fiscali, IBAN, anche dentro i documenti compressi. Su una pull request guarda
+      # le righe che la pull request aggiunge, con le eccezioni lette dalla base. È l'action che
+      # anche un altro repository può richiamare: qui gira su noi stessi.
+      - name: Dati personali — niente che abbia la forma di un contatto
+        uses: ./.github/actions/dati-personali
       # I doc nominano file: dopo una rinomina restano lì e mandano il lettore a
       # cercare qualcosa che non c'è. Un documento non si esegue, quindi nessun
       # altro check lo prende. L'autoprova gira PRIMA: un controllo che non sa

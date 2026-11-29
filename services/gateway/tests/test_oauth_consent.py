@@ -115,7 +115,7 @@ def _install_stubs() -> types.ModuleType:
         "jwt_helpers",
         JWTError=_JWTError,
         issue=lambda **kw: f"tok-{kw.get('typ', '?')}",
-        verify=lambda *a, **k: {"sub": "admin@x.com", "jti": "j1"},
+        verify=lambda *a, **k: {"sub": "admin@example.com", "jti": "j1"},
     )
     _submod("ratelimit", RateLimiter=_RateLimiter)
     _submod("settings", get_settings=lambda: _Settings())
@@ -123,7 +123,7 @@ def _install_stubs() -> types.ModuleType:
     # admin stub: le funzioni che oauth importa lazy. I test le sovrascrivono.
     admin = _submod(
         "admin",
-        verify_admin_cookie=lambda req: "admin@x.com",
+        verify_admin_cookie=lambda req: "admin@example.com",
         _csrf_token=lambda email: f"csrf-{email}",
         _verify_csrf=lambda form, email: form.get("csrf") == "valid",
         _layout=lambda title, body, current="", flash="", flash_kind="ok", csrf="": _LayoutResult(title, body, csrf),
@@ -178,7 +178,7 @@ def _reset(monkeypatch):
     oauth._codes.clear()
     # la registrazione ora RIFIUTA (503) se il client non finisce su disco: qui il disco non c'è
     monkeypatch.setattr(oauth, "_save_clients", lambda: True)
-    admin_stub.verify_admin_cookie = lambda req: "admin@x.com"
+    admin_stub.verify_admin_cookie = lambda req: "admin@example.com"
     admin_stub._csrf_token = lambda email: f"csrf-{email}"
     admin_stub._verify_csrf = lambda form, email: form.get("csrf") == "valid"
     admin_stub._layout = lambda title, body, current="", flash="", flash_kind="ok", csrf="": _LayoutResult(title, body, csrf)
@@ -251,7 +251,7 @@ def test_get_logged_in_shows_consent_not_code():
     assert 'name="state" value="st-123"' in body
     assert 'action="/authorize"' in body
     # la consent page porta il token CSRF a _layout (che lo inietta in ogni form)
-    assert r.csrf == "csrf-admin@x.com"
+    assert r.csrf == "csrf-admin@example.com"
     # nessun code emesso mostrando solo la consent
     assert oauth._codes == {}
 
@@ -314,7 +314,7 @@ def test_post_allow_valid_csrf_emits_code_and_redirects():
     assert len(oauth._codes) == 1
     ctx = next(iter(oauth._codes.values()))
     assert ctx["client_id"] == "cid"
-    assert ctx["sub"] == "admin@x.com"
+    assert ctx["sub"] == "admin@example.com"
     assert ctx["code_challenge"] == "chal"
 
 
@@ -420,7 +420,7 @@ def _seed_code(verifier="verif-secret"):
     oauth._codes[code] = {
         "client_id": "cid",
         "redirect_uri": "https://claude.ai/cb",
-        "sub": "admin@x.com",
+        "sub": "admin@example.com",
         "code_challenge": oauth._b64url_sha256(verifier),
         "expires_at": int(time.time()) + 300,
     }
@@ -640,10 +640,10 @@ def _token(form):
 
 
 def test_revocato_il_refresh_si_rifiuta():
-    assert oauth.revoca_client("cid", by="admin@x.com") is True
+    assert oauth.revoca_client("cid", by="admin@example.com") is True
     r = _token({"grant_type": "refresh_token", "refresh_token": "rt", "client_id": "cid"})
     assert r.status_code == 400 and r.data["error"] == "invalid_client"
-    assert oauth.revoca_client("cid", by="admin@x.com") is None    # già tolto (None = non c'era; False = tolto ma non salvato)
+    assert oauth.revoca_client("cid", by="admin@example.com") is None    # già tolto (None = non c'era; False = tolto ma non salvato)
 
 
 def test_revocato_fra_consenso_e_scambio_il_code_non_vale():
@@ -651,7 +651,7 @@ def test_revocato_fra_consenso_e_scambio_il_code_non_vale():
     form.update(csrf="valid", decision="allow")
     loc = run(oauth.authorize(FakeRequest(method="POST", form=form))).location
     code = loc.split("code=")[1].split("&")[0]
-    oauth.revoca_client("cid", by="admin@x.com")
+    oauth.revoca_client("cid", by="admin@example.com")
     r = _token({"grant_type": "authorization_code", "code": code, "client_id": "cid",
                 "redirect_uri": "https://claude.ai/cb", "code_verifier": "v"})
     assert r.data["error"] == "invalid_client"

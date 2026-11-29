@@ -1,0 +1,36 @@
+# Il controllo dei dati personali riconoscibili per forma, riusabile da un altro repository.
+#
+# Fa girare `security/check_dati_personali.py` di QUESTO repo, alla versione con cui l'action
+# è richiamata, sui file del repo che la chiama. Come si usa, che cosa vede e che cosa no:
+# README.md qui accanto.
+name: "Dati personali 1777"
+description: >-
+  Ferma una pull request che porta un indirizzo email, un numero di telefono, il profilo di
+  una persona, un codice fiscale, un IBAN o un file dichiarato «da non pubblicare mai».
+  Non stampa mai il dato intero. Non vede i nomi di persone né le storie.
+inputs:
+  base:
+    description: >-
+      Il commit rispetto a cui guardare solo ciò che è stato aggiunto. Di norma si lascia
+      vuoto: su una pull request è la sua base, altrove si guarda tutto il repo.
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Dati personali
+      shell: bash
+      env:
+        # mai interpolati dentro lo script: passano dall'ambiente
+        DATI_PERSONALI_BASE_PR: ${{ github.event.pull_request.base.sha }}
+        DATI_PERSONALI_CHIESTA: ${{ inputs.base }}
+      run: |
+        set -euo pipefail
+        base="${DATI_PERSONALI_CHIESTA:-$DATI_PERSONALI_BASE_PR}"
+        if [ -n "$base" ]; then
+          # la base di una pull request spesso non è nel clone corto: la si va a prendere
+          git cat-file -e "${base}^{commit}" 2>/dev/null || git fetch -q --depth=1 origin "$base"
+          python3 "$GITHUB_ACTION_PATH/../../../security/check_dati_personali.py" --base "$base"
+        else
+          python3 "$GITHUB_ACTION_PATH/../../../security/check_dati_personali.py"
+        fi

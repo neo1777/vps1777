@@ -4,6 +4,22 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Aggiunto
+- **Un controllo dei dati personali riconoscibili per forma** (`security/check_dati_personali.py`): email,
+  numeri di telefono, profili di persone, codici fiscali e IBAN (solo col carattere di controllo che torna),
+  e i file che un repo dichiara «da non pubblicare mai»; anche dentro i documenti compressi (`.xlsx`, `.docx`,
+  `.odt`) e nei nomi dei file. Non stampa mai il dato intero. Gira su ogni pull request di vps1777, sulle
+  righe che la pull request aggiunge, e un altro repository lo può richiamare a una versione fissata con
+  l'action `neo1777/vps1777/.github/actions/dati-personali`. La configurazione del repo (`.dati-personali.json`)
+  su una pull request si legge dalla base, non dalla pull request. Non vede i nomi di persone né le storie:
+  restano a chi unisce. Scritto da chi rilegge la sicurezza di questo repo e riletto qui prima di entrare
+  (quattro buchi trovati e curati); ventitré prove.
+
+### Cambiato
+- I segnaposto di email nell'installer grafico e in `.env.example` usano un dominio riservato agli esempi
+  (`tu@example.com` al posto di un indirizzo su un dominio vero), e così l'indirizzo di prova di una suite del
+  gateway: li ha trovati il controllo nuovo. La schermata dell'installer non cambia (lì il campo è riempito).
+
 ## [0.98.30] — 2026-11-29
 
 ### Cambiato
