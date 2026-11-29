@@ -46,10 +46,6 @@
    "complessita": 11,
    "stato": "da-esaminare"
   },
-  "services/gateway/app/archive_indexer.py::_iter_bundle_zip": {
-   "complessita": 11,
-   "stato": "da-esaminare"
-  },
   "services/gateway/app/archive_indexer.py::extract_blocks": {
    "complessita": 11,
    "stato": "da-esaminare"
