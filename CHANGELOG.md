@@ -13,6 +13,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 - `extract_blocks` (come l'indexer scompone il contenuto di un messaggio) spezzata: la lista di blocchi ha la
   sua funzione; da 11 a sotto 10 (QUA-04, restano 13 funzioni). Banco vecchio/nuovo su 20.000 contenuti
   generati: nessuna differenza; le prove che c'erano vedono tutte e sette le mutazioni piantate.
+- `internal_nlm_carica` (l'ingresso dei caricamenti col link monouso) spezzata: i rifiuti che non consumano il
+  link e la scrittura con l'aggiunta della fonte hanno la loro funzione, nello stesso ordine di prima; sotto 10
+  (QUA-04, restano 12 funzioni). Otto prove nuove per le strade che nessuna guardava (l'auth assente lascia
+  buono il link, i tre guasti dopo il gettone col loro codice e senza file temporaneo, il lucchetto del
+  notebook, e il file temporaneo cancellato anche su un errore imprevisto, chiesta da chi ha riletto): con
+  loro le quindici mutazioni piantate sono tutte viste.
 
 ## [0.98.31] — 2026-11-29
 

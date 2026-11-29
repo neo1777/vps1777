@@ -46,10 +46,6 @@
    "complessita": 11,
    "stato": "da-esaminare"
   },
-  "services/nb1777-mcp/app/server.py::internal_nlm_carica": {
-   "complessita": 11,
-   "stato": "da-esaminare"
-  },
   "tools/collaudo-quadratura.py::main": {
    "complessita": 11,
    "stato": "da-esaminare"
