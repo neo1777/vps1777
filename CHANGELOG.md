@@ -10,6 +10,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   vecchio/nuovo su 142 bundle: nessuna differenza. Quattro prove nuove per le strade che nessuna guardava
   (nome del server nell'etichetta di un log, pezzi larghi per log e inventario, la lapide del membro
   sconosciuto).
+- `extract_blocks` (come l'indexer scompone il contenuto di un messaggio) spezzata: la lista di blocchi ha la
+  sua funzione; da 11 a sotto 10 (QUA-04, restano 13 funzioni). Banco vecchio/nuovo su 20.000 contenuti
+  generati: nessuna differenza; le prove che c'erano vedono tutte e sette le mutazioni piantate.
 
 ## [0.98.31] — 2026-11-29
 
