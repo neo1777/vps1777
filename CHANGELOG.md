@@ -14,6 +14,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   sotto 10 (QUA-04, restano 9 funzioni). Banco vecchio/nuovo su 2.700 combinazioni di archivio e indice:
   nessuna differenza. Tre prove nuove (gli otto caratteri dell'impronta, i messaggi dichiarati da un indice
   senza registro, le date uguali): con loro le undici mutazioni piantate sono tutte viste, prima otto.
+- `autoprova` di `tools/gate-locale.py` (il gate sa dire di no?) spezzata nelle sue tre parti, con l'esito
+  tenuto da un oggetto solo; sotto 10 (QUA-04, restano 8 funzioni). L'uscita è identica riga per riga a
+  quella di prima, e nove casi sabotati apposta la fanno diventare rossa esattamente come prima.
 
 ## [0.98.33] — 2026-11-29
 

@@ -41,10 +41,6 @@
   "tools/collaudo-quadratura.py::main": {
    "complessita": 11,
    "stato": "da-esaminare"
-  },
-  "tools/gate-locale.py::autoprova": {
-   "complessita": 11,
-   "stato": "da-esaminare"
   }
  }
 }
