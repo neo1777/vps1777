@@ -478,6 +478,33 @@ def test_md_minimo_rende_titoli_liste_grassetto_codice_e_scappa_l_html():
     assert out.count("<p>") == 1
 
 
+def test_md_minimo_un_link_e_solo_https_e_senza_spazi():
+    """L'indirizzo finisce in un attributo: niente http, niente spazi (dove comincerebbe un altro attributo)."""
+    assert "<a " not in admin_core.md_minimo("[no](http://esempio.it/x)")
+    assert "<a " not in admin_core.md_minimo("[no](https://esempio.it/a b)")
+    out = admin_core.md_minimo('[x](https://esempio.it/"onmouseover=1)')
+    assert 'href="https://esempio.it/&quot;onmouseover=1"' in out      # le virgolette restano scappate
+
+
+def test_md_minimo_due_grassetti_sulla_stessa_riga_restano_due():
+    assert admin_core.md_minimo("**a** e **b**") == "<p><strong>a</strong> e <strong>b</strong></p>"
+
+
+def test_md_minimo_chiude_cio_che_apre():
+    """Un titolo e una voce chiudono ciò che c'era prima, e in fondo non resta niente di aperto."""
+    assert admin_core.md_minimo("- uno\n# Titolo") == "<ul>\n<li>uno</li>\n</ul>\n<h3>Titolo</h3>"
+    assert admin_core.md_minimo("testo\n- voce") == "<p>testo</p>\n<ul>\n<li>voce</li>\n</ul>"
+    assert admin_core.md_minimo("- voce").endswith("</ul>")
+
+
+def test_md_minimo_le_righe_di_un_paragrafo_si_uniscono_con_uno_spazio():
+    assert admin_core.md_minimo("prima riga\nseconda riga") == "<p>prima riga seconda riga</p>"
+
+
+def test_md_minimo_senza_testo_non_dice_niente():
+    assert admin_core.md_minimo("") == "" and admin_core.md_minimo(None) == ""
+
+
 # ───── 21/11/2026: un elenco che c'è ma non si legge CHIUDE, e lo dice ─────
 
 def test_elenco_illeggibile_chiude_le_sessioni_di_prima_e_lo_dice(tmp_path):
