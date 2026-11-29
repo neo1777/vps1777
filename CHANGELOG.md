@@ -4,6 +4,13 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Cambiato
+- `md_minimo` (il changelog reso in HTML sicuro nel pannello) spezzata: la resa di una riga e lo stato della
+  lettura hanno il loro posto; sotto 10 (QUA-04, restano 10 funzioni). Banco vecchio/nuovo su 30.000 testi
+  generati: stesso HTML, e in nessuna uscita un tag che non sia fra gli ammessi. Cinque prove nuove (un link
+  è solo `https` e senza spazi, ciò che si apre si chiude): le prove di prima vedevano sei mutazioni su
+  tredici, ora tutte.
+
 ## [0.98.33] — 2026-11-29
 
 ### Corretto
