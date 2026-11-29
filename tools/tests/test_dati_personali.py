@@ -228,6 +228,15 @@ class SulRepo(unittest.TestCase):
                 self.assertIn(f"{nome} · file che il repo dichiara da non pubblicare mai", out)
             self.assertIn("SALTATI per configurazione (1): guida/guida.pdf", out)
 
+    def test_abbassare_le_maiuscole_non_restringe_un_divieto(self):
+        """Con una classe negata il solo confronto abbassato vieterebbe meno di prima (dalla rilettura)."""
+        cfg = json.dumps({"file_vietati": ["x[!A-Z].pdf"]})
+        with tempfile.TemporaryDirectory() as t:
+            repo_di_prova(t, {".dati-personali.json": cfg, "xa.pdf": b"%PDF-1.4\0"})
+            rc, out = lancia(t)
+            self.assertEqual(rc, 1, out)
+            self.assertIn("xa.pdf · file che il repo dichiara da non pubblicare mai", out)
+
     def test_un_pdf_nuovo_vietato_e_quello_che_c_e_gia_no(self):
         cfg = json.dumps({"file_vietati": ["*.pdf"], "non_guardare": ["guida/guida.pdf"]})
         with tempfile.TemporaryDirectory() as t:

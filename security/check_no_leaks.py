@@ -503,13 +503,15 @@ FILE_ECCEZIONI = ".anti-leak.json"
 CHIAVI_ECCEZIONI = ("ip_ammessi", "tailnet_ammessi", "nomi_ammessi", "cartelle_ammesse")
 RAGIONE_MINIMA = 12        # caratteri: un perché, non un segnaposto
 NOMI_OSPITE: set[str] = set()
-# R1 boccia per NOME le cartelle dove vps1777 tiene i suoi segreti. Quattro di quei nomi sono
+# R1 boccia per NOME le cartelle dove vps1777 tiene i suoi segreti. Alcuni di quei nomi sono
 # parole comuni: in un altro repo `onboarding/` è una guida per chi arriva, `releases/` le note
 # di rilascio. Un ospite le può dichiarare sue in `cartelle_ammesse` (29/11/2026, dalla prima
 # prova su un repo ospite): lì R1 non scatta più, e il CONTENUTO dei file resta guardato da
 # tutte le altre regole. `.env`, `secrets/` e il file delle chiavi age NON si possono
-# dichiarare: quei nomi vogliono dire la stessa cosa ovunque.
-CARTELLE_DICHIARABILI = ("onboarding/", "backups/", "var/", "releases/")
+# dichiarare: quei nomi vogliono dire la stessa cosa ovunque. E nemmeno `backups/` e `var/`
+# (dalla rilettura): lì dentro sta bene un archivio cifrato o binario, che nessun'altra regola
+# sa leggere, e il rifiuto per nome è l'unico presidio. Si allarga quando un ospite porta il caso.
+CARTELLE_DICHIARABILI = ("onboarding/", "releases/")
 CARTELLE_OSPITE: set[str] = set()
 
 

@@ -96,7 +96,8 @@ def test_una_cartella_dal_nome_comune_si_puo_dichiarare_e_il_contenuto_resta_gua
     assert r.returncode == 1 and "[R3] onboarding/rete.md:1" in r.stdout
 
 
-@pytest.mark.parametrize("cartella", ["secrets/", ".env", "onboarding", "docs/", "tools/age-recipients.txt"])
+@pytest.mark.parametrize("cartella", ["secrets/", ".env", "onboarding", "docs/", "backups/", "var/",
+                                      "tools/age-recipients.txt"])
 def test_le_cartelle_dei_segreti_veri_non_si_possono_dichiarare(repo, cartella):
     _eccezioni(repo, cartelle_ammesse={cartella: "una ragione lunga quanto basta"})
     r = _gate(repo)

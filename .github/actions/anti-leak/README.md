@@ -15,8 +15,8 @@ una versione si aggiorna.
 - un indirizzo IP pubblico e un nome di tailnet, cioè l'ambiente di qualcuno;
 - **per nome, senza aprirli**, i file `.env` (non `.env.example`) e tutto ciò che sta in
   `secrets/`, `onboarding/`, `backups/`, `var/`, `releases/`: sono i posti dove vps1777 tiene
-  i suoi segreti. Gli ultimi quattro sono parole comuni: se nel tuo repo una di quelle
-  cartelle è un'altra cosa, la dichiari (qui sotto).
+  i suoi segreti. `onboarding/` e `releases/` sono parole comuni: se nel tuo repo una delle
+  due è un'altra cosa, la dichiari (qui sotto).
 
 **Non cerca dati personali.** Un indirizzo email, un numero di telefono, un nome e cognome, il
 testo di un annuncio passano: per questo gate un'email è un valore innocuo. In un repo che
@@ -66,10 +66,11 @@ col suo perché (senza, il file è rifiutato):
 (L'indirizzo qui sopra è di quelli riservati agli esempi, che il gate ammette già da sé: sta
 lì solo per mostrare la forma.)
 
-`cartelle_ammesse` accetta solo `onboarding/`, `backups/`, `var/`, `releases/`, scritte così.
-Dichiararne una toglie il rifiuto per nome; i file che ci stanno dentro vengono letti come
-tutti gli altri. `.env` e `secrets/` non si possono dichiarare: quei nomi vogliono dire la
-stessa cosa in ogni repo.
+`cartelle_ammesse` accetta solo `onboarding/` e `releases/`, scritte così. Dichiararne una
+toglie il rifiuto per nome; i file che ci stanno dentro vengono letti come tutti gli altri.
+`.env` e `secrets/` non si possono dichiarare: quei nomi vogliono dire la stessa cosa in ogni
+repo. Nemmeno `backups/` e `var/`: lì dentro sta bene un archivio che il gate non sa leggere,
+e il rifiuto per nome è l'unico presidio (se ti servono, apri una issue su vps1777).
 
 Su una pull request il file si legge **dalla base**, non dalla pull request: chi contribuisce
 non può aggiungersi l'eccezione che gli serve. Un'eccezione nuova vale dalla pull request

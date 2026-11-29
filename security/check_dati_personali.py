@@ -237,8 +237,10 @@ class _Giro:
         # e chi scrive la configurazione non deve saperlo. Le eccezioni qui sopra invece restano esatte:
         # un'eccezione che si allarga da sola è una soglia abbassata.
         basso, nome_basso = f.lower(), nome.lower()
-        if any(fnmatch.fnmatchcase(nome_basso, v.lower()) or fnmatch.fnmatchcase(basso, v.lower())
-               for v in self.cfg.get("file_vietati") or []):
+        # Tutti e due i confronti, l'esatto e l'abbassato: con una classe negata («x[!A-Z].pdf») il solo
+        # abbassato vieterebbe MENO di prima. Così il cambio può solo allargare i divieti.
+        if any(fnmatch.fnmatchcase(x, m) for v in self.cfg.get("file_vietati") or []
+               for x, m in ((nome, v), (f, v), (nome_basso, v.lower()), (basso, v.lower()))):
             self.rilievi.append(f"{nome_sicuro(f)} · file che il repo dichiara da non pubblicare mai")
             return True
         return False
