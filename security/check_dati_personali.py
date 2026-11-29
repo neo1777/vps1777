@@ -230,10 +230,15 @@ class _Giro:
         """True se il file non si apre: saltato per configurazione, oppure vietato (ed è un rilievo)."""
         nome = f.rsplit("/", 1)[-1]
         # le eccezioni dichiarate vengono prima dei divieti: così «*.pdf» vietato non tocca il PDF che c'è già
-        if any(fnmatch.fnmatch(f, v) for v in self.cfg.get("non_guardare") or []):
+        if any(fnmatch.fnmatchcase(f, v) for v in self.cfg.get("non_guardare") or []):
             self.saltati.append(f)
             return True
-        if any(fnmatch.fnmatch(nome, v) or fnmatch.fnmatch(f, v) for v in self.cfg.get("file_vietati") or []):
+        # i divieti NON guardano le maiuscole (29/11/2026): «*.pdf» vietato deve fermare anche «CV.PDF»,
+        # e chi scrive la configurazione non deve saperlo. Le eccezioni qui sopra invece restano esatte:
+        # un'eccezione che si allarga da sola è una soglia abbassata.
+        basso, nome_basso = f.lower(), nome.lower()
+        if any(fnmatch.fnmatchcase(nome_basso, v.lower()) or fnmatch.fnmatchcase(basso, v.lower())
+               for v in self.cfg.get("file_vietati") or []):
             self.rilievi.append(f"{nome_sicuro(f)} · file che il repo dichiara da non pubblicare mai")
             return True
         return False
