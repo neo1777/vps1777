@@ -9,12 +9,13 @@ del notebook e si cancella. Il gettone si consuma PRIMA di leggere un byte del f
 from __future__ import annotations
 
 import asyncio
+import json
 from urllib.parse import urlencode
 
 import pytest
 from starlette.requests import Request
 
-from app import caricamenti, core, server
+from app import caricamenti, core, lavori, server
 
 
 @pytest.fixture(autouse=True)
@@ -136,6 +137,84 @@ def test_senza_segreto_interno_niente(servizio, monkeypatch):
     t = caricamenti.apri("nb-1", "")
     assert asyncio.run(server.internal_nlm_carica(_richiesta(t, "a.txt", b"x"))).status_code == 403
     assert caricamenti.consuma(t) == ("nb-1", ""), "una richiesta rifiutata non consuma il link"
+
+
+# ── le altre strade dell'ingresso (29/11/2026): l'auth di Google assente, un Content-Length
+# che non è un numero, i tre guasti dopo il gettone ognuno col suo codice e col file
+# temporaneo cancellato, il nome che non si può usare, il lucchetto del notebook ──
+
+def _carica(richiesta: Request):
+    return asyncio.run(server.internal_nlm_carica(richiesta))
+
+
+def test_senza_l_auth_di_google_il_link_resta_buono(servizio, monkeypatch):
+    def scaduta():
+        raise core.NLMError("la sessione Google è scaduta")
+    monkeypatch.setattr(server, "_check_auth_or_raise", scaduta)
+    t = caricamenti.apri("nb-1", "")
+    r = _carica(_richiesta(t, "a.txt", b"x"))
+    assert r.status_code == 503 and json.loads(r.body)["error"] == "auth"
+    assert caricamenti.consuma(t) == ("nb-1", ""), "un rifiuto per l'auth non consuma il link"
+
+
+def test_un_content_length_che_non_e_un_numero_non_ferma_il_caricamento(servizio):
+    visti, _ = servizio
+    t = caricamenti.apri("nb-1", "")
+    richiesta = _richiesta(t, "a.txt", b"abc")
+    richiesta.scope["headers"] = [(b"content-length", b"tanti")]
+    assert _carica(richiesta).status_code == 200
+    assert visti[0][1] == b"abc"
+
+
+def test_il_tetto_superato_leggendo_e_413_e_non_lascia_il_file(servizio, monkeypatch):
+    _, cartella = servizio
+    monkeypatch.setattr(caricamenti, "TETTO_BYTE", 3)
+    t = caricamenti.apri("nb-1", "")
+    r = _carica(_richiesta(t, "a.txt", b"abcdef", cl=2))      # dichiara meno di quanto manda
+    assert r.status_code == 413 and json.loads(r.body)["error"] == "troppo_grande"
+    assert list(cartella.iterdir()) == []
+    assert isinstance(caricamenti.consuma(t), str), "qui il gettone è già speso"
+
+
+def test_il_disco_pieno_e_507(servizio, monkeypatch):
+    _, cartella = servizio
+
+    async def pieno(flusso, dest):
+        raise caricamenti.SenzaSpazio("non c'è spazio sul disco")
+    monkeypatch.setattr(caricamenti, "scrivi", pieno)
+    r = _carica(_richiesta(caricamenti.apri("nb-1", ""), "a.txt", b"x"))
+    assert r.status_code == 507 and json.loads(r.body)["error"] == "senza_spazio"
+    assert list(cartella.iterdir()) == []
+
+
+def test_notebooklm_che_rifiuta_e_502_e_non_lascia_il_file(servizio, monkeypatch):
+    _, cartella = servizio
+
+    def rifiuta(nb, path, *, title=None, **k):
+        raise core.NLMError("formato non accettato")
+    monkeypatch.setattr(core, "source_add_file", rifiuta)
+    r = _carica(_richiesta(caricamenti.apri("nb-1", ""), "a.txt", b"x"))
+    assert r.status_code == 502 and json.loads(r.body)["error"] == "nlm"
+    assert list(cartella.iterdir()) == []
+
+
+def test_un_nome_che_non_si_puo_usare_diventa_file(servizio):
+    visti, _ = servizio
+    r = _carica(_richiesta(caricamenti.apri("nb-1", ""), "...", b"x"))
+    assert r.status_code == 200 and json.loads(r.body)["nome"] == "file"
+    assert visti[0][2] == "file"
+
+
+def test_la_fonte_si_aggiunge_col_lucchetto_del_notebook(servizio, monkeypatch):
+    stato = []
+
+    def guarda(nb, path, *, title=None, **k):
+        stato.append(lavori.lucchetto(nb).locked())
+        return "src-1"
+    monkeypatch.setattr(core, "source_add_file", guarda)
+    assert _carica(_richiesta(caricamenti.apri("nb-9", ""), "a.txt", b"x")).status_code == 200
+    assert stato == [True]
+    assert not lavori.lucchetto("nb-9").locked()
 
 
 def test_il_tool_da_il_link(monkeypatch):
