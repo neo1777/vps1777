@@ -143,6 +143,11 @@ jobs:
       # perché dopo non si disfa: resta nella storia, nei diff e in ogni clone.
       - name: Gate anti-leak — online solo ciò che online si può
         run: python3 security/check_no_leaks.py
+      # Lo stesso gate, per la strada che usa un ALTRO repository (29/11/2026): l'action
+      # composita, con le eccezioni lette dalla base della pull request. Qui gira su noi
+      # stessi, perché un pezzo offerto ad altri e mai eseguito da noi si rompe in silenzio.
+      - name: Gate anti-leak — la strada dei repo ospiti
+        uses: ./.github/actions/anti-leak
       # I dati personali che si riconoscono per forma (29/11/2026): email, telefoni, profili,
       # codici fiscali, IBAN, anche dentro i documenti compressi. Su una pull request guarda
       # le righe che la pull request aggiunge, con le eccezioni lette dalla base. È l'action che

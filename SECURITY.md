@@ -270,6 +270,10 @@ tutti i default. Ogni voce cita la versione in cui è entrata.
   pubblico sono pubblici. Il `.gitignore` da solo
   non basta — non ferma `git add -f` e non fa nulla per un file già tracciato. Regola
   che il gate ricorda a chi lo incontra: **un segreto passato non si toglie, si ruota.**
+  Lo stesso gate si può usare **da un altro repository**, a una versione fissata
+  (`.github/actions/anti-leak`): lì le eccezioni le dichiara il repo ospite, e su una pull
+  request si leggono dalla base, non dalla pull request. Non cerca dati personali: quelli
+  li guarda il controllo qui sotto.
 - **Niente dati personali, e un controllo che ne riconosce la forma**
   (`security/check_dati_personali.py`, in CI a ogni PR): email, telefoni, profili di persone,
   codici fiscali e IBAN, anche dentro i documenti compressi e nei nomi dei file. Su una pull

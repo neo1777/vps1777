@@ -281,9 +281,6 @@ class SulRepo(unittest.TestCase):
             self.assertEqual(rc, 2, out)
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=1)
-
 
 # ── il cablaggio dell'action (29/11/2026): com'è in CI, su un clone corto ──────────────────────
 import os  # noqa: E402
@@ -364,6 +361,13 @@ class SuVps1777(unittest.TestCase):
         senza = [v for v in eccezioni if len(str(cfg.get("perche", {}).get(v, "")).strip()) < 20]
         self.assertFalse(senza, f"eccezioni senza una ragione scritta in «perche»: {senza}")
 
-    def test_un_decoratore_non_e_un_indirizzo(self):
-        self.assertEqual(tipi("riga\\n@" + "mcp.tool()"), [])
-        self.assertEqual(tipi("vedi n@" + "mcp.tool() nel server"), [])
+
+def test_un_decoratore_non_e_un_indirizzo() -> None:
+    """A livello di modulo: è anche il gancio che il presidio dei ganci cerca in ogni file."""
+    assert tipi("riga\\n@" + "mcp.tool()") == []
+    assert tipi("vedi n@" + "mcp.tool() nel server") == []
+
+
+if __name__ == "__main__":
+    test_un_decoratore_non_e_un_indirizzo()
+    unittest.main(verbosity=1)

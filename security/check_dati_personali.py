@@ -97,7 +97,7 @@ def trova(riga: str) -> list[tuple[str, str]]:
     out += [("IBAN", m.group(0)) for m in RE_IBAN.finditer(maiuscola) if iban_valido(m.group(0))]
     # i numeri dentro un indirizzo web (l'identificativo di un annuncio) non sono telefoni
     senza_url = RE_URL.sub(" ", riga)
-    visti = []
+    visti: list[str] = []
     for m in list(RE_TEL_INTERNAZIONALE.finditer(senza_url)) + list(RE_CELLULARE.finditer(senza_url)):
         cifre = re.sub(r"\D", "", m.group(0))
         if 9 <= len(cifre) <= 15 and not any(cifre in v or v in cifre for v in visti):
@@ -202,7 +202,7 @@ def _da_guardare(repo: Path, file: list[str], base: str | None) -> dict[str, set
     if base:
         trovati = aggiunte(repo, base)
         if trovati is None:
-            return f"git non sa confrontare con «{base}» (in CI serve la storia: fetch-depth: 0)"
+            return f"git non sa confrontare con «{base}» (la base non si trova: è un commit che questo clone conosce?)"
         return trovati
     # i tracciati e i nuovi non ancora aggiunti (non gli ignorati): in locale serve prima del commit
     p = git(repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard")

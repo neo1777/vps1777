@@ -1,0 +1,35 @@
+# Il gate anti-leak di vps1777, riusabile da un altro repository.
+#
+# Fa girare `security/check_no_leaks.py` di QUESTO repo, alla versione con cui l'action è
+# richiamata, sui file del repo che la chiama. Come si usa, e che cosa copre e non copre:
+# README.md qui accanto.
+name: "Gate anti-leak 1777"
+description: >-
+  Ferma una pull request che porta una credenziale, un export di sessione, un database o un
+  indirizzo dell'ambiente di qualcuno. Riporta dove, mai il valore. Non cerca dati personali.
+inputs:
+  eccezioni-da:
+    description: >-
+      Il commit da cui leggere `.anti-leak.json`. Di norma si lascia vuoto: su una pull request
+      è la sua base (così chi contribuisce non può aggiungersi un'eccezione da sé), altrove il
+      file si legge dal disco.
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Gate anti-leak
+      shell: bash
+      env:
+        # mai interpolati dentro lo script: passano dall'ambiente
+        ANTI_LEAK_BASE_PR: ${{ github.event.pull_request.base.sha }}
+        ANTI_LEAK_CHIESTO: ${{ inputs.eccezioni-da }}
+      run: |
+        set -euo pipefail
+        da="${ANTI_LEAK_CHIESTO:-$ANTI_LEAK_BASE_PR}"
+        if [ -n "$da" ]; then
+          # la base di una pull request spesso non è nel clone corto: la si va a prendere
+          git cat-file -e "${da}^{commit}" 2>/dev/null || git fetch -q --depth=1 origin "$da"
+          export ANTI_LEAK_ECCEZIONI_DA="$da"
+        fi
+        python3 "$GITHUB_ACTION_PATH/../../../security/check_no_leaks.py"

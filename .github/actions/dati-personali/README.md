@@ -68,7 +68,8 @@ Facoltativa, in `.dati-personali.json` alla radice:
 ```
 
 `perche` non cambia che cosa si guarda: è il posto dove scrivere la ragione di ogni eccezione,
-per chi rilegge. Una chiave che non è fra queste cinque ferma il controllo (esce 2): un refuso
+per chi rilegge. Per un repo ospite è facoltativo: il controllo non lo pretende (vps1777 lo
+pretende da sé stesso, con una sua prova). Una chiave che non è fra queste cinque ferma il controllo (esce 2): un refuso
 spegnerebbe una regola in silenzio. `non_guardare` vince su `file_vietati`: così si può vietare
 `*.pdf` e lasciare stare il PDF che c'è già.
 
@@ -82,5 +83,9 @@ pull request dopo quella che la introduce.
   scatta anche se è una misura in byte. Si dichiara fra gli `ammessi`.
 - Un PDF o un'immagine nuovi passano con la sola riga «non letti». In un repo dove un PDF
   aggiunto è con buona probabilità un curriculum, conviene metterli fra i `file_vietati`.
+- Su una pull request, quando il clone è corto e la storia comune non c'è, il confronto è
+  diretto fra la base e la testa: se `main` è andato avanti dopo l'apertura della pull request
+  può contare righe che non sono sue. Sparisce rilanciando il controllo (la base si aggiorna) o
+  allineando il ramo.
 - Come ogni controllo su `pull_request`, gira il workflow com'è nella pull request: una pull
   request che tocca `.github/` va letta.

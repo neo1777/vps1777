@@ -5,6 +5,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Aggiunto
+- **Il gate anti-leak si può usare da un altro repository**, senza copiarne il file: l'action
+  `neo1777/vps1777/.github/actions/anti-leak`, richiamata a una versione fissata, fa girare
+  `security/check_no_leaks.py` sui file del repo che la chiama. Il repo ospite dichiara i suoi falsi allarmi
+  in `.anti-leak.json` (indirizzi, tailnet, nomi), uno per uno e col perché; su una pull request quel file
+  si legge **dalla base**, così chi contribuisce non può aggiungersi l'eccezione che gli serve. Un file di
+  eccezioni fatto male ferma il gate senza dire verde. Come si usa, che cosa copre e che cosa no (non cerca
+  dati personali) è scritto in `.github/actions/anti-leak/README.md`. La CI di vps1777 esegue anche quella
+  strada, su sé stessa. Diciotto prove nuove.
 - **Un controllo dei dati personali riconoscibili per forma** (`security/check_dati_personali.py`): email,
   numeri di telefono, profili di persone, codici fiscali e IBAN (solo col carattere di controllo che torna),
   e i file che un repo dichiara «da non pubblicare mai»; anche dentro i documenti compressi (`.xlsx`, `.docx`,
@@ -19,6 +27,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 - I segnaposto di email nell'installer grafico e in `.env.example` usano un dominio riservato agli esempi
   (`tu@example.com` al posto di un indirizzo su un dominio vero), e così l'indirizzo di prova di una suite del
   gateway: li ha trovati il controllo nuovo. La schermata dell'installer non cambia (lì il campo è riempito).
+- In `SECURITY.md` il paragrafo sul gate anti-leak usabile da un altro repository era finito sotto
+  l'intestazione sbagliata («Contenimento dei container»): è tornato accanto al gate di cui parla.
 
 ## [0.98.30] — 2026-11-29
 
