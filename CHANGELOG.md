@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.33] — 2026-11-29
+
 ### Corretto
 - **I due controlli usabili da un altro repository, dopo la prima prova su un repo ospite.** Nel controllo dei
   dati personali un file vietato sfuggiva se scritto con altre maiuscole (`*.pdf` non fermava `CV.PDF`): ora
