@@ -12,7 +12,11 @@ una versione si aggiorna.
 - un database (`.db`, `.sqlite`) e una fixture troppo grossa per essere un esempio;
 - una credenziale vera: chiavi e gettoni dei fornitori comuni, chiavi private, una password
   scritta dopo la sua parola («password: …»);
-- un indirizzo IP pubblico e un nome di tailnet, cioè l'ambiente di qualcuno.
+- un indirizzo IP pubblico e un nome di tailnet, cioè l'ambiente di qualcuno;
+- **per nome, senza aprirli**, i file `.env` (non `.env.example`) e tutto ciò che sta in
+  `secrets/`, `onboarding/`, `backups/`, `var/`, `releases/`: sono i posti dove vps1777 tiene
+  i suoi segreti. `onboarding/` e `releases/` sono parole comuni: se nel tuo repo una delle
+  due è un'altra cosa, la dichiari (qui sotto).
 
 **Non cerca dati personali.** Un indirizzo email, un numero di telefono, un nome e cognome, il
 testo di un annuncio passano: per questo gate un'email è un valore innocuo. In un repo che
@@ -54,12 +58,19 @@ col suo perché (senza, il file è rifiutato):
 {
   "ip_ammessi":      {"203.0.113.9": "l'indirizzo d'esempio del capitolo sulle reti"},
   "tailnet_ammessi": {"rete-finta": "segnaposto usato nel README"},
-  "nomi_ammessi":    {"corso2024": "il nome della cartella del corso, non una password"}
+  "nomi_ammessi":    {"corso2024": "il nome della cartella del corso, non una password"},
+  "cartelle_ammesse": {"onboarding/": "la guida per chi arriva: qui non è la cartella dei segreti"}
 }
 ```
 
 (L'indirizzo qui sopra è di quelli riservati agli esempi, che il gate ammette già da sé: sta
 lì solo per mostrare la forma.)
+
+`cartelle_ammesse` accetta solo `onboarding/` e `releases/`, scritte così. Dichiararne una
+toglie il rifiuto per nome; i file che ci stanno dentro vengono letti come tutti gli altri.
+`.env` e `secrets/` non si possono dichiarare: quei nomi vogliono dire la stessa cosa in ogni
+repo. Nemmeno `backups/` e `var/`: lì dentro sta bene un archivio che il gate non sa leggere,
+e il rifiuto per nome è l'unico presidio (se ti servono, apri una issue su vps1777).
 
 Su una pull request il file si legge **dalla base**, non dalla pull request: chi contribuisce
 non può aggiungersi l'eccezione che gli serve. Un'eccezione nuova vale dalla pull request

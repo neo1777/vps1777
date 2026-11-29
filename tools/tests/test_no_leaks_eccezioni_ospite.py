@@ -79,6 +79,40 @@ def test_tailnet_e_nomi_ammessi(repo):
     assert r.returncode == 0 and "tailnet_ammessi" in r.stdout and "nomi_ammessi" in r.stdout
 
 
+def test_una_cartella_dal_nome_comune_si_puo_dichiarare_e_il_contenuto_resta_guardato(repo):
+    """`onboarding/` in vps1777 è la cartella dei segreti del primo avvio; in un altro repo è una
+    guida. Senza dichiararla R1 la boccia per nome; dichiarata, i suoi file si LEGGONO come gli altri."""
+    (repo / "onboarding").mkdir()
+    (repo / "onboarding" / "benvenuto.md").write_text("ciao\n", encoding="utf-8")
+    r = _gate(repo)
+    assert r.returncode == 1 and "[R1] onboarding/benvenuto.md" in r.stdout
+    assert "cartelle_ammesse" in r.stdout                                    # e dice come uscirne
+    _eccezioni(repo, cartelle_ammesse={"onboarding/": "la guida per chi arriva, non i segreti"})
+    r = _gate(repo)
+    assert r.returncode == 0, r.stdout
+    assert "cartelle_ammesse: onboarding/" in r.stdout
+    (repo / "onboarding" / "rete.md").write_text(f"il server sta a {IP}\n", encoding="utf-8")
+    r = _gate(repo)
+    assert r.returncode == 1 and "[R3] onboarding/rete.md:1" in r.stdout
+
+
+@pytest.mark.parametrize("cartella", ["secrets/", ".env", "onboarding", "docs/", "backups/", "var/",
+                                      "tools/age-recipients.txt"])
+def test_le_cartelle_dei_segreti_veri_non_si_possono_dichiarare(repo, cartella):
+    _eccezioni(repo, cartelle_ammesse={cartella: "una ragione lunga quanto basta"})
+    r = _gate(repo)
+    assert r.returncode == 2 and "cartelle_ammesse" in r.stdout + r.stderr, r.stdout + r.stderr
+
+
+def test_la_cartella_dichiarata_nella_pull_request_non_vale_ancora(repo):
+    base = _git(repo, "rev-parse", "HEAD")
+    (repo / "releases").mkdir()
+    (repo / "releases" / "note.md").write_text("v1\n", encoding="utf-8")
+    _eccezioni(repo, cartelle_ammesse={"releases/": "le note di rilascio del progetto"})
+    r = _gate(repo, da=base)
+    assert r.returncode == 1 and "[R1] releases/note.md" in r.stdout
+
+
 def test_su_una_pull_request_le_eccezioni_vengono_dalla_base_non_dalla_pull_request(repo):
     """Chi contribuisce aggiunge nella sua pull request l'indirizzo E l'eccezione che lo copre:
     letta dalla base, l'eccezione non c'è, e il gate resta rosso."""

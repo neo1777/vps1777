@@ -213,6 +213,30 @@ class SulRepo(unittest.TestCase):
             repo_di_prova(t, {"note.docx": docx(vicini)})
             self.assertEqual(lancia(t)[0], 0)
 
+    def test_un_divieto_non_guarda_le_maiuscole_un_eccezione_si(self):
+        """«*.pdf» vietato ferma anche «CV.PDF» (provato su un repo ospite il 29/11/2026: passava).
+        L'eccezione invece resta esatta: «guida/guida.pdf» non ammette «Guida/GUIDA.PDF»."""
+        cfg = json.dumps({"file_vietati": ["*.pdf", "STATO.md", "Tracker_candidature*.xlsx"],
+                          "non_guardare": ["guida/guida.pdf"]})
+        with tempfile.TemporaryDirectory() as t:
+            repo_di_prova(t, {".dati-personali.json": cfg, "guida/guida.pdf": b"%PDF-1.4\0",
+                              "sub/cv.PDF": b"%PDF-1.4\0", "Stato.MD": "x\n",
+                              "sub/tracker_candidature.XLSX": b"PK\0", "Guida/GUIDA.PDF": b"%PDF-1.4\0"})
+            rc, out = lancia(t)
+            self.assertEqual(rc, 1, out)
+            for nome in ("sub/cv.PDF", "Stato.MD", "sub/tracker_candidature.XLSX", "Guida/GUIDA.PDF"):
+                self.assertIn(f"{nome} · file che il repo dichiara da non pubblicare mai", out)
+            self.assertIn("SALTATI per configurazione (1): guida/guida.pdf", out)
+
+    def test_abbassare_le_maiuscole_non_restringe_un_divieto(self):
+        """Con una classe negata il solo confronto abbassato vieterebbe meno di prima (dalla rilettura)."""
+        cfg = json.dumps({"file_vietati": ["x[!A-Z].pdf"]})
+        with tempfile.TemporaryDirectory() as t:
+            repo_di_prova(t, {".dati-personali.json": cfg, "xa.pdf": b"%PDF-1.4\0"})
+            rc, out = lancia(t)
+            self.assertEqual(rc, 1, out)
+            self.assertIn("xa.pdf · file che il repo dichiara da non pubblicare mai", out)
+
     def test_un_pdf_nuovo_vietato_e_quello_che_c_e_gia_no(self):
         cfg = json.dumps({"file_vietati": ["*.pdf"], "non_guardare": ["guida/guida.pdf"]})
         with tempfile.TemporaryDirectory() as t:

@@ -491,7 +491,8 @@ def indirizzo_da_ignorare(ip: str) -> bool:
 #   .anti-leak.json
 #   { "ip_ammessi":      {"203.0.113.9": "l'indirizzo d'esempio del capitolo sulle reti"},
 #     "tailnet_ammessi": {"rete-finta": "segnaposto usato nel README"},
-#     "nomi_ammessi":    {"corso2024": "il nome della cartella del corso, non una password"} }
+#     "nomi_ammessi":    {"corso2024": "il nome della cartella del corso, non una password"},
+#     "cartelle_ammesse": {"onboarding/": "la guida per chi arriva: qui non è la cartella dei segreti"} }
 #
 # 🔴 IL PUNTO DEBOLE, detto in chiaro: è il file con cui il gate si può rendere cieco. In una
 #   pull request chi contribuisce potrebbe aggiungersi da sé l'eccezione che gli serve. Per
@@ -499,9 +500,19 @@ def indirizzo_da_ignorare(ip: str) -> bool:
 #   pull request), il file si legge DA LÌ e non dal disco: un'eccezione vale solo dopo che chi
 #   cura il repo l'ha unita. Senza quella variabile (in locale, o su un push) si legge dal disco.
 FILE_ECCEZIONI = ".anti-leak.json"
-CHIAVI_ECCEZIONI = ("ip_ammessi", "tailnet_ammessi", "nomi_ammessi")
+CHIAVI_ECCEZIONI = ("ip_ammessi", "tailnet_ammessi", "nomi_ammessi", "cartelle_ammesse")
 RAGIONE_MINIMA = 12        # caratteri: un perché, non un segnaposto
 NOMI_OSPITE: set[str] = set()
+# R1 boccia per NOME le cartelle dove vps1777 tiene i suoi segreti. Alcuni di quei nomi sono
+# parole comuni: in un altro repo `onboarding/` è una guida per chi arriva, `releases/` le note
+# di rilascio. Un ospite le può dichiarare sue in `cartelle_ammesse` (29/11/2026, dalla prima
+# prova su un repo ospite): lì R1 non scatta più, e il CONTENUTO dei file resta guardato da
+# tutte le altre regole. `.env`, `secrets/` e il file delle chiavi age NON si possono
+# dichiarare: quei nomi vogliono dire la stessa cosa ovunque. E nemmeno `backups/` e `var/`
+# (dalla rilettura): lì dentro sta bene un archivio cifrato o binario, che nessun'altra regola
+# sa leggere, e il rifiuto per nome è l'unico presidio. Si allarga quando un ospite porta il caso.
+CARTELLE_DICHIARABILI = ("onboarding/", "releases/")
+CARTELLE_OSPITE: set[str] = set()
 
 
 class EccezioniMalformate(Exception):
@@ -557,6 +568,13 @@ def carica_eccezioni_ospite(da: str | None = None) -> list[str]:
     IP_AMMESSI.update(dati.get("ip_ammessi", {}))
     TSNET_AMMESSI.update({k.lower(): v for k, v in dati.get("tailnet_ammessi", {}).items()})
     NOMI_OSPITE.update(k.lower() for k in dati.get("nomi_ammessi", {}))
+    non_dichiarabili = sorted(set(dati.get("cartelle_ammesse", {})) - set(CARTELLE_DICHIARABILI))
+    if non_dichiarabili:
+        raise EccezioniMalformate(
+            f"{FILE_ECCEZIONI} ({dove}): «cartelle_ammesse» accetta solo "
+            f"{', '.join(CARTELLE_DICHIARABILI)} (scritte così, con la barra); non "
+            f"{', '.join(non_dichiarabili)}")
+    CARTELLE_OSPITE.update(dati.get("cartelle_ammesse", {}))
     return [f"  eccezioni di questo repo, lette {dove} ({FILE_ECCEZIONI}): {len(righe)}"] + righe
 
 
@@ -602,7 +620,8 @@ def _r1_per_nome(path: str) -> str | None:
     # R1 — la forma del nome basta a bocciarlo: non serve guardarci dentro.
     # Questo per primo: è l'unico che parla dei NOSTRI segreti, e sono quelli
     # che R2 non sa riconoscere (non hanno un formato, sono base64 casuale).
-    if SEGRETI_PER_MESTIERE.search(path) and path not in AMMESSI_R1:
+    if (SEGRETI_PER_MESTIERE.search(path) and path not in AMMESSI_R1
+            and not path.startswith(tuple(CARTELLE_OSPITE))):
         return (
             f"  [R1] {path}\n"
             f"       → file che contiene materiale credenziale PER MESTIERE (nostro).\n"
@@ -611,7 +630,10 @@ def _r1_per_nome(path: str) -> str | None:
             f"         bcrypt somiglia a mille altre stringhe. Qui si guarda DOVE sta.\n"
             f"       → `git rm --cached` e tienilo fuori. Se è un file legittimo che\n"
             f"         vive lì (un template, un README), dichiaralo in AMMESSI_R1\n"
-            f"         COL PERCHÉ — e allora ruota il segreto, perché è già uscito."
+            f"         COL PERCHÉ — e allora ruota il segreto, perché è già uscito.\n"
+            f"       → In un repo che non è vps1777 una cartella dal nome comune\n"
+            f"         ({', '.join(CARTELLE_DICHIARABILI)}) si dichiara in\n"
+            f"         {FILE_ECCEZIONI}, chiave «cartelle_ammesse», col perché."
         )
 
     if SESSION_EXPORT.search(path):

@@ -73,6 +73,9 @@ pretende da sé stesso, con una sua prova). Una chiave che non è fra queste cin
 spegnerebbe una regola in silenzio. `non_guardare` vince su `file_vietati`: così si può vietare
 `*.pdf` e lasciare stare il PDF che c'è già.
 
+I `file_vietati` non guardano le maiuscole: `*.pdf` ferma anche `CV.PDF`. Le eccezioni di
+`non_guardare` invece sono esatte: `guida/guida.pdf` non ammette `Guida/GUIDA.PDF`.
+
 Su una pull request la configurazione si legge **dalla base**, non dalla pull request: chi
 contribuisce non può portarsi dietro la sua lista di «ammessi». Un'eccezione nuova vale dalla
 pull request dopo quella che la introduce.

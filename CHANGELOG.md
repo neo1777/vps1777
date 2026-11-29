@@ -4,6 +4,17 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- **I due controlli usabili da un altro repository, dopo la prima prova su un repo ospite.** Nel controllo dei
+  dati personali un file vietato sfuggiva se scritto con altre maiuscole (`*.pdf` non fermava `CV.PDF`): ora
+  i divieti non guardano le maiuscole (e non si restringono mai rispetto a prima), mentre le eccezioni
+  restano esatte. Nel gate anti-leak le cartelle `onboarding/` e `releases/`, che in vps1777 tengono i
+  segreti, erano rifiutate per nome anche in un repo dove sono tutt'altro, senza modo di dichiararle: ora
+  l'ospite le dichiara in `.anti-leak.json` (`cartelle_ammesse`, col perché, letto dalla base come le altre
+  eccezioni) e il contenuto dei loro file resta guardato. `.env`, `secrets/`, `backups/` e `var/` non si
+  possono dichiarare. Trovati dalla sessione che prepara il repo ospite e stretti da chi rilegge la
+  sicurezza. Nove prove.
+
 ## [0.98.32] — 2026-11-29
 
 ### Cambiato
