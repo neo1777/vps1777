@@ -4,6 +4,16 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Aggiunto
+- **Il gate anti-leak si può usare da un altro repository**, senza copiarne il file: l'action
+  `neo1777/vps1777/.github/actions/anti-leak`, richiamata a una versione fissata, fa girare
+  `security/check_no_leaks.py` sui file del repo che la chiama. Il repo ospite dichiara i suoi falsi allarmi
+  in `.anti-leak.json` (indirizzi, tailnet, nomi), uno per uno e col perché; su una pull request quel file
+  si legge **dalla base**, così chi contribuisce non può aggiungersi l'eccezione che gli serve. Un file di
+  eccezioni fatto male ferma il gate senza dire verde. Come si usa, che cosa copre e che cosa no (non cerca
+  dati personali) è scritto in `.github/actions/anti-leak/README.md`. La CI di vps1777 esegue anche quella
+  strada, su sé stessa. Diciotto prove nuove.
+
 ## [0.98.30] — 2026-11-29
 
 ### Cambiato
