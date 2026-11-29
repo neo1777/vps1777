@@ -34,10 +34,6 @@
    "complessita": 12,
    "stato": "da-esaminare"
   },
-  "services/gateway/app/admin_core.py::md_minimo": {
-   "complessita": 12,
-   "stato": "da-esaminare"
-  },
   "services/gateway/app/archive_indexer.py::stato_indice": {
    "complessita": 12,
    "stato": "da-esaminare"

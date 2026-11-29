@@ -434,59 +434,70 @@ def taglia_a_paragrafo(testo: str) -> tuple[str, bool]:
     return t[:confine].rstrip(), True
 
 
+def _md_in_linea(s: str) -> str:
+    """Una riga di testo: PRIMA l'escape, poi i soli tre segni ammessi (codice, grassetto, link https)."""
+    import html as _h
+
+    s = _h.escape(s)
+    s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
+    s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
+    s = re.sub(r"\[([^\]]+)\]\((https://[^)\s]+)\)",
+               r'<a href="\2" target="_blank" rel="noopener">\1</a>', s)
+    return s
+
+
+class _MdMinimo:
+    """Lo stato di `md_minimo` mentre legge: ciò che è uscito, il paragrafo aperto, la lista aperta."""
+
+    def __init__(self) -> None:
+        self.out: list[str] = []
+        self.para: list[str] = []
+        self.in_ul = False
+
+    def chiudi_para(self) -> None:
+        if self.para:
+            self.out.append("<p>" + " ".join(self.para) + "</p>")
+            self.para.clear()
+
+    def chiudi_ul(self) -> None:
+        if self.in_ul:
+            self.out.append("</ul>")
+            self.in_ul = False
+
+    def voce(self, s: str) -> None:
+        self.chiudi_para()
+        if not self.in_ul:
+            self.out.append("<ul>")
+            self.in_ul = True
+        self.out.append(f"<li>{_md_in_linea(s[2:])}</li>")
+
+    def riga(self, s: str) -> None:
+        if s.startswith("#"):
+            self.chiudi_para()
+            self.chiudi_ul()
+            self.out.append(f"<h3>{_md_in_linea(s.lstrip('#').strip())}</h3>")
+        elif s.startswith(("- ", "* ")):
+            self.voce(s)
+        elif not s:
+            self.chiudi_para()
+            self.chiudi_ul()
+        elif self.in_ul and self.out and self.out[-1].endswith("</li>"):
+            self.out[-1] = self.out[-1][:-5] + " " + _md_in_linea(s) + "</li>"   # voce su più righe
+        else:
+            self.para.append(_md_in_linea(s))
+
+
 def md_minimo(testo: str) -> str:
     """Il markdown di un changelog reso in HTML SICURO (tutto passa da html.escape
     PRIMA dei tag): titoli, liste, grassetto, codice, link https. Niente di più:
     un changelog non ha bisogno di un renderer, ha bisogno di non finire in un
     <pre> con gli asterischi in vista."""
-    import html as _h
-
-    def inline(s: str) -> str:
-        s = _h.escape(s)
-        s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
-        s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
-        s = re.sub(r"\[([^\]]+)\]\((https://[^)\s]+)\)",
-                   r'<a href="\2" target="_blank" rel="noopener">\1</a>', s)
-        return s
-
-    out: list[str] = []
-    para: list[str] = []
-    in_ul = False
-
-    def chiudi_para() -> None:
-        if para:
-            out.append("<p>" + " ".join(para) + "</p>")
-            para.clear()
-
-    def chiudi_ul() -> None:
-        nonlocal in_ul
-        if in_ul:
-            out.append("</ul>")
-            in_ul = False
-
+    m = _MdMinimo()
     for riga in (testo or "").splitlines():
-        r = riga.rstrip()
-        s = r.strip()
-        if s.startswith("#"):
-            chiudi_para()
-            chiudi_ul()
-            out.append(f"<h3>{inline(s.lstrip('#').strip())}</h3>")
-        elif s.startswith(("- ", "* ")):
-            chiudi_para()
-            if not in_ul:
-                out.append("<ul>")
-                in_ul = True
-            out.append(f"<li>{inline(s[2:])}</li>")
-        elif not s:
-            chiudi_para()
-            chiudi_ul()
-        elif in_ul and out and out[-1].endswith("</li>"):
-            out[-1] = out[-1][:-5] + " " + inline(s) + "</li>"   # voce su più righe
-        else:
-            para.append(inline(s))
-    chiudi_para()
-    chiudi_ul()
-    return "\n".join(out)
+        m.riga(riga.strip())
+    m.chiudi_para()
+    m.chiudi_ul()
+    return "\n".join(m.out)
 
 
 # ─────────────────────────────────────────── /admin/salute (P11, 05/10/2026)
