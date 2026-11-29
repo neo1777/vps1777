@@ -245,20 +245,21 @@ def esegui_step(esegui: list, saltati: list, radice: Path) -> int:
     return 1 if falliti else 0
 
 
-def autoprova() -> int:
-    """Il gate sa dire di no? Su un workflow finto, senza toccare quello vero."""
-    import yaml  # già verificato dal chiamante
+class _Esame:
+    """L'esito dell'autoprova mentre i casi passano: 0 finché tutti tornano, 1 dal primo che non torna."""
 
-    ok = 0
+    def __init__(self) -> None:
+        self.ok = 0
 
-    def segna(desc: str, atteso: int, ottenuto: int) -> None:
-        nonlocal ok
+    def segna(self, desc: str, atteso: int, ottenuto: int) -> None:
         buono = atteso == ottenuto
         print(f"  {'✅' if buono else '🔴'} {desc:<44} → esito {ottenuto} (atteso {atteso})")
         if not buono:
-            ok = 1
+            self.ok = 1
 
-    print("AUTOPROVA — il gate sa dire di no?")
+
+def _autoprova_step(esame: _Esame, yaml) -> None:  # noqa: ANN001
+    """Gli esiti di un job solo: verde, rosso, vuoto, non eseguibile, e ciò che il gate dice."""
     with tempfile.TemporaryDirectory() as d:
         radice = Path(d)
 
@@ -287,69 +288,74 @@ def autoprova() -> int:
                               "run": "git fetch origin main --depth=1\nexit 1"}])
         testo = buf.getvalue()
 
-        segna("uno step verde", 0, r_verde)
-        segna("uno step rosso", 1, r_rosso)
-        segna("zero step (non è un verde)", 2, r_vuoto)
-        segna("solo `uses:` → nulla da eseguire", 2, r_uses)
-        segna("solo `${{ }}` → nulla da eseguire", 2, r_expr)
-        segna("rosso seguito da verde (il verde non copre)", 1, r_dopo)
+        esame.segna("uno step verde", 0, r_verde)
+        esame.segna("uno step rosso", 1, r_rosso)
+        esame.segna("zero step (non è un verde)", 2, r_vuoto)
+        esame.segna("solo `uses:` → nulla da eseguire", 2, r_uses)
+        esame.segna("solo `${{ }}` → nulla da eseguire", 2, r_expr)
+        esame.segna("rosso seguito da verde (il verde non copre)", 1, r_dopo)
         # 2 = «nulla da eseguire», cioè SALTATO. Se lo step girasse, l'`exit 1`
         # che gli sta accanto darebbe 1: il caso sa distinguere «non eseguito»
         # da «eseguito e andato male», che senza l'`exit 1` sarebbero identici.
-        segna("`--depth` non viene ESEGUITO", 2, r_depth)
+        esame.segna("`--depth` non viene ESEGUITO", 2, r_depth)
         distrut = "modifica il REPO" in testo and "--depth=1" in testo
         print(f"  {'✅' if distrut else '🔴'} {'dice PERCHÉ e QUALE riga':<44} → {distrut} (atteso True)")
-        ok = ok or (0 if distrut else 1)
+        esame.ok = esame.ok or (0 if distrut else 1)
 
         # Un gate che fallisce senza dire QUALE step non serve a chi guarda l'output,
         # e un `uses:` saltato in silenzio è un verde che copre più del dovuto.
         nomina = "rosso" in testo
         print(f"  {'✅' if nomina else '🔴'} {'nomina lo step fallito':<44} → {nomina} (atteso True)")
-        ok = ok or (0 if nomina else 1)
+        esame.ok = esame.ok or (0 if nomina else 1)
         dichiara = "solo-azione" in testo and "uses" in testo
         print(f"  {'✅' if dichiara else '🔴'} {'dichiara ciò che ha saltato':<44} → {dichiara} (atteso True)")
-        ok = ok or (0 if dichiara else 1)
+        esame.ok = esame.ok or (0 if dichiara else 1)
 
-        # La spia degli effetti sul CASO VERO, non su una stringa inventata: deve
-        # distinguere il comando `install` dal NOME di un file che lo contiene.
-        # È il caso che sbagliava al primo giro — «confronta-installer» segnato come
-        # se toccasse l'ambiente.
-        for riga, atteso, perche in (
-            ("uv tool install ruff==0.15.22", True, "comando install"),
-            ("python3 security/confronta-installer.py", False, "NOME di file, non comando"),
-            ('docker run --rm -v "$PWD:/mnt" img', True, "docker run"),
-            ("python3 security/check_no_leaks.py", False, "innocuo"),
-        ):
-            ott = bool(_effetti(riga))
-            buono = ott == atteso
-            print(f"  {'✅' if buono else '🔴'} spia «{perche}»{'':<{max(0, 30 - len(perche))}} → "
-                  f"{'scatta' if ott else 'tace'} (atteso {'scatta' if atteso else 'tace'})")
-            if not buono:
-                ok = 1
 
-        # Le righe distruttive, con le CONTROPROVE DI POLARITÀ accanto: senza il
-        # caso che deve TACERE, una regex che scatta su tutto passerebbe l'esame.
-        # I due `git fetch` differiscono per il solo `--depth`: è la coppia minima.
-        for riga, atteso, perche in (
-            ("git fetch origin main --depth=1", True, "il caso VERO di ci.yml"),
-            ("git fetch origin main", False, "lo stesso comando SENZA --depth"),
-            ("git fetch --unshallow origin", False, "RIPARA la storia, non la rompe"),
-            ("git checkout -b prova origin/main", True, "sposta il HEAD"),
-            ("git checkout --version", False, "interroga, non tocca"),
-            ("git reset --hard origin/main", True, "butta il lavoro locale"),
-            ("git reset HEAD~1", False, "soft: non tocca la working tree"),
-            ("git clean -fd", True, "cancella i file non tracciati"),
-            ("git status --porcelain", False, "sola lettura"),
-            ("# git fetch --depth=1  ← perché NON lo facciamo", False,
-             "COMMENTO che nomina il comando"),
-        ):
-            ott = _guasta_il_repo(riga) is not None
-            buono = ott == atteso
-            print(f"  {'✅' if buono else '🔴'} repo «{perche}»{'':<{max(0, 30 - len(perche))}} → "
-                  f"{'salta' if ott else 'lascia'} (atteso {'salta' if atteso else 'lascia'})")
-            if not buono:
-                ok = 1
+def _autoprova_spie(esame: _Esame) -> None:
+    """Le due spie sulle righe: chi tocca l'ambiente, chi guasta il repo. Con le controprove che devono tacere."""
+    # La spia degli effetti sul CASO VERO, non su una stringa inventata: deve
+    # distinguere il comando `install` dal NOME di un file che lo contiene.
+    # È il caso che sbagliava al primo giro — «confronta-installer» segnato come
+    # se toccasse l'ambiente.
+    for riga, atteso, perche in (
+        ("uv tool install ruff==0.15.22", True, "comando install"),
+        ("python3 security/confronta-installer.py", False, "NOME di file, non comando"),
+        ('docker run --rm -v "$PWD:/mnt" img', True, "docker run"),
+        ("python3 security/check_no_leaks.py", False, "innocuo"),
+    ):
+        ott = bool(_effetti(riga))
+        buono = ott == atteso
+        print(f"  {'✅' if buono else '🔴'} spia «{perche}»{'':<{max(0, 30 - len(perche))}} → "
+              f"{'scatta' if ott else 'tace'} (atteso {'scatta' if atteso else 'tace'})")
+        if not buono:
+            esame.ok = 1
 
+    # Le righe distruttive, con le CONTROPROVE DI POLARITÀ accanto: senza il
+    # caso che deve TACERE, una regex che scatta su tutto passerebbe l'esame.
+    # I due `git fetch` differiscono per il solo `--depth`: è la coppia minima.
+    for riga, atteso, perche in (
+        ("git fetch origin main --depth=1", True, "il caso VERO di ci.yml"),
+        ("git fetch origin main", False, "lo stesso comando SENZA --depth"),
+        ("git fetch --unshallow origin", False, "RIPARA la storia, non la rompe"),
+        ("git checkout -b prova origin/main", True, "sposta il HEAD"),
+        ("git checkout --version", False, "interroga, non tocca"),
+        ("git reset --hard origin/main", True, "butta il lavoro locale"),
+        ("git reset HEAD~1", False, "soft: non tocca la working tree"),
+        ("git clean -fd", True, "cancella i file non tracciati"),
+        ("git status --porcelain", False, "sola lettura"),
+        ("# git fetch --depth=1  ← perché NON lo facciamo", False,
+         "COMMENTO che nomina il comando"),
+    ):
+        ott = _guasta_il_repo(riga) is not None
+        buono = ott == atteso
+        print(f"  {'✅' if buono else '🔴'} repo «{perche}»{'':<{max(0, 30 - len(perche))}} → "
+              f"{'salta' if ott else 'lascia'} (atteso {'salta' if atteso else 'lascia'})")
+        if not buono:
+            esame.ok = 1
+
+
+def _autoprova_piu_job(esame: _Esame, yaml) -> None:  # noqa: ANN001
     # ── E i casi MULTI-JOB, che sono la cura del rilievo di b82df434 ──────────
     # Il verde di un job non deve coprire un job che qui non si può eseguire: senza
     # questi tre casi, «tutti i job» sarebbe una promessa invece di una misura.
@@ -367,7 +373,7 @@ def autoprova() -> int:
 
         e1, _ = prova_job({"a": {"steps": [{"name": "v", "run": "true"}]},
                            "b": {"steps": [{"name": "r", "run": "exit 1"}]}})
-        segna("due job, uno rosso", 1, e1)
+        esame.segna("due job, uno rosso", 1, e1)
 
         e2, t2 = prova_job({"a": {"steps": [{"name": "v", "run": "true"}]},
                             "b": {"steps": [{"name": "u", "uses": "actions/checkout@v4"}]}})
@@ -380,24 +386,24 @@ def autoprova() -> int:
         #   finché il valore atteso resta lì, chiunque curi il codice vede rosso
         #   e pensa di aver rotto qualcosa. (rilievo di `b82df434`, misurato con
         #   l'asimmetria `--job build`=2 contro `--elenco`=0.)
-        segna("un job verde + uno NON misurabile → 2", 2, e2)
+        esame.segna("un job verde + uno NON misurabile → 2", 2, e2)
         # E il caso che rende la cura una MISURA e non una scelta: il singolo job
         # e l'aggregazione devono dire la STESSA cosa sullo stesso fatto. Era
         # l'asimmetria non dichiarata che ha fatto trovare il difetto.
         e2b, _ = prova_job({"b": {"steps": [{"name": "u", "uses": "actions/checkout@v4"}]}})
-        segna("lo stesso job da solo → 2 (coerenza)", 2, e2b)
+        esame.segna("lo stesso job da solo → 2 (coerenza)", 2, e2b)
         avvisa = "NON sono misurabili qui" in t2 and "b" in t2
         print(f"  {'✅' if avvisa else '🔴'} {'…e lo dice invece di annegarlo nel verde':<44} → "
               f"{avvisa} (atteso True)")
         if not avvisa:
-            ok = 1
+            esame.ok = 1
 
         e3, _ = prova_job({"a": {"steps": [{"name": "u", "uses": "actions/checkout@v4"}]},
                            "b": {"steps": []}})
-        segna("tutti i job non misurabili", 2, e3)
+        esame.segna("tutti i job non misurabili", 2, e3)
 
         e4, _ = prova_job({"a": {"steps": [{"name": "v", "run": "true"}]}}, job="assente")
-        segna("--job su un nome che non esiste", 2, e4)
+        esame.segna("--job su un nome che non esiste", 2, e4)
 
         # working-directory: senza onorarlo, due step di `contract` girerebbero nella
         # radice e darebbero un rosso che la CI non dà. Il caso vero, non simulato:
@@ -406,26 +412,36 @@ def autoprova() -> int:
         (radice / "sotto" / "segno.txt").write_text("x", encoding="utf-8")
         e5, _ = prova_job({"a": {"steps": [
             {"name": "wd", "run": "test -f segno.txt", "working-directory": "sotto"}]}})
-        segna("working-directory onorato", 0, e5)
+        esame.segna("working-directory onorato", 0, e5)
         e6, _ = prova_job({"a": {"steps": [{"name": "wd", "run": "test -f segno.txt"}]}})
-        segna("…e senza, lo stesso comando FALLISCE", 1, e6)
+        esame.segna("…e senza, lo stesso comando FALLISCE", 1, e6)
         e7, _ = prova_job({"a": {"steps": [
             {"name": "wd", "run": "true", "working-directory": "non-esiste"}]}})
-        segna("working-directory inesistente → rosso", 1, e7)
+        esame.segna("working-directory inesistente → rosso", 1, e7)
 
         # `if:` non si valuta, ma lo step deve girare E la condizione va detta.
         e8, t8 = prova_job({"a": {"steps": [
             {"name": "cond", "run": "true", "if": "github.event_name == 'pull_request'"}]}})
-        segna("step con `if:` gira comunque", 0, e8)
+        esame.segna("step con `if:` gira comunque", 0, e8)
         dice_if = "if:" in t8 and "non valutata" in t8
         print(f"  {'✅' if dice_if else '🔴'} {'…e la condizione viene DICHIARATA':<44} → "
               f"{dice_if} (atteso True)")
         if not dice_if:
-            ok = 1
+            esame.ok = 1
 
-    print("\n✅ il gate sa fallire." if ok == 0
+
+def autoprova() -> int:
+    """Il gate sa dire di no? Su un workflow finto, senza toccare quello vero."""
+    import yaml  # già verificato dal chiamante
+
+    esame = _Esame()
+    print("AUTOPROVA — il gate sa dire di no?")
+    _autoprova_step(esame, yaml)
+    _autoprova_spie(esame)
+    _autoprova_piu_job(esame, yaml)
+    print("\n✅ il gate sa fallire." if esame.ok == 0
           else "\n🔴 AUTOPROVA FALLITA — il gate non è affidabile.")
-    return ok
+    return esame.ok
 
 
 def tutti_i_job(wf: object) -> list[str]:
