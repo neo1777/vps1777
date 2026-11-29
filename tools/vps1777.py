@@ -3043,6 +3043,54 @@ def _sorveglia_copia_fuori(repo: Path, st: dict, notifica: bool) -> None:
                                   f"(ultima copia {eta} giorni fa).")
 
 
+def _copertura_non_misurata(repo: Path, st: dict, notifica: bool) -> None:
+    """La cartella dei backup non si legge: lo si dice, e si notifica solo la prima volta."""
+    # NON MISURATO ≠ zero. Qui non si tocca il massimo storico e non si
+    # arma nessun allarme sulla copertura: una domanda senza risposta non
+    # è una risposta cattiva.
+    warn("copertura backup: NON MISURATA — la cartella dei backup non è "
+         "leggibile da questo utente. Non vuol dire che i backup non ci "
+         "siano: vuol dire che questo controllo, adesso, è cieco.")
+    if not str(st.get("copertura_cieca_da") or ""):
+        st["copertura_cieca_da"] = now_iso()
+        if notifica:
+            telegram_notify(
+                repo,
+                "🟡 vps1777: non riesco a leggere la cartella dei backup, "
+                "quindi non so dire quanti giorni copre.\n"
+                "NON vuol dire che i backup manchino — vuol dire che questo "
+                "controllo è cieco finché non si sistemano i permessi.")
+
+
+def _copertura_scesa_o_tornata(repo: Path, st: dict, notifica: bool, quanti: int, massimo: int,
+                               dove: str) -> None:
+    """La transizione: la finestra si è accorciata (una notifica sola) o è tornata."""
+    scesa_da = str(st.get("copertura_scesa_da") or "")
+    # La discesa si misura fino alla promessa, non oltre (10/10/2026): sopra i 7 giorni
+    # i settimanali fanno oscillare i giorni distinti fra 9 e 11 col giorno della
+    # settimana, e il confronto col massimo storico (11) teneva acceso l'allarme da
+    # diciotto giorni con 9 giorni coperti. Da 11 a 3 resta un guasto.
+    if quanti < min(massimo, COPERTURA_BACKUP_ATTESA):
+        if not scesa_da:
+            st["copertura_scesa_da"] = now_iso()
+            if notifica:
+                telegram_notify(
+                    repo,
+                    f"🔴 vps1777: la finestra di ripristino si è accorciata.\n"
+                    f"Copertura: {quanti} giorni distinti{dove}, "
+                    f"erano {massimo}.\n"
+                    f"Un giorno con più aggiornamenti è il sospettato tipico: "
+                    f"ognuno fa la sua copia.")
+        return
+    if not scesa_da:
+        return
+    st.pop("copertura_scesa_da", None)
+    ok(f"copertura backup tornata a {quanti} giorni distinti{dove}")
+    if notifica:
+        telegram_notify(repo, f"🟢 vps1777: la finestra di ripristino è tornata "
+                              f"a {quanti} giorni distinti{dove}.")
+
+
 def _sorveglia_copertura_backup(repo: Path, st: dict, notifica: bool) -> None:
     """H59 — la finestra di ripristino si accorcia in silenzio, e nessuno lo dice.
 
@@ -3074,21 +3122,7 @@ def _sorveglia_copertura_backup(repo: Path, st: dict, notifica: bool) -> None:
     """
     quanti, primo, ultimo = copertura_backup(repo)
     if quanti is None:
-        # NON MISURATO ≠ zero. Qui non si tocca il massimo storico e non si
-        # arma nessun allarme sulla copertura: una domanda senza risposta non
-        # è una risposta cattiva.
-        warn("copertura backup: NON MISURATA — la cartella dei backup non è "
-             "leggibile da questo utente. Non vuol dire che i backup non ci "
-             "siano: vuol dire che questo controllo, adesso, è cieco.")
-        if not str(st.get("copertura_cieca_da") or ""):
-            st["copertura_cieca_da"] = now_iso()
-            if notifica:
-                telegram_notify(
-                    repo,
-                    "🟡 vps1777: non riesco a leggere la cartella dei backup, "
-                    "quindi non so dire quanti giorni copre.\n"
-                    "NON vuol dire che i backup manchino — vuol dire che questo "
-                    "controllo è cieco finché non si sistemano i permessi.")
+        _copertura_non_misurata(repo, st, notifica)
         return
     st.pop("copertura_cieca_da", None)
     dove = f" ({primo} → {ultimo})" if primo else ""
@@ -3099,30 +3133,7 @@ def _sorveglia_copertura_backup(repo: Path, st: dict, notifica: bool) -> None:
     if quanti < COPERTURA_BACKUP_ATTESA:
         warn(f"copertura backup: {quanti} giorni distinti{dove} "
              f"sui {COPERTURA_BACKUP_ATTESA} promessi")
-    scesa_da = str(st.get("copertura_scesa_da") or "")
-    # La discesa si misura fino alla promessa, non oltre (10/10/2026): sopra i 7 giorni
-    # i settimanali fanno oscillare i giorni distinti fra 9 e 11 col giorno della
-    # settimana, e il confronto col massimo storico (11) teneva acceso l'allarme da
-    # diciotto giorni con 9 giorni coperti. Da 11 a 3 resta un guasto.
-    if quanti < min(massimo, COPERTURA_BACKUP_ATTESA):
-        if not scesa_da:
-            st["copertura_scesa_da"] = now_iso()
-            if notifica:
-                telegram_notify(
-                    repo,
-                    f"🔴 vps1777: la finestra di ripristino si è accorciata.\n"
-                    f"Copertura: {quanti} giorni distinti{dove}, "
-                    f"erano {massimo}.\n"
-                    f"Un giorno con più aggiornamenti è il sospettato tipico: "
-                    f"ognuno fa la sua copia.")
-        return
-    if not scesa_da:
-        return
-    st.pop("copertura_scesa_da", None)
-    ok(f"copertura backup tornata a {quanti} giorni distinti{dove}")
-    if notifica:
-        telegram_notify(repo, f"🟢 vps1777: la finestra di ripristino è tornata "
-                              f"a {quanti} giorni distinti{dove}.")
+    _copertura_scesa_o_tornata(repo, st, notifica, quanti, massimo, dove)
 
 
 BACKUP_NOTTURNO_SOGLIA_GIORNI = 2   # il core è ogni notte: oltre due notti senza copia è un guasto
