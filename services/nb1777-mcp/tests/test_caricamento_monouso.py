@@ -198,6 +198,19 @@ def test_notebooklm_che_rifiuta_e_502_e_non_lascia_il_file(servizio, monkeypatch
     assert list(cartella.iterdir()) == []
 
 
+def test_un_errore_imprevisto_sale_ma_il_file_non_resta(servizio, monkeypatch):
+    """«Si cancella sempre» vuol dire anche quando l'errore non è fra quelli previsti: il gettone
+    è già speso, e un file caricato che resta sul disco non lo toglierebbe più nessuno."""
+    _, cartella = servizio
+
+    def rotto(nb, path, *, title=None, **k):
+        raise RuntimeError("guasto che nessuno aspettava")
+    monkeypatch.setattr(core, "source_add_file", rotto)
+    with pytest.raises(RuntimeError):
+        _carica(_richiesta(caricamenti.apri("nb-1", ""), "a.txt", b"x"))
+    assert list(cartella.iterdir()) == []
+
+
 def test_un_nome_che_non_si_puo_usare_diventa_file(servizio):
     visti, _ = servizio
     r = _carica(_richiesta(caricamenti.apri("nb-1", ""), "...", b"x"))
