@@ -26,6 +26,16 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   riscrive): le prove di prima guardavano solo lo stato e vedevano cinque mutazioni su dodici, ora undici (la
   dodicesima non cambia il comportamento).
 
+### Sicurezza
+- **Chi carica un file con un link monouso non legge più gli errori interni.** Il gateway inoltra a chi ha il
+  link la risposta di nb1777-mcp: quando il profilo Google mancava ci finiva il testo che spiega a chi cura
+  la VPS come rifarlo (col nome del pannello), e quando NotebookLM rifiutava il file l'uscita dello strumento.
+  Ora chi carica legge che cosa fare (riprovare più tardi, chiedere un link nuovo, far controllare il
+  notebook) e il dettaglio va nel log, su una riga. E ogni rifiuto che arriva dopo che il link è stato
+  speso lo dice («questo link è stato usato: chiedine uno nuovo»), così chi riprova non legge «link non
+  valido» senza capire. Nessun segreto era esposto; trovato da chi rilegge la sicurezza di questo repo.
+  Cinque prove.
+
 ## [0.98.31] — 2026-11-29
 
 ### Aggiunto
