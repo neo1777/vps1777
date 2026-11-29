@@ -19,6 +19,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   buono il link, i tre guasti dopo il gettone col loro codice e senza file temporaneo, il lucchetto del
   notebook, e il file temporaneo cancellato anche su un errore imprevisto, chiesta da chi ha riletto): con
   loro le quindici mutazioni piantate sono tutte viste.
+- `_sorveglia_copertura_backup` (il controllo giornaliero sulla finestra di ripristino) spezzata: «non
+  misurata» e «scesa o tornata» hanno la loro funzione; sotto 10 (QUA-04, restano 11 funzioni). Banco
+  vecchio/nuovo su 3.402 stati: nessuna differenza. Sette prove nuove su ciò che il controllo dice e a chi
+  (la notifica parte una volta sola per transizione e mai quando non è chiesta, la marca del tempo non si
+  riscrive): le prove di prima guardavano solo lo stato e vedevano cinque mutazioni su dodici, ora undici (la
+  dodicesima non cambia il comportamento).
 
 ### Sicurezza
 - **Chi carica un file con un link monouso non legge più gli errori interni.** Il gateway inoltra a chi ha il
