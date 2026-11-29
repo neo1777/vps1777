@@ -1,0 +1,8 @@
+{
+ "non_guardare": [
+  "services/archive-mcp/tests/test_redazione.py"
+ ],
+ "perche": {
+  "services/archive-mcp/tests/test_redazione.py": "le prove della redazione dell'archivio: devono contenere email e telefoni con la forma vera, tutti inventati, per provare che vengono mascherati. Si legge con gli occhi a ogni modifica."
+ }
+}
