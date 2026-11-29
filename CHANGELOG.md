@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.30] — 2026-11-29
+
 ### Cambiato
 - `context_conn` dell'archivio (`get_context`: i messaggi attorno a uno) è spezzata nelle sue tre strade: il
   file di sessione, il thread, la vicinanza nel progetto. Complessità da 11 a sotto 10 (QUA-04).
