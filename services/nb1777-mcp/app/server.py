@@ -403,14 +403,8 @@ async def internal_nlm_link(request: "Request") -> "Response":
     return FileResponse(p, filename=p.name, media_type="application/octet-stream")
 
 
-@mcp.custom_route("/internal/nlm/carica", methods=["PUT", "POST"])
-async def internal_nlm_carica(request: "Request") -> "Response":
-    """Riceve un file da un link di caricamento monouso (P15) e lo aggiunge come fonte.
-
-    Il gateway passa `?t=<gettone>&nome=<nome del file>` e il corpo in streaming. L'ordine
-    conta: prima il segreto interno, l'auth di Google e il Content-Length dichiarato (un
-    rifiuto qui NON consuma il link: si può riprovare); poi si consuma il gettone, e solo
-    allora si legge il file, a pezzi, con un tetto. Il file temporaneo si cancella sempre."""
+def _carica_rifiuto_prima_del_gettone(request: "Request") -> "JSONResponse | None":
+    """I tre rifiuti che NON consumano il link: segreto interno, auth di Google, dimensione dichiarata."""
     if not _internal_ok(request):
         return JSONResponse({"error": "forbidden"}, status_code=403)
     try:
@@ -425,6 +419,43 @@ async def internal_nlm_carica(request: "Request") -> "Response":
         return JSONResponse({"error": "troppo_grande", "reason": (
             f"il file supera {caricamenti.TETTO_BYTE // (1024 * 1024)} MB, il limite di "
             "NotebookLM per una fonte")}, status_code=413)
+    return None
+
+
+async def _carica_e_aggiungi(request: "Request", nb_id: str, titolo: str, nome: str,
+                             dest: Path) -> "JSONResponse":
+    """Scrive il corpo in `dest` (a pezzi, col tetto) e lo aggiunge come fonte. Non cancella `dest`: lo fa chi chiama."""
+    try:
+        n = await caricamenti.scrivi(request.stream(), dest)
+    except caricamenti.TroppoGrande as exc:
+        return JSONResponse({"error": "troppo_grande", "reason": str(exc)}, status_code=413)
+    except caricamenti.SenzaSpazio as exc:
+        return JSONResponse({"error": "senza_spazio", "reason": str(exc)}, status_code=507)
+    if n == 0:
+        return JSONResponse({"error": "vuoto", "reason": "il file è vuoto"}, status_code=400)
+    try:
+        # stesso lucchetto delle altre scritture del notebook (P6): l'id della fonte
+        # nuova si ricava per differenza, e due aggiunte parallele lo confonderebbero
+        async with lavori.lucchetto(nb_id):
+            sid = await asyncio.to_thread(core.source_add_file, nb_id, dest,
+                                          title=titolo or nome)
+    except core.NLMError as exc:
+        return JSONResponse({"error": "nlm", "reason": str(exc)[:400]}, status_code=502)
+    log.info("caricamento monouso: %s byte in %s → fonte %s", n, nb_id, sid)
+    return JSONResponse({"source_id": sid, "notebook_id": nb_id, "nome": nome, "bytes": n})
+
+
+@mcp.custom_route("/internal/nlm/carica", methods=["PUT", "POST"])
+async def internal_nlm_carica(request: "Request") -> "Response":
+    """Riceve un file da un link di caricamento monouso (P15) e lo aggiunge come fonte.
+
+    Il gateway passa `?t=<gettone>&nome=<nome del file>` e il corpo in streaming. L'ordine
+    conta: prima il segreto interno, l'auth di Google e il Content-Length dichiarato (un
+    rifiuto qui NON consuma il link: si può riprovare); poi si consuma il gettone, e solo
+    allora si legge il file, a pezzi, con un tetto. Il file temporaneo si cancella sempre."""
+    rifiuto = _carica_rifiuto_prima_del_gettone(request)
+    if rifiuto is not None:
+        return rifiuto
     esito = caricamenti.consuma(request.query_params.get("t", ""))
     if isinstance(esito, str):
         return JSONResponse({"error": "link_non_valido", "reason": esito}, status_code=403)
@@ -436,24 +467,7 @@ async def internal_nlm_carica(request: "Request") -> "Response":
     dest = await asyncio.to_thread(core.artifacts_dir)
     dest = dest / f"carica-{uuid.uuid4().hex[:8]}-{nome}"
     try:
-        try:
-            n = await caricamenti.scrivi(request.stream(), dest)
-        except caricamenti.TroppoGrande as exc:
-            return JSONResponse({"error": "troppo_grande", "reason": str(exc)}, status_code=413)
-        except caricamenti.SenzaSpazio as exc:
-            return JSONResponse({"error": "senza_spazio", "reason": str(exc)}, status_code=507)
-        if n == 0:
-            return JSONResponse({"error": "vuoto", "reason": "il file è vuoto"}, status_code=400)
-        try:
-            # stesso lucchetto delle altre scritture del notebook (P6): l'id della fonte
-            # nuova si ricava per differenza, e due aggiunte parallele lo confonderebbero
-            async with lavori.lucchetto(nb_id):
-                sid = await asyncio.to_thread(core.source_add_file, nb_id, dest,
-                                              title=titolo or nome)
-        except core.NLMError as exc:
-            return JSONResponse({"error": "nlm", "reason": str(exc)[:400]}, status_code=502)
-        log.info("caricamento monouso: %s byte in %s → fonte %s", n, nb_id, sid)
-        return JSONResponse({"source_id": sid, "notebook_id": nb_id, "nome": nome, "bytes": n})
+        return await _carica_e_aggiungi(request, nb_id, titolo, nome, dest)
     finally:
         dest.unlink(missing_ok=True)
 
