@@ -243,6 +243,33 @@ def test_se_non_si_sa_se_la_fonte_c_e_lo_si_dice_e_non_si_invita_a_riprovare(ser
     assert json.loads(r.body)["reason"] == server.MOTIVO_CARICA_INCERTO
 
 
+def test_dopo_il_gettone_ogni_rifiuto_dice_che_il_link_e_speso(servizio, monkeypatch):
+    """Chi carica riproverebbe col link speso e leggerebbe «link non valido» senza capire."""
+    r = _carica(_richiesta(caricamenti.apri("nb-1", ""), "a.txt", b""))
+    assert json.loads(r.body)["reason"].endswith(server.CODA_LINK_USATO)
+
+    async def pieno(flusso, dest):
+        raise caricamenti.SenzaSpazio("spazio su disco insufficiente sul server")
+    monkeypatch.setattr(caricamenti, "scrivi", pieno)
+    r = _carica(_richiesta(caricamenti.apri("nb-1", ""), "a.txt", b"x"))
+    assert json.loads(r.body)["reason"] == "spazio su disco insufficiente sul server" + server.CODA_LINK_USATO
+    monkeypatch.undo()
+
+
+def test_il_troppo_grande_dichiarato_lascia_il_link_e_non_dice_che_e_speso(servizio, monkeypatch):
+    monkeypatch.setattr(caricamenti, "TETTO_BYTE", 3)
+    t = caricamenti.apri("nb-1", "")
+    r = _carica(_richiesta(t, "a.txt", b"abcd"))
+    assert server.CODA_LINK_USATO not in json.loads(r.body)["reason"]
+    r = _carica(_richiesta(t, "a.txt", b"abcdef", cl=2))
+    assert r.status_code == 413 and json.loads(r.body)["reason"].endswith(server.CODA_LINK_USATO)
+
+
+def test_nel_log_un_errore_sta_su_una_riga():
+    assert server._su_una_riga(RuntimeError("uno\n  due\r\ntre")) == "uno due tre"
+    assert len(server._su_una_riga(RuntimeError("x" * 900))) == 400
+
+
 def test_un_nome_che_non_si_puo_usare_diventa_file(servizio):
     visti, _ = servizio
     r = _carica(_richiesta(caricamenti.apri("nb-1", ""), "...", b"x"))
