@@ -1537,6 +1537,45 @@ _CURA_PC = ("si costruisce sul PC e si carica il .vec.db (docs/RICERCA-IBRIDA.md
             "la ricerca per senso»); il timer notturno non fa la prima costruzione")
 
 
+def _leggi_indice(db: Path, vec: Path, out: dict) -> None:
+    """Riempie `out` con ciò che l'indice dice di sé e con le righe arrivate dopo. Un errore di sqlite sale."""
+    cv = sqlite3.connect(f"file:{vec}?mode=ro", uri=True)
+    try:
+        meta = dict(cv.execute("SELECT chiave, valore FROM indice_meta"))
+        out["generato"] = meta.get("generato")
+        out["impronta"] = (meta.get("modello_impronta") or "")[:8] or None
+        try:
+            n, ultimo = cv.execute("SELECT count(*), max(msg_rowid) FROM indice_righe").fetchone()
+        except sqlite3.OperationalError:
+            n, ultimo = None, None
+            out["stato"] = "senza_registro"
+    finally:
+        cv.close()
+    out["messaggi"] = n if n is not None else (int(meta["messaggi"]) if str(meta.get("messaggi", "")).isdigit() else None)
+    if ultimo is not None:
+        cd = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        try:
+            out["dopo"] = cd.execute("SELECT count(*) FROM messages WHERE rowid > ?",
+                                     (ultimo,)).fetchone()[0]
+        finally:
+            cd.close()
+
+
+def _verdetto_indice(db: Path, chiave: tuple[int, int], out: dict) -> None:
+    """Da ciò che si è letto e dalle date dei due file: la cura, la nota, e se è da aggiornare."""
+    if out["stato"] == "senza_registro":
+        out["cura"] = ("indice vecchio, senza il registro che verifica i risultati: va "
+                       "ricostruito sul PC (il timer lo rifiuta)")
+    elif chiave[0] > chiave[1] and not out["dopo"]:
+        # misurato l'11/10: un DB cambia anche per i metadati (ruolo, descrizione) senza
+        # messaggi nuovi. La data del file da sola diceva «da aggiornare» a vuoto.
+        out["nota"] = "il DB è cambiato dopo l'indice, ma solo nei metadati: nessuna riga nuova"
+    elif chiave[0] > chiave[1]:
+        out["stato"] = "da_aggiornare"
+        out["cura"] = (f"lo aggiorna il timer notturno, o a mano: vps1777 indice-notturno "
+                       f"--db {db.stem}")
+
+
 def stato_indice(db_path: Union[str, Path], *, cache: bool = True) -> dict:
     """{stato, messaggi, dopo, generato, impronta, cura} dell'indice accanto a `db_path`.
     stato: assente · allineato · da_aggiornare · senza_registro · illeggibile."""
@@ -1555,39 +1594,10 @@ def stato_indice(db_path: Union[str, Path], *, cache: bool = True) -> dict:
     out: dict = {"stato": "allineato", "messaggi": None, "dopo": None, "generato": None,
                  "impronta": None, "cura": "", "nota": ""}
     try:
-        cv = sqlite3.connect(f"file:{vec}?mode=ro", uri=True)
-        try:
-            meta = dict(cv.execute("SELECT chiave, valore FROM indice_meta"))
-            out["generato"] = meta.get("generato")
-            out["impronta"] = (meta.get("modello_impronta") or "")[:8] or None
-            try:
-                n, ultimo = cv.execute("SELECT count(*), max(msg_rowid) FROM indice_righe").fetchone()
-            except sqlite3.OperationalError:
-                n, ultimo = None, None
-                out["stato"] = "senza_registro"
-        finally:
-            cv.close()
-        out["messaggi"] = n if n is not None else (int(meta["messaggi"]) if str(meta.get("messaggi", "")).isdigit() else None)
-        if ultimo is not None:
-            cd = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-            try:
-                out["dopo"] = cd.execute("SELECT count(*) FROM messages WHERE rowid > ?",
-                                         (ultimo,)).fetchone()[0]
-            finally:
-                cd.close()
+        _leggi_indice(db, vec, out)
     except sqlite3.Error as exc:
         return {"stato": "illeggibile", "cura": f"l'indice non si legge: {exc}"}
-    if out["stato"] == "senza_registro":
-        out["cura"] = ("indice vecchio, senza il registro che verifica i risultati: va "
-                       "ricostruito sul PC (il timer lo rifiuta)")
-    elif chiave[0] > chiave[1] and not out["dopo"]:
-        # misurato l'11/10: un DB cambia anche per i metadati (ruolo, descrizione) senza
-        # messaggi nuovi. La data del file da sola diceva «da aggiornare» a vuoto.
-        out["nota"] = "il DB è cambiato dopo l'indice, ma solo nei metadati: nessuna riga nuova"
-    elif chiave[0] > chiave[1]:
-        out["stato"] = "da_aggiornare"
-        out["cura"] = (f"lo aggiorna il timer notturno, o a mano: vps1777 indice-notturno "
-                       f"--db {db.stem}")
+    _verdetto_indice(db, chiave, out)
     if cache:
         _STATO_INDICE_CACHE[str(db)] = (chiave, dict(out))
     return out
