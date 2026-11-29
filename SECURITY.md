@@ -273,6 +273,9 @@ tutti i default. Ogni voce cita la versione in cui è entrata.
 
 ### Contenimento dei container
 
+  Lo stesso gate si può usare **da un altro repository**, a una versione fissata
+  (`.github/actions/anti-leak`): lì le eccezioni le dichiara il repo ospite, e su una pull
+  request si leggono dalla base, non dalla pull request. Non cerca dati personali.
 - **Il gateway non tocca i cookie Google** (`v0.30.0`). Era l'ultimo finding
   aperto. Il gateway — l'unico servizio esposto su Internet — montava in
   **scrittura** il volume `nlm-auth` (i cookie di sessione Google di NotebookLM),

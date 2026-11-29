@@ -35,6 +35,8 @@ Stdlib only, come il resto di security/.
 
 from __future__ import annotations
 
+import json
+import os
 import re
 import subprocess
 import sys
@@ -350,6 +352,8 @@ def _e_un_indirizzo_o_un_percorso(tok: str) -> bool:
         return True
     if PROMPT_SHELL.match(tok) or NOMI_DI_CASA.match(tok) or re.match(r"^\d{1,2}[:.]\d{2}", tok):
         return True
+    if tok.lower() in NOMI_OSPITE:
+        return True
     if "/" in tok and not SIMBOLI_FORTI.search(tok):
         return True
     if re.search(r"\.(md|py|sh|json|jsonl|txt|html|yml|yaml|toml|ndjson|log|csv|tsv|png|pdf)$", tok, re.I):
@@ -364,7 +368,8 @@ def _e_un_nome(spia: str, tok: str) -> bool:
     if "_" in tok and re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", tok):
         return True   # admin_password_hash: un nome, non un valore
     if spia.lower() in SPIE_DI_PASSWORD and PAROLA_E_CIFRE.match(tok):
-        return tok.lower() in NOMI_CON_CIFRE   # dopo «password», «parola più cifre» è un nome solo se noto
+        # dopo «password», «parola più cifre» è un nome solo se noto
+        return tok.lower() in NOMI_CON_CIFRE or tok.lower() in NOMI_OSPITE
     return bool(PACCHETTO.match(tok))          # python3-passlib, sha256: nomi, non valori
 
 
@@ -477,6 +482,83 @@ def indirizzo_da_ignorare(ip: str) -> bool:
     if (o[0], o[1], o[2]) in ((192, 0, 2), (198, 51, 100), (203, 0, 113)):
         return True
     return False
+
+# ── le eccezioni di un repo OSPITE (29/11/2026) ───────────────────────────────────────────────
+# Questo gate gira anche su repo che non sono vps1777 (`.github/actions/anti-leak`). Le
+# eccezioni qui sopra sono le NOSTRE: un altro repo dichiara le sue in un file suo, alla
+# radice, con la stessa regola: una per una, e ognuna col suo perché.
+#
+#   .anti-leak.json
+#   { "ip_ammessi":      {"203.0.113.9": "l'indirizzo d'esempio del capitolo sulle reti"},
+#     "tailnet_ammessi": {"rete-finta": "segnaposto usato nel README"},
+#     "nomi_ammessi":    {"corso2024": "il nome della cartella del corso, non una password"} }
+#
+# 🔴 IL PUNTO DEBOLE, detto in chiaro: è il file con cui il gate si può rendere cieco. In una
+#   pull request chi contribuisce potrebbe aggiungersi da sé l'eccezione che gli serve. Per
+#   questo, quando `ANTI_LEAK_ECCEZIONI_DA` nomina un commit (l'action ci mette la BASE della
+#   pull request), il file si legge DA LÌ e non dal disco: un'eccezione vale solo dopo che chi
+#   cura il repo l'ha unita. Senza quella variabile (in locale, o su un push) si legge dal disco.
+FILE_ECCEZIONI = ".anti-leak.json"
+CHIAVI_ECCEZIONI = ("ip_ammessi", "tailnet_ammessi", "nomi_ammessi")
+RAGIONE_MINIMA = 12        # caratteri: un perché, non un segnaposto
+NOMI_OSPITE: set[str] = set()
+
+
+class EccezioniMalformate(Exception):
+    """Il file delle eccezioni c'è ma non si può usare: il gate NON prosegue a occhi chiusi."""
+
+
+def _testo_delle_eccezioni(da: str) -> tuple[str | None, str]:
+    """(il testo del file o None se non c'è, da dove l'ho letto)."""
+    if not da:
+        f = Path(FILE_ECCEZIONI)
+        return (f.read_text(encoding="utf-8") if f.is_file() else None), "dal disco"
+    esiste = subprocess.run(["git", "cat-file", "-e", f"{da}^{{commit}}"], capture_output=True,
+                            timeout=60)
+    if esiste.returncode != 0:
+        raise EccezioniMalformate(
+            f"ANTI_LEAK_ECCEZIONI_DA nomina «{da}», ma qui quel commit non c'è: non so da dove "
+            "leggere le eccezioni (serve un `git fetch` di quel commit prima del gate).")
+    r = subprocess.run(["git", "show", f"{da}:{FILE_ECCEZIONI}"], capture_output=True, timeout=60)
+    return (r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None), f"dal commit {da[:12]}"
+
+
+def carica_eccezioni_ospite(da: str | None = None) -> list[str]:
+    """Legge `.anti-leak.json` (dal commit `da`, o dal disco) e allarga gli elenchi di questo
+    modulo. Ritorna le righe da stampare: quali eccezioni valgono e da dove vengono. Un file
+    malformato, una chiave sconosciuta o un'eccezione senza perché alzano `EccezioniMalformate`."""
+    da = os.environ.get("ANTI_LEAK_ECCEZIONI_DA", "") if da is None else da
+    testo, dove = _testo_delle_eccezioni(da)
+    if testo is None:
+        return []
+    try:
+        dati = json.loads(testo)
+    except ValueError as e:
+        raise EccezioniMalformate(f"{FILE_ECCEZIONI} ({dove}) non è JSON valido: {e}") from None
+    if not isinstance(dati, dict):
+        raise EccezioniMalformate(f"{FILE_ECCEZIONI} ({dove}) deve essere un oggetto con le chiavi "
+                                  f"{', '.join(CHIAVI_ECCEZIONI)}")
+    ignote = sorted(set(dati) - set(CHIAVI_ECCEZIONI))
+    if ignote:
+        raise EccezioniMalformate(f"{FILE_ECCEZIONI} ({dove}) ha chiavi che non conosco: "
+                                  f"{', '.join(ignote)} (ammesse: {', '.join(CHIAVI_ECCEZIONI)})")
+    righe = []
+    for chiave in CHIAVI_ECCEZIONI:
+        voci = dati.get(chiave, {})
+        if not isinstance(voci, dict):
+            raise EccezioniMalformate(f"{FILE_ECCEZIONI} ({dove}): «{chiave}» deve essere una mappa "
+                                      "«valore: perché», non un elenco")
+        for valore, perche in voci.items():
+            if not isinstance(perche, str) or len(perche.strip()) < RAGIONE_MINIMA:
+                raise EccezioniMalformate(
+                    f"{FILE_ECCEZIONI} ({dove}): l'eccezione «{valore}» di «{chiave}» non dice "
+                    "perché (una frase): un'eccezione senza ragione è una soglia allargata")
+            righe.append(f"    {chiave}: {valore} — {perche.strip()}")
+    IP_AMMESSI.update(dati.get("ip_ammessi", {}))
+    TSNET_AMMESSI.update({k.lower(): v for k, v in dati.get("tailnet_ammessi", {}).items()})
+    NOMI_OSPITE.update(k.lower() for k in dati.get("nomi_ammessi", {}))
+    return [f"  eccezioni di questo repo, lette {dove} ({FILE_ECCEZIONI}): {len(righe)}"] + righe
+
 
 BINARY_HINT = b"\x00"
 
@@ -714,6 +796,12 @@ def main() -> int:
     problems: list[str] = []
     avvisi: list[str] = []  # R4: si stampano, non bocciano
     letture = _Letture()
+    try:
+        for riga in carica_eccezioni_ospite():
+            print(riga)
+    except EccezioniMalformate as e:
+        print(f"⚪ gate anti-leak: NON MISURATO — {e}")
+        return 2
     for path in tracked_files():
         rilievo = _r1_per_nome(path)
         if rilievo:

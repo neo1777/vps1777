@@ -55,6 +55,8 @@ STORICI = ("CHANGELOG", "SELF_UPDATE_PLAN", "BRIEF")
 # 🖐️ Le eccezioni si dichiarano CON LA RAGIONE, non si nascondono: se una diventa un
 #    file vero, la riga qui resta a dire perché era esclusa — e si può togliere.
 ATTESI = {
+    ".anti-leak.json": "il file delle eccezioni di un repo OSPITE che usa l'action anti-leak "
+        "(.github/actions/anti-leak/README.md): sta nel loro repo, qui non esiste",
     "admin_revoked.json": "file che il gateway CREA a esecuzione nel volume gateway-data "
         "(le sessioni admin revocate): ARCHITECTURE lo nomina per dire che cosa si perde col volume",
     "notifiche.json": "come sopra: la coda degli avvisi del gateway, creata a esecuzione",
