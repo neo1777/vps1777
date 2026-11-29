@@ -470,29 +470,10 @@ def _righe_sessione(conn: sqlite3.Connection, fonte: str) -> list[dict[str, Any]
         "ORDER BY m.ts ASC, m.uuid ASC", (fonte,)).fetchall()]
 
 
-def context_conn(conn: sqlite3.Connection, uuid: str, *, before: int = 3,
-                 after: int = 3) -> list[dict[str, Any]]:
-    """I messaggi attorno a `uuid`, col CONTENUTO PIENO (non lo snippet troncato).
-
-    Se il messaggio fa parte di un thread (`parent_uuid`), i vicini vengono dallo
-    STESSO thread — non più dalla sola vicinanza temporale nello stesso project, che
-    poteva mischiare conversazioni diverse (era l'over-claim di «stesso thread»).
-    Sulle fonti senza arco (chunked / db storici) ricade sull'adiacenza per
-    (ts, uuid) dello stesso project — il comportamento storico. Vuoto se l'uuid non c'è.
-
-    Sulle righe di Claude Code la finestra si prende PRIMA nel file di sessione in
-    cui l'ingest le ha viste (`sightings`): la catena `parent_uuid` di Claude Code
-    passa per record che l'indexer non tiene (durate dei turni, allegati vuoti,
-    messaggi di soli metadati), e sul primario del 24/09 il genitore mancava in
-    82.876 righe su 260.072 — il 32%. Lì il thread si riduceva al messaggio stesso e
-    `get_context` restituiva solo lui (misurato il 26/09 su un messaggio di Neo). Il
-    file di sessione è la conversazione vera, senza buchi e senza le sessioni
-    parallele dello stesso project. La riga cercata porta `vicini_da`."""
-    row = conn.execute(
-        "SELECT project, ts FROM messages WHERE uuid = ?", (uuid,)).fetchone()
-    if row is None:
-        return []
-    project, ts = row["project"], row["ts"]
+def _contesto_dal_file_di_sessione(conn: sqlite3.Connection, uuid: str, before: int,
+                                   after: int) -> list[dict[str, Any]] | None:
+    """La finestra presa nel file di sessione Claude Code in cui l'ingest ha visto `uuid`;
+    None se quel file non c'è, o se lì la riga è sola."""
     fonte = _fonte_sessione(conn, uuid)
     if fonte:
         seq = _righe_sessione(conn, fonte)
@@ -505,6 +486,13 @@ def context_conn(conn: sqlite3.Connection, uuid: str, *, before: int = 3,
                 if r["is_match"]:
                     r["vicini_da"] = f"file di sessione {fonte}"
             return out
+    return None
+
+
+def _contesto_dal_thread(conn: sqlite3.Connection, uuid: str, before: int,
+                         after: int) -> list[dict[str, Any]] | None:
+    """La finestra presa DENTRO il thread di `uuid` (`parent_uuid`); None se il thread è il
+    solo messaggio."""
     ids = _thread_ids(conn, uuid)
     if len(ids) > 1:
         # threaded: la finestra ±N si prende DENTRO il thread, ordinato (ts, uuid).
@@ -518,6 +506,12 @@ def context_conn(conn: sqlite3.Connection, uuid: str, *, before: int = 3,
             for r in out:
                 r["is_match"] = (r["uuid"] == uuid)
             return out
+    return None
+
+
+def _contesto_per_vicinanza(conn: sqlite3.Connection, uuid: str, project: Any, ts: Any,
+                            before: int, after: int) -> list[dict[str, Any]]:
+    """Il ripiego storico: i vicini per (ts, uuid) nello stesso project."""
     # ancora per (ts, uuid): stabile anche con ts uguali (dedup deterministico)
     # Una riga con `ts` NULL: `(ts, uuid) < (?, ?)` con NULL dà NULL, e non tornavano né i
     # precedenti né la riga stessa — «uuid non trovato» su un uuid appena uscito da `search`.
@@ -544,6 +538,39 @@ def context_conn(conn: sqlite3.Connection, uuid: str, *, before: int = 3,
     out = [dict(r) for r in reversed(prev)] + [dict(r) for r in center_after]
     for r in out:
         r["is_match"] = (r["uuid"] == uuid)
+    return out
+
+
+def context_conn(conn: sqlite3.Connection, uuid: str, *, before: int = 3,
+                 after: int = 3) -> list[dict[str, Any]]:
+    """I messaggi attorno a `uuid`, col CONTENUTO PIENO (non lo snippet troncato).
+
+    Se il messaggio fa parte di un thread (`parent_uuid`), i vicini vengono dallo
+    STESSO thread — non più dalla sola vicinanza temporale nello stesso project, che
+    poteva mischiare conversazioni diverse (era l'over-claim di «stesso thread»).
+    Sulle fonti senza arco (chunked / db storici) ricade sull'adiacenza per
+    (ts, uuid) dello stesso project — il comportamento storico. Vuoto se l'uuid non c'è.
+
+    Sulle righe di Claude Code la finestra si prende PRIMA nel file di sessione in
+    cui l'ingest le ha viste (`sightings`): la catena `parent_uuid` di Claude Code
+    passa per record che l'indexer non tiene (durate dei turni, allegati vuoti,
+    messaggi di soli metadati), e sul primario del 24/09 il genitore mancava in
+    82.876 righe su 260.072 — il 32%. Lì il thread si riduceva al messaggio stesso e
+    `get_context` restituiva solo lui (misurato il 26/09 su un messaggio di Neo). Il
+    file di sessione è la conversazione vera, senza buchi e senza le sessioni
+    parallele dello stesso project. La riga cercata porta `vicini_da`."""
+    row = conn.execute(
+        "SELECT project, ts FROM messages WHERE uuid = ?", (uuid,)).fetchone()
+    if row is None:
+        return []
+    project, ts = row["project"], row["ts"]
+    # `is None`, non `or`: una finestra VUOTA (before/after negativi) è una risposta, e non
+    # deve far cadere sul ramo dopo
+    out = _contesto_dal_file_di_sessione(conn, uuid, before, after)
+    if out is None:
+        out = _contesto_dal_thread(conn, uuid, before, after)
+    if out is None:
+        out = _contesto_per_vicinanza(conn, uuid, project, ts, before, after)
     return out
 
 
