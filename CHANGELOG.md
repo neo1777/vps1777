@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.31] — 2026-11-29
+
 ### Aggiunto
 - **Il gate anti-leak si può usare da un altro repository**, senza copiarne il file: l'action
   `neo1777/vps1777/.github/actions/anti-leak`, richiamata a una versione fissata, fa girare
