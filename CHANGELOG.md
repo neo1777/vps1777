@@ -10,6 +10,22 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   Comportamento identico: 20.000 scenari a confronto, zero differenze, dieci mutazioni viste (anche una
   finestra vuota resta una risposta, e non fa cadere sulla strada dopo).
 
+### Corretto
+- **`vps1777 rollback --with-data` rimetteva i dati sbagliati dopo un update fallito.** Ogni update fa uno
+  snapshot dei dati prima di toccarli, anche quello che poi muore al download o torna indietro da solo; il
+  rollback prendeva «il più recente», cioè quello del tentativo fallito: i dati di un attimo prima, proprio
+  quelli da cui si voleva tornare via. Ora prende lo snapshot dell'update che si annulla (lo dice il suo
+  `meta.json`: dalla versione precedente a quella in esercizio), dice quale e di quando **prima** della
+  conferma, e se non c'è si ferma **prima di toccare lo stack**, elencando gli snapshot presenti (prima lo
+  scopriva a stack già spento e versione già cambiata).
+- **La potatura degli snapshot poteva cancellare proprio quello utile.** Contava le «ultime due versioni»
+  sul nome, cioè sulla versione verso cui si andava: dopo due update falliti verso due versioni diverse,
+  lo snapshot della versione in esercizio usciva dalla protezione. Ora quello resta sempre, nel controllo
+  giornaliero e nell'auto-rollback.
+  Trovato rileggendo i documenti, col pezzo della potatura visto da chi rilegge l'update. Tredici prove
+  nuove, nove delle quali cadono sul codice di prima. Provato su prove con docker finto e snapshot veri su
+  disco; non ancora su una macchina vera.
+
 ## [0.98.29] — 2026-11-28
 
 ### Cambiato

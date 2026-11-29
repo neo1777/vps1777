@@ -201,7 +201,7 @@ Default: interactive (asks for confirmation). Flags:
 
 ## Pre-update snapshot
 
-`vps1777 update` creates in `backups/pre-update/` an **unencrypted** local snapshot of the data volumes before every update — auto-rollback needs it, since it cannot depend on the age key. It contains `gateway-data` and `archive-data`; **`nlm-auth` is left out on purpose**: it holds the Google session cookies, and the snapshot is unencrypted (the NotebookLM profile is reloaded from `/admin/nlm`, and it is in the age backup anyway). Snapshots are pruned on every successful update, on every auto-rollback and on every `vps1777 check` (the daily timer): what stays is the latest of n and n-1 (owner decision of 29/08) plus the one in use as the return point. See [UPDATE.md](UPDATE.md). Manual restore:
+`vps1777 update` creates in `backups/pre-update/` an **unencrypted** local snapshot of the data volumes before every update — auto-rollback needs it, since it cannot depend on the age key. It contains `gateway-data` and `archive-data`; **`nlm-auth` is left out on purpose**: it holds the Google session cookies, and the snapshot is unencrypted (the NotebookLM profile is reloaded from `/admin/nlm`, and it is in the age backup anyway). Snapshots are pruned on every successful update, on every auto-rollback and on every `vps1777 check` (the daily timer): what stays is the latest of n and n-1 (owner decision of 29/08), plus the one in use as the return point and, always, the one of the running version (the only one `rollback --with-data` uses: after two failed updates towards different versions it fell outside n and n-1). See [UPDATE.md](UPDATE.md). Manual restore:
 
 ```bash
 ./tools/restore.sh --yes --volumes-only gateway-data,archive-data backups/pre-update/<dir>

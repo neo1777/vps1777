@@ -36,8 +36,8 @@ the command of the daily timer `vps1777-check-update.timer`, and it is **not rea
 before asking GitHub it also does the maintenance and the watches that live on its round.
 
 - **It prunes the pre-update snapshots** (`backups/pre-update/`): what stays is the latest
-  of each of versions n and n-1, plus the most recent one overall — the return point of
-  the running version ([BACKUP-RESTORE.md](BACKUP-RESTORE.md)).
+  of each of versions n and n-1, plus the most recent one overall and, always, the one of
+  the running version — its return point ([BACKUP-RESTORE.md](BACKUP-RESTORE.md)).
 - **Eight watches**, with the outcome in the log: whether the service is
   reachable from outside (the port on the host, then the public address — the Funnel or
   `PUBLIC_BASE`; the outcome also goes into `onboarding/raggiungibilita.json`, read by
@@ -139,7 +139,8 @@ vps1777 update --version v0.44.0 --yes             # explicit target, right away
 
 Goes back to the previous version (images + managed files, and in `.env` the tag and
 digests of the previous version). With `--with-data` it also restores the volumes from
-the **most recent** pre-update snapshot (it may be the one of a later failed attempt: see
+the pre-update snapshot of the update being undone (it says which one and from when before
+the confirmation; if it isn't there it stops without touching anything: see
 [UPDATE.md](UPDATE.md)) — that is the invasive option. **It always asks for
 confirmation**, with or without `--with-data`: only `--yes` skips it.
 

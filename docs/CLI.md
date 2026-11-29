@@ -35,8 +35,8 @@ prima di chiedere a GitHub fa anche la manutenzione e le sorveglianze che stanno
 giro.
 
 - **Pota gli snapshot pre-update** (`backups/pre-update/`): restano l'ultimo di ciascuna
-  delle versioni n e n-1, più il più recente in assoluto — il punto di ritorno della
-  versione in esecuzione ([BACKUP-RESTORE.md](BACKUP-RESTORE.md)).
+  delle versioni n e n-1, più il più recente in assoluto e, sempre, quello della versione
+  in esecuzione — il suo punto di ritorno ([BACKUP-RESTORE.md](BACKUP-RESTORE.md)).
 - **Otto sorveglianze**, con l'esito nel log: la raggiungibilità del servizio da
   fuori (la porta sull'host, poi l'indirizzo pubblico — il Funnel o `PUBLIC_BASE`;
   l'esito va anche in `onboarding/raggiungibilita.json`,
@@ -135,8 +135,8 @@ vps1777 update --version v0.44.0 --yes             # target esplicito, subito (e
 
 Torna alla versione precedente (immagini + file gestiti, e nel `.env` tag e digest della
 versione precedente). Con `--with-data` ripristina anche i volumi dallo snapshot
-pre-update **più recente** (può essere quello di un tentativo fallito dopo: vedi
-[UPDATE.md](UPDATE.md)) — è l'opzione invasiva. **Chiede sempre conferma**, con o senza `--with-data`:
+pre-update dell'update che si annulla (dice quale e di quando prima della conferma; se non
+c'è si ferma senza toccare niente: vedi [UPDATE.md](UPDATE.md)) — è l'opzione invasiva. **Chiede sempre conferma**, con o senza `--with-data`:
 la salta solo `--yes`.
 
 Esce **75** se un update, un bootstrap o un altro rollback è in corso (lo stesso lock di
