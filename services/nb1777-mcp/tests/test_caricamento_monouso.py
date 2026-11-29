@@ -211,6 +211,38 @@ def test_un_errore_imprevisto_sale_ma_il_file_non_resta(servizio, monkeypatch):
     assert list(cartella.iterdir()) == []
 
 
+def test_chi_ha_il_link_non_legge_gli_errori_interni(servizio, monkeypatch, caplog):
+    """Il gateway inoltra queste risposte a chi ha il link, che non è chi cura la VPS: il testo
+    dell'errore (come rifare il profilo, l'uscita di nlm) resta nel log."""
+    def scaduta():
+        raise server.AuthAssente("rifai il profilo e caricalo su /admin/nlm")
+    monkeypatch.setattr(server, "_check_auth_or_raise", scaduta)
+    with caplog.at_level("WARNING"):
+        r = _carica(_richiesta(caricamenti.apri("nb-1", ""), "a.txt", b"x"))
+    assert json.loads(r.body) == {"error": "auth", "reason": server.MOTIVO_CARICA_AUTH}
+    assert "/admin/nlm" in caplog.text and "admin" not in server.MOTIVO_CARICA_AUTH
+
+    monkeypatch.setattr(server, "_check_auth_or_raise", lambda: None)
+
+    def rifiuta(nb, path, *, title=None, **k):
+        raise core.NLMError("nlm exit 1: dettaglio-interno-xyz")
+    monkeypatch.setattr(core, "source_add_file", rifiuta)
+    caplog.clear()
+    with caplog.at_level("WARNING"):
+        r = _carica(_richiesta(caricamenti.apri("nb-1", ""), "a.txt", b"x"))
+    assert json.loads(r.body) == {"error": "nlm", "reason": server.MOTIVO_CARICA_NLM}
+    assert "dettaglio-interno-xyz" in caplog.text
+
+
+def test_se_non_si_sa_se_la_fonte_c_e_lo_si_dice_e_non_si_invita_a_riprovare(servizio, monkeypatch):
+    def incerto(nb, path, *, title=None, **k):
+        raise core.IdNonDeterminato("due fonti nuove, non so quale")
+    monkeypatch.setattr(core, "source_add_file", incerto)
+    r = _carica(_richiesta(caricamenti.apri("nb-1", ""), "a.txt", b"x"))
+    assert r.status_code == 502
+    assert json.loads(r.body)["reason"] == server.MOTIVO_CARICA_INCERTO
+
+
 def test_un_nome_che_non_si_puo_usare_diventa_file(servizio):
     visti, _ = servizio
     r = _carica(_richiesta(caricamenti.apri("nb-1", ""), "...", b"x"))

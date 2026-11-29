@@ -20,6 +20,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   notebook, e il file temporaneo cancellato anche su un errore imprevisto, chiesta da chi ha riletto): con
   loro le quindici mutazioni piantate sono tutte viste.
 
+### Sicurezza
+- **Chi carica un file con un link monouso non legge più gli errori interni.** Il gateway inoltra a chi ha il
+  link la risposta di nb1777-mcp: quando il profilo Google mancava ci finiva il testo che spiega a chi cura
+  la VPS come rifarlo (col nome del pannello), e quando NotebookLM rifiutava il file l'uscita dello strumento.
+  Ora chi carica legge che cosa fare (riprovare più tardi, chiedere un link nuovo, far controllare il
+  notebook) e il dettaglio va nel log. Nessun segreto era esposto; trovato da chi rilegge la sicurezza di
+  questo repo. Due prove.
+
 ## [0.98.31] — 2026-11-29
 
 ### Aggiunto

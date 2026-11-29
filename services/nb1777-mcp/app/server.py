@@ -403,6 +403,19 @@ async def internal_nlm_link(request: "Request") -> "Response":
     return FileResponse(p, filename=p.name, media_type="application/octet-stream")
 
 
+# Ciò che legge chi ha in mano un link di caricamento: il gateway inoltra queste risposte
+# com'è a una persona che non è chi cura la VPS (29/11/2026, dalla rilettura della #678).
+# Prima ci finiva il testo dell'errore interno: come rifare il profilo, il nome del pannello,
+# l'uscita di nlm. Il dettaglio va nel log; qui resta che cosa fare.
+MOTIVO_CARICA_AUTH = ("il servizio in questo momento non può ricevere file: avvisa chi ti ha "
+                      "dato il link. Il link resta valido, puoi riprovare più tardi")
+MOTIVO_CARICA_NLM = ("il file non è stato accettato (un formato o una dimensione non adatti, "
+                     "oppure un problema del servizio). Questo link è stato usato: chiedine "
+                     "uno nuovo a chi te l'ha dato")
+MOTIVO_CARICA_INCERTO = ("il file è arrivato, ma non so dire se è stato aggiunto. Prima di "
+                         "riprovare chiedi a chi ti ha dato il link di controllare")
+
+
 def _carica_rifiuto_prima_del_gettone(request: "Request") -> "JSONResponse | None":
     """I tre rifiuti che NON consumano il link: segreto interno, auth di Google, dimensione dichiarata."""
     if not _internal_ok(request):
@@ -410,7 +423,10 @@ def _carica_rifiuto_prima_del_gettone(request: "Request") -> "JSONResponse | Non
     try:
         _check_auth_or_raise()
     except Exception as exc:                            # noqa: BLE001
-        return JSONResponse({"error": "auth", "reason": str(exc)}, status_code=503)
+        # il perché resta nel log: il testo di quell'errore spiega a chi cura la VPS come
+        # rifare il profilo, e chi ha in mano il link è un'altra persona
+        log.warning("caricamento monouso rifiutato, auth: %s", str(exc)[:400])
+        return JSONResponse({"error": "auth", "reason": MOTIVO_CARICA_AUTH}, status_code=503)
     try:
         dichiarati = int(request.headers.get("content-length") or 0)
     except ValueError:
@@ -440,7 +456,9 @@ async def _carica_e_aggiungi(request: "Request", nb_id: str, titolo: str, nome: 
             sid = await asyncio.to_thread(core.source_add_file, nb_id, dest,
                                           title=titolo or nome)
     except core.NLMError as exc:
-        return JSONResponse({"error": "nlm", "reason": str(exc)[:400]}, status_code=502)
+        log.warning("caricamento monouso in %s non riuscito: %s", nb_id, str(exc)[:400])
+        motivo = MOTIVO_CARICA_INCERTO if isinstance(exc, core.IdNonDeterminato) else MOTIVO_CARICA_NLM
+        return JSONResponse({"error": "nlm", "reason": motivo}, status_code=502)
     log.info("caricamento monouso: %s byte in %s → fonte %s", n, nb_id, sid)
     return JSONResponse({"source_id": sid, "notebook_id": nb_id, "nome": nome, "bytes": n})
 
