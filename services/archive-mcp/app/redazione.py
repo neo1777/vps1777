@@ -310,6 +310,9 @@ def _pattern_noti(noti: frozenset[str]) -> "re.Pattern[str]":
 # · OGNI tratto che il pattern prenderebbe contiene una data AAAAMMGG valida (la sagoma
 #   misurata: un numero d'ordine e la data del caricamento). «telegram-<dieci cifre>» no;
 # · il nome non è tutto un numero.
+# Residuo dichiarato: poche cifre attaccate alla data con un trattino (cinque o sei e la data)
+# passano. È meno di un numero di telefono, sta in un nome che l'admin ha scelto e che l'elenco
+# mostra comunque; stringere ancora vorrebbe dire indovinare quante cifre ha un numero d'ordine.
 # E vale solo dove il nome compare intero, fra due confini che non siano lettere o cifre; i
 # valori NOTI dell'anagrafica si tolgono PRIMA (un nome che ne contiene uno non esentato resta
 # mascherato); un nome spezzato dai marcatori «» di uno snippet non si riconosce.
