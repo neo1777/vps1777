@@ -21,7 +21,7 @@
 # /run/secrets/cf_api_token col segnaposto {file.…} (ingress/Caddyfile.dns01).
 
 # ─────────────────────────────────────────── builder
-FROM caddy:2.11-builder-alpine@sha256:a0fde94c08a09fc31a8f2aeb42d0c2003807a325f04efeb98fa6cc89e25682e0 AS build
+FROM caddy:2.11-builder-alpine@sha256:86e132d1d6db8850352b2dbc15f82a4cb25363ac305ee41e11405873e5931f37 AS build
 RUN xcaddy build --with github.com/caddy-dns/cloudflare@v0.2.4
 
 # ─────────────────────────────────────────── runtime
