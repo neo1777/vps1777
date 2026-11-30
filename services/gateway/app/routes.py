@@ -295,6 +295,8 @@ routes = [
     Route("/scarica/{name}", scarica.scarica, methods=["GET"]),
     # P15: link di caricamento monouso (GET = la pagina, PUT/POST = il file grezzo)
     Route("/carica/{t}", carica.carica, methods=["GET", "PUT", "POST"]),
+    # col nome del file nel percorso: è la forma che `curl -T <file> '<url>/'` produce da sé
+    Route("/carica/{t}/{nome:path}", carica.carica, methods=["PUT", "POST"]),
 
     # Mini App (pagina + API dietro Bearer typ=miniapp)
     Route("/app", miniapp.app_index, methods=["GET"]),

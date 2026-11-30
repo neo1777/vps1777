@@ -99,12 +99,15 @@ async def carica(gettone: str, nome: str, corpo, lunghezza: str | None) -> httpx
     """Passa a nb1777-mcp il file di un link di caricamento monouso (P15), in streaming:
     il gateway non tiene il file in memoria né su disco. La risposta è piccola (JSON)."""
     base, headers = _base_and_headers()
+    # il gettone viaggia in un'intestazione, non nella query: l'access-log di nb1777-mcp scrive
+    # l'indirizzo intero, e un rifiuto che non consuma il link ci lasciava un gettone ancora buono
+    headers = {**headers, "x-carica-gettone": gettone}
     if lunghezza:
         headers = {**headers, "content-length": lunghezza}
     # 15 minuti: il trasferimento più l'aggiunta della fonte su NotebookLM
     async with httpx.AsyncClient(timeout=httpx.Timeout(900.0, connect=5.0)) as client:
         return await client.put(f"{base}/internal/nlm/carica",
-                                params={"t": gettone, "nome": nome}, headers=headers,
+                                params={"nome": nome}, headers=headers,
                                 content=corpo)
 
 

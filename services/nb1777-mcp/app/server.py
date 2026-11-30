@@ -28,6 +28,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import time
 import uuid
 from pathlib import Path
@@ -416,6 +417,41 @@ MOTIVO_CARICA_NLM = ("il file non è stato accettato (un formato o una dimension
                      "oppure un problema del servizio)" + CODA_LINK_USATO)
 MOTIVO_CARICA_INCERTO = ("il file è arrivato, ma non so dire se è stato aggiunto. Prima di "
                          "riprovare chiedi a chi ti ha dato il link di controllare")
+MOTIVO_CARICA_TIPO = "NotebookLM non accetta questo tipo di file" + CODA_LINK_USATO
+MOTIVO_CARICA_SENZA_NOME = (
+    "manca il nome del file con la sua estensione (.pdf, .txt, .docx…), e senza NotebookLM non "
+    "sa che cos'è. Con curl metti una barra in fondo all'indirizzo, così ci aggiunge il nome "
+    "da sé: curl -T <file> '<indirizzo>/'. Il link resta valido")
+
+
+_ESTENSIONE = re.compile(r"\.[A-Za-z0-9]{1,10}")
+
+
+def _nome_con_estensione(grezzo: str) -> str | None:
+    """Il nome con cui il file arriverà a NotebookLM, o None se non avrebbe un'estensione.
+
+    Si guarda il nome DOPO la pulizia, non quello ricevuto (dalla rilettura della #688): la
+    pulizia toglie i punti iniziali e taglia a 120 caratteri, e un nome lungo che finiva in
+    «.pdf» passava il controllo e arrivava senza. Per questo qui il taglio lo si fa sul fusto,
+    tenendo l'estensione."""
+    base = Path(str(grezzo)).name
+    estensione = Path(base).suffix
+    if len(base) > 120:
+        base = base[:-len(estensione) or None][:120 - len(estensione)] + estensione
+    try:
+        nome = core.safe_artifact_name(base)
+    except core.NLMError:
+        return None
+    return nome if _ESTENSIONE.fullmatch(Path(nome).suffix) else None
+
+
+def _motivo_del_rifiuto(exc: Exception) -> str:
+    """Che cosa dire a chi carica quando NotebookLM non prende il file: mai il testo dell'errore."""
+    if isinstance(exc, core.IdNonDeterminato):
+        return MOTIVO_CARICA_INCERTO
+    if "unsupported file type" in str(exc).lower():
+        return MOTIVO_CARICA_TIPO
+    return MOTIVO_CARICA_NLM
 
 
 def _su_una_riga(exc: BaseException) -> str:
@@ -467,7 +503,7 @@ async def _carica_e_aggiungi(request: "Request", nb_id: str, titolo: str, nome: 
                                           title=titolo or nome)
     except core.NLMError as exc:
         log.warning("caricamento monouso in %s non riuscito: %s", nb_id, _su_una_riga(exc))
-        motivo = MOTIVO_CARICA_INCERTO if isinstance(exc, core.IdNonDeterminato) else MOTIVO_CARICA_NLM
+        motivo = _motivo_del_rifiuto(exc)
         return JSONResponse({"error": "nlm", "reason": motivo}, status_code=502)
     log.info("caricamento monouso: %s byte in %s → fonte %s", n, nb_id, sid)
     return JSONResponse({"source_id": sid, "notebook_id": nb_id, "nome": nome, "bytes": n})
@@ -484,14 +520,18 @@ async def internal_nlm_carica(request: "Request") -> "Response":
     rifiuto = _carica_rifiuto_prima_del_gettone(request)
     if rifiuto is not None:
         return rifiuto
-    esito = caricamenti.consuma(request.query_params.get("t", ""))
+    # Il nome che NotebookLM vedrà si decide QUI, prima di spendere il link: riconosce un file
+    # dalla sua estensione, e senza lo rifiuta a link già speso (provato sul vero il 30/11/2026:
+    # `curl -T file '<url>'` non manda il nome).
+    nome = _nome_con_estensione(request.query_params.get("nome") or "")
+    if nome is None:
+        return JSONResponse({"error": "nome_senza_tipo", "reason": MOTIVO_CARICA_SENZA_NOME},
+                            status_code=400)
+    # solo dall'intestazione: nella query finirebbe nell'access-log (il gateway lo manda così)
+    esito = caricamenti.consuma(request.headers.get("x-carica-gettone", ""))
     if isinstance(esito, str):
         return JSONResponse({"error": "link_non_valido", "reason": esito}, status_code=403)
     nb_id, titolo = esito
-    try:
-        nome = core.safe_artifact_name(request.query_params.get("nome") or "file")
-    except core.NLMError:
-        nome = "file"
     dest = await asyncio.to_thread(core.artifacts_dir)
     dest = dest / f"carica-{uuid.uuid4().hex[:8]}-{nome}"
     try:
@@ -698,14 +738,16 @@ async def source_upload_link(notebook_id: str, title: str = "") -> esiti.LinkCar
     """Un link per CARICARE un file dal proprio dispositivo come fonte del notebook: da
     claude.ai o dal telefono, dove `source_add_file` non arriva (legge un path sul server).
     Vale 15 minuti e UNA volta sola; notebook e titolo li fissi qui (vuoto = il nome del
-    file). Si apre in un browser (pagina per scegliere il file) o con `curl -T <file> <url>`.
+    file). Si apre in un browser (pagina per scegliere il file) o con `curl -T <file> '<url>/'`
+    (con la barra in fondo: curl ci aggiunge il nome del file, che a NotebookLM serve).
     Massimo 200 MB, il limite di NotebookLM. Ritorna {url, scade_il, notebook, come}."""
     nb = await _aio(core.nb_get, notebook_id)
     t = caricamenti.apri(notebook_id, title)
     return {**caricamenti.link(t, caricamenti.scade_di(t)),
             "notebook": nb.get("title") if isinstance(nb, dict) else None,
             "come": ("apri l'url in un browser e scegli il file, oppure: curl -T <file> "
-                     "'<url>'. Vale una volta sola, per 15 minuti.")}
+                     "'<url>/' (con la barra in fondo, così curl ci aggiunge il nome del "
+                     "file). Vale una volta sola, per 15 minuti.")}
 
 
 @mcp.tool()

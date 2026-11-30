@@ -65,7 +65,7 @@ def test_il_file_passa_a_nb1777_col_nome_e_la_lunghezza(monkeypatch):
     assert r.status_code == 200 and r.json()["source_id"] == "s1"
     metodo, percorso, params, lunghezza, corpo = visti[0]
     assert (metodo, percorso) == ("PUT", "/internal/nlm/carica")
-    assert params == {"t": "abc", "nome": "relazione finale.pdf"}
+    assert params == {"nome": "relazione finale.pdf"}      # il gettone non sta più nella query
     assert lunghezza == "6" and corpo == b"%PDF-1"
     assert audit[0]["event"] == "link_carica" and audit[0]["esito"] == "ok"
 

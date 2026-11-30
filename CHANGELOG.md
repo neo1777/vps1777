@@ -24,6 +24,22 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 - Tre valori finti nelle prove (due chiavi e un gettone d'esempio) sono composti per concatenazione come gli
   altri: uno scanner esterno ne scambiava uno per una chiave vera.
 
+### Corretto
+- **Caricare un file con `curl` e un link monouso non funzionava**, e sprecava il link. Trovato alla prima
+  prova su una installazione vera: `curl -T file '<url>'`, com'era scritto nei documenti e nella risposta
+  dello strumento, non manda il nome del file; arrivava come «file», NotebookLM (che riconosce un file dalla
+  sua estensione) lo rifiutava, e il link era già speso. Dalla pagina nel browser funzionava. Ora: con la
+  barra in fondo (`curl -T file '<url>/'`) curl aggiunge il nome al percorso e il gateway lo legge da lì; una
+  richiesta il cui nome, dopo la pulizia, non ha un'estensione è rifiutata **prima** di consumare il link,
+  e dice come fare (un nome lungo ora tiene la sua estensione: il taglio a 120 caratteri la perdeva); se
+  NotebookLM non accetta il tipo di file, chi carica lo legge detto così. Documenti e testo dello strumento
+  corretti.
+
+### Sicurezza
+- Il gettone di un link di caricamento passava dal gateway a nb1777-mcp nella query, e l'access-log di quel
+  servizio scrive l'indirizzo intero: dopo un rifiuto che non consuma il link, nel log restava un gettone
+  ancora buono per qualche minuto. Ora viaggia in un'intestazione, e nella query nb1777-mcp non lo guarda più. (Nel log del gateway era già mascherato.)
+
 ## [0.98.33] — 2026-11-29
 
 ### Corretto
