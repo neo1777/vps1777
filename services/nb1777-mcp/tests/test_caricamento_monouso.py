@@ -80,10 +80,11 @@ def _richiesta(t: str, nome: str, corpo: bytes, cl: int | None = None) -> Reques
         inviato["fatto"] = True
         return {"type": "http.request", "body": corpo, "more_body": False}
 
-    intestazioni = [(b"content-length", str(len(corpo) if cl is None else cl).encode())]
+    intestazioni = [(b"content-length", str(len(corpo) if cl is None else cl).encode()),
+                    (b"x-carica-gettone", t.encode())]      # il gettone viaggia così, non nella query
     return Request({"type": "http", "method": "PUT", "path": "/internal/nlm/carica",
                     "headers": intestazioni,
-                    "query_string": urlencode({"t": t, "nome": nome}).encode()}, ricevi)
+                    "query_string": urlencode({"nome": nome}).encode()}, ricevi)
 
 
 @pytest.fixture
@@ -161,7 +162,7 @@ def test_un_content_length_che_non_e_un_numero_non_ferma_il_caricamento(servizio
     visti, _ = servizio
     t = caricamenti.apri("nb-1", "")
     richiesta = _richiesta(t, "a.txt", b"abc")
-    richiesta.scope["headers"] = [(b"content-length", b"tanti")]
+    richiesta.scope["headers"] = [(b"content-length", b"tanti"), (b"x-carica-gettone", t.encode())]
     assert _carica(richiesta).status_code == 200
     assert visti[0][1] == b"abc"
 
@@ -282,13 +283,35 @@ def test_senza_un_nome_con_l_estensione_si_rifiuta_prima_e_il_link_resta(servizi
     assert _carica(_richiesta(t, "appunti.txt", b"x")).status_code == 200, "il link era rimasto buono"
 
 
-def test_il_gettone_arriva_dall_intestazione(servizio):
-    """Il gateway lo manda così dalla 0.98.34: nella query finiva nell'access-log."""
+def test_il_gettone_nella_query_non_vale(servizio):
+    """Nella query finiva nell'access-log di questo servizio: il gateway lo manda in un'intestazione,
+    e qui la query non si guarda più. Se qualcuno tornasse a mandarlo così, questa prova lo dice."""
+    visti, _ = servizio
     t = caricamenti.apri("nb-1", "")
     richiesta = _richiesta("", "a.txt", b"x")
-    richiesta.scope["headers"] = [*richiesta.scope["headers"], (b"x-carica-gettone", t.encode())]
-    assert _carica(richiesta).status_code == 200
-    assert isinstance(caricamenti.consuma(t), str)
+    richiesta.scope["query_string"] = urlencode({"t": t, "nome": "a.txt"}).encode()
+    r = _carica(richiesta)
+    assert r.status_code == 403 and json.loads(r.body)["error"] == "link_non_valido"
+    assert visti == [] and caricamenti.consuma(t) == ("nb-1", ""), "e il link non è stato speso"
+
+
+def test_un_nome_lungo_tiene_la_sua_estensione(servizio):
+    """Dalla rilettura della #688: la pulizia taglia a 120 caratteri, e un nome lungo che finiva
+    in «.pdf» passava il controllo sul nome ricevuto e arrivava a NotebookLM senza estensione."""
+    visti, cartella = servizio
+    lungo = "relazione-" * 13 + "finale.pdf"                       # 140 caratteri
+    r = _carica(_richiesta(caricamenti.apri("nb-1", ""), lungo, b"%PDF-1"))
+    assert r.status_code == 200
+    nome = json.loads(r.body)["nome"]
+    assert nome.endswith(".pdf") and len(nome) == 120 and visti[0][2] == nome
+
+
+def test_un_nome_che_dopo_la_pulizia_non_ha_estensione_si_rifiuta_prima(servizio):
+    t = caricamenti.apri("nb-1", "")
+    for nome in ("..pdf", "a.è", "appunti.", "x." + "y" * 11):
+        r = _carica(_richiesta(t, nome, b"x"))
+        assert r.status_code == 400 and json.loads(r.body)["error"] == "nome_senza_tipo", nome
+    assert caricamenti.consuma(t) == ("nb-1", ""), "il link è rimasto buono"
 
 
 def test_un_tipo_che_notebooklm_non_prende_si_dice_cosi(servizio, monkeypatch):

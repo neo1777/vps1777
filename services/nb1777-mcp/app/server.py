@@ -28,6 +28,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import time
 import uuid
 from pathlib import Path
@@ -423,6 +424,27 @@ MOTIVO_CARICA_SENZA_NOME = (
     "da sé: curl -T <file> '<indirizzo>/'. Il link resta valido")
 
 
+_ESTENSIONE = re.compile(r"\.[A-Za-z0-9]{1,10}")
+
+
+def _nome_con_estensione(grezzo: str) -> str | None:
+    """Il nome con cui il file arriverà a NotebookLM, o None se non avrebbe un'estensione.
+
+    Si guarda il nome DOPO la pulizia, non quello ricevuto (dalla rilettura della #688): la
+    pulizia toglie i punti iniziali e taglia a 120 caratteri, e un nome lungo che finiva in
+    «.pdf» passava il controllo e arrivava senza. Per questo qui il taglio lo si fa sul fusto,
+    tenendo l'estensione."""
+    base = Path(str(grezzo)).name
+    estensione = Path(base).suffix
+    if len(base) > 120:
+        base = base[:-len(estensione) or None][:120 - len(estensione)] + estensione
+    try:
+        nome = core.safe_artifact_name(base)
+    except core.NLMError:
+        return None
+    return nome if _ESTENSIONE.fullmatch(Path(nome).suffix) else None
+
+
 def _motivo_del_rifiuto(exc: Exception) -> str:
     """Che cosa dire a chi carica quando NotebookLM non prende il file: mai il testo dell'errore."""
     if isinstance(exc, core.IdNonDeterminato):
@@ -456,11 +478,6 @@ def _carica_rifiuto_prima_del_gettone(request: "Request") -> "JSONResponse | Non
         return JSONResponse({"error": "troppo_grande", "reason": (
             f"il file supera {caricamenti.TETTO_BYTE // (1024 * 1024)} MB, il limite di "
             "NotebookLM per una fonte")}, status_code=413)
-    if not Path(request.query_params.get("nome") or "").suffix:
-        # NotebookLM riconosce un file dalla sua estensione: senza, lo rifiuta DOPO che il link è
-        # speso (provato sul vero il 30/11/2026: `curl -T file '<url>'` non manda il nome).
-        return JSONResponse({"error": "nome_senza_tipo", "reason": MOTIVO_CARICA_SENZA_NOME},
-                            status_code=400)
     return None
 
 
@@ -503,16 +520,18 @@ async def internal_nlm_carica(request: "Request") -> "Response":
     rifiuto = _carica_rifiuto_prima_del_gettone(request)
     if rifiuto is not None:
         return rifiuto
-    # dall'intestazione (dalla 0.98.34); la query resta per un gateway della versione di prima
-    esito = caricamenti.consuma(request.headers.get("x-carica-gettone")
-                                or request.query_params.get("t", ""))
+    # Il nome che NotebookLM vedrà si decide QUI, prima di spendere il link: riconosce un file
+    # dalla sua estensione, e senza lo rifiuta a link già speso (provato sul vero il 30/11/2026:
+    # `curl -T file '<url>'` non manda il nome).
+    nome = _nome_con_estensione(request.query_params.get("nome") or "")
+    if nome is None:
+        return JSONResponse({"error": "nome_senza_tipo", "reason": MOTIVO_CARICA_SENZA_NOME},
+                            status_code=400)
+    # solo dall'intestazione: nella query finirebbe nell'access-log (il gateway lo manda così)
+    esito = caricamenti.consuma(request.headers.get("x-carica-gettone", ""))
     if isinstance(esito, str):
         return JSONResponse({"error": "link_non_valido", "reason": esito}, status_code=403)
     nb_id, titolo = esito
-    try:
-        nome = core.safe_artifact_name(request.query_params.get("nome") or "file")
-    except core.NLMError:
-        nome = "file"
     dest = await asyncio.to_thread(core.artifacts_dir)
     dest = dest / f"carica-{uuid.uuid4().hex[:8]}-{nome}"
     try:
