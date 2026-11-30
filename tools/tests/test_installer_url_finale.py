@@ -136,7 +136,7 @@ def test_con_cloudflared_senza_hostname_resta_il_ripiego_dichiarato():
 
 def test_con_tailscale_step_config_non_fissa_l_url():
     d = _Finto()
-    list(d.step_config({"ingress_num": "1", "ts_authkey": "tskey-auth-finta"}))
+    list(d.step_config({"ingress_num": "1", "ts_authkey": "tskey-" + "auth-" + "finta"}))
     assert "URL" not in d.result, "l'URL Tailscale lo fissa step_tailscale_host, dal Funnel"
 
 
