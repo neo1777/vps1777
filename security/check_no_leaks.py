@@ -476,6 +476,9 @@ def righe_password_nuda(text: str) -> list[int]:
             # Il marcatore di redazione in TESTA si guarda prima di togliere l'involucro: la
             # quadra è un involucro, e tolta quella la riga della tabella non lo riconosceva più
             # (30/11/2026: «[REDATTO:…]» scritto senza spazio era segnalato come password).
+            # Limite: vale se il marcatore è il PRIMO carattere del pezzo. Avvolto da un altro
+            # involucro (virgolette, parentesi, grassetto) torna al caso di prima ed è segnalato:
+            # è il verso prudente, una segnalazione in più e non una in meno.
             if grezzo.startswith(MARCATORE_REDATTO):
                 continue
             tok = grezzo.strip(INVOLUCRO)
