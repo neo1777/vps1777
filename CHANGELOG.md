@@ -8,8 +8,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 - Archivio: i NOMI dei database caricati non escono più storpiati dal filtro dei telefoni. Visto dal vivo
   il 30/11: due archivi col nome che finisce in «quattro cifre, trattino, data» uscivano da
   `list_databases` e da `senza_indice` come «…-[telefono redatto]», e non si potevano più richiamare.
-  L'esenzione è stretta (il nome intero, fra due confini; il testo attorno resta redatto; un valore
-  dell'anagrafica dentro il nome vince).
+  L'esenzione è stretta: solo i nomi che il solo pattern dei telefoni cambia per via di una data
+  `AAAAMMGG`, solo dove compaiono interi fra due confini; il testo attorno resta redatto, un valore
+  dell'anagrafica dentro il nome vince, e un archivio chiamato come un'email, un numero o un token
+  resta mascherato.
 - Archivio: `count` dice il PERCHÉ di ogni database fuori dal perimetro non contato
   (`anche_fuori_perche`: il tempo finito e come rilanciare, non si legge, in scrittura, ruolo
   illeggibile). Prima c'era il nome e basta.

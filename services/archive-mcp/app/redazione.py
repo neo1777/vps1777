@@ -299,19 +299,43 @@ def _pattern_noti(noti: frozenset[str]) -> "re.Pattern[str]":
 # da `senza_indice` come «…-[telefono redatto]» (dodici cifre e un trattino: la sagoma di un
 # telefono), e quel nome non si poteva più riusare. Nelle CHIAVI dei dizionari (`per_db`)
 # lo stesso nome usciva già intero: `maschera` non tocca le chiavi.
-# Stretta come le altre esenzioni:
-# · vale solo per i nomi che i pattern STORPIANO (gli altri non hanno bisogno di niente);
-# · solo dove il nome compare intero, fra due confini che non siano lettere o cifre;
-# · i valori NOTI dell'anagrafica si tolgono PRIMA: un nome di archivio che contiene un
-#   valore noto non esentato resta mascherato, come oggi;
-# · un nome spezzato dai marcatori «» di uno snippet non si riconosce, e resta com'era.
-# Il resto del testo, attorno al nome, passa dai pattern come sempre.
+# ⚠️ STRETTA, e la stretta è il punto (rilettura di chi non ha scritto il codice, 30/11): un
+# archivio può chiamarsi come una cosa che la redazione DEVE coprire (l'export di una casella
+# col suo indirizzo, un export di Telegram col numero, un file col nome di un token). Esentare
+# «ogni nome che i pattern storpiano» toglierebbe la maschera a quell'indirizzo o a quel
+# numero in TUTTI i testi restituiti, in silenzio, per il solo fatto che un file si chiama
+# così. Perciò un nome si esenta solo se:
+# · lo cambia il SOLO pattern dei telefoni: un nome a forma di email, di credenziale o di
+#   percorso segreto resta mascherato (l'elenco lo mostra storpiato: è il segnale di rinominarlo);
+# · OGNI tratto che il pattern prenderebbe contiene una data AAAAMMGG valida (la sagoma
+#   misurata: un numero d'ordine e la data del caricamento). «telegram-<dieci cifre>» no;
+# · il nome non è tutto un numero.
+# E vale solo dove il nome compare intero, fra due confini che non siano lettere o cifre; i
+# valori NOTI dell'anagrafica si tolgono PRIMA (un nome che ne contiene uno non esentato resta
+# mascherato); un nome spezzato dai marcatori «» di uno snippet non si riconosce.
+# Il resto del testo, attorno al nome, passa dai pattern come sempre. Un effetto nuovo, innocuo
+# ma da sapere: in «<nome-esentato>@dominio» il nome resta e ciò che segue non è più
+# un'email, quindi il dominio esce in chiaro.
+_DATA_COMPATTA = re.compile(r"(?<!\d)(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?!\d)")
+
+
+def _nome_esentabile(nome: str) -> bool:
+    """True se il nome di un database è storpiato dal solo pattern dei telefoni, per via di
+    una data (vedi sopra). Tutto il resto resta alla redazione."""
+    if not nome or _formati_senza_telefoni(nome) != nome:
+        return False
+    presi = [m.group(0) for m in TELEFONO.finditer(nome) if _tel_o_timestamp(m) == SEGNAPOSTO_TEL]
+    if not presi or not all(_DATA_COMPATTA.search(t) for t in presi):
+        return False
+    return _telefoni(nome) not in (nome, SEGNAPOSTO_TEL)
+
+
 @functools.lru_cache(maxsize=8)
 def _pattern_intatti(intatti: frozenset[str]) -> "re.Pattern[str] | None":
-    storpiati = sorted((n for n in intatti if n and _formati(n) != n), key=len, reverse=True)
-    if not storpiati:
+    esentati = sorted((n for n in intatti if _nome_esentabile(n)), key=len, reverse=True)
+    if not esentati:
         return None
-    return re.compile(r"(?<![0-9A-Za-z])(?:" + "|".join(re.escape(n) for n in storpiati)
+    return re.compile(r"(?<![0-9A-Za-z])(?:" + "|".join(re.escape(n) for n in esentati)
                       + r")(?![0-9A-Za-z])")
 
 
@@ -342,8 +366,10 @@ def maschera_testo(s: str, noti: set[str] | None = None,
 
 def _formati(s: str) -> str:
     """Ciò che si riconosce dalla FORMA: credenziali, percorsi segreti, email, telefoni."""
-    if not s:
-        return s
+    return _telefoni(_formati_senza_telefoni(s)) if s else s
+
+
+def _formati_senza_telefoni(s: str) -> str:
     s = _senza_evidenziatori(CREDENZIALI, s, lambda m: SEGNAPOSTO_CREDENZIALE)
     s = _senza_evidenziatori(ASSEGNAZIONE, s, lambda m: m.group(1) + SEGNAPOSTO_CREDENZIALE)
     s = _senza_evidenziatori(URL_CONNETTORE, s,
@@ -353,8 +379,7 @@ def _formati(s: str) -> str:
     s = _senza_evidenziatori(_TESTA, s, lambda m: "…" + SEGNAPOSTO_CREDENZIALE)
     s = _senza_evidenziatori(TRYCLOUDFLARE, s,
                              lambda m: m.group(1) + SEGNAPOSTO_PERCORSO)
-    s = _senza_evidenziatori(EMAIL, s, lambda m: SEGNAPOSTO_EMAIL)
-    return _telefoni(s)
+    return _senza_evidenziatori(EMAIL, s, lambda m: SEGNAPOSTO_EMAIL)
 
 
 def maschera(oggetto: Any, noti: set[str] | None = None,

@@ -512,6 +512,44 @@ def test_l_esenzione_dei_nomi_e_stretta() -> None:
     assert out == _NOME + "-" + redazione.SEGNAPOSTO_TEL
 
 
+def test_un_archivio_chiamato_come_un_dato_da_coprire_NON_e_esentato() -> None:
+    """La stretta: l'esenzione cura la sagoma «numero d'ordine e data», non «ogni nome che
+    i pattern storpiano». Un archivio chiamato come un indirizzo, un numero o un token
+    toglierebbe la maschera a quel dato in tutti i testi restituiti."""
+    email = "mario.rossi" + "@" + "example.com"
+    numero_intero = "333" + "1234567"
+    telegram = "telegram-" + "333" + "1234567"            # un numero con un prefisso di testo
+    con_prefisso = "export-" + "+39-333-" + "1234567"
+    data_e_numero = "20260101" + "-" + "3331234567"       # tutto cifre: non è un nome con una data
+    token = "ghp_" + "A1b2C3d4" * 5
+    email_e_data = email + "-" + _CIFRE                   # la coda con la data non salva l'indirizzo
+    solo_cifre = _CIFRE                                    # numero d'ordine e data, senza un nome attorno
+    nomi = frozenset({email, numero_intero, telegram, con_prefisso, data_e_numero, token,
+                      email_e_data, solo_cifre, _NOME})
+    for dato in (email, numero_intero, telegram, con_prefisso, data_e_numero, token,
+                 email_e_data, solo_cifre):
+        assert not redazione._nome_esentabile(dato), dato
+        frase = f"nel messaggio c'era {dato} scritto così"
+        assert redazione.maschera_testo(frase, None, nomi) == redazione.maschera_testo(frase), dato
+        assert redazione.maschera_testo(dato, None, nomi) == redazione.maschera_testo(dato) != dato, dato
+    assert redazione._nome_esentabile(_NOME)               # e quello misurato resta esentato
+
+
+def test_un_nome_con_una_data_e_ANCHE_un_numero_senza_data_non_e_esentato() -> None:
+    """OGNI tratto preso dal pattern deve contenere una data: uno solo che non la contiene basta."""
+    misto = _NOME + "~" + "333" + "1234567"
+    assert redazione.maschera_testo(misto).count(redazione.SEGNAPOSTO_TEL) == 2   # due tratti presi
+    assert not redazione._nome_esentabile(misto)
+    assert redazione.maschera_testo(misto, None, frozenset({misto})) == redazione.maschera_testo(misto)
+
+
+def test_la_data_dentro_il_nome_deve_essere_una_data_vera() -> None:
+    for coda in ("2468" + "-" + "20261301", "2468" + "-" + "20260132", "2468" + "-" + "18990101",
+                 "2468" + "-" + "202601011"):               # mese 13, giorno 32, secolo, nove cifre
+        nome = "appunti-di-prova-" + coda
+        assert not redazione._nome_esentabile(nome), nome
+
+
 def test_un_valore_noto_dentro_il_nome_vince_sull_esenzione() -> None:
     """I valori dell'anagrafica si tolgono PRIMA: un nome di archivio che ne contiene uno
     non esentato resta mascherato, come prima della cura."""

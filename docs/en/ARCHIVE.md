@@ -80,10 +80,14 @@ millisecond timestamp starting with 1 (the id of a Cline task) is not a phone nu
 you call it back with (`db_name=…`), like the uuid. Two archives whose name ended in "four
 digits, a dash, an eight-digit date" came out of `list_databases` and `senza_indice` as
 "…-[telefono redatto]" (measured live on 2026-11-30), and that name could not be reused; in the
-keys of `per_db` the same name already came out whole. The exemption is narrow: it applies only
-where the name appears whole, between two boundaries; the text around it goes through the
-patterns as always; a name containing a non-exempt profile value stays masked; a name split by
-the `«»` markers of a snippet is not recognised.
+keys of `per_db` the same name already came out whole. The exemption is narrow and cures only
+that shape: a name is left whole if **only** the phone pattern changes it and every stretch it
+would take contains a valid `YYYYMMDD` date. An archive named like an email address, like a
+number (even with a prefix: `telegram-<number>`) or like a token **stays masked**, in the list
+and in every text: if you see it mangled in `list_databases`, rename it. It applies only where
+the name appears whole, between two boundaries; the text around it goes through the patterns as
+always; a name containing a non-exempt profile value stays masked; a name split by the `«»`
+markers of a snippet is not recognised.
 
 **An account-data value that is public by your choice** is exempted by name, with
 `ARCHIVE_REDACT_ESENTI` in `.env` (comma-separated values, case-insensitive; since

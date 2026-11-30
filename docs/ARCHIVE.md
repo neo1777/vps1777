@@ -79,10 +79,14 @@ un telefono.
 per richiamarlo (`db_name=…`), come l'uuid. Due archivi col nome che finiva in «quattro cifre,
 trattino, una data di otto cifre» uscivano da `list_databases` e da `senza_indice` come
 «…-[telefono redatto]» (misurato dal vivo il 30/11/2026), e quel nome non si poteva riusare;
-nelle chiavi di `per_db` lo stesso nome usciva già intero. L'esenzione è stretta: vale solo
-dove il nome compare intero, fra due confini; il testo attorno passa dai pattern come sempre;
-un nome che contiene un valore dell'anagrafica non esentato resta mascherato; un nome spezzato
-dai marcatori `«»` di uno snippet non si riconosce.
+nelle chiavi di `per_db` lo stesso nome usciva già intero. L'esenzione è stretta, e cura solo
+quella sagoma: un nome si lascia intero se lo cambia il **solo** pattern dei telefoni e ogni
+tratto preso contiene una data `AAAAMMGG` valida. Un archivio chiamato come un indirizzo
+email, come un numero (anche con un prefisso: `telegram-<numero>`) o come un token **resta
+mascherato**, nell'elenco e in ogni testo: se lo vedi storpiato in `list_databases`, rinominalo.
+Vale solo dove il nome compare intero, fra due confini; il testo attorno passa dai pattern come
+sempre; un nome che contiene un valore dell'anagrafica non esentato resta mascherato; un nome
+spezzato dai marcatori `«»` di uno snippet non si riconosce.
 
 **Un valore dell'anagrafica che è pubblico per tua scelta** si esenta per nome, con
 `ARCHIVE_REDACT_ESENTI` nel `.env` (valori separati da virgola, senza maiuscole; dalla
