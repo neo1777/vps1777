@@ -1291,15 +1291,19 @@ def _conta_in_un_db(name: str, query: str, budget: _Budget, per_db: dict[str, in
 
 def _aggiungi_anche_fuori(out: dict[str, Any], fuori: list[str], query: str, budget: _Budget, *,
                           raw: bool, **filtri: Any) -> None:
-    """L'avviso di P1: i match nei DB fuori dal perimetro, e quelli che non si sono potuti contare."""
+    """L'avviso di P1: i match nei DB fuori dal perimetro, e quelli che non si sono potuti contare.
+    Di ognuno dei non contati si dice il PERCHÉ (`anche_fuori_perche`, dal 30/11/2026): un nome
+    solo non diceva se bastava rilanciare (il tempo era finito) o se quel DB non si legge."""
     # un DB dal ruolo illeggibile non si conta (potrebbe essere riservato): si dichiara
     illeggibili = [n for n in fuori if _ruolo(n) == RUOLO_ILLEGGIBILE]
     out["anche_fuori"], non_contati = _conta_fuori(
         [n for n in fuori if _ruolo(n) not in ("riservato", RUOLO_ILLEGGIBILE)], query, budget,
         raw=raw, **filtri)
-    non_contati = list(non_contati) + illeggibili
-    if non_contati:
-        out["anche_fuori_non_contati"] = non_contati
+    perche = dict(non_contati)
+    perche.update((n, _FUORI_RUOLO_ILLEGGIBILE) for n in illeggibili)
+    if perche:
+        out["anche_fuori_non_contati"] = list(perche)
+        out["anche_fuori_perche"] = perche
 
 
 @_serializzata
@@ -1336,31 +1340,39 @@ def count(query: str, db: str = "", *, raw: bool = False, since: str = "",
     return out
 
 
+_FUORI_SPARITO = "non più nel registro (tolto o rinominato mentre si contava)"
+_FUORI_RUOLO_ILLEGGIBILE = ("il suo ruolo non si è potuto leggere (potrebbe essere riservato): "
+                            "non si conta finché non si legge")
+
+
 def _conta_fuori(nomi: list[str], query: str, budget: _Budget,
-                 **filtri: Any) -> tuple[dict[str, int], list[str]]:
+                 **filtri: Any) -> tuple[dict[str, int], dict[str, str]]:
     """I match nei DB rimasti fuori dal perimetro, solo i non zero (l'avviso di P1), col
-    tempo che resta del budget. Ritorna anche i DB NON contati, per budget o perché non si
-    leggono: prima un DB illeggibile spariva in silenzio, e il suo zero sembrava vero."""
+    tempo che resta del budget. Ritorna anche i DB NON contati, ognuno col suo perché (il
+    tempo finito, non si legge): prima un DB illeggibile spariva in silenzio, e il suo zero
+    sembrava vero; poi usciva il nome senza il motivo."""
     trovati: dict[str, int] = {}
-    non_contati: list[str] = []
+    non_contati: dict[str, str] = {}
     for name in nomi:
         if budget.finito():
-            non_contati.append(name)
+            non_contati[name] = budget.saltato(name)["motivo"]
             continue
         try:
             conn = _open(name)
         except KeyError:
-            non_contati.append(name)      # sparito a metà: non contato, e lo si dice
+            non_contati[name] = _FUORI_SPARITO      # sparito a metà: non contato, e lo si dice
             continue
         except ArchivioSporco as exc:
             _nota_sporco(name, exc)
-            non_contati.append(name)
+            non_contati[name] = _MOTIVO_SPORCO
             continue
         try:
             with budget.su(conn):
                 n = fts.count_conn(conn, query, **filtri)
-        except sqlite3.DatabaseError:
-            non_contati.append(name)
+        except sqlite3.DatabaseError as exc:
+            # la stessa distinzione di `_conta_in_un_db`: interrotto dal budget, o non si legge
+            non_contati[name] = (budget.saltato(name, a_meta=True)["motivo"] if budget.finito()
+                                 else f"non si legge: {str(exc)[:200]}")
             continue
         finally:
             conn.close()

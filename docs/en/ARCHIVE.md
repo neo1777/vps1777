@@ -76,6 +76,15 @@ dots, as in screenshot names (`Schermata del 2026-09-24 18-41-38.png` came out a
 "Schermata del [telefono redatto]-38.png"); minutes and seconds must be 00-59. Since 0.67.3 a fourth: a 13-digit
 millisecond timestamp starting with 1 (the id of a Cline task) is not a phone number.
 
+**The names of the loaded databases stay whole** (since 0.98.36). The name of an archive is what
+you call it back with (`db_name=…`), like the uuid. Two archives whose name ended in "four
+digits, a dash, an eight-digit date" came out of `list_databases` and `senza_indice` as
+"…-[telefono redatto]" (measured live on 2026-11-30), and that name could not be reused; in the
+keys of `per_db` the same name already came out whole. The exemption is narrow: it applies only
+where the name appears whole, between two boundaries; the text around it goes through the
+patterns as always; a name containing a non-exempt profile value stays masked; a name split by
+the `«»` markers of a snippet is not recognised.
+
 **An account-data value that is public by your choice** is exempted by name, with
 `ARCHIVE_REDACT_ESENTI` in `.env` (comma-separated values, case-insensitive; since
 0.51.4). The case that gave rise to it: the claude.ai account's `full_name` was the
@@ -571,7 +580,9 @@ The `ruolo` (role) field makes it readable.
 > `ramo: "budget"` and the `db_name` to retry with, and the result carries
 > **`parziale: true`**. In `count` the remaining time goes to `anche_fuori`, and
 > `anche_fuori_non_contati` lists the DBs outside the scope that were not counted, because
-> of the budget or because they cannot be read. `search` has no budget: measured at 3.6 s at
+> of the budget or because they cannot be read. Since 0.98.36 `anche_fuori_perche`
+> (`{db: reason}`) says which of the two for each one: the budget (retry with that `db_name`),
+> unreadable, being written right now, or a role that could not be read. `search` has no budget: measured at 3.6 s at
 > most, and its list would have nowhere to say "partial". The sqlite-vec nearest-neighbour
 > search, instead, can **not** be interrupted halfway (it is C code in a virtual table: 8 s
 > for one search over 452,000 vectors, measured on 11/10), which is why `search_ibrida` has a

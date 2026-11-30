@@ -75,6 +75,15 @@ nomi degli screenshot (`Schermata del 2026-09-24 18-41-38.png` usciva
 timestamp in millisecondi a 13 cifre che comincia per 1 (l'id di un task di Cline) non è
 un telefono.
 
+**I nomi dei database caricati restano interi** (dalla 0.98.36). Il nome di un archivio serve
+per richiamarlo (`db_name=…`), come l'uuid. Due archivi col nome che finiva in «quattro cifre,
+trattino, una data di otto cifre» uscivano da `list_databases` e da `senza_indice` come
+«…-[telefono redatto]» (misurato dal vivo il 30/11/2026), e quel nome non si poteva riusare;
+nelle chiavi di `per_db` lo stesso nome usciva già intero. L'esenzione è stretta: vale solo
+dove il nome compare intero, fra due confini; il testo attorno passa dai pattern come sempre;
+un nome che contiene un valore dell'anagrafica non esentato resta mascherato; un nome spezzato
+dai marcatori `«»` di uno snippet non si riconosce.
+
 **Un valore dell'anagrafica che è pubblico per tua scelta** si esenta per nome, con
 `ARCHIVE_REDACT_ESENTI` nel `.env` (valori separati da virgola, senza maiuscole; dalla
 0.51.4). Il caso che l'ha fatto nascere: il `full_name` dell'account claude.ai era
@@ -565,7 +574,9 @@ silenzio.** Il campo `ruolo` la rende leggibile.
 > vanno in `saltati` con
 > `ramo: "budget"` e il `db_name` per rilanciare, e il risultato porta **`parziale: true`**.
 > In `count` il tempo che resta va ad `anche_fuori`, e `anche_fuori_non_contati` elenca i DB
-> fuori dal perimetro non contati, per budget o perché non si leggono. `search` non ha budget:
+> fuori dal perimetro non contati, per budget o perché non si leggono; dalla 0.98.36
+> `anche_fuori_perche` (`{db: motivo}`) dice di ognuno quale dei due: «budget… rilancia con
+> db_name=…», «non si legge: …», in scrittura adesso, o il ruolo che non si è potuto leggere. `search` non ha budget:
 > misurata al massimo a 3,6 s, e la sua lista non avrebbe dove dire «parziale». La ricerca
 > dei vicini di sqlite-vec invece **non** si interrompe a metà (è codice C in una tabella
 > virtuale: 8 s per una ricerca su 452.000 vettori, misurato l'11/10), per questo

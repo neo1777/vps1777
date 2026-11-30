@@ -4,6 +4,16 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- Archivio: i NOMI dei database caricati non escono più storpiati dal filtro dei telefoni. Visto dal vivo
+  il 30/11: due archivi col nome che finisce in «quattro cifre, trattino, data» uscivano da
+  `list_databases` e da `senza_indice` come «…-[telefono redatto]», e non si potevano più richiamare.
+  L'esenzione è stretta (il nome intero, fra due confini; il testo attorno resta redatto; un valore
+  dell'anagrafica dentro il nome vince).
+- Archivio: `count` dice il PERCHÉ di ogni database fuori dal perimetro non contato
+  (`anche_fuori_perche`: il tempo finito e come rilanciare, non si legge, in scrittura, ruolo
+  illeggibile). Prima c'era il nome e basta.
+
 ### Cambiato
 - `health_gate` (il controllo di salute che decide se un update resta o torna indietro) spezzata: l'aggancio
   di collaudo, il servizio non sano, il restart-loop, il gateway che non risponde da dentro o da fuori e il

@@ -293,8 +293,32 @@ def _pattern_noti(noti: frozenset[str]) -> "re.Pattern[str]":
                       re.I)
 
 
-def maschera_testo(s: str, noti: set[str] | None = None) -> str:
-    """Redige credenziali, email, telefoni e i valori noti dentro una stringa."""
+# I NOMI DEI DATABASE (30/11/2026). Il nome di un archivio è un identificatore tecnico, come
+# l'uuid: serve a chi legge per RICHIAMARE (`db_name=…`). Misurato dal vivo via MCP: due
+# archivi col nome che finisce in «<quattro cifre>-AAAAMMGG» uscivano da `list_databases` e
+# da `senza_indice` come «…-[telefono redatto]» (dodici cifre e un trattino: la sagoma di un
+# telefono), e quel nome non si poteva più riusare. Nelle CHIAVI dei dizionari (`per_db`)
+# lo stesso nome usciva già intero: `maschera` non tocca le chiavi.
+# Stretta come le altre esenzioni:
+# · vale solo per i nomi che i pattern STORPIANO (gli altri non hanno bisogno di niente);
+# · solo dove il nome compare intero, fra due confini che non siano lettere o cifre;
+# · i valori NOTI dell'anagrafica si tolgono PRIMA: un nome di archivio che contiene un
+#   valore noto non esentato resta mascherato, come oggi;
+# · un nome spezzato dai marcatori «» di uno snippet non si riconosce, e resta com'era.
+# Il resto del testo, attorno al nome, passa dai pattern come sempre.
+@functools.lru_cache(maxsize=8)
+def _pattern_intatti(intatti: frozenset[str]) -> "re.Pattern[str] | None":
+    storpiati = sorted((n for n in intatti if n and _formati(n) != n), key=len, reverse=True)
+    if not storpiati:
+        return None
+    return re.compile(r"(?<![0-9A-Za-z])(?:" + "|".join(re.escape(n) for n in storpiati)
+                      + r")(?![0-9A-Za-z])")
+
+
+def maschera_testo(s: str, noti: set[str] | None = None,
+                   intatti: frozenset[str] = frozenset()) -> str:
+    """Redige credenziali, email, telefoni e i valori noti dentro una stringa.
+    `intatti`: i nomi dei database caricati, che i pattern non devono storpiare."""
     if not s:
         return s
     # I valori noti PRIMA dei pattern: così un'email dell'anagrafica esce come
@@ -304,6 +328,22 @@ def maschera_testo(s: str, noti: set[str] | None = None) -> str:
     if noti:
         s = _senza_evidenziatori(_pattern_noti(frozenset(noti)), s,
                                  lambda m: SEGNAPOSTO_VALORE)
+    protetti = _pattern_intatti(intatti) if intatti else None
+    if protetti is None:
+        return _formati(s)
+    parti, i = [], 0
+    for m in protetti.finditer(s):
+        parti.append(_formati(s[i:m.start()]))
+        parti.append(m.group(0))
+        i = m.end()
+    parti.append(_formati(s[i:]))
+    return "".join(parti)
+
+
+def _formati(s: str) -> str:
+    """Ciò che si riconosce dalla FORMA: credenziali, percorsi segreti, email, telefoni."""
+    if not s:
+        return s
     s = _senza_evidenziatori(CREDENZIALI, s, lambda m: SEGNAPOSTO_CREDENZIALE)
     s = _senza_evidenziatori(ASSEGNAZIONE, s, lambda m: m.group(1) + SEGNAPOSTO_CREDENZIALE)
     s = _senza_evidenziatori(URL_CONNETTORE, s,
@@ -317,7 +357,8 @@ def maschera_testo(s: str, noti: set[str] | None = None) -> str:
     return _telefoni(s)
 
 
-def maschera(oggetto: Any, noti: set[str] | None = None) -> Any:
+def maschera(oggetto: Any, noti: set[str] | None = None,
+             intatti: frozenset[str] = frozenset()) -> Any:
     """Applica la redazione ricorsivamente a stringhe dentro dict/list/tuple.
 
     Ricorsiva e non «sui campi che so»: un campo nuovo in una riga di risultato
@@ -327,10 +368,10 @@ def maschera(oggetto: Any, noti: set[str] | None = None) -> Any:
     if not ATTIVA:
         return oggetto
     if isinstance(oggetto, str):
-        return maschera_testo(oggetto, noti)
+        return maschera_testo(oggetto, noti, intatti)
     if isinstance(oggetto, dict):
-        return {k: maschera(v, noti) for k, v in oggetto.items()}
+        return {k: maschera(v, noti, intatti) for k, v in oggetto.items()}
     if isinstance(oggetto, (list, tuple)):
         tipo = type(oggetto)
-        return tipo(maschera(v, noti) for v in oggetto)
+        return tipo(maschera(v, noti, intatti) for v in oggetto)
     return oggetto

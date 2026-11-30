@@ -242,3 +242,77 @@ def test_il_budget_parte_dopo_il_modello(db, monkeypatch):
     monkeypatch.setattr(db, "_open_con_indice", lambda name, idx: None)
     db.search_ibrida("memoria", "a", limit=5, riformulazioni=["ricordo"])
     assert ordine == ["modello", "modello", "budget"]
+
+
+# ── il PERCHÉ di ogni DB fuori dal perimetro non contato (30/11/2026) ───────────────────
+# Visto dal vivo: `anche_fuori_non_contati` portava un nome e basta, e non si capiva se
+# bastava rilanciare (il tempo era finito) o se quel DB non si leggeva.
+
+def _ruoli_gia_letti(db, monkeypatch) -> None:
+    """Il ruolo e il perimetro si leggono PRIMA del guasto: il guasto arriva al momento di contare."""
+    ruoli = {n: db._ruolo(n) for n in _DB}
+    monkeypatch.setattr(db, "_ruolo", ruoli.__getitem__)
+    monkeypatch.setattr(db, "_perimetro", lambda d, r: (["a", "b"], ["c", "d"]))
+
+
+def test_i_non_contati_per_tempo_dicono_di_rilanciare_col_loro_nome(db, monkeypatch):
+    monkeypatch.setattr(db, "BUDGET_S", 40.0)
+    _orologio(monkeypatch, db, 15.0)
+    r = db.count("memoria")
+    perche = r["anche_fuori_perche"]
+    assert list(perche) == r["anche_fuori_non_contati"], "la lista dei nomi e i motivi devono coincidere"
+    assert "d" in perche and "budget" in perche["d"] and "db_name='d'" in perche["d"]
+
+
+def test_un_db_fuori_che_non_si_legge_dice_che_non_si_legge(db, monkeypatch):
+    vero = db.fts.count_conn
+
+    def rotto_su_c(conn, query, **k):
+        if Path(conn.execute("PRAGMA database_list").fetchone()[2]).stem == "c":
+            raise sqlite3.DatabaseError("file is not a database")
+        return vero(conn, query, **k)
+    monkeypatch.setattr(db.fts, "count_conn", rotto_su_c)
+    r = db.count("memoria")
+    assert r["anche_fuori"] == {"d": 1}
+    assert r["anche_fuori_non_contati"] == ["c"]
+    assert r["anche_fuori_perche"] == {"c": "non si legge: file is not a database"}
+
+
+def test_un_db_fuori_sparito_dal_registro_lo_dice(db, monkeypatch):
+    _ruoli_gia_letti(db, monkeypatch)
+    vero = db._open
+
+    def apri(name):
+        if name == "d":
+            raise KeyError(name)
+        return vero(name)
+    monkeypatch.setattr(db, "_open", apri)
+    r = db.count("memoria")
+    assert r["anche_fuori_perche"] == {"d": db._FUORI_SPARITO}
+
+
+def test_un_db_fuori_in_scrittura_dice_di_riprovare(db, monkeypatch):
+    _ruoli_gia_letti(db, monkeypatch)
+    vero = db._open
+
+    def apri(name):
+        if name == "c":
+            raise db.ArchivioSporco("c")
+        return vero(name)
+    monkeypatch.setattr(db, "_open", apri)
+    r = db.count("memoria")
+    assert r["anche_fuori_perche"] == {"c": db._MOTIVO_SPORCO}
+
+
+def test_un_db_dal_ruolo_illeggibile_dice_perche_non_e_stato_contato(db, monkeypatch):
+    vero = db._ruolo
+    monkeypatch.setattr(db, "_ruolo", lambda n: db.RUOLO_ILLEGGIBILE if n == "d" else vero(n))
+    monkeypatch.setattr(db, "_perimetro", lambda d, r: (["a", "b"], ["c", "d"]))
+    r = db.count("memoria")
+    assert "d" not in r["anche_fuori"]
+    assert r["anche_fuori_perche"] == {"d": db._FUORI_RUOLO_ILLEGGIBILE}
+
+
+def test_se_tutti_i_fuori_sono_contati_il_perche_non_compare(db):
+    r = db.count("memoria")
+    assert "anche_fuori_non_contati" not in r and "anche_fuori_perche" not in r

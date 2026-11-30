@@ -461,3 +461,78 @@ def test_l_esenzione_millisecondi_e_stretta() -> None:
     for telefono in ("chiama 3331234567890 ora", "chiama 172-427-007-6001 ora",
                      "chiama +1724270076001 ora", "chiama 0039333123456 ora"):
         assert "[telefono redatto]" in redazione.maschera_testo(telefono), telefono
+
+
+# ── i NOMI dei database non si storpiano (30/11/2026) ────────────────────────────────
+# Misurato dal vivo via MCP: due archivi col nome che finisce in «<quattro cifre>-AAAAMMGG»
+# uscivano da list_databases come «…-[telefono redatto]», e non si potevano più richiamare.
+# I nomi qui sono inventati e composti a pezzi: nel repo non entra niente che abbia la forma
+# di un telefono scritta intera.
+_CIFRE = "2468" + "-" + "20260101"                       # la sagoma che il pattern ingoia
+_NOME = "appunti-di-prova-" + _CIFRE
+_NOMI = frozenset({_NOME, "voce-di-prova", "bundle_20260811-190343"})
+_TEL = "+39 333 " + "1234567"
+
+
+def test_senza_l_elenco_dei_nomi_il_nome_esce_storpiato_come_prima() -> None:
+    """La controprova: è il difetto, e resta il comportamento di chi non passa `intatti`."""
+    assert redazione.maschera_testo(_NOME) == "appunti-di-prova-" + redazione.SEGNAPOSTO_TEL
+
+
+def test_il_nome_di_un_database_caricato_resta_intero() -> None:
+    assert redazione.maschera_testo(_NOME, None, _NOMI) == _NOME
+    assert redazione.maschera([_NOME, "voce-di-prova"], None, _NOMI) == [_NOME, "voce-di-prova"]
+    assert redazione.maschera({"senza_indice": [_NOME], "db": _NOME}, None, _NOMI) == {
+        "senza_indice": [_NOME], "db": _NOME}
+
+
+def test_attorno_al_nome_la_redazione_continua() -> None:
+    s = f"guarda in {_NOME}, poi chiama {_TEL} o scrivi a mario.rossi@example.com"
+    out = redazione.maschera_testo(s, None, _NOMI)
+    assert _NOME in out
+    assert "1234567" not in out and "mario.rossi" not in out
+    assert redazione.SEGNAPOSTO_TEL in out and redazione.SEGNAPOSTO_EMAIL in out
+    # anche PRIMA del nome, e fra due nomi
+    s = f"chiama {_TEL}, poi guarda in {_NOME} e scrivi a a@b.co, poi di nuovo in {_NOME}"
+    out = redazione.maschera_testo(s, None, _NOMI)
+    assert out == (f"chiama {redazione.SEGNAPOSTO_TEL}, poi guarda in {_NOME} e scrivi a "
+                   f"{redazione.SEGNAPOSTO_EMAIL}, poi di nuovo in {_NOME}")
+
+
+def test_l_esenzione_dei_nomi_e_stretta() -> None:
+    """Solo il nome INTERO, fra due confini: le stesse cifre altrove restano un telefono."""
+    for testo in (_CIFRE,                                  # la coda da sola non è un nome
+                  "chiama " + _CIFRE,
+                  "x" + _NOME,                             # attaccato a una lettera: non è lui
+                  _NOME + "5",                             # con una cifra in più in coda: non è lui
+                  _NOME.replace("appunti", "altri")):      # un nome che non è nell'elenco
+        assert redazione.SEGNAPOSTO_TEL in redazione.maschera_testo(testo, None, _NOMI), testo
+    # un telefono attaccato in coda al nome: il nome resta, il telefono no
+    out = redazione.maschera_testo(_NOME + "-" + "3331234567", None, _NOMI)
+    assert out == _NOME + "-" + redazione.SEGNAPOSTO_TEL
+
+
+def test_un_valore_noto_dentro_il_nome_vince_sull_esenzione() -> None:
+    """I valori dell'anagrafica si tolgono PRIMA: un nome di archivio che ne contiene uno
+    non esentato resta mascherato, come prima della cura."""
+    out = redazione.maschera_testo(_NOME, {"appunti"}, _NOMI)
+    assert "appunti" not in out and redazione.SEGNAPOSTO_VALORE in out
+    assert redazione.SEGNAPOSTO_TEL in out
+
+
+def test_un_nome_spezzato_dai_marcatori_di_uno_snippet_non_e_esentato() -> None:
+    spezzato = "«appunti»" + _NOME[len("appunti"):]
+    assert redazione.SEGNAPOSTO_TEL in redazione.maschera_testo(spezzato, None, _NOMI)
+
+
+def test_i_nomi_che_i_pattern_non_toccano_non_cambiano_niente() -> None:
+    """Con un elenco di nomi innocui la redazione è la stessa, byte per byte."""
+    innocui = frozenset({"voce-di-prova", "bundle_20260811-190343"})
+    for s in ("voce-di-prova e " + _TEL, "a@b.co in bundle_20260811-190343", _NOME):
+        assert redazione.maschera_testo(s, None, innocui) == redazione.maschera_testo(s)
+
+
+def test_il_server_passa_alla_redazione_i_nomi_dei_database() -> None:
+    """Il filo: senza questo, le prove qui sopra resterebbero verdi su una cura non collegata."""
+    sorgente = _SERVER.read_text(encoding="utf-8")
+    assert "redazione.maschera(risultato, noti, frozenset(db.available_dbs()))" in sorgente
