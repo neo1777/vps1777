@@ -11,6 +11,9 @@ le deps pesanti — starlette NON è disponibile lì.
 from __future__ import annotations
 
 import ipaddress
+import logging
+
+log = logging.getLogger("gateway.tetto")
 
 # CSP di default: rete di sicurezza globale per QUALSIASI risposta che non porti
 # già la sua (H34). Le pagine admin (_layout) e Mini App (miniapp) impostano una
@@ -112,14 +115,38 @@ def dichiara_piu_del_tetto(headers, tetto: int) -> bool:
 class _RichiestaContata:
     """UNA richiesta sotto il tetto: conta i byte mentre arrivano e, se lo passano,
     risponde 413 una volta sola. Tiene lo stato che prima stava in un dizionario
-    chiuso dentro `__call__` (i byte letti, se abbiamo già risposto noi)."""
+    chiuso dentro `__call__` (i byte letti, se abbiamo già risposto noi).
 
-    def __init__(self, receive, send, tetto: int) -> None:
+    UN SOLO INIZIO DI RISPOSTA verso il client (30/11/2026). Se l'app ha GIÀ mandato il
+    suo `http.response.start` (risponde prima di aver letto tutto il corpo) e poi il
+    corpo passa il tetto, il 413 non si può più dire: prima usciva lo stesso, come
+    secondo inizio di risposta, che è un errore di protocollo (il server lo rifiuta con
+    un'eccezione). Ora in quel caso si fa solo ciò che protegge: all'app arriva
+    `http.disconnect`, la lettura si ferma. La risposta che l'app aveva iniziato resta
+    sua e può finirla: troncarla noi a metà non proteggerebbe niente di più.
+
+    PASSATO IL TETTO, IL CORPO NON SI LEGGE PIÙ (dalla rilettura della cura, 30/11/2026).
+    Prima, a ogni `receive` dell'app si chiamava ancora il `receive` vero: un'app che non
+    smetteva al primo `disconnect` continuava a far arrivare il corpo, pezzo per pezzo,
+    anche senza vederlo. Ora dal superamento in poi si risponde `disconnect` senza toccare
+    quello vero. E il superamento si SCRIVE nel log, una volta per richiesta: col 413
+    nessuno lo veniva a sapere, e nel caso «l'app aveva già iniziato» il client vede un
+    200. Nel log va il tetto e se è quello degli upload, MAI il percorso (l'URL del
+    connettore porta dentro il segreto del gateway) e niente del corpo."""
+
+    def __init__(self, receive, send, tetto: int, *, upload: bool = False) -> None:
         self._receive = receive
         self._send = send
         self.tetto = tetto
+        self.upload = upload
         self.letti = 0
         self.risposto = False
+        self.app_ha_iniziato = False
+        self.oltre = False
+
+    def _annota(self, come: str) -> None:
+        log.warning("body oltre il tetto di %d byte (%s): %s", self.tetto,
+                    "percorso di upload" if self.upload else "percorso ordinario", come)
 
     async def rispondi_413(self) -> None:
         self.risposto = True
@@ -134,12 +161,19 @@ class _RichiestaContata:
 
     async def receive(self):
         """Il `receive` che vede l'app: lo stesso messaggio, finché si sta sotto."""
+        if self.oltre:
+            return {"type": "http.disconnect"}      # il receive vero non si tocca più
         msg = await self._receive()
         if msg.get("type") == "http.request":
             self.letti += len(msg.get("body", b"") or b"")
             if self.letti > self.tetto:
-                if not self.risposto:
+                self.oltre = True
+                if not self.risposto and not self.app_ha_iniziato:
+                    self._annota("contati mentre arrivavano, risposto 413")
                     await self.rispondi_413()
+                else:
+                    self._annota("contati mentre arrivavano; l'app aveva già iniziato a "
+                                 "rispondere, niente 413: lettura fermata")
                 # all'app diciamo che il client se n'è andato: smette di
                 # leggere senza che noi si debba sollevare nulla.
                 return {"type": "http.disconnect"}
@@ -151,6 +185,8 @@ class _RichiestaContata:
         errore di protocollo."""
         if self.risposto:
             return
+        if message.get("type") == "http.response.start":
+            self.app_ha_iniziato = True
         await self._send(message)
 
 
@@ -179,11 +215,13 @@ class BodyCapASGI:
             await self.app(scope, receive, send)
             return
 
-        tetto = body_cap_for(scope.get("path", ""),
-                             default=self.default_max, upload=self.upload_max)
-        richiesta = _RichiestaContata(receive, send, tetto)
+        path = scope.get("path", "")
+        tetto = body_cap_for(path, default=self.default_max, upload=self.upload_max)
+        richiesta = _RichiestaContata(receive, send, tetto,
+                                      upload=body_cap_for(path, default=0, upload=1) == 1)
         # Un Content-Length assente o mentito cade nel conteggio dei byte veri.
         if dichiara_piu_del_tetto(scope.get("headers"), tetto):
+            richiesta._annota("dichiarati dal Content-Length, risposto 413 senza leggere")
             await richiesta.rispondi_413()
             return
         await self.app(scope, richiesta.receive, richiesta.send)

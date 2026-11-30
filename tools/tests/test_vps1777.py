@@ -1254,10 +1254,18 @@ def test_funnel_non_e_nel_cancello_dell_update():
     Voce aperta nel registro con la misura dentro.
     """
     import inspect
-    # dal 30/11/2026 (QUA-04) il gate è health_gate più i suoi quattro pezzi: si guardano tutti
-    for pezzo in (v.health_gate, v._servizio_non_sano, v._in_restart_loop,
-                  v._gateway_non_risponde, v._verde_con_la_sua_copertura):
-        assert "funnel_ok" not in inspect.getsource(pezzo), pezzo.__name__
+    # dal 30/11/2026 (QUA-04) il gate è health_gate più i suoi pezzi. I pezzi NON sono un
+    # elenco scritto a mano: si ricavano dalle funzioni private del modulo che health_gate
+    # chiama, così un pezzo aggiunto domani viene guardato da sé.
+    import ast
+    albero = ast.parse(inspect.getsource(v.health_gate))
+    chiamate = {n.func.id for n in ast.walk(albero)
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+    pezzi = sorted(n for n in chiamate if n.startswith("_") and inspect.isfunction(getattr(v, n, None)))
+    assert {"_servizio_non_sano", "_in_restart_loop", "_gateway_non_risponde",
+            "_verde_con_la_sua_copertura"} <= set(pezzi), pezzi      # l'elenco ricavato non è vuoto
+    for nome in ["health_gate", *pezzi]:
+        assert "funnel_ok" not in inspect.getsource(getattr(v, nome)), nome
 
 
 def test_raggiungibilita_e_cablata_in_check_e_prima_del_fetch():

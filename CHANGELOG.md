@@ -4,6 +4,16 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- Gateway, tetto sul body: un solo inizio di risposta verso il client. Se un'app aveva già iniziato a
+  rispondere e poi il corpo passava il tetto, il 413 usciva lo stesso, come secondo inizio di risposta
+  (un errore di protocollo). Ora in quel caso la lettura si ferma col `disconnect` e il 413 non si manda;
+  la risposta che l'app aveva iniziato resta sua. Comportamento vecchio, visto spezzando la funzione.
+  Provato con uvicorn vero: prima un errore nel server e una risposta monca, ora una risposta intera.
+- Gateway, tetto sul body: passato il tetto il corpo non si legge più (un'app che non smetteva al primo
+  `disconnect` continuava a farlo arrivare, pezzo per pezzo), e il superamento si scrive nel log, una
+  riga per richiesta: il tetto e se è quello degli upload, mai il percorso né il corpo.
+
 ## [0.98.36] — 2026-11-30
 
 ### Corretto
