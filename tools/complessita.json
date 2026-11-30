@@ -9,10 +9,5 @@
  "soglia": 10,
  "fine_semina": "2027-01-31",
  "fine_semina_scelta": "2026-11-24-soglia-qua04-fine-semina-confermata (chi possiede il repo)",
- "funzioni": {
-  "tools/vps1777.py::health_gate": {
-   "complessita": 13,
-   "stato": "da-esaminare"
-  }
- }
+ "funzioni": {}
 }

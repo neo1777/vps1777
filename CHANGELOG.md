@@ -5,6 +5,13 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Cambiato
+- `health_gate` (il controllo di salute che decide se un update resta o torna indietro) spezzata: l'aggancio
+  di collaudo, il servizio non sano, il restart-loop, il gateway che non risponde da dentro o da fuori e il
+  verde che dichiara la sua copertura hanno ciascuno la sua funzione; sotto 10 (QUA-04: non resta nessuna
+  funzione oltre la soglia). Banco vecchio/nuovo su 516.096 casi con docker, gateway e orologio finti: stesso
+  verdetto, stesse chiamate nello stesso ordine, stessi avvisi. Il gate aveva tre prove sull'aggancio di
+  collaudo e due che ne leggevano il sorgente: ora ne ha ventisei che lo eseguono, e vedono 33 mutazioni su
+  34 (la trentaquattresima non cambia il comportamento).
 - Il tetto sul body del gateway (`BodyCapASGI`) spezzato: «il client dichiara più del tetto?» è una funzione
   (`dichiara_piu_del_tetto`), e lo stato di una richiesta (i byte contati, il 413 dato una volta sola) sta in
   una classe invece che in un dizionario chiuso dentro `__call__`; sotto 10 (QUA-04, resta 1 funzione). Banco

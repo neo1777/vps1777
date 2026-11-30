@@ -1146,10 +1146,8 @@ def restart_counts(repo: Path) -> dict[str, int]:
 _COLLAUDO_KO_USATO = False     # l'aggancio di collaudo scatta una volta per processo
 
 
-def health_gate(repo: Path, env: dict | None = None,
-                window_s: int = HEALTH_WINDOW_S) -> tuple[bool, str]:
-    """True se tutti i servizi compose sono running+healthy E /health?deep=1
-    risponde 200, per HEALTH_CONSECUTIVE poll consecutivi entro la finestra."""
+def _collaudo_forza_il_no() -> bool:
+    """True, UNA volta per processo, se l'aggancio di collaudo chiede di far fallire il gate."""
     # ── AGGANCIO DI COLLAUDO (H51/M4-b, 27/07) ────────────────────────────────
     # PERCHÉ ESISTE. Il fail-closed dell'update — `if not healthy: rollback` a riga
     # ~2280 — è il ramo che protegge la macchina da una release rotta, ed è l'unico
@@ -1169,11 +1167,72 @@ def health_gate(repo: Path, env: dict | None = None,
     # rollback, quindi l'update usciva 2 («nemmeno il rollback è sano, serve intervento») su un
     # rollback riuscito, e il controllo di salute del ritorno non veniva mai misurato davvero.
     global _COLLAUDO_KO_USATO
-    if os.environ.get("VPS1777_COLLAUDO_HEALTH_KO") == "1" and not _COLLAUDO_KO_USATO:
-        _COLLAUDO_KO_USATO = True
-        warn("VPS1777_COLLAUDO_HEALTH_KO=1: health-gate forzato a FALLIRE (aggancio "
-             "di collaudo). Se non stai eseguendo la prova-9, spegnilo: ogni update "
-             "tornerà indietro.")
+    if os.environ.get("VPS1777_COLLAUDO_HEALTH_KO") != "1" or _COLLAUDO_KO_USATO:
+        return False
+    _COLLAUDO_KO_USATO = True
+    warn("VPS1777_COLLAUDO_HEALTH_KO=1: health-gate forzato a FALLIRE (aggancio "
+         "di collaudo). Se non stai eseguendo la prova-9, spegnilo: ogni update "
+         "tornerà indietro.")
+    return True
+
+
+def _servizio_non_sano(services: list[dict]) -> str | None:
+    """Il primo servizio che non è running+healthy, detto in una riga; None se lo sono tutti.
+    (Un servizio senza healthcheck ha `Health` vuoto: vale sano.)"""
+    for svc in services:
+        state = svc.get("State", "")
+        health = svc.get("Health", "") or ""
+        if state != "running" or health not in ("", "healthy"):
+            return f"{svc.get('Service', svc.get('Name', '?'))}: state={state} health={health or '-'}"
+    return None
+
+
+def _in_restart_loop(repo: Path, baseline: dict[str, int]) -> str | None:
+    """Un container ripartito più di due volte da quando il gate guarda: non diventerà mai sano."""
+    for name, cnt in restart_counts(repo).items():
+        if cnt > baseline.get(name, 0) + 2:
+            return f"restart-loop: {name} (restart {cnt})"
+    return None
+
+
+def _gateway_non_risponde(repo: Path, env: dict | None) -> str | None:
+    """Perché il gateway non risponde, da dentro e poi da fuori; None se risponde da tutti e due."""
+    if not deep_health_ok(repo, env=env):
+        return "gateway /health?deep=1 non risponde 200"
+    # H51: la sonda qui sopra e lo stato dei container guardano tutti DA DENTRO il
+    # container, dove la porta risponde anche quando dall'esterno non esiste. Questa
+    # guarda da fuori — è l'unica che può vedere «healthy ma irraggiungibile».
+    raggiungibile, perche = porta_esterna_ok(repo, env=env)
+    if not raggiungibile:
+        return f"irraggiungibile dall'host — {perche}"
+    return None
+
+
+def _verde_con_la_sua_copertura(services: list[dict]) -> tuple[bool, str]:
+    """Il verde del gate, che dice anche che cosa NON ha potuto guardare."""
+    # ⚠️ IL VERDE DICHIARA LA PROPRIA COPERTURA (b82df434, 02/08).
+    #   Prima qui c'era `return True, "ok"`: il motivo del verde era la
+    #   stringa «ok», e tutto ciò che il gate aveva guardato — o NON
+    #   guardato — veniva buttato. Misurato sui quattro chiamanti:
+    #   `why` viene letto SOLO nel ramo `if not healthy`. ⇒ un verde
+    #   parziale era indistinguibile da un verde pieno, per costruzione.
+    # 🔑 Un verde muto non mente su ciò che ha visto: tace su ciò che
+    #   non ha visto — e chi legge un «ok» capisce «ho controllato tutto».
+    osservabile, cieco = ingresso_esterno_osservabile(
+        [s.get("Service", "") for s in services])
+    if not osservabile:
+        warn(f"health-gate VERDE, ma con una ZONA CIECA: {cieco}. "
+             f"Il verde vale per i container e per il gateway visto "
+             f"dall'interno — NON per la raggiungibilità da Internet.")
+        return True, f"ok — MA l'ingresso esterno non è stato verificato: {cieco}"
+    return True, "ok"
+
+
+def health_gate(repo: Path, env: dict | None = None,
+                window_s: int = HEALTH_WINDOW_S) -> tuple[bool, str]:
+    """True se tutti i servizi compose sono running+healthy E /health?deep=1
+    risponde 200, per HEALTH_CONSECUTIVE poll consecutivi entro la finestra."""
+    if _collaudo_forza_il_no():
         return False, "collaudo: fallimento forzato via VPS1777_COLLAUDO_HEALTH_KO"
     deadline = time.monotonic() + window_s
     consecutive = 0
@@ -1182,50 +1241,21 @@ def health_gate(repo: Path, env: dict | None = None,
     while time.monotonic() < deadline:
         # --all: un container exited DEVE contare come non-green, non sparire
         services = compose_ps(repo, env=env, all_states=True)
-        green = bool(services)
-        for svc in services:
-            state = svc.get("State", "")
-            health = svc.get("Health", "") or ""
-            if state != "running" or health not in ("", "healthy"):
-                green = False
-                reason = f"{svc.get('Service', svc.get('Name', '?'))}: state={state} health={health or '-'}"
-                break
-        # restart-loop: un container che riparte in continuazione non diventerà mai sano
-        for name, cnt in restart_counts(repo).items():
-            if cnt > baseline.get(name, 0) + 2:
-                return False, f"restart-loop: {name} (restart {cnt})"
-        if green and not deep_health_ok(repo, env=env):
-            green = False
-            reason = "gateway /health?deep=1 non risponde 200"
-        # H51: le sonde qui sopra guardano tutte DA DENTRO il container, dove la
-        # porta risponde anche quando dall'esterno non esiste. Questa guarda da
-        # fuori — è l'unica che può vedere «healthy ma irraggiungibile».
-        if green:
-            raggiungibile, perche = porta_esterna_ok(repo, env=env)
-            if not raggiungibile:
-                green = False
-                reason = f"irraggiungibile dall'host — {perche}"
-        if green:
+        perche = _servizio_non_sano(services)
+        # restart-loop: chiude subito, anche se in questo giro tutto sembra sano
+        loop = _in_restart_loop(repo, baseline)
+        if loop:
+            return False, loop
+        if services and perche is None:
+            perche = _gateway_non_risponde(repo, env)
+        if services and perche is None:
             consecutive += 1
             if consecutive >= HEALTH_CONSECUTIVE:
-                # ⚠️ IL VERDE DICHIARA LA PROPRIA COPERTURA (b82df434, 02/08).
-                #   Prima qui c'era `return True, "ok"`: il motivo del verde era la
-                #   stringa «ok», e tutto ciò che il gate aveva guardato — o NON
-                #   guardato — veniva buttato. Misurato sui quattro chiamanti:
-                #   `why` viene letto SOLO nel ramo `if not healthy`. ⇒ un verde
-                #   parziale era indistinguibile da un verde pieno, per costruzione.
-                # 🔑 Un verde muto non mente su ciò che ha visto: tace su ciò che
-                #   non ha visto — e chi legge un «ok» capisce «ho controllato tutto».
-                osservabile, cieco = ingresso_esterno_osservabile(
-                    [s.get("Service", "") for s in services])
-                if not osservabile:
-                    warn(f"health-gate VERDE, ma con una ZONA CIECA: {cieco}. "
-                         f"Il verde vale per i container e per il gateway visto "
-                         f"dall'interno — NON per la raggiungibilità da Internet.")
-                    return True, f"ok — MA l'ingresso esterno non è stato verificato: {cieco}"
-                return True, "ok"
+                return _verde_con_la_sua_copertura(services)
         else:
+            # nessun servizio in elenco: non è verde, e il motivo resta l'ultimo detto
             consecutive = 0
+            reason = perche or reason
         time.sleep(HEALTH_POLL_S)
     return False, reason
 
