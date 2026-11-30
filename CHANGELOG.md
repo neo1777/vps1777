@@ -9,6 +9,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   «riservato». Restava fuori dalle ricerche in tutti e due i casi, ma `count` i riservati li tace di
   proposito: quel database spariva dai non contati, e la sua scheda diceva «riservato» senza che nessuno
   l'avesse dichiarato. Ora `count` lo nomina col perché.
+- Archivio, testi dei tool: `ruoli='tutti'` apre ogni database, riservati compresi. Era scritto nei
+  documenti e provato, ma la descrizione che legge il modello diceva «ogni DB» accanto a «il riservato si
+  interroga solo nominandolo», e si poteva leggere al contrario. Ora lo dice, e il suggerimento per
+  riaprire fotografie e riscontri non passa più da «tutti».
 
 ### Corretto
 - Gateway, tetto sul body: un solo inizio di risposta verso il client. Se un'app aveva già iniziato a
