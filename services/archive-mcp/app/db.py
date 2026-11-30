@@ -597,6 +597,69 @@ class _Budget:
                           f"rilancia con db_name='{name}'"}
 
 
+def _cerca_in_un_db(name: str, query: str, limit: int, collected: list[dict[str, Any]],
+                    **come: Any) -> None:
+    """La ricerca in UN database del perimetro: le sue righe in `collected`, col nome e la freschezza."""
+    try:
+        conn = _open(name)
+    except KeyError:
+        return
+    except ArchivioSporco as exc:
+        _nota_sporco(name, exc)
+        return
+    try:
+        snap = _snapshot(_DBS[name])
+        rows = fts.search_conn(conn, query, limit=limit, **come)
+        _chi_parla(conn, rows)
+        for r in rows:
+            r["db"] = name
+            r["snapshot"] = snap
+        collected.extend(rows)
+    except sqlite3.DatabaseError as exc:
+        # schema non conforme o file che non è un DB (DB estraneo nella dir): salta,
+        # non è fatale. DatabaseError e non OperationalError: «file is not a database»
+        # è l'altra sottoclasse, e rompeva la ricerca per tutti.
+        # ...ma si DICE: un DB del perimetro che non si è lasciato leggere va fra i
+        # saltati di questa chiamata, altrimenti i suoi zeri sembrano assenze.
+        _nota_sporco(name, exc, motivo=f"non si è lasciato leggere ({type(exc).__name__})")
+    finally:
+        conn.close()
+
+
+def _ordina_fra_db(collected: list[dict[str, Any]], sort: str) -> None:
+    """L'ordine fra le righe di database diversi, sul posto."""
+    # ordinamento GLOBALE + limit globale: bm25 crescente (più rilevante prima),
+    # ts per newest/oldest. Fra DB diversi il bm25 non è perfettamente
+    # comparabile (documentato), ma è meglio del concatenamento per-DB.
+    if sort == "newest":
+        collected.sort(key=lambda r: r.get("ts") or "", reverse=True)
+    elif sort == "oldest":
+        collected.sort(key=lambda r: r.get("ts") or "")
+    else:
+        collected.sort(key=lambda r: r.get("rank", 0.0))
+
+
+def _senza_doppioni(collected: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Di ogni uuid la prima occorrenza nell'ordine scelto; le altre restano in `anche_in`."""
+    # ── Lo stesso uuid vive in più DB (bundle primario e riscontri v1/v2) e
+    # consumava il limit in fotocopie (issue #272, misurato il 05/09: metà
+    # dei risultati cross-DB erano duplicati). Si tiene la PRIMA occorrenza
+    # nell'ordinamento scelto; dove altro vive la riga resta visibile in
+    # `anche_in`. Non si decide QUI quale DB sia «primario»: decide
+    # l'ordinamento, e nessuna informazione viene buttata.
+    tenute: dict[str, dict[str, Any]] = {}
+    senza_doppi: list[dict[str, Any]] = []
+    for r in collected:
+        u = r.get("uuid") or ""
+        if u and u in tenute:
+            tenute[u].setdefault("anche_in", []).append(r["db"])
+            continue
+        if u:
+            tenute[u] = r
+        senza_doppi.append(r)
+    return senza_doppi
+
+
 @_serializzata
 def search(query: str, db: str = "", limit: int = 20, *, raw: bool = False,
            sort: str = "rank", since: str = "", until: str = "",
@@ -614,61 +677,13 @@ def search(query: str, db: str = "", limit: int = 20, *, raw: bool = False,
     fts.valida_filtri(speaker=speaker, voice=voice, sort=sort, campi=campi)
     _maybe_reload()  # pesca eventuali DB caricati/indicizzati dopo l'avvio
     collected: list[dict[str, Any]] = []
+    come = {"raw": raw, "sort": sort, "since": since, "until": until, "project": project,
+            "speaker": speaker, "voice": voice, "campi": campi, "snippet_tokens": snippet_tokens}
     for name in _perimetro(db, ruoli)[0]:
-        try:
-            conn = _open(name)
-        except KeyError:
-            continue
-        except ArchivioSporco as exc:
-            _nota_sporco(name, exc)
-            continue
-        try:
-            snap = _snapshot(_DBS[name])
-            rows = fts.search_conn(
-                conn, query, limit=limit, raw=raw, sort=sort, since=since,
-                until=until, project=project, speaker=speaker, voice=voice,
-                campi=campi, snippet_tokens=snippet_tokens)
-            _chi_parla(conn, rows)
-            for r in rows:
-                r["db"] = name
-                r["snapshot"] = snap
-            collected.extend(rows)
-        except sqlite3.DatabaseError as exc:
-            # schema non conforme o file che non è un DB (DB estraneo nella dir): salta,
-            # non è fatale. DatabaseError e non OperationalError: «file is not a database»
-            # è l'altra sottoclasse, e rompeva la ricerca per tutti.
-            # ...ma si DICE: un DB del perimetro che non si è lasciato leggere va fra i
-            # saltati di questa chiamata, altrimenti i suoi zeri sembrano assenze.
-            _nota_sporco(name, exc, motivo=f"non si è lasciato leggere ({type(exc).__name__})")
-        finally:
-            conn.close()
-    # ordinamento GLOBALE + limit globale: bm25 crescente (più rilevante prima),
-    # ts per newest/oldest. Fra DB diversi il bm25 non è perfettamente
-    # comparabile (documentato), ma è meglio del concatenamento per-DB.
-    if sort == "newest":
-        collected.sort(key=lambda r: r.get("ts") or "", reverse=True)
-    elif sort == "oldest":
-        collected.sort(key=lambda r: r.get("ts") or "")
-    else:
-        collected.sort(key=lambda r: r.get("rank", 0.0))
+        _cerca_in_un_db(name, query, limit, collected, **come)
+    _ordina_fra_db(collected, sort)
     if not db:
-        # ── Lo stesso uuid vive in più DB (bundle primario e riscontri v1/v2) e
-        # consumava il limit in fotocopie (issue #272, misurato il 05/09: metà
-        # dei risultati cross-DB erano duplicati). Si tiene la PRIMA occorrenza
-        # nell'ordinamento scelto; dove altro vive la riga resta visibile in
-        # `anche_in`. Non si decide QUI quale DB sia «primario»: decide
-        # l'ordinamento, e nessuna informazione viene buttata.
-        tenute: dict[str, dict[str, Any]] = {}
-        senza_doppi: list[dict[str, Any]] = []
-        for r in collected:
-            u = r.get("uuid") or ""
-            if u and u in tenute:
-                tenute[u].setdefault("anche_in", []).append(r["db"])
-                continue
-            if u:
-                tenute[u] = r
-            senza_doppi.append(r)
-        collected = senza_doppi
+        collected = _senza_doppioni(collected)
     return collected[:limit]
 
 

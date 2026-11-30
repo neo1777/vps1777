@@ -14,6 +14,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   risposta e stesse chiamate. Sei prove nuove (un database sparito dal registro si dichiara, la connessione si
   chiude sempre, un numero letto prima di un errore non resta nel totale): le prove di prima vedevano sette
   mutazioni su tredici, ora tutte.
+- `search` dell'archivio spezzata: la ricerca in un database, l'ordine fra database e i doppioni hanno la loro
+  funzione; sotto 10 (QUA-04, restano 3 funzioni, tutte di codice di sicurezza). Banco vecchio/nuovo su
+  15.000 casi: stesse righe nello stesso ordine. Sei prove nuove (un database che non si legge viene annotato,
+  la connessione si chiude sempre, il limite è globale, i doppioni si tolgono solo fra database): le prove di
+  prima vedevano sei mutazioni su quattordici, ora tredici (l'ultima non cambia il comportamento).
 
 ## [0.98.34] — 2026-11-30
 
