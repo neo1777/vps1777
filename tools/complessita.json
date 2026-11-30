@@ -37,10 +37,6 @@
   "security/check_no_leaks.py::righe_password_nuda": {
    "complessita": 11,
    "stato": "da-esaminare"
-  },
-  "tools/collaudo-quadratura.py::main": {
-   "complessita": 11,
-   "stato": "da-esaminare"
   }
  }
 }
