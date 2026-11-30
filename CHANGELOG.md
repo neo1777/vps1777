@@ -14,6 +14,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   risposta e stesse chiamate. Sei prove nuove (un database sparito dal registro si dichiara, la connessione si
   chiude sempre, un numero letto prima di un errore non resta nel totale): le prove di prima vedevano sette
   mutazioni su tredici, ora tutte.
+- `precedenti` dell'archivio spezzata: fino a quando guardare, i gruppi per progetto e la nota hanno la loro
+  funzione; sotto 10 (QUA-04, restano 4 funzioni). Banco vecchio/nuovo su 20.000 casi: stessa risposta, chiave
+  per chiave. Tre prove nuove (di una riga escono solo i campi previsti, ciò che la ricerca non ha guardato
+  viene riportato, uno zero dice che non prova un'assenza): con loro le tredici mutazioni piantate sono tutte
+  viste, prima dieci.
 
 ## [0.98.34] — 2026-11-30
 

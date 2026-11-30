@@ -41,7 +41,8 @@ def con(tmp_path, monkeypatch):
 
 def test_di_una_riga_escono_solo_i_campi_previsti(con):
     riga = {"uuid": "u1", "db": "a", "ts": "2026-01-02", "snippet": "parole", "origine": "senso",
-            "voice": "own", "anche_in": ["b"], "project": "chat", "content": "TUTTO IL TESTO", "distanza": 0.2}
+            "voice": "own", "anche_in": ["b"], "project": "chat", "content": "TUTTO IL TESTO", "distanza": 0.2,
+            "extra": 1, "sender": "human", "pezzo": "un pezzo"}
     r = con({"righe": [riga]})
     assert r["gruppi"][0]["righe"] == [{"uuid": "u1", "db": "a", "ts": "2026-01-02", "snippet": "parole",
                                         "origine": "senso", "voice": "own", "anche_in": ["b"]}]
