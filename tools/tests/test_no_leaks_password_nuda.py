@@ -36,21 +36,50 @@ def test_il_valore_di_riferimento_e_segnalato():
 @pytest.mark.parametrize("perche,valore", [
     ("troppo corto", _p("Qw3", "!rTy7")),
     ("senza una cifra", _p("QwE", "!rTy", "UiOp")),
-    ("un indirizzo email", _p("u@", "Qw3!rTy7", ".it")),
-    ("un percorso", _p("Qw3!rTy7", "/uIo")),
-    ("una variabile", _p("$", "VARIABILE9", "!abc")),
-    ("un commento", _p("#", "Qw3!rTy7uIo")),
-    ("un'assegnazione", _p("Qw3!rTy7", "=uIo")),
-    ("un digest", _p("sha1", ":Qw3!rTy7u")),
-    ("del codice", _p("Qw3!rTy7", "(uIo")),
-    ("un elenco con la virgola", _p("Qw3!rTy7", ",uIo")),
-    ("una stringa di formato", _p("%s", "9a!Bcdefgh")),
-    ("un prompt di shell", _p("@ff_9f5", "RW2:b!8-")),
-    ("un indirizzo web", _p("www.", "9a!Bcdefg")),
-    ("una versione", _p("v0.98.34", "!Qq")),
 ])
-def test_cio_che_ha_l_aspetto_di_un_altra_cosa_non_e_segnalato(perche, valore):
+def test_cio_che_e_troppo_debole_non_e_segnalato(perche, valore):
+    assert g._troppo_debole_per_una_password(valore), perche
     assert g.righe_password_nuda(valore) == [], perche
+
+
+# Un valore per ogni riga della tabella delle esclusioni: ha la forma di una password, e la sola
+# cosa che lo salva è quella riga (misurato togliendo le righe una per una). Le due senza valore
+# sono dichiarate nella tabella stessa: non si è trovato un caso che solo loro salvano.
+SALVATO_DA = {
+    "un valore già redatto": _p("nota", "[REDATTO]", "9a!Bcd7Qx"),
+    "un indirizzo email": _p("u@", "Qw3!rTy7", ".it"),
+    "un percorso o un URL": _p("Qw3!rTy7", "/uIo"),
+    "una variabile": _p("$", "VARIABILE9", "!abc"),
+    "un commento o un'intestazione": _p("#", "Qw3!rTy7uIo"),
+    "un'assegnazione o un pin": _p("Qw3!rTy7", "=uIo"),
+    "il digest di un'immagine": _p("sha1", ":Qw3!rTy7u"),
+    "del codice": _p("Qw3!rTy7", "(uIo"),
+    "un elenco": _p("Qw3!rTy7", ",uIo"),
+    "una stringa di formato": _p("%s", "9a!Bcdefgh"),
+    "un prompt di shell": _p("@ff_9f5", "RW2:b!8-"),
+    "un indirizzo web scritto senza schema": _p("www.", "9a!Bcdefg"),
+    "una forma nota che non è una password": _p("v0.98.34", "!Qq"),
+}
+SENZA_UN_CASO_SOLO_LORO = {"una menzione", "un nome di pacchetto"}
+
+
+@pytest.mark.parametrize("nome", sorted(SALVATO_DA))
+def test_ogni_esclusione_salva_il_suo_valore_ed_e_lei_a_salvarlo(nome):
+    valore = SALVATO_DA[nome]
+    assert g.righe_password_nuda(valore) == [], nome
+    assert g._aspetto_di_altro(valore) == nome, "lo salva un'altra riga, o nessuna"
+    assert g._ha_la_forma_di_una_password(valore), "senza l'esclusione sarebbe segnalato"
+
+
+def test_ogni_riga_della_tabella_ha_la_sua_prova_o_dice_perche_no():
+    nomi = [nome for nome, _ in g._ASPETTO_DI_ALTRO]
+    assert len(nomi) == len(set(nomi))
+    assert set(nomi) == set(SALVATO_DA) | SENZA_UN_CASO_SOLO_LORO
+
+
+def test_un_valore_col_marcatore_di_redazione_in_mezzo_passa_e_senza_no():
+    assert g.righe_password_nuda(_p("nota", "[REDATTO]", "9a!Bcd7Qx")) == []
+    assert g.righe_password_nuda(_p("notax", "9a!Bcd7Qx", "zz")) == [1]
 
 
 @pytest.mark.parametrize("perche,valore", [

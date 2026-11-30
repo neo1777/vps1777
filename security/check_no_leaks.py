@@ -40,6 +40,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 # ── R1 — roba che per natura non appartiene al repo ───────────────────────────
@@ -422,20 +423,40 @@ def _classi(s: str) -> int:
     return sum(bool(re.search(r, s)) for r in (r"[a-z]", r"[A-Z]", r"[0-9]", r"[^A-Za-z0-9]"))
 
 
-def _non_puo_essere_una_password_nuda(tok: str) -> bool:
-    """Le forme che R4b lascia stare: troppo corto o senza cifre, già redatto, e tutto ciò che ha
-    l'aspetto di un'altra cosa (un indirizzo, un percorso, una variabile, un'assegnazione, un pin,
-    un digest, un URL, del codice, una stringa di formato, un nome di pacchetto, un prompt)."""
-    return bool(
-        len(tok) < 10 or not re.search(r"[0-9]", tok) or "[REDATTO" in tok
-        or ("@" in tok[1:] and "." in tok.split("@", 1)[1])
-        or "/" in tok or VARIABILE.search(tok) or tok.startswith("#") or HANDLE.match(tok)
-        # assegnazioni, pin (==), digest di immagini, URL, codice: non sono password nude
-        or "=" in tok or "://" in tok or re.search(r"sha\d+:", tok) or CODICE & set(tok) or "," in tok
-        # stringhe di formato, nomi di pacchetto
-        or re.search(r"%[-0-9.]*[sdfxg]", tok) or PACCHETTO.match(tok)
-        or PROMPT_SHELL.match(tok) or tok.lower().startswith(("http", "www."))
-        or any(rx.match(tok) for rx in _SCARTA_FORMA))
+def _troppo_debole_per_una_password(tok: str) -> bool:
+    """Meno di dieci caratteri, o nessuna cifra: R4b non lo guarda nemmeno."""
+    return len(tok) < 10 or not re.search(r"[0-9]", tok)
+
+
+# Ciò che ha l'aspetto di UN'ALTRA cosa, e per questo R4b lo lascia stare. Una riga per
+# esclusione, col suo nome: si legge che cosa passa e perché, e ogni riga ha la sua prova
+# (`tools/tests/test_no_leaks_password_nuda.py`). L'ordine è quello di sempre e conta: la
+# riga dell'email legge il pezzo dopo la chiocciola solo se la chiocciola c'è.
+# Due righe sono qui anche se, cercando su 380.000 valori (30/11/2026), non si è trovato un
+# caso che solo loro salvano: la menzione e il nome di pacchetto. Restano, perché «non l'ho
+# trovato» non è «un'altra riga lo copre per costruzione».
+_ASPETTO_DI_ALTRO: tuple[tuple[str, Callable[[str], object]], ...] = (
+    ("un valore già redatto", lambda t: "[REDATTO" in t),
+    ("un indirizzo email", lambda t: "@" in t[1:] and "." in t.split("@", 1)[1]),
+    ("un percorso o un URL", lambda t: "/" in t),
+    ("una variabile", lambda t: VARIABILE.search(t)),
+    ("un commento o un'intestazione", lambda t: t.startswith("#")),
+    ("una menzione", lambda t: HANDLE.match(t)),
+    ("un'assegnazione o un pin", lambda t: "=" in t),
+    ("il digest di un'immagine", lambda t: re.search(r"sha\d+:", t)),
+    ("del codice", lambda t: CODICE & set(t)),
+    ("un elenco", lambda t: "," in t),
+    ("una stringa di formato", lambda t: re.search(r"%[-0-9.]*[sdfxg]", t)),
+    ("un nome di pacchetto", lambda t: PACCHETTO.match(t)),
+    ("un prompt di shell", lambda t: PROMPT_SHELL.match(t)),
+    ("un indirizzo web scritto senza schema", lambda t: t.lower().startswith(("http", "www."))),
+    ("una forma nota che non è una password", lambda t: any(rx.match(t) for rx in _SCARTA_FORMA)),
+)
+
+
+def _aspetto_di_altro(tok: str) -> str | None:
+    """Il nome della prima esclusione che riconosce `tok`, o None se nessuna lo riconosce."""
+    return next((nome for nome, riconosce in _ASPETTO_DI_ALTRO if riconosce(tok)), None)
 
 
 def _ha_la_forma_di_una_password(tok: str) -> bool:
@@ -450,7 +471,9 @@ def righe_password_nuda(text: str) -> list[int]:
     for i, riga in enumerate(text.splitlines(), 1):
         for tok in riga.split():
             tok = tok.strip(INVOLUCRO)
-            if not _non_puo_essere_una_password_nuda(tok) and _ha_la_forma_di_una_password(tok):
+            if _troppo_debole_per_una_password(tok) or _aspetto_di_altro(tok):
+                continue
+            if _ha_la_forma_di_una_password(tok):
                 righe.append(i)
                 break
     return righe
