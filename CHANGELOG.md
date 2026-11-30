@@ -17,6 +17,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   illeggibile). Prima c'era il nome e basta.
 
 ### Cambiato
+- Dipendenze: `notebooklm-mcp-cli` 0.16.6 → 0.16.9 in tutti i punti dove la versione è scritta (pin, lock,
+  messaggi, documenti); `httpx` 0.28.1 → 0.29.0 in gateway, archive-mcp e nb1777-mcp. Il bot resta a httpx
+  0.28.1: `python-telegram-bot` 22.8 vuole httpx sotto la 0.29, e la proposta automatica (#700) per salire
+  di httpx lo faceva SCENDERE alla 22.1. Ora la libreria del bot ha un pavimento alla versione in uso
+  (`>=22.8`), così una proposta del genere non si può più formare.
 - `health_gate` (il controllo di salute che decide se un update resta o torna indietro) spezzata: l'aggancio
   di collaudo, il servizio non sano, il restart-loop, il gateway che non risponde da dentro o da fuori e il
   verde che dichiara la sua copertura hanno ciascuno la sua funzione; sotto 10 (QUA-04: non resta nessuna
