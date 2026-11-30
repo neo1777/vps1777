@@ -23,6 +23,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   suoi tre verdetti.
 - Tre valori finti nelle prove (due chiavi e un gettone d'esempio) sono composti per concatenazione come gli
   altri: uno scanner esterno ne scambiava uno per una chiave vera.
+- La voce H62 del registro di sicurezza (una voce parziale dice che cosa resta aperto) aveva come evidenza
+  due righe dentro i file del controllo stesso: tolta una, il controllo non partiva o parlava d'altro, e
+  nessun rosso nominava H62. Ora la regola ha quattro prove sue e l'evidenza sta su quelle. Segnalato da chi
+  cura lo standard, misurando quali rossi nominano ciò che è stato tolto.
 
 ### Corretto
 - **Caricare un file con `curl` e un link monouso non funzionava**, e sprecava il link. Trovato alla prima

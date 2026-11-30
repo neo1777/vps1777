@@ -2747,12 +2747,10 @@ findings:
     natura: documento
     since: v0.40.14
     evidence:
-      - file: security/check_findings.py
+      - file: tools/tests/test_check_findings_resta_aperto.py
         contains:
-          - "def check_resta_aperto(f: dict, errors: list[str]) -> None:"
-      - file: security/findings.yml
-        contains:
-          - "    resta_aperto: >"
+          - "def test_una_voce_parziale_senza_resta_aperto_e_un_errore_che_la_nomina():"
+          - "def test_resta_aperto_non_e_un_secondo_missing():"
     missing: >
       IL FATTO, e ha una conseguenza MISURATA e non ipotetica. L'analisi esterna del
       round-9 ha chiuso il suo intervento — l'ultima parola, il posto di massimo impatto —
