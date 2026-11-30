@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.34] — 2026-11-30
+
 ### Cambiato
 - `md_minimo` (il changelog reso in HTML sicuro nel pannello) spezzata: la resa di una riga e lo stato della
   lettura hanno il loro posto; sotto 10 (QUA-04, restano 10 funzioni). Banco vecchio/nuovo su 30.000 testi
