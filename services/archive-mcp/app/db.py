@@ -1647,23 +1647,21 @@ PRECEDENTI_GIORNI = 7
 PRECEDENTI_GIORNI_MASSIMO = 36500
 
 
-def precedenti(tema: str, db: str = "", limit: int = 30, *,
-               giorni: int = PRECEDENTI_GIORNI, riformulazioni: list[str] | None = None,
-               ruoli: str = "") -> dict[str, Any]:
-    """`search_ibrida(speaker='human', until=oggi-giorni)` raggruppata per `project`."""
-    giorni = int(giorni)
-    if not 0 <= giorni <= PRECEDENTI_GIORNI_MASSIMO:
-        raise ValueError(f"giorni={giorni}: da 0 (fino a oggi) a {PRECEDENTI_GIORNI_MASSIMO}.")
+def _fino_a_dei_precedenti(giorni: int) -> str:
+    """Il limite superiore per `until`: la fine del giorno di `giorni` giorni fa; vuoto se giorni è 0."""
     fino_a = ""
     if giorni:
         giorno = (datetime.datetime.now(datetime.timezone.utc).date()
                   - datetime.timedelta(days=giorni))
         # `until` è lessicografico: col solo giorno quel giorno resterebbe fuori
         fino_a = f"{giorno.isoformat()}T23:59:59.999999Z"
-    trovato = search_ibrida(tema, db, limit, speaker="human", until=fino_a,
-                            riformulazioni=riformulazioni, ruoli=ruoli)
+    return fino_a
+
+
+def _gruppi_per_progetto(righe: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Le righe trovate, raggruppate per `project`: quante, in quali DB, dalla prima all'ultima data."""
     gruppi: dict[str, dict[str, Any]] = {}
-    for r in trovato["righe"]:
+    for r in righe:
         progetto = r.get("project") or ""
         g = gruppi.setdefault(progetto, {"project": progetto, "db": [], "n": 0,
                                          "primo_ts": "", "ultimo_ts": "", "righe": []})
@@ -1677,13 +1675,11 @@ def precedenti(tema: str, db: str = "", limit: int = 30, *,
             g["ultimo_ts"] = ts
         g["righe"].append({k: r[k] for k in ("uuid", "db", "ts", "snippet", "origine",
                                               "voice", "anche_in") if k in r})
-    out: dict[str, Any] = {"tema": tema, "fino_a": fino_a, "gruppi": list(gruppi.values()),
-                           "righe_totali": len(trovato["righe"]),
-                           "indici": trovato.get("indici", []),
-                           "parametri": trovato.get("parametri", {})}
-    for chiave in ("saltati", "fuori_perimetro", "senza_indice", "parziale"):
-        if trovato.get(chiave):
-            out[chiave] = trovato[chiave]
+    return list(gruppi.values())
+
+
+def _nota_dei_precedenti(trovato: dict[str, Any]) -> str:
+    """Che cosa dire quando non si è trovato niente o non si è potuto guardare ovunque."""
     note = []
     if not trovato["righe"]:
         note.append("Nessun precedente nel perimetro: zero non prova un'assenza. Prova "
@@ -1692,8 +1688,29 @@ def precedenti(tema: str, db: str = "", limit: int = 30, *,
         note.append(f"{len(trovato['senza_indice'])} DB del perimetro senza indice per senso "
                     "non sono stati guardati (`senza_indice`): lì cerca con `search`, "
                     "speaker='human'.")
-    if note:
-        out["nota"] = " ".join(note)
+    return " ".join(note)
+
+
+def precedenti(tema: str, db: str = "", limit: int = 30, *,
+               giorni: int = PRECEDENTI_GIORNI, riformulazioni: list[str] | None = None,
+               ruoli: str = "") -> dict[str, Any]:
+    """`search_ibrida(speaker='human', until=oggi-giorni)` raggruppata per `project`."""
+    giorni = int(giorni)
+    if not 0 <= giorni <= PRECEDENTI_GIORNI_MASSIMO:
+        raise ValueError(f"giorni={giorni}: da 0 (fino a oggi) a {PRECEDENTI_GIORNI_MASSIMO}.")
+    fino_a = _fino_a_dei_precedenti(giorni)
+    trovato = search_ibrida(tema, db, limit, speaker="human", until=fino_a,
+                            riformulazioni=riformulazioni, ruoli=ruoli)
+    out: dict[str, Any] = {"tema": tema, "fino_a": fino_a, "gruppi": _gruppi_per_progetto(trovato["righe"]),
+                           "righe_totali": len(trovato["righe"]),
+                           "indici": trovato.get("indici", []),
+                           "parametri": trovato.get("parametri", {})}
+    for chiave in ("saltati", "fuori_perimetro", "senza_indice", "parziale"):
+        if trovato.get(chiave):
+            out[chiave] = trovato[chiave]
+    nota = _nota_dei_precedenti(trovato)
+    if nota:
+        out["nota"] = nota
     return out
 
 
