@@ -4,6 +4,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Cambiato
+- `die()` della CLI è dichiarata come funzione che non ritorna (`NoReturn`): il controllo dei tipi ora sa
+  che dopo «se manca, esci» il valore c'è. Nove errori di tipo in meno in `tools/vps1777.py` (da 28 a 19;
+  QUA-03 da 131 a 122), e `_rollback_ripristina_i_file` torna a chiedere una versione precedente che c'è
+  (`prev: str`). Nessun cambio a ciò che il programma fa.
+
 ### Corretto
 - Archivio: un database in scrittura di cui non si è mai letto il ruolo ora è «illeggibile», non
   «riservato». Restava fuori dalle ricerche in tutti e due i casi, ma `count` i riservati li tace di

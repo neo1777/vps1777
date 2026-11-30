@@ -50,6 +50,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import NoReturn
 
 # ─────────────────────────────────────────── costanti
 
@@ -284,7 +285,7 @@ def warn(msg: str) -> None:
 ESITO_LOCK_OCCUPATO = 75
 
 
-def die(msg: str, code: int = 1) -> None:
+def die(msg: str, code: int = 1) -> NoReturn:
     print(f"{_c('31')}[✗]{_c('0')} {_redigi(msg)}", file=sys.stderr, flush=True)
     sys.exit(code)
 
@@ -4916,7 +4917,7 @@ def _rollback_chiedi_conferma(args, cur: object, prev: object, snap: Path | None
             die("annullato")
 
 
-def _rollback_ripristina_i_file(repo: Path, cur: str, prev: str | None) -> None:
+def _rollback_ripristina_i_file(repo: Path, cur: str, prev: str) -> None:
     """I file di prima dell'update (compose, unit, strumenti) tornano nel repo: col confronto
     sul bundle di `cur` se c'è, altrimenti ricopiati così come sono; se mancano si avvisa, e
     torna indietro solo il tag delle immagini."""
