@@ -19,6 +19,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   per chiave. Tre prove nuove (di una riga escono solo i campi previsti, ciò che la ricerca non ha guardato
   viene riportato, uno zero dice che non prova un'assenza): con loro le tredici mutazioni piantate sono tutte
   viste, prima dieci.
+- `righe_password_nuda` del gate anti-leak (la regola che riconosce una password dalla sola forma) spezzata:
+  ciò che non può esserlo e ciò che ne ha la forma sono due funzioni; sotto 10 (QUA-04). Stesso ordine dei
+  controlli. Banco vecchio/nuovo su tutti i file del repo e 60.000 righe generate: nessuna differenza. Venti
+  prove nuove, una per ogni esclusione e per ogni soglia: le prove di prima vedevano una mutazione su
+  ventitré, ora diciannove (le altre quattro tolgono un'esclusione che un'altra copre già).
 
 ## [0.98.34] — 2026-11-30
 

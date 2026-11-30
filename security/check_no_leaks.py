@@ -422,6 +422,27 @@ def _classi(s: str) -> int:
     return sum(bool(re.search(r, s)) for r in (r"[a-z]", r"[A-Z]", r"[0-9]", r"[^A-Za-z0-9]"))
 
 
+def _non_puo_essere_una_password_nuda(tok: str) -> bool:
+    """Le forme che R4b lascia stare: troppo corto o senza cifre, già redatto, e tutto ciò che ha
+    l'aspetto di un'altra cosa (un indirizzo, un percorso, una variabile, un'assegnazione, un pin,
+    un digest, un URL, del codice, una stringa di formato, un nome di pacchetto, un prompt)."""
+    return bool(
+        len(tok) < 10 or not re.search(r"[0-9]", tok) or "[REDATTO" in tok
+        or ("@" in tok[1:] and "." in tok.split("@", 1)[1])
+        or "/" in tok or VARIABILE.search(tok) or tok.startswith("#") or HANDLE.match(tok)
+        # assegnazioni, pin (==), digest di immagini, URL, codice: non sono password nude
+        or "=" in tok or "://" in tok or re.search(r"sha\d+:", tok) or CODICE & set(tok) or "," in tok
+        # stringhe di formato, nomi di pacchetto
+        or re.search(r"%[-0-9.]*[sdfxg]", tok) or PACCHETTO.match(tok)
+        or PROMPT_SHELL.match(tok) or tok.lower().startswith(("http", "www."))
+        or any(rx.match(tok) for rx in _SCARTA_FORMA))
+
+
+def _ha_la_forma_di_una_password(tok: str) -> bool:
+    """Simbolo raro DENTRO (non agli estremi), almeno tre classi di caratteri, entropia ≥ 3.0."""
+    return bool(_RARI_FORMA & set(tok[1:-1])) and _classi(tok) >= 3 and _entropia(tok) >= 3.0
+
+
 def righe_password_nuda(text: str) -> list[int]:
     """R4b — le righe con un token che ha la FORMA di una password: simbolo raro dentro, classi ≥3,
     entropia ≥3.0, lunghezza ≥10 e almeno una cifra. Nessuna parola-spia richiesta."""
@@ -429,21 +450,7 @@ def righe_password_nuda(text: str) -> list[int]:
     for i, riga in enumerate(text.splitlines(), 1):
         for tok in riga.split():
             tok = tok.strip(INVOLUCRO)
-            if len(tok) < 10 or not re.search(r"[0-9]", tok) or "[REDATTO" in tok:
-                continue
-            if "@" in tok[1:] and "." in tok.split("@", 1)[1]:
-                continue
-            if "/" in tok or VARIABILE.search(tok) or tok.startswith("#") or HANDLE.match(tok):
-                continue
-            if "=" in tok or "://" in tok or re.search(r"sha\d+:", tok) or CODICE & set(tok) or "," in tok:
-                continue   # assegnazioni, pin (==), digest di immagini, URL, codice: non sono password nude
-            if re.search(r"%[-0-9.]*[sdfxg]", tok) or PACCHETTO.match(tok):
-                continue   # stringhe di formato, nomi di pacchetto
-            if PROMPT_SHELL.match(tok) or tok.lower().startswith(("http", "www.")):
-                continue
-            if any(rx.match(tok) for rx in _SCARTA_FORMA):
-                continue
-            if _RARI_FORMA & set(tok[1:-1]) and _classi(tok) >= 3 and _entropia(tok) >= 3.0:
+            if not _non_puo_essere_una_password_nuda(tok) and _ha_la_forma_di_una_password(tok):
                 righe.append(i)
                 break
     return righe
