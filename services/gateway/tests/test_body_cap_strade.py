@@ -30,6 +30,9 @@ RISPOSTA_APP = [
 ]
 
 
+_ULTIMA = {"letture_vere": 0}      # quante volte l'ultima corsa ha chiamato il `receive` VERO
+
+
 def _pezzo(corpo, ancora: bool = False) -> dict:
     return {"type": "http.request", "body": corpo, "more_body": ancora}
 
@@ -45,8 +48,10 @@ def _esegui(messaggi, *, headers="ASSENTI", path: str | None = "/", tipo: str = 
     visti: list[dict] = []
     chiamata = {"n": 0}
     da_mandare = list(messaggi)
+    _ULTIMA["letture_vere"] = 0
 
     async def receive():
+        _ULTIMA["letture_vere"] += 1
         return da_mandare.pop(0) if da_mandare else {"type": "http.disconnect"}
 
     async def send(message):
@@ -236,3 +241,58 @@ def test_cio_che_non_e_http_passa_intatto_qualunque_cosa_porti():
         grosso = _pezzo(b"a" * 99)
         usciti, visti, n = _esegui([grosso], tipo=tipo, headers=[_cl(b"999")])
         assert n == 1 and visti == [grosso] and usciti == RISPOSTA_APP, tipo
+
+
+# ───────────── passato il tetto: il corpo non si legge più, e il fatto si scrive ─────────────
+
+def test_passato_il_tetto_il_receive_vero_non_viene_piu_chiamato():
+    """Un'app che non smette al primo disconnect non deve poter far arrivare il resto del corpo."""
+    quattro = [_pezzo(b"a" * 6, True), _pezzo(b"a" * 5, True), _pezzo(b"a" * 30, True), _pezzo(b"z")]
+    for risponde_prima in (False, True):
+        _, visti, _ = _esegui(quattro, testarda=True, risponde_prima=risponde_prima)
+        assert len(visti) == len(quattro) + 2          # l'app ha insistito sei volte…
+        assert _ULTIMA["letture_vere"] == 2, risponde_prima   # …ma il corpo è stato letto fino al pezzo che passa il tetto
+
+
+def test_sotto_il_tetto_il_receive_vero_si_chiama_quanto_l_app():
+    _esegui([_pezzo(b"a" * 6, True), _pezzo(b"a" * 4)])
+    assert _ULTIMA["letture_vere"] == 2
+
+
+_SEGRETO_FINTO = "Zx9" + "Qw7" * 8                      # ciò che NON deve finire nel log
+
+
+def _righe_del_tetto(caplog) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.name == "gateway.tetto"]
+
+
+def test_il_superamento_si_scrive_nel_log_una_volta_e_senza_il_percorso(caplog):
+    caplog.set_level("WARNING", logger="gateway.tetto")
+    percorso = f"/{_SEGRETO_FINTO}/archive/mcp"
+    casi = [
+        (dict(headers=[_cl(b"11")]), "dichiarati dal Content-Length, risposto 413 senza leggere"),
+        (dict(testarda=True), "contati mentre arrivavano, risposto 413"),
+        (dict(testarda=True, risponde_prima=True), "l'app aveva già iniziato a rispondere, niente 413"),
+    ]
+    for opzioni, atteso in casi:
+        caplog.clear()
+        _esegui([_pezzo(b"a" * 6, True), _pezzo(b"segretissimo", True), _pezzo(b"z")], path=percorso, **opzioni)
+        righe = _righe_del_tetto(caplog)
+        assert len(righe) == 1, (atteso, righe)             # una per richiesta, anche con l'app testarda
+        assert atteso in righe[0] and "tetto di 10 byte (percorso ordinario)" in righe[0]
+        assert _SEGRETO_FINTO not in righe[0] and "archive" not in righe[0]
+        assert "segretissimo" not in righe[0]
+
+
+def test_il_log_dice_quando_il_tetto_era_quello_degli_upload(caplog):
+    caplog.set_level("WARNING", logger="gateway.tetto")
+    _esegui([_pezzo(b"a" * 21)], path="/carica/" + _SEGRETO_FINTO)
+    (riga,) = _righe_del_tetto(caplog)
+    assert "tetto di 20 byte (percorso di upload)" in riga and _SEGRETO_FINTO not in riga
+
+
+def test_sotto_il_tetto_il_log_tace(caplog):
+    caplog.set_level("DEBUG", logger="gateway.tetto")
+    _esegui([_pezzo(b"a" * 10)], headers=[_cl(b"10")])
+    _esegui([_pezzo(b"a")], tipo="websocket", headers=[_cl(b"999")])
+    assert _righe_del_tetto(caplog) == []
