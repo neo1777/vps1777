@@ -163,7 +163,7 @@ gateway basta.
 `nlm` è il pacchetto PyPI **`notebooklm-mcp-cli`**, non un pacchetto apt/snap.
 Installalo con [uv](https://astral.sh):
 ```bash
-uv tool install notebooklm-mcp-cli==0.16.6 --python 3.12
+uv tool install notebooklm-mcp-cli==0.16.9 --python 3.12
 nlm login
 ```
 Se dopo l'install resta "not found": `uv` mette i binari in `~/.local/bin` →
