@@ -4,6 +4,15 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Cambiato
+- `health_gate` (il controllo di salute che decide se un update resta o torna indietro) spezzata: l'aggancio
+  di collaudo, il servizio non sano, il restart-loop, il gateway che non risponde da dentro o da fuori e il
+  verde che dichiara la sua copertura hanno ciascuno la sua funzione; sotto 10 (QUA-04: non resta nessuna
+  funzione oltre la soglia). Banco vecchio/nuovo su 516.096 casi con docker, gateway e orologio finti: stesso
+  verdetto, stesse chiamate nello stesso ordine, stessi avvisi. Il gate aveva tre prove sull'aggancio di
+  collaudo e due che ne leggevano il sorgente: ora ne ha ventisei che lo eseguono, e vedono 33 mutazioni su
+  34 (la trentaquattresima non cambia il comportamento).
+
 ## [0.98.35] — 2026-11-30
 
 ### Cambiato

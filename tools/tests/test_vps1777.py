@@ -835,10 +835,15 @@ def test_porta_esterna_non_misurata_non_e_un_fallimento():
 
 def test_health_gate_interroga_davvero_la_porta_dall_esterno():
     """Il collegamento è cablato: se qualcuno togliesse la chiamata da
-    health_gate, i test qui sopra resterebbero verdi su codice morto."""
+    health_gate, i test qui sopra resterebbero verdi su codice morto.
+
+    Dal 30/11/2026 (QUA-04) la sonda da fuori sta in `_gateway_non_risponde`, che
+    health_gate chiama a ogni giro: qui si legge che il filo c'è in tutti e due i
+    punti. Che cosa DECIDE il gate quando la porta non risponde lo prova, eseguendolo,
+    `test_health_gate_strade.py` (sano dentro ma irraggiungibile da fuori non è verde)."""
     import inspect
-    sorgente = inspect.getsource(v.health_gate)
-    assert "porta_esterna_ok" in sorgente
+    assert "porta_esterna_ok(" in inspect.getsource(v._gateway_non_risponde)
+    assert "_gateway_non_risponde(" in inspect.getsource(v.health_gate)
 
 
 # ───── H49 ③: l'interruttore d'emergenza cosign lasciato aperto e dimenticato ─────
@@ -1249,7 +1254,10 @@ def test_funnel_non_e_nel_cancello_dell_update():
     Voce aperta nel registro con la misura dentro.
     """
     import inspect
-    assert "funnel_ok" not in inspect.getsource(v.health_gate)
+    # dal 30/11/2026 (QUA-04) il gate è health_gate più i suoi quattro pezzi: si guardano tutti
+    for pezzo in (v.health_gate, v._servizio_non_sano, v._in_restart_loop,
+                  v._gateway_non_risponde, v._verde_con_la_sua_copertura):
+        assert "funnel_ok" not in inspect.getsource(pezzo), pezzo.__name__
 
 
 def test_raggiungibilita_e_cablata_in_check_e_prima_del_fetch():

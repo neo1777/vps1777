@@ -13,10 +13,6 @@
   "services/gateway/app/asgi_security.py::__call__": {
    "complessita": 13,
    "stato": "da-esaminare"
-  },
-  "tools/vps1777.py::health_gate": {
-   "complessita": 13,
-   "stato": "da-esaminare"
   }
  }
 }
