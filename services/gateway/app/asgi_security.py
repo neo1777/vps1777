@@ -112,7 +112,15 @@ def dichiara_piu_del_tetto(headers, tetto: int) -> bool:
 class _RichiestaContata:
     """UNA richiesta sotto il tetto: conta i byte mentre arrivano e, se lo passano,
     risponde 413 una volta sola. Tiene lo stato che prima stava in un dizionario
-    chiuso dentro `__call__` (i byte letti, se abbiamo già risposto noi)."""
+    chiuso dentro `__call__` (i byte letti, se abbiamo già risposto noi).
+
+    UN SOLO INIZIO DI RISPOSTA verso il client (30/11/2026). Se l'app ha GIÀ mandato il
+    suo `http.response.start` (risponde prima di aver letto tutto il corpo) e poi il
+    corpo passa il tetto, il 413 non si può più dire: prima usciva lo stesso, come
+    secondo inizio di risposta, che è un errore di protocollo (il server lo rifiuta con
+    un'eccezione). Ora in quel caso si fa solo ciò che protegge: all'app arriva
+    `http.disconnect`, la lettura si ferma. La risposta che l'app aveva iniziato resta
+    sua e può finirla: troncarla noi a metà non proteggerebbe niente di più."""
 
     def __init__(self, receive, send, tetto: int) -> None:
         self._receive = receive
@@ -120,6 +128,7 @@ class _RichiestaContata:
         self.tetto = tetto
         self.letti = 0
         self.risposto = False
+        self.app_ha_iniziato = False
 
     async def rispondi_413(self) -> None:
         self.risposto = True
@@ -138,7 +147,7 @@ class _RichiestaContata:
         if msg.get("type") == "http.request":
             self.letti += len(msg.get("body", b"") or b"")
             if self.letti > self.tetto:
-                if not self.risposto:
+                if not self.risposto and not self.app_ha_iniziato:
                     await self.rispondi_413()
                 # all'app diciamo che il client se n'è andato: smette di
                 # leggere senza che noi si debba sollevare nulla.
@@ -151,6 +160,8 @@ class _RichiestaContata:
         errore di protocollo."""
         if self.risposto:
             return
+        if message.get("type") == "http.response.start":
+            self.app_ha_iniziato = True
         await self._send(message)
 
 

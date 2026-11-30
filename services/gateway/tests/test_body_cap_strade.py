@@ -35,7 +35,7 @@ def _pezzo(corpo, ancora: bool = False) -> dict:
 
 
 def _esegui(messaggi, *, headers="ASSENTI", path: str | None = "/", tipo: str = "http",
-            testarda: bool = False):
+            testarda: bool = False, risponde_prima: bool = False, prima=()):
     """Ritorna (usciti_verso_il_client, visti_dall_app, app_chiamata).
 
     `testarda`: un'app che dopo il primo `http.disconnect` legge ancora e poi prova
@@ -54,13 +54,17 @@ def _esegui(messaggi, *, headers="ASSENTI", path: str | None = "/", tipo: str = 
 
     async def app(scope, receive, send):
         chiamata["n"] += 1
+        for m in prima:                         # messaggi che NON sono un inizio di risposta
+            await send(dict(m))
+        if risponde_prima:                      # inizia la risposta, POI legge il corpo
+            await send(dict(RISPOSTA_APP[0]))
         giri = len(messaggi) + 2 if testarda else 99
         for _ in range(giri):
             msg = await receive()
             visti.append(msg)
             if not testarda and (msg.get("type") == "http.disconnect" or not msg.get("more_body")):
                 break
-        for m in RISPOSTA_APP:
+        for m in RISPOSTA_APP[1 if risponde_prima else 0:]:
             await send(dict(m))
 
     scope: dict = {"type": tipo}
@@ -157,6 +161,37 @@ def test_la_risposta_413_e_UNA_sola_anche_se_l_app_continua_a_leggere():
     # da quando il tetto è passato l'app vede solo «il client se n'è andato»
     assert visti[0] == _pezzo(b"a" * 6, True)
     assert all(m == {"type": "http.disconnect"} for m in visti[1:]) and len(visti) > 2
+
+
+def test_se_l_app_ha_gia_iniziato_a_rispondere_il_413_non_esce_piu():
+    """Fino al 30/11/2026 usciva lo stesso, come SECONDO inizio di risposta: un errore di
+    protocollo. Ciò che protegge resta: la lettura si ferma col disconnect."""
+    for testarda in (False, True):
+        usciti, visti, _ = _esegui([_pezzo(b"a" * 6, True), _pezzo(b"a" * 5, True), _pezzo(b"z")],
+                                   risponde_prima=True, testarda=testarda)
+        inizi = [m for m in usciti if m["type"] == "http.response.start"]
+        assert len(inizi) == 1 and inizi[0]["status"] == 200, (testarda, usciti)
+        assert usciti == RISPOSTA_APP          # la risposta dell'app, intera: è sua, e la finisce
+        assert visti[0] == _pezzo(b"a" * 6, True)
+        assert all(m == {"type": "http.disconnect"} for m in visti[1:]) and len(visti) >= 2
+
+
+def test_solo_un_INIZIO_di_risposta_toglie_il_413_non_un_messaggio_qualunque():
+    # un suggerimento anticipato (estensione ASGI) non è una risposta iniziata: il 413 si può ancora dire
+    suggerimento = {"type": "http.response.early_hint", "links": []}
+    usciti, _, _ = _esegui([_pezzo(b"a" * 11)], prima=(suggerimento,))
+    assert usciti == [suggerimento, *RISPOSTA_413]
+
+
+def test_un_app_che_risponde_prima_e_resta_sotto_il_tetto_non_cambia():
+    usciti, visti, _ = _esegui([_pezzo(b"a" * 6, True), _pezzo(b"a" * 4)], risponde_prima=True)
+    assert usciti == RISPOSTA_APP
+    assert visti == [_pezzo(b"a" * 6, True), _pezzo(b"a" * 4)]
+
+
+def test_il_dichiarato_oltre_il_tetto_si_rifiuta_prima_che_l_app_possa_iniziare():
+    usciti, _, n = _esegui([_pezzo(b"a")], headers=[_cl(b"11")], risponde_prima=True)
+    assert usciti == RISPOSTA_413 and n == 0
 
 
 def test_un_corpo_None_o_assente_vale_zero_byte():
