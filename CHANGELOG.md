@@ -5,6 +5,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Corretto
+- Archivio: un database in scrittura di cui non si è mai letto il ruolo ora è «illeggibile», non
+  «riservato». Restava fuori dalle ricerche in tutti e due i casi, ma `count` i riservati li tace di
+  proposito: quel database spariva dai non contati, e la sua scheda diceva «riservato» senza che nessuno
+  l'avesse dichiarato. Ora `count` lo nomina col perché.
+
+### Corretto
 - Gateway, tetto sul body: un solo inizio di risposta verso il client. Se un'app aveva già iniziato a
   rispondere e poi il corpo passava il tetto, il 413 usciva lo stesso, come secondo inizio di risposta
   (un errore di protocollo). Ora in quel caso la lettura si ferma col `disconnect` e il 413 non si manda;

@@ -414,10 +414,14 @@ def _ruolo(name: str) -> str:
         return RUOLO_NON_DICHIARATO
     except ArchivioSporco:
         # In scrittura: il ruolo non si può leggere ADESSO. Vale l'ultimo letto (il ruolo non
-        # cambia con un caricamento); se non si è mai letto, «riservato»: un DB di cui non so
+        # cambia con un caricamento); se non si è mai letto, «illeggibile»: un DB di cui non so
         # il ruolo non entra nel perimetro di default per un caso (fail-closed, P1). Senza
         # memo: al prossimo giro si rilegge.
-        return ricordo[1] if ricordo is not None else "riservato"
+        # Fino al 30/11/2026 qui tornava «riservato»: fuori dal perimetro lo stesso, ma
+        # `count` i riservati li tace di proposito, e così un DB solo in scrittura SPARIVA
+        # dai non contati; e la scheda lo mostrava come riservato senza che nessuno l'avesse
+        # dichiarato. «Illeggibile» è la stessa chiusura, detta com'è (come il ramo qui sotto).
+        return ricordo[1] if ricordo is not None else RUOLO_ILLEGGIBILE
     try:
         ruolo = fts.meta_value_conn(conn, "ruolo") or RUOLO_NON_DICHIARATO
     except sqlite3.DatabaseError:
