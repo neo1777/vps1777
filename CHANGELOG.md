@@ -18,6 +18,21 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   tenuto da un oggetto solo; sotto 10 (QUA-04, restano 8 funzioni). L'uscita è identica riga per riga a
   quella di prima, e nove casi sabotati apposta la fanno diventare rossa esattamente come prima.
 
+### Corretto
+- **Caricare un file con `curl` e un link monouso non funzionava**, e sprecava il link. Trovato alla prima
+  prova su una installazione vera: `curl -T file '<url>'`, com'era scritto nei documenti e nella risposta
+  dello strumento, non manda il nome del file; arrivava come «file», NotebookLM (che riconosce un file dalla
+  sua estensione) lo rifiutava, e il link era già speso. Dalla pagina nel browser funzionava. Ora: con la
+  barra in fondo (`curl -T file '<url>/'`) curl aggiunge il nome al percorso e il gateway lo legge da lì; una
+  richiesta senza un nome con l'estensione è rifiutata **prima** di consumare il link, e dice come fare; se
+  NotebookLM non accetta il tipo di file, chi carica lo legge detto così. Documenti e testo dello strumento
+  corretti.
+
+### Sicurezza
+- Il gettone di un link di caricamento passava dal gateway a nb1777-mcp nella query, e l'access-log di quel
+  servizio scrive l'indirizzo intero: dopo un rifiuto che non consuma il link, nel log restava un gettone
+  ancora buono per qualche minuto. Ora viaggia in un'intestazione. (Nel log del gateway era già mascherato.)
+
 ## [0.98.33] — 2026-11-29
 
 ### Corretto

@@ -270,11 +270,34 @@ def test_nel_log_un_errore_sta_su_una_riga():
     assert len(server._su_una_riga(RuntimeError("x" * 900))) == 400
 
 
-def test_un_nome_che_non_si_puo_usare_diventa_file(servizio):
+def test_senza_un_nome_con_l_estensione_si_rifiuta_prima_e_il_link_resta(servizio):
+    """Provato sul vero il 30/11/2026: `curl -T file '<url>'` non manda il nome, il gateway metteva
+    «file», NotebookLM lo rifiutava («tipo non supportato») e il link era già speso."""
     visti, _ = servizio
-    r = _carica(_richiesta(caricamenti.apri("nb-1", ""), "...", b"x"))
-    assert r.status_code == 200 and json.loads(r.body)["nome"] == "file"
-    assert visti[0][2] == "file"
+    t = caricamenti.apri("nb-1", "")
+    for nome in ("file", "...", ".nascosto", ""):
+        r = _carica(_richiesta(t, nome, b"x"))
+        assert r.status_code == 400 and json.loads(r.body)["error"] == "nome_senza_tipo", nome
+    assert visti == []
+    assert _carica(_richiesta(t, "appunti.txt", b"x")).status_code == 200, "il link era rimasto buono"
+
+
+def test_il_gettone_arriva_dall_intestazione(servizio):
+    """Il gateway lo manda così dalla 0.98.34: nella query finiva nell'access-log."""
+    t = caricamenti.apri("nb-1", "")
+    richiesta = _richiesta("", "a.txt", b"x")
+    richiesta.scope["headers"] = [*richiesta.scope["headers"], (b"x-carica-gettone", t.encode())]
+    assert _carica(richiesta).status_code == 200
+    assert isinstance(caricamenti.consuma(t), str)
+
+
+def test_un_tipo_che_notebooklm_non_prende_si_dice_cosi(servizio, monkeypatch):
+    def rifiuta(nb, path, *, title=None, **k):
+        raise core.NLMError("nlm exit 1: Error: Could not add file source: Unsupported file type: Supported types: .pdf")
+    monkeypatch.setattr(core, "source_add_file", rifiuta)
+    r = _carica(_richiesta(caricamenti.apri("nb-1", ""), "a.xyz", b"x"))
+    assert r.status_code == 502 and json.loads(r.body)["reason"] == server.MOTIVO_CARICA_TIPO
+    assert "Supported types" not in r.body.decode()
 
 
 def test_la_fonte_si_aggiunge_col_lucchetto_del_notebook(servizio, monkeypatch):
