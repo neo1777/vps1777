@@ -17,6 +17,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 - `autoprova` di `tools/gate-locale.py` (il gate sa dire di no?) spezzata nelle sue tre parti, con l'esito
   tenuto da un oggetto solo; sotto 10 (QUA-04, restano 8 funzioni). L'uscita è identica riga per riga a
   quella di prima, e nove casi sabotati apposta la fanno diventare rossa esattamente come prima.
+- `main` di `tools/collaudo-quadratura.py` (un ingest dell'archivio chiude a zero?) spezzata in leggere,
+  mostrare e verdetto; sotto 10 (QUA-04, restano 7 funzioni). Banco vecchio/nuovo su 703 combinazioni di
+  archivio e argomenti: stessa uscita e stesso esito. Lo strumento non aveva una prova: ora ne ha sei, sui
+  suoi tre verdetti.
+- Tre valori finti nelle prove (due chiavi e un gettone d'esempio) sono composti per concatenazione come gli
+  altri: uno scanner esterno ne scambiava uno per una chiave vera.
 
 ### Corretto
 - **Caricare un file con `curl` e un link monouso non funzionava**, e sprecava il link. Trovato alla prima

@@ -59,7 +59,7 @@ def _forma_valida(valore: str, regex: str) -> bool:
 
 
 @pytest.mark.parametrize("valore,regex", [
-    ("tskey-auth-abc123-DEF", "RE_TS_KEY"),
+    ("tskey-" + "auth-" + "abc123-DEF", "RE_TS_KEY"),
     (TOKEN_FINTO, "RE_TG_TOKEN"),
     ("https://vps.example.invalid", "RE_URL_HTTPS"),
     ("https://vps.example.invalid:8443/base/", "RE_URL_HTTPS"),

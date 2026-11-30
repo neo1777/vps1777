@@ -102,25 +102,9 @@ import sys
 from pathlib import Path
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(description="Quadratura di un ingest archive1777")
-    ap.add_argument("db", type=Path, help="il .db da collaudare")
-    ap.add_argument("--sorgente", type=int, required=True,
-                    help="righe TOTALI del corpus dato in pasto (contate alla fonte)")
-    ap.add_argument("--ingest-n", type=int, default=None,
-                    help="il numero che l'ingest ha STAMPATO (righe lette non scartate). "
-                         "Senza questo la quadratura non è ricostruibile: vedi il docstring.")
-    ap.add_argument("--ingest-skipped", type=int, default=None,
-                    help="gli scarti EMESSI dall'ingest (pre-dedup). Diverso da "
-                         "COUNT(skipped), che è post-dedup: le lapidi deduplicano con "
-                         "INSERT OR IGNORE. Senza, la quadratura piena non è calcolabile.")
-    a = ap.parse_args()
-
-    if not a.db.exists():
-        print(f"✗ non trovo {a.db}")
-        return 2
-
-    conn = sqlite3.connect(f"file:{a.db}?mode=ro", uri=True)  # sola lettura: non tocco i dati
+def _leggi(db: Path) -> tuple | None:
+    """Dal DB, in sola lettura: messaggi, scarti per motivo, stati. None (e lo dice) se manca il libro-mastro."""
+    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)  # sola lettura: non tocco i dati
     try:
         msgs = conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
         try:
@@ -130,14 +114,14 @@ def main() -> int:
             print("✗ questo DB non ha la tabella `skipped`: è stato costruito prima del")
             print("  libro-mastro (D3/#56). La quadratura non è calcolabile — gli scarti")
             print("  di quell'ingest non esistono da nessuna parte. Ri-ingerisci.")
-            return 2
+            return None
         skip_tot = sum(c for _, c in buckets)
     finally:
         conn.close()
 
     # Gli STATI (memory:*, account:user) non sono eventi: niente `ts`, e vengono
     # riscritti. Vanno contati a parte o produrranno "perdite" fantasma.
-    conn = sqlite3.connect(f"file:{a.db}?mode=ro", uri=True)
+    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
     try:
         stati = conn.execute(
             "SELECT COUNT(*) FROM messages WHERE project LIKE 'memory:%'"
@@ -148,7 +132,12 @@ def main() -> int:
         stati = senza_ts = None
     finally:
         conn.close()
+    return msgs, buckets, skip_tot, stati, senza_ts
 
+
+def _stampa_cio_che_c_e(a: argparse.Namespace, msgs: int, buckets: list, skip_tot: int,
+                        stati: int | None, senza_ts: int | None) -> None:
+    """Ciò che il DB contiene, prima di ogni conto: righe, stati, scarti per motivo."""
     print(f"\n  db            : {a.db}")
     print(f"  sorgente      : {a.sorgente} righe (dichiarate)")
     print(f"  messages      : {msgs}  (DISTINTI, post-dedup)")
@@ -166,6 +155,9 @@ def main() -> int:
     for reason, c in buckets:
         print(f"    {reason:18s} {c}")
 
+
+def _verdetto(a: argparse.Namespace, msgs: int, skip_tot: int) -> int:
+    """La quadratura: 0 se chiude a zero, 1 se non chiude o se manca un numero per calcolarla."""
     if a.ingest_n is None:
         print("\n  ⚠ QUADRATURA NON CALCOLABILE: manca --ingest-n (il numero stampato dall'ingest).")
         print("    Dal solo DB non si distingue un DOPPIONE COLLASSATO da un MESSAGGIO PERSO:")
@@ -234,6 +226,32 @@ def main() -> int:
     print("    bug, ma perché una delle due parti non dichiara cosa lascia fuori.")
     print("    → In quel caso il residuo non è una misura: è il buco del metro.")
     return 1
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Quadratura di un ingest archive1777")
+    ap.add_argument("db", type=Path, help="il .db da collaudare")
+    ap.add_argument("--sorgente", type=int, required=True,
+                    help="righe TOTALI del corpus dato in pasto (contate alla fonte)")
+    ap.add_argument("--ingest-n", type=int, default=None,
+                    help="il numero che l'ingest ha STAMPATO (righe lette non scartate). "
+                         "Senza questo la quadratura non è ricostruibile: vedi il docstring.")
+    ap.add_argument("--ingest-skipped", type=int, default=None,
+                    help="gli scarti EMESSI dall'ingest (pre-dedup). Diverso da "
+                         "COUNT(skipped), che è post-dedup: le lapidi deduplicano con "
+                         "INSERT OR IGNORE. Senza, la quadratura piena non è calcolabile.")
+    a = ap.parse_args()
+
+    if not a.db.exists():
+        print(f"✗ non trovo {a.db}")
+        return 2
+
+    letto = _leggi(a.db)
+    if letto is None:
+        return 2
+    msgs, buckets, skip_tot, stati, senza_ts = letto
+    _stampa_cio_che_c_e(a, msgs, buckets, skip_tot, stati, senza_ts)
+    return _verdetto(a, msgs, skip_tot)
 
 
 if __name__ == "__main__":
