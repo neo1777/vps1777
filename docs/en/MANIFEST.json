@@ -3,8 +3,8 @@
   "traduzioni": {
     "README.md": {
       "sorgente": "README.it.md",
-      "sorgente_sha256": "d4d886d65c1e4d0d4b54ffd2c4fc18e9c4039b626cbcf65c4b7df940e76afd58",
-      "traduzione_sha256": "a86e9a91772433915d87372864c63b28cab3f5e5169580232b981e1463a02953"
+      "sorgente_sha256": "2c93cc5424b8dca34ace3470a5119117f69ab2f8a3d26fed116ea9155d83fdd0",
+      "traduzione_sha256": "65ef26e7c58b925b883ce4983041873a7758bd10dc873ae9a8dae414377ae07f"
     },
     "CONTRIBUTING.md": {
       "sorgente": "CONTRIBUTING.it.md",
@@ -18,8 +18,8 @@
     },
     "docs/en/ARCHIVE.md": {
       "sorgente": "docs/ARCHIVE.md",
-      "sorgente_sha256": "70125ad1ba7b9eb55a2984d2d8fa440d041affc766ac657e179a39d6ddcfeb6d",
-      "traduzione_sha256": "aa9a7f9d574b15b82db1355dd18cc7d73d2e8b4011cbf319b34b31ad5d04d21d"
+      "sorgente_sha256": "31f38f2bee6a20e78098cd4cba31efa982d34795f226bca0aa0fd68d589f9768",
+      "traduzione_sha256": "50cdc35ddd1533560e89e42381b350c45f60a43ef2a3319dc52741c6a9f6b905"
     },
     "docs/en/INSTALL.md": {
       "sorgente": "docs/INSTALL.md",

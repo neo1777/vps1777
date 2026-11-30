@@ -4,6 +4,18 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- Archivio: i NOMI dei database caricati non escono più storpiati dal filtro dei telefoni. Visto dal vivo
+  il 30/11: due archivi col nome che finisce in «quattro cifre, trattino, data» uscivano da
+  `list_databases` e da `senza_indice` come «…-[telefono redatto]», e non si potevano più richiamare.
+  L'esenzione è stretta: solo i nomi che il solo pattern dei telefoni cambia per via di una data
+  `AAAAMMGG`, solo dove compaiono interi fra due confini; il testo attorno resta redatto, un valore
+  dell'anagrafica dentro il nome vince, e un archivio chiamato come un'email, un numero o un token
+  resta mascherato.
+- Archivio: `count` dice il PERCHÉ di ogni database fuori dal perimetro non contato
+  (`anche_fuori_perche`: il tempo finito e come rilanciare, non si legge, in scrittura, ruolo
+  illeggibile). Prima c'era il nome e basta.
+
 ### Cambiato
 - Dipendenze: `notebooklm-mcp-cli` 0.16.6 → 0.16.9 in tutti i punti dove la versione è scritta (pin, lock,
   messaggi, documenti); `httpx` 0.28.1 → 0.29.0 in gateway, archive-mcp e nb1777-mcp. Il bot resta a httpx

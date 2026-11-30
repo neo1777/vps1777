@@ -137,7 +137,8 @@ def _tool_con_redazione(*args: Any, **kw: Any) -> Any:
                 # nell'unico momento in cui qualcosa non va.
                 log.warning("valori anagrafici non disponibili (%s): restano i pattern", exc)
                 noti = set()
-            return redazione.maschera(risultato, noti)
+            # i nomi dei DB caricati non si storpiano: servono per richiamare (redazione.py)
+            return redazione.maschera(risultato, noti, frozenset(db.available_dbs()))
         return decoratore(_fuori_dal_loop(avvolta))
     return applica
 
@@ -305,7 +306,9 @@ def count(query: str, db_name: str = "", raw: bool = False, since: str = "",
     è «0 ovunque»: guardalo prima di dire «non c'è».
     ⏱ Budget di 40 s (il proxy chiude a 60): i DB non contati vanno in `saltati` (ramo
     «budget», col db_name per rilanciare) e il risultato porta `parziale: true`;
-    `anche_fuori_non_contati` = i DB fuori dal perimetro non contati."""
+    `anche_fuori_non_contati` = i DB fuori dal perimetro non contati, e
+    `anche_fuori_perche` ({db: motivo}) dice di ognuno il perché (tempo finito: rilancia
+    con quel db_name; non si legge; ruolo illeggibile)."""
     return db.count(query, db_name, raw=raw, since=since, until=until, project=project,
                     speaker=speaker, voice=voice, campi=campi, ruoli=ruoli)
 
