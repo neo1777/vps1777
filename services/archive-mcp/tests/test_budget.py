@@ -316,3 +316,29 @@ def test_un_db_dal_ruolo_illeggibile_dice_perche_non_e_stato_contato(db, monkeyp
 def test_se_tutti_i_fuori_sono_contati_il_perche_non_compare(db):
     r = db.count("memoria")
     assert "anche_fuori_non_contati" not in r and "anche_fuori_perche" not in r
+
+
+def test_un_db_in_scrittura_mai_letto_prima_e_illeggibile_non_riservato(db, monkeypatch):
+    """Rilievo A12 della rilettura del 28/11/2026. In scrittura e mai letto: il ruolo non si sa.
+    Tornava «riservato», e count i riservati li tace: quel DB spariva dai non contati."""
+    vero = db._open
+
+    def apri(name):
+        if name == "d":
+            raise db.ArchivioSporco("d")
+        return vero(name)
+    monkeypatch.setattr(db, "_open", apri)
+    db._RUOLO_MEMO.clear()
+    assert db._ruolo("d") == db.RUOLO_ILLEGGIBILE
+    assert "d" not in db._RUOLO_MEMO, "un ruolo non letto non si ricorda: al prossimo giro si rilegge"
+    r = db.count("memoria")
+    assert "d" not in r["per_db"] and "d" not in r["anche_fuori"]      # resta fuori dal perimetro
+    assert r["anche_fuori_perche"] == {"d": db._FUORI_RUOLO_ILLEGGIBILE}   # ma lo si DICE
+    assert "d" not in {x["db"] for x in db.search("memoria")}
+
+
+def test_un_db_in_scrittura_gia_letto_tiene_il_ruolo_che_aveva(db, monkeypatch):
+    assert db._ruolo("d") == "riscontro"                 # letto una volta, a DB sano
+    vero = db._open
+    monkeypatch.setattr(db, "_open", lambda n: (_ for _ in ()).throw(db.ArchivioSporco(n)) if n == "d" else vero(n))
+    assert db._ruolo("d") == "riscontro"

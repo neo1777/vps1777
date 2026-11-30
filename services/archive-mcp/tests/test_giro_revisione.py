@@ -156,7 +156,10 @@ def test_un_db_mai_letto_e_in_scrittura_non_entra_nel_perimetro_di_default(db):
     # fail-closed: se il ruolo non si è mai potuto leggere, il DB non si cerca «per caso»
     modulo, cartella = db
     _in_scrittura(cartella, "a")
-    assert modulo._ruolo("a") == "riservato"
+    # dal 30/11/2026 il ruolo è «illeggibile» (prima «riservato»): stessa chiusura, ma count lo
+    # dichiara fra i non contati invece di tacerlo come fa coi riservati veri
+    assert modulo._ruolo("a") == modulo.RUOLO_ILLEGGIBILE
+    assert modulo.RUOLO_ILLEGGIBILE not in modulo.RUOLI_DI_DEFAULT
     assert [r["db"] for r in modulo.search("memoria")] == ["b"]
 
 
