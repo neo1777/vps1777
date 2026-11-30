@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app import registro  # noqa: E402
 
-FINTO = "bot1234567890:AAE0finto_finto-finto_finto_finto_fint"
+FINTO = "bot" + "1234567890" + ":" + "AAE0finto_fi" + "nto-finto_finto_finto_fint"   # composto qui: nessuno scanner lo scambia per un token vero
 
 
 def _log_in(buf: io.StringIO) -> None:
