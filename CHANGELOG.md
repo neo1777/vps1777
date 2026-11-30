@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.36] — 2026-11-30
+
 ### Corretto
 - Archivio: i NOMI dei database caricati non escono più storpiati dal filtro dei telefoni. Visto dal vivo
   il 30/11: due archivi col nome che finisce in «quattro cifre, trattino, data» uscivano da
