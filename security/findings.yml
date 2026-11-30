@@ -2888,7 +2888,7 @@ findings:
       - file: services/archive-mcp/app/server.py
         contains:
           - "mcp.tool = _tool_con_redazione"
-          - "redazione.maschera(risultato, noti)"
+          - "redazione.maschera(risultato, noti, frozenset(db.available_dbs()))"
       - file: services/archive-mcp/app/db.py
         contains:
           - "def valori_anagrafici("
