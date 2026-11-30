@@ -2,7 +2,7 @@
 
 `source_upload_link` (nb1777) apre un link valido 15 minuti e una volta sola. In GET qui
 c'è una pagina minima per scegliere il file; in PUT o POST il corpo è il file grezzo
-(`curl -T file URL`) e passa in streaming a nb1777-mcp, che consuma il gettone, scrive il
+(`curl -T file URL/`) e passa in streaming a nb1777-mcp, che consuma il gettone, scrive il
 file con un tetto, lo aggiunge come fonte e lo cancella. Il gateway non verifica niente
 (non ha il registro dei gettoni): limita il ritmo per IP, passa, scrive l'audit.
 """
@@ -74,7 +74,9 @@ async def carica(request: Request) -> Response:
         return JSONResponse({"error": "rate_limited", "reason": "troppe richieste: riprova fra "
                              "qualche minuto"}, status_code=429, headers=_INTESTAZIONI)
     # il nome lo sceglie chi carica: 255 caratteri bastano a qualunque file vero
-    nome = unquote(request.query_params.get("nome") or request.headers.get("x-nome-file")
+    # dal percorso (`curl -T file '<url>/'` ce lo mette da sé), dalla query (la pagina), dall'intestazione
+    nome = unquote(request.path_params.get("nome") or request.query_params.get("nome")
+                   or request.headers.get("x-nome-file")
                    or "file")[:255]
     try:
         r = await nlm_client.carica(gettone, nome, request.stream(),
