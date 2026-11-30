@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.35] — 2026-11-30
+
 ### Cambiato
 - `step_reboot` dell'installer grafico (riavviare la VPS e vedere che torna) spezzata: aspettare il ritorno e
   Tailscale a regime hanno la loro funzione; sotto 10 (QUA-04, restano 6 funzioni). Banco vecchio/nuovo su
