@@ -19,8 +19,6 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   documenti e provato, ma la descrizione che legge il modello diceva «ogni DB» accanto a «il riservato si
   interroga solo nominandolo», e si poteva leggere al contrario. Ora lo dice, e il suggerimento per
   riaprire fotografie e riscontri non passa più da «tutti».
-
-### Corretto
 - Gateway, tetto sul body: un solo inizio di risposta verso il client. Se un'app aveva già iniziato a
   rispondere e poi il corpo passava il tetto, il 413 usciva lo stesso, come secondo inizio di risposta
   (un errore di protocollo). Ora in quel caso la lettura si ferma col `disconnect` e il 413 non si manda;
