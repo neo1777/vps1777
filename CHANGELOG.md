@@ -5,6 +5,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Cambiato
+- `step_reboot` dell'installer grafico (riavviare la VPS e vedere che torna) spezzata: aspettare il ritorno e
+  Tailscale a regime hanno la loro funzione; sotto 10 (QUA-04, restano 6 funzioni). Banco vecchio/nuovo su
+  1.728 casi con una VPS simulata: stesse righe, stesse chiamate, stesso risultato. Il passo non aveva una
+  prova: ora ne ha sette, che vedono tutte e undici le mutazioni piantate.
 - `md_minimo` (il changelog reso in HTML sicuro nel pannello) spezzata: la resa di una riga e lo stato della
   lettura hanno il loro posto; sotto 10 (QUA-04, restano 10 funzioni). Banco vecchio/nuovo su 30.000 testi
   generati: stesso HTML, e in nessuna uscita un tag che non sia fra gli ammessi. Cinque prove nuove (un link

@@ -1349,16 +1349,8 @@ rm -f secrets/ts_authkey.txt
             yield line
         yield "✓ Porta 8080 chiusa — raggiungibile solo via HTTPS"
 
-    def step_reboot(self, ingress: str) -> Iterator[str]:
-        production = getattr(self, "production", False)
-        yield "── Riavvio la VPS (test auto-start)…"
-        try:
-            self._run_capture("nohup reboot >/dev/null 2>&1 &")
-        except Exception:  # noqa: BLE001 — il riavvio chiude la connessione sotto i piedi: è atteso
-            pass
-        self.close()
-        time.sleep(8)
-        yield "  attendo che la VPS torni online…"
+    def _reboot_attendi_il_ritorno(self) -> Iterator[str]:
+        """Riprova a collegarsi finché la VPS risponde; se non torna, lo dice per nome."""
         back = False
         for _ in range(30):
             time.sleep(5)
@@ -1377,40 +1369,56 @@ rm -f secrets/ts_authkey.txt
                 "L'installazione è arrivata fino in fondo, ma NON ho potuto verificare che lo "
                 "stack riparta da solo: guarda la macchina dal pannello del fornitore e, quando "
                 "risponde, apri l'URL pubblico.")
+
+    def _reboot_tailscale_a_regime(self, ingress: str, production: bool) -> Iterator[str]:
+        """Dopo il riavvio, con Tailscale: l'URL se manca ancora, poi l'HTTPS pubblico."""
+        # host-mode: tailscaled (systemd) riparte da solo col serve/funnel
+        # persistito. Ri-derivo l'URL se manca e verifico l'HTTPS a regime.
+        if not self.result.get("URL", "").endswith(".ts.net"):
+            yield "── Ricavo l'URL Tailscale a regime…"
+            for _ in range(18):  # 90s
+                time.sleep(5)
+                u = self._ts_node_url()
+                if u.endswith(".ts.net"):
+                    self.result["URL"] = u
+                    self._scrivi_public_base(ingress, u, onboarding=not production)
+                    yield f"✓ URL pubblico: {u}"
+                    break
+                yield "  ."
+        url = self.result.get("URL", "")
+        if url.endswith(".ts.net"):
+            self._warm_ts_cert(url)
+            yield "── Verifico HTTPS pubblico…"
+            time.sleep(8)
+            # dall'host: curl verso il proprio Funnel (TLS pubblico)
+            health = self._run_capture(
+                f"curl -fsS -m 12 {shlex.quote(url)}/health 2>/dev/null || true"
+            ).lower()
+            if '"ok"' in health or "service" in health:
+                yield f"✓ HTTPS pubblico risponde: {url}/health"
+                self.result["HTTPS_OK"] = "1"
+            else:
+                yield "! HTTPS non ancora confermato (cert/propagazione, 1-2 min). Riprova dal browser: " + url + "/health"
+
+    def step_reboot(self, ingress: str) -> Iterator[str]:
+        production = getattr(self, "production", False)
+        yield "── Riavvio la VPS (test auto-start)…"
+        try:
+            self._run_capture("nohup reboot >/dev/null 2>&1 &")
+        except Exception:  # noqa: BLE001 — il riavvio chiude la connessione sotto i piedi: è atteso
+            pass
+        self.close()
+        time.sleep(8)
+        yield "  attendo che la VPS torni online…"
+        yield from self._reboot_attendi_il_ritorno()
         yield "✓ VPS tornata online, attendo i container…"
         time.sleep(20)
         cmd = self._compose_cmd(ingress, onboarding=not production)
         ps = self._run_capture(self._sudo(f"cd {REMOTE_DIR} && {cmd} ps"))
         for line in ps.splitlines():
             yield line
-        # host-mode: tailscaled (systemd) riparte da solo col serve/funnel
-        # persistito. Ri-derivo l'URL se manca e verifico l'HTTPS a regime.
         if ingress == "tailscale":
-            if not self.result.get("URL", "").endswith(".ts.net"):
-                yield "── Ricavo l'URL Tailscale a regime…"
-                for _ in range(18):  # 90s
-                    time.sleep(5)
-                    u = self._ts_node_url()
-                    if u.endswith(".ts.net"):
-                        self.result["URL"] = u
-                        self._scrivi_public_base(ingress, u, onboarding=not production)
-                        yield f"✓ URL pubblico: {u}"
-                        break
-                    yield "  ."
-            url = self.result.get("URL", "")
-            if url.endswith(".ts.net"):
-                self._warm_ts_cert(url)
-                yield "── Verifico HTTPS pubblico…"
-                time.sleep(8)
-                # dall'host: curl verso il proprio Funnel (TLS pubblico)
-                health = self._run_capture(
-                    f"curl -fsS -m 12 {shlex.quote(url)}/health 2>/dev/null || true"
-                ).lower()
-                if '"ok"' in health or "service" in health:
-                    yield f"✓ HTTPS pubblico risponde: {url}/health"
-                    self.result["HTTPS_OK"] = "1"
-                else:
-                    yield "! HTTPS non ancora confermato (cert/propagazione, 1-2 min). Riprova dal browser: " + url + "/health"
+            yield from self._reboot_tailscale_a_regime(ingress, production)
 
     def collect_result(self) -> Iterator[str]:
         sec = self._run_capture(self._sudo(f"cat {REMOTE_DIR}/secrets/gateway_secret.txt")).strip()
