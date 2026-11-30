@@ -17,10 +17,6 @@
   "tools/vps1777.py::health_gate": {
    "complessita": 13,
    "stato": "da-esaminare"
-  },
-  "security/check_no_leaks.py::righe_password_nuda": {
-   "complessita": 11,
-   "stato": "da-esaminare"
   }
  }
 }

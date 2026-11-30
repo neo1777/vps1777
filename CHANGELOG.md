@@ -24,6 +24,20 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   15.000 casi: stesse righe nello stesso ordine. Sei prove nuove (un database che non si legge viene annotato,
   la connessione si chiude sempre, il limite è globale, i doppioni si tolgono solo fra database): le prove di
   prima vedevano sei mutazioni su quattordici, ora tredici (l'ultima non cambia il comportamento).
+- `righe_password_nuda` del gate anti-leak (la regola che riconosce una password dalla sola forma) spezzata
+  davvero, non solo per il conto: ciò che è troppo debole, ciò che ha l'aspetto di un'altra cosa e ciò che ha
+  la forma di una password sono tre domande separate, e le esclusioni sono una tabella con un nome per riga
+  (QUA-04, sotto 10). Tolto un controllo che un altro copriva per costruzione (`://`, già preso da `/`).
+  Banco vecchio/nuovo su tutti i file del repo e 60.000 righe generate: nessuna differenza. Ventitré prove
+  nuove, una per riga della tabella e per soglia: le prove di prima vedevano una mutazione su ventitré, ora
+  venti su ventidue (le due che restano sono dichiarate nella tabella: non si è trovato un valore che solo
+  loro salvano).
+
+### Corretto
+- Gate anti-leak: un valore già redatto scritto come `[REDATTO:…]`, senza spazio dopo i due punti, era
+  segnalato come password, perché la quadra iniziale veniva tolta prima di cercare il marcatore. Ora il
+  marcatore in testa si guarda prima. Trovato misurando quali esclusioni della regola hanno un caso che le
+  distingue. Una prova.
 
 ## [0.98.34] — 2026-11-30
 
