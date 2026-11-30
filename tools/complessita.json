@@ -17,10 +17,6 @@
   "tools/vps1777.py::health_gate": {
    "complessita": 13,
    "stato": "da-esaminare"
-  },
-  "services/archive-mcp/app/db.py::search": {
-   "complessita": 12,
-   "stato": "da-esaminare"
   }
  }
 }

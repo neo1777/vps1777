@@ -19,6 +19,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   per chiave. Tre prove nuove (di una riga escono solo i campi previsti, ciò che la ricerca non ha guardato
   viene riportato, uno zero dice che non prova un'assenza): con loro le tredici mutazioni piantate sono tutte
   viste, prima dieci.
+- `search` dell'archivio spezzata: la ricerca in un database, l'ordine fra database e i doppioni hanno la loro
+  funzione; sotto 10 (QUA-04, restano 3 funzioni, tutte di codice di sicurezza). Banco vecchio/nuovo su
+  15.000 casi: stesse righe nello stesso ordine. Sei prove nuove (un database che non si legge viene annotato,
+  la connessione si chiude sempre, il limite è globale, i doppioni si tolgono solo fra database): le prove di
+  prima vedevano sei mutazioni su quattordici, ora tredici (l'ultima non cambia il comportamento).
 - `righe_password_nuda` del gate anti-leak (la regola che riconosce una password dalla sola forma) spezzata
   davvero, non solo per il conto: ciò che è troppo debole, ciò che ha l'aspetto di un'altra cosa e ciò che ha
   la forma di una password sono tre domande separate, e le esclusioni sono una tabella con un nome per riga
