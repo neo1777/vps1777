@@ -1240,6 +1240,53 @@ def _snippet_dal_pezzo(righe: list[dict[str, Any]], connessioni: dict[str, sqlit
             r["pezzo"] = k
 
 
+def _conta_in_un_db(name: str, query: str, budget: _Budget, per_db: dict[str, int],
+                    warnings: list[str], saltati: list[dict[str, str]], *, raw: bool,
+                    **filtri: Any) -> None:
+    """Il conto di UN database del perimetro: il numero in `per_db`, oppure il perché in `saltati`."""
+    if budget.finito():
+        saltati.append(budget.saltato(name))
+        return
+    try:
+        conn = _open(name)
+    except KeyError:
+        saltati.append({"db": name, "ramo": "db", "motivo": "non più nel registro"})
+        return
+    except ArchivioSporco as exc:
+        _nota_sporco(name, exc, saltati)
+        return
+    try:
+        with budget.su(conn):
+            per_db[name] = fts.count_conn(conn, query, raw=raw, **filtri)
+            # canary: se un termine è collassato sul suo prefisso (`C++`→`C`), il
+            # numero appena letto è un falso positivo — dillo, non lasciarlo muto.
+            if not raw:
+                warnings.extend(
+                    f"[{name}] {w}" for w in fts.collapse_warnings_conn(conn, query))
+    except sqlite3.DatabaseError as exc:
+        per_db.pop(name, None)
+        if budget.finito():
+            saltati.append(budget.saltato(name))
+        else:
+            log.warning("DB %s schema error: %s", name, exc)
+            saltati.append({"db": name, "ramo": "fts", "motivo": str(exc)[:200]})
+    finally:
+        conn.close()
+
+
+def _aggiungi_anche_fuori(out: dict[str, Any], fuori: list[str], query: str, budget: _Budget, *,
+                          raw: bool, **filtri: Any) -> None:
+    """L'avviso di P1: i match nei DB fuori dal perimetro, e quelli che non si sono potuti contare."""
+    # un DB dal ruolo illeggibile non si conta (potrebbe essere riservato): si dichiara
+    illeggibili = [n for n in fuori if _ruolo(n) == RUOLO_ILLEGGIBILE]
+    out["anche_fuori"], non_contati = _conta_fuori(
+        [n for n in fuori if _ruolo(n) not in ("riservato", RUOLO_ILLEGGIBILE)], query, budget,
+        raw=raw, **filtri)
+    non_contati = list(non_contati) + illeggibili
+    if non_contati:
+        out["anche_fuori_non_contati"] = non_contati
+
+
 @_serializzata
 def count(query: str, db: str = "", *, raw: bool = False, since: str = "",
           until: str = "", project: str = "", speaker: str = "",
@@ -1259,48 +1306,13 @@ def count(query: str, db: str = "", *, raw: bool = False, since: str = "",
     saltati: list[dict[str, str]] = []
     dentro, fuori = _perimetro(db, ruoli)
     budget = _Budget(BUDGET_S)
+    filtri = {"since": since, "until": until, "project": project, "speaker": speaker,
+              "voice": voice, "campi": campi}
     for name in dentro:
-        if budget.finito():
-            saltati.append(budget.saltato(name))
-            continue
-        try:
-            conn = _open(name)
-        except KeyError:
-            saltati.append({"db": name, "ramo": "db", "motivo": "non più nel registro"})
-            continue
-        except ArchivioSporco as exc:
-            _nota_sporco(name, exc, saltati)
-            continue
-        try:
-            with budget.su(conn):
-                per_db[name] = fts.count_conn(
-                    conn, query, raw=raw, since=since, until=until, project=project,
-                    speaker=speaker, voice=voice, campi=campi)
-                # canary: se un termine è collassato sul suo prefisso (`C++`→`C`), il
-                # numero appena letto è un falso positivo — dillo, non lasciarlo muto.
-                if not raw:
-                    warnings.extend(
-                        f"[{name}] {w}" for w in fts.collapse_warnings_conn(conn, query))
-        except sqlite3.DatabaseError as exc:
-            per_db.pop(name, None)
-            if budget.finito():
-                saltati.append(budget.saltato(name))
-            else:
-                log.warning("DB %s schema error: %s", name, exc)
-                saltati.append({"db": name, "ramo": "fts", "motivo": str(exc)[:200]})
-        finally:
-            conn.close()
+        _conta_in_un_db(name, query, budget, per_db, warnings, saltati, raw=raw, **filtri)
     out: dict[str, Any] = {"total": sum(per_db.values()), "per_db": per_db}
     if fuori and not str(ruoli or "").strip():
-        # un DB dal ruolo illeggibile non si conta (potrebbe essere riservato): si dichiara
-        illeggibili = [n for n in fuori if _ruolo(n) == RUOLO_ILLEGGIBILE]
-        out["anche_fuori"], non_contati = _conta_fuori(
-            [n for n in fuori if _ruolo(n) not in ("riservato", RUOLO_ILLEGGIBILE)], query, budget,
-            raw=raw, since=since, until=until, project=project, speaker=speaker, voice=voice,
-            campi=campi)
-        non_contati = list(non_contati) + illeggibili
-        if non_contati:
-            out["anche_fuori_non_contati"] = non_contati
+        _aggiungi_anche_fuori(out, fuori, query, budget, raw=raw, **filtri)
     if warnings:
         out["warnings"] = warnings
     if saltati:
