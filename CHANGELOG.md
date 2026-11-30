@@ -9,6 +9,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   Tailscale a regime hanno la loro funzione; sotto 10 (QUA-04, restano 6 funzioni). Banco vecchio/nuovo su
   1.728 casi con una VPS simulata: stesse righe, stesse chiamate, stesso risultato. Il passo non aveva una
   prova: ora ne ha sette, che vedono tutte e undici le mutazioni piantate.
+- `count` dell'archivio spezzata: il conto di un database e l'avviso «anche fuori» hanno la loro funzione;
+  sotto 10 (QUA-04, restano 5 funzioni). Banco vecchio/nuovo su 6.912 casi coi pezzi sotto sostituiti: stessa
+  risposta e stesse chiamate. Sei prove nuove (un database sparito dal registro si dichiara, la connessione si
+  chiude sempre, un numero letto prima di un errore non resta nel totale): le prove di prima vedevano sette
+  mutazioni su tredici, ora tutte.
 
 ## [0.98.34] — 2026-11-30
 
