@@ -12,6 +12,13 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   verdetto, stesse chiamate nello stesso ordine, stessi avvisi. Il gate aveva tre prove sull'aggancio di
   collaudo e due che ne leggevano il sorgente: ora ne ha ventisei che lo eseguono, e vedono 33 mutazioni su
   34 (la trentaquattresima non cambia il comportamento).
+- Il tetto sul body del gateway (`BodyCapASGI`) spezzato: «il client dichiara più del tetto?» è una funzione
+  (`dichiara_piu_del_tetto`), e lo stato di una richiesta (i byte contati, il 413 dato una volta sola) sta in
+  una classe invece che in un dizionario chiuso dentro `__call__`; sotto 10 (QUA-04, resta 1 funzione). Banco
+  vecchio/nuovo su 98.532 casi: stessa trascrizione, messaggio per messaggio. Sedici prove nuove sulle strade
+  che mancavano (il tetto dichiarato giusto al limite, il primo `Content-Length` e non i successivi, un 413
+  solo anche se l'app continua a leggere, ciò che non è http): le prove che c'erano vedevano 8 mutazioni su
+  22, ora 28 su 28.
 
 ## [0.98.35] — 2026-11-30
 

@@ -93,6 +93,67 @@ def body_cap_for(path: str, *, default: int, upload: int) -> int:
     return default
 
 
+def dichiara_piu_del_tetto(headers, tetto: int) -> bool:
+    """True se il client DICHIARA, col suo `Content-Length`, più byte del tetto.
+
+    Difesa a costo zero PRIMA di leggere un byte: sulla parola del client si può
+    solo rifiutare, mai accettare. Conta il PRIMO `Content-Length` che si incontra;
+    assente o non numerico vale «non dichiara»: quel caso lo ferma il conteggio dei
+    byte veri (`_RichiestaContata`), non questa domanda."""
+    for k, v in headers or []:
+        if k.lower() == b"content-length":
+            try:
+                return int(v) > tetto
+            except ValueError:
+                return False
+    return False
+
+
+class _RichiestaContata:
+    """UNA richiesta sotto il tetto: conta i byte mentre arrivano e, se lo passano,
+    risponde 413 una volta sola. Tiene lo stato che prima stava in un dizionario
+    chiuso dentro `__call__` (i byte letti, se abbiamo già risposto noi)."""
+
+    def __init__(self, receive, send, tetto: int) -> None:
+        self._receive = receive
+        self._send = send
+        self.tetto = tetto
+        self.letti = 0
+        self.risposto = False
+
+    async def rispondi_413(self) -> None:
+        self.risposto = True
+        await self._send({
+            "type": "http.response.start",
+            "status": 413,
+            "headers": [(b"content-type", b"text/plain; charset=utf-8"),
+                        (b"connection", b"close")],
+        })
+        await self._send({"type": "http.response.body",
+                          "body": b"body oltre il tetto consentito\n"})
+
+    async def receive(self):
+        """Il `receive` che vede l'app: lo stesso messaggio, finché si sta sotto."""
+        msg = await self._receive()
+        if msg.get("type") == "http.request":
+            self.letti += len(msg.get("body", b"") or b"")
+            if self.letti > self.tetto:
+                if not self.risposto:
+                    await self.rispondi_413()
+                # all'app diciamo che il client se n'è andato: smette di
+                # leggere senza che noi si debba sollevare nulla.
+                return {"type": "http.disconnect"}
+        return msg
+
+    async def send(self, message) -> None:
+        """Il `send` che vede l'app. Se abbiamo già risposto 413, l'app non deve
+        poter iniziare la SUA risposta: un secondo `http.response.start` è un
+        errore di protocollo."""
+        if self.risposto:
+            return
+        await self._send(message)
+
+
 class BodyCapASGI:
     """Chiude con 413 chi manda più byte del tetto, contandoli MENTRE arrivano.
 
@@ -120,52 +181,12 @@ class BodyCapASGI:
 
         tetto = body_cap_for(scope.get("path", ""),
                              default=self.default_max, upload=self.upload_max)
-        stato = {"letti": 0, "risposto": False}
-
-        async def send_413() -> None:
-            stato["risposto"] = True
-            await send({
-                "type": "http.response.start",
-                "status": 413,
-                "headers": [(b"content-type", b"text/plain; charset=utf-8"),
-                            (b"connection", b"close")],
-            })
-            await send({"type": "http.response.body",
-                        "body": b"body oltre il tetto consentito\n"})
-
-        # Difesa a costo zero PRIMA di leggere un byte: se il client DICHIARA più
-        # del tetto, gli si crede — sulla sua parola si può solo rifiutare, mai
-        # accettare. Un Content-Length assente o mentito cade nel conteggio sotto.
-        for k, v in scope.get("headers") or []:
-            if k.lower() == b"content-length":
-                try:
-                    if int(v) > tetto:
-                        await send_413()
-                        return
-                except ValueError:
-                    break
-                break
-
-        async def receive_contando():
-            msg = await receive()
-            if msg.get("type") == "http.request":
-                stato["letti"] += len(msg.get("body", b"") or b"")
-                if stato["letti"] > tetto:
-                    if not stato["risposto"]:
-                        await send_413()
-                    # all'app diciamo che il client se n'è andato: smette di
-                    # leggere senza che noi si debba sollevare nulla.
-                    return {"type": "http.disconnect"}
-            return msg
-
-        async def send_filtrando(message):
-            # Se abbiamo già risposto 413, l'app non deve poter iniziare la SUA
-            # risposta: un secondo `http.response.start` è un errore di protocollo.
-            if stato["risposto"]:
-                return
-            await send(message)
-
-        await self.app(scope, receive_contando, send_filtrando)
+        richiesta = _RichiestaContata(receive, send, tetto)
+        # Un Content-Length assente o mentito cade nel conteggio dei byte veri.
+        if dichiara_piu_del_tetto(scope.get("headers"), tetto):
+            await richiesta.rispondi_413()
+            return
+        await self.app(scope, richiesta.receive, richiesta.send)
 
 
 class SecurityHeadersASGI:
