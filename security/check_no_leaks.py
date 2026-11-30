@@ -423,6 +423,9 @@ def _classi(s: str) -> int:
     return sum(bool(re.search(r, s)) for r in (r"[a-z]", r"[A-Z]", r"[0-9]", r"[^A-Za-z0-9]"))
 
 
+MARCATORE_REDATTO = "[REDATTO"
+
+
 def _troppo_debole_per_una_password(tok: str) -> bool:
     """Meno di dieci caratteri, o nessuna cifra: R4b non lo guarda nemmeno."""
     return len(tok) < 10 or not re.search(r"[0-9]", tok)
@@ -436,7 +439,7 @@ def _troppo_debole_per_una_password(tok: str) -> bool:
 # caso che solo loro salvano: la menzione e il nome di pacchetto. Restano, perché «non l'ho
 # trovato» non è «un'altra riga lo copre per costruzione».
 _ASPETTO_DI_ALTRO: tuple[tuple[str, Callable[[str], object]], ...] = (
-    ("un valore già redatto", lambda t: "[REDATTO" in t),
+    ("un valore già redatto", lambda t: MARCATORE_REDATTO in t),
     ("un indirizzo email", lambda t: "@" in t[1:] and "." in t.split("@", 1)[1]),
     ("un percorso o un URL", lambda t: "/" in t),
     ("una variabile", lambda t: VARIABILE.search(t)),
@@ -469,8 +472,13 @@ def righe_password_nuda(text: str) -> list[int]:
     entropia ≥3.0, lunghezza ≥10 e almeno una cifra. Nessuna parola-spia richiesta."""
     righe: list[int] = []
     for i, riga in enumerate(text.splitlines(), 1):
-        for tok in riga.split():
-            tok = tok.strip(INVOLUCRO)
+        for grezzo in riga.split():
+            # Il marcatore di redazione in TESTA si guarda prima di togliere l'involucro: la
+            # quadra è un involucro, e tolta quella la riga della tabella non lo riconosceva più
+            # (30/11/2026: «[REDATTO:…]» scritto senza spazio era segnalato come password).
+            if grezzo.startswith(MARCATORE_REDATTO):
+                continue
+            tok = grezzo.strip(INVOLUCRO)
             if _troppo_debole_per_una_password(tok) or _aspetto_di_altro(tok):
                 continue
             if _ha_la_forma_di_una_password(tok):

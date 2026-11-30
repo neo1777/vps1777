@@ -82,6 +82,14 @@ def test_un_valore_col_marcatore_di_redazione_in_mezzo_passa_e_senza_no():
     assert g.righe_password_nuda(_p("notax", "9a!Bcd7Qx", "zz")) == [1]
 
 
+def test_il_marcatore_di_redazione_in_testa_vale_anche_senza_spazio():
+    """Prima era segnalato: la quadra iniziale è un involucro, e tolta quella il marcatore non
+    si riconosceva più. Lo stesso valore senza marcatore resta segnalato."""
+    assert g.righe_password_nuda(_p("[REDATTO", ":9a!Bcd7Qx]")) == []
+    assert g.righe_password_nuda(_p("[", "9a!Bcd7Qx", "zz]")) == [1]
+    assert g.righe_password_nuda(_p("[redatto", ":9a!Bcd7Qx]")) == [1], "solo il marcatore scritto com'è"
+
+
 @pytest.mark.parametrize("perche,valore", [
     ("il simbolo raro sta solo agli estremi", _p("-461f~aT", "430T80%")),
     ("due sole classi di caratteri", _p("64#116@", "275~@!?38")),

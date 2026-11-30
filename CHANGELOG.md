@@ -28,6 +28,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   venti su ventidue (le due che restano sono dichiarate nella tabella: non si è trovato un valore che solo
   loro salvano).
 
+### Corretto
+- Gate anti-leak: un valore già redatto scritto come `[REDATTO:…]`, senza spazio dopo i due punti, era
+  segnalato come password, perché la quadra iniziale veniva tolta prima di cercare il marcatore. Ora il
+  marcatore in testa si guarda prima. Trovato misurando quali esclusioni della regola hanno un caso che le
+  distingue. Una prova.
+
 ## [0.98.34] — 2026-11-30
 
 ### Cambiato
