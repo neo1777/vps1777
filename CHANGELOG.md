@@ -4,6 +4,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Cambiato
+- `die()` della CLI è dichiarata come funzione che non ritorna (`NoReturn`): il controllo dei tipi ora sa
+  che dopo «se manca, esci» il valore c'è. Nove errori di tipo in meno in `tools/vps1777.py` (da 28 a 19;
+  QUA-03 da 131 a 122), e `_rollback_ripristina_i_file` torna a chiedere una versione precedente che c'è
+  (`prev: str`). Nessun cambio a ciò che il programma fa.
+
 ### Corretto
 - Gateway, tetto sul body: un solo inizio di risposta verso il client. Se un'app aveva già iniziato a
   rispondere e poi il corpo passava il tetto, il 413 usciva lo stesso, come secondo inizio di risposta
