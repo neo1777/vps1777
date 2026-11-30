@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.37] — 2026-11-30
+
 ### Cambiato
 - `die()` della CLI è dichiarata come funzione che non ritorna (`NoReturn`): il controllo dei tipi ora sa
   che dopo «se manca, esci» il valore c'è. Nove errori di tipo in meno in `tools/vps1777.py` (da 28 a 19;
