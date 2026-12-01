@@ -4,6 +4,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- CLI: `vps1777 update` e `vps1777 rollback` lanciati a mano avvisano su Telegram anche quando si fermano
+  presto con un errore secco (manca un file, una verifica fallisce prima di cominciare) o con un errore
+  non previsto (una traccia di Python). Prima l'avviso
+  «è USCITO n» partiva solo per gli errori a fine comando, e un update fermato presto restava muto. Non
+  avvisano un «no» a una conferma, un Ctrl-C, il lucchetto occupato, un comando scritto male, né gli
+  altri comandi.
+
 ## [0.98.37] — 2026-11-30
 
 ### Cambiato
