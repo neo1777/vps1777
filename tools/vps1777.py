@@ -7030,7 +7030,7 @@ def _esci(codice: int) -> None:
 # passando da `_esci`. Per gli altri comandi l'eccezione prosegue com'era. Il Ctrl-C non è
 # un `Exception` e non entra qui.
 # Il ripristino dei dati passa da qui come `rollback --with-data`; il ripristino di un backup
-# con `backup/restore.sh` è uno script a parte e NON passa da questa CLI.
+# con `tools/restore.sh` è uno script a parte e NON passa da questa CLI.
 COMANDI_CHE_CAMBIANO_LA_MACCHINA = frozenset({"update", "rollback"})
 
 

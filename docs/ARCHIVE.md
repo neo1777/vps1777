@@ -30,7 +30,7 @@ i token MCP non entra. Il DB su disco è **in chiaro**: non c'è cifratura del
 contenuto.
 
 **In uscita c'è una redazione parziale, e va detta della dimensione giusta**
-(dal 02/08/2026, attiva di default; si spegne solo con `ARCHIVE_REDACT=0` nel `.env`,
+(dal 02/08/2026, attiva di default; si spegne solo con `ARCHIVE_REDACT=0` (o `false`, `no`) nel `.env`,
 che `compose.yaml` passa ad `archive-mcp` dalla 0.87.0: prima non la passava, e serviva un
 override di compose). Ogni risposta di ogni tool passa da un mascheramento che
 copre:
@@ -54,7 +54,7 @@ Tutto questo vale anche dentro gli **snippet**, che sono il punto delicato. Lo s
 FTS5 evidenzia il termine cercato con `«»` (dalla 0.62.2 la redazione guarda il testo come
 se i marcatori non ci fossero: una ricerca `ghp*` restituiva `«ghp»_<resto>` in chiaro). Ed
 è una **finestra** che comincia e finisce dove capita, anche a metà di un segreto, segnata
-da `…`; il ramo vettoriale di `search_ibrida` taglia il testo a 400 caratteri. Per questo,
+da `…`; il ramo vettoriale di `search_ibrida` parte da un taglio del testo a 400 caratteri (poi sostituito dalla finestra di `passaggio` o da quella del pezzo che ha colpito, tagliate anch'esse dove capita). Per questo,
 dalla 0.63.0, si maschera anche un segreto **tagliato dal bordo**: un prefisso noto seguito
 da almeno 8 caratteri in fondo al testo, una corsa di almeno 20 caratteri con maiuscole,
 minuscole e cifre subito dopo il `…` iniziale, un blocco di chiave privata di cui si vede
@@ -83,7 +83,7 @@ nelle chiavi di `per_db` lo stesso nome usciva già intero. L'esenzione è stret
 quella sagoma: un nome si lascia intero se lo cambia il **solo** pattern dei telefoni e ogni
 tratto preso contiene una data `AAAAMMGG` valida. Un archivio chiamato come un indirizzo
 email, come un numero (anche con un prefisso: `telegram-<numero>`) o come un token **resta
-mascherato**, nell'elenco e in ogni testo: se lo vedi storpiato in `list_databases`, rinominalo.
+mascherato**, nell'elenco e in ogni testo (non nelle **chiavi** dei dizionari, come `per_db`, `anche_fuori` o le `fonti` di un tema: la redazione maschera i valori, non i nomi dei campi): se lo vedi storpiato in `list_databases`, rinominalo.
 Vale solo dove il nome compare intero, fra due confini; il testo attorno passa dai pattern come
 sempre; un nome che contiene un valore dell'anagrafica non esentato resta mascherato; un nome
 spezzato dai marcatori `«»` di uno snippet non si riconosce.
@@ -517,7 +517,7 @@ di cosa parla un tema, non cosa è stato deciso. Ogni ricalcolo riparte dai cent
 temi restano gli stessi, e un argomento nuovo con almeno 15 scambi fa nascere un tema.
 Se in `ARCHIVE_TEMI_DB` metti un DB **riservato** (o dal ruolo che non si legge), ogni tema che contiene anche un solo suo
 scambio nasce «da guardare» e non esce finché non lo marchi tu (dalla 0.98.38; prima un tema lontano dalle ancore usciva libero).
-Il tuo «Libero» su un tema così ricorda quali archivi riservati conteneva: se a un ricalcolo il tema ne tocca uno in più
+Il tuo «Libero» su un tema così ricorda quali archivi riservati la pagina ti mostrava quando l'hai premuto: se il tema ne tocca uno in più
 (o ne tocca uno per la prima volta, dopo che l'avevi liberato quando era solo tecnico), torna «da guardare».
 
 I **temi personali** non escono da soli. Un tema che somiglia a vita privata, salute, lavoro cercato o soldi
@@ -553,7 +553,7 @@ silenzio.** Il campo `ruolo` la rende leggibile.
 | `riscontro` | non si interroga per **trovare** ma per **verificare**: ridondanza voluta, gemelli re-ingeriti con un indexer diverso, DB-sonda con un caso-noto-che-deve-riuscire |
 | `riservato` | materiale personale: fuori dai compiti tecnici senza richiesta esplicita. Dalla 0.74.0 la ricerca senza `db_name` lo **salta**; nominandolo si interroga. È una **dichiarazione, non un lucchetto**: chi ha accesso al server lo legge |
 | `non dichiarato` | **nessuno si è pronunciato** su quel DB. Non è «poco importante», e non va indovinato dal nome: è il valore che si legge quando `set_ruolo` non è mai stata chiamata (o quando la dichiarazione è stata ritirata passando `""`) |
-| `illeggibile` | non è una dichiarazione: è ciò che si legge quando il ruolo **non si è potuto leggere** e non lo si conosceva (file bloccato o rovinato). Il DB resta **fuori** dalla ricerca senza `db_name` e compare fra i non contati: non sapere il ruolo non può far entrare un DB riservato |
+| `illeggibile` | non è una dichiarazione: è ciò che si legge quando il ruolo **non si è potuto leggere** e non lo si conosceva (file bloccato o rovinato). Il DB resta **fuori** dalla ricerca senza `db_name`: non sapere il ruolo non può far entrare un DB riservato. Lo dicono `count` col perimetro di default (fra i non contati, col perché) e `search_ibrida` e `precedenti` (in `fuori_perimetro`); `search` e `check_term` non lo nominano. Nella **scheda** (`describe_databases`, `list_databases(schede=True)`) un DB che non si è potuto leggere lì ha `non_letto: true` e zero righe, che in quel caso non vogliono dire «vuoto» (dalla 0.98.39 il ruolo della scheda è `illeggibile` e la scheda si rilegge al giro dopo; prima diceva «non dichiarato») |
 
 > **Il ruolo decide dove si cerca (dalla 0.74.0, cura B della #278).** Senza `db_name`,
 > `search`, `search_ibrida`, `count`, `check_term` e `precedenti` guardano i **primari** e i
@@ -564,11 +564,11 @@ silenzio.** Il campo `ruolo` la rende leggibile.
 > (dalla 0.98.38). Di fabbrica **no**: «tutti» apre ogni DB tranne i riservati, che si aprono
 > solo nominandoli (e resta fuori anche un DB dal ruolo `illeggibile`, che potrebbe esserlo).
 > Con `ARCHIVE_TUTTI_APRE_I_RISERVATI=1` nel `.env` apre anche quelli (apre solo un sì scritto
-> per intero: `1`, `true`, `yes`, `si`; un valore vuoto o scritto male lascia chiuso, e
+> per intero: `1`, `true`, `yes`, `si`, `sì`; un valore vuoto o scritto male lascia chiuso, e
 > all'avvio il log del servizio dice quando è acceso). **Fino alla 0.98.37
 > «tutti» li apriva sempre**: se lo usavi per cercare anche nel riservato, aggiungi quella riga.
 > Vale la stessa regola per **navigare**: `list_projects` e `archive_stats` senza `db_name` non
-> scorrono i riservati (dalla 0.98.38; prima davano anche i nomi dei loro progetti). «Tutti» è la parola che un
+> scorrono i riservati né i DB dal ruolo `illeggibile` (dalla 0.98.38; prima davano anche i nomi dei loro progetti). «Tutti» è la parola che un
 > modello sceglie quando vuole essere scrupoloso in un compito tecnico, non quando ha deciso
 > di aprire materiale personale: per questo è un'impostazione e non un'abitudine. Si legge
 > all'avvio del servizio (dopo averla cambiata: `vps1777 update` o un riavvio di archive-mcp).

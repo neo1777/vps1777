@@ -30,7 +30,7 @@
 #   • non riscrive MAI un file tracciato: in coda lo verifica, e se è successo è rosso.
 #
 # USO    bash tools/check.sh                  → lint, guardiani, test e scanner (sei minuti circa)
-#        bash tools/check.sh lint             → ruff + shellcheck
+#        bash tools/check.sh lint             → ruff, complessità, tipi e shellcheck
 #        bash tools/check.sh guardiani        → i controlli della CI che non sono test
 #        bash tools/check.sh test             → le suite, una alla volta, e i test bash
 #        bash tools/check.sh scanner          → Dockerfile, dipendenze, segreti (scanner.yml)
@@ -209,6 +209,10 @@ fase_guardiani() {
   passo "i tre installer concordano — autoprova" python3 security/confronta-installer.py "$AUTOPROVA"
   passo "i tre installer concordano" python3 security/confronta-installer.py
   passo "gate anti-leak (check_no_leaks)" python3 security/check_no_leaks.py
+  # La CI lo lancia con `uses: ./.github/actions/dati-personali` (dal 29/11/2026), e qui mancava:
+  # la prova che tiene allineati check.sh e la CI legge le righe `run:`, non i passi `uses:`.
+  # In locale guarda TUTTO il repo, che è più di ciò che la CI guarda su una pull request.
+  passo "dati personali (check_dati_personali)" python3 security/check_dati_personali.py
   passo "i doc nominano file che esistono — autoprova" python3 tools/doc-riferimenti.py "$AUTOPROVA"
   passo "i doc nominano file che esistono" python3 tools/doc-riferimenti.py
   passo "i numeri nei doc — autoprova" python3 tools/fatti-nei-doc.py "$AUTOPROVA"

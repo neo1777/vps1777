@@ -13,7 +13,8 @@ una versione si aggiorna.
 - una credenziale vera: chiavi e gettoni dei fornitori comuni, chiavi private, una password
   scritta dopo la sua parola («password: …»);
 - un indirizzo IP pubblico e un nome di tailnet, cioè l'ambiente di qualcuno;
-- **per nome, senza aprirli**, i file `.env` (non `.env.example`) e tutto ciò che sta in
+- **per nome, senza aprirli**, i file `.env` e `.env.<qualcosa>` (non `.env.example`),
+  `tools/age-recipients.txt`, e tutto ciò che sta in
   `secrets/`, `onboarding/`, `backups/`, `var/`, `releases/`: sono i posti dove vps1777 tiene
   i suoi segreti. `onboarding/` e `releases/` sono parole comuni: se nel tuo repo una delle
   due è un'altra cosa, la dichiari (qui sotto).
@@ -48,6 +49,10 @@ jobs:
 
 Non servono segreti. Dependabot (ecosistema `github-actions`) propone da sé l'impronta nuova
 quando esce una versione; vps1777 esce spesso, quindi conviene un intervallo mensile.
+
+Un solo input, facoltativo: `eccezioni-da`, il commit da cui leggere `.anti-leak.json`. Di
+norma si lascia vuoto: su una pull request è la sua base (così chi contribuisce non può
+aggiungersi un'eccezione da sé), altrove il file si legge dal disco.
 
 ## Le eccezioni del repo ospite
 

@@ -50,8 +50,12 @@ Su una pull request guarda **solo le righe che la pull request aggiunge**; su un
 lanciato a mano, tutto il repo. In locale, prima di aprire una pull request:
 
 ```
-python3 check_dati_personali.py --base origin/main
+python3 security/check_dati_personali.py --base origin/main    # dentro un clone di vps1777
 ```
+
+Un solo input, facoltativo: `base`, il commit rispetto a cui guardare solo ciò che è stato
+aggiunto. Di norma si lascia vuoto: su una pull request è la sua base, altrove si guarda tutto
+il repo.
 
 ## La configurazione del repo ospite
 

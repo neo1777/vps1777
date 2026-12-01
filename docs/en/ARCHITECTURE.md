@@ -56,7 +56,7 @@ Three base networks, three distinct roles (H25):
 | Volume | Container path | Contents |
 |---|---|---|
 | `gateway-data` | `/var/lib/gateway` | `audit.jsonl` (the audit log), the registered OAuth clients (`oauth_clients.json`), the revocation lists for tokens and admin sessions (`oauth_revoked.json`, `admin_revoked.json`), the notification queue (`notifiche.json`): losing the volume wipes the registered connectors and the revocations |
-| `archive-data` | `/var/lib/archive` | `data/` (sources) + `db/` (SQLite FTS5: the messages and, from Session Recovery bundles, the `sessioni`/`archi`/`memorie` tables — see [ARCHIVE.md](ARCHIVE.md)) + `models/` and the `<db>.vec.db` indexes of search by meaning ([RICERCA-IBRIDA.md](RICERCA-IBRIDA.md)). Written by the `ingest` job (the indexed DBs, since 0.84: the gateway hands it the files in `coda/`), by the gateway (drop-in `.db`s, which it puts straight into `db/`, deletions, and the `description`/`ruolo` cards forwarded by archive-mcp) and by the `indice-notturno` job (the indexes); `archive-mcp` mounts it read-only |
+| `archive-data` | `/var/lib/archive` | `data/` (sources) + `db/` (SQLite FTS5: the messages and, from Session Recovery bundles, the `sessioni`/`archi`/`memorie` tables — see [ARCHIVE.md](ARCHIVE.md)) + `models/` and the `<db>.vec.db` indexes of search by meaning ([RICERCA-IBRIDA.md](RICERCA-IBRIDA.md)). Written by the `ingest` job (the indexed DBs, since 0.84: the gateway hands it the files in `coda/`), by the gateway (drop-in `.db`s, which it puts straight into `db/`, deletions, and the `description`/`ruolo` cards forwarded by archive-mcp, and the topic marks, in the volume under `temi/`, from the `/admin/temi` page) and by the `indice-notturno` job (the indexes, and the topic map in `temi/`); `archive-mcp` mounts it read-only |
 | `nlm-auth` | `/var/lib/nlm` | NotebookLM profile `profiles/default/` + `AUTH_PENDING.flag` |
 | `nlm-artifacts` | `/var/lib/nlm-artifacts` | the Studio artifacts downloaded by nb1777-mcp and the in-transit files of `archive-ingest` and of the `/carica` upload links. No secrets |
 | `gateway-uploads` | `/var/lib/uploads` | the gateway's upload spool (`TMPDIR`): on disk and not in the `/tmp` tmpfs, which a 2.6 GB bundle used to fill |
@@ -291,7 +291,7 @@ rate-limit, lockout and audit are no longer evadable.
 > read from `settings.py` and verifies that an injected XFF does not win. *Here it used to
 > say "a test cannot verify this: the gateway suite runs without the gateway's
 > dependencies": that was true for THAT suite (`uvx pytest`, stdlib only), not for the
-> problem. The way was to run where the dependencies exist* — a dedicated job in `ci.yml` with
+> problem. The way was to run where the dependencies exist* — two dedicated steps in the `contract` job of `ci.yml`, with
 > `uv sync --frozen`, so what gets measured is the `uvicorn` the image actually installs and
 > not one grabbed on the side. This closes register entry `39b5a89d`.
 > ⚠️ *The test measures the BEHAVIOR, it does not ratify the VERSION: the constraint remains `>=`
@@ -308,8 +308,8 @@ time-bounded jobs mount it **read-only**: the **backup** (container `backup`, a 
 active by default, or `tools/backup.sh` on the host) which puts it into the archive
 encrypted with the `age` public key — and that is why `nlm-auth` is excluded
 from the pre-update snapshot, which is not encrypted — and the **expiry check**
-(`vps1777 secrets-status`), which in a `busybox --network none` reads only the mtime
-of the cookies file. The gateway (the only one exposed to the Internet) and the bot have
+(`vps1777 secrets-status`), which since 0.74.0 asks nb1777-mcp when the session was born,
+and only as a fallback reads the mtime of the cookies file from a `busybox --network none`. The gateway (the only one exposed to the Internet) and the bot have
 **zero access**: they ask it.
 
 ```

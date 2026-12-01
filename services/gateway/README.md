@@ -33,7 +33,7 @@ OAuth 2.1 + DCR + reverse proxy MCP + pannello `/admin/*` + Mini App `/app/*`.
 | `AUDIT_RETENTION_DAYS` | `90` | potatura dell'audit oltre N giorni (0 = nessuna potatura per età; il tetto di 20 MB vale comunque) |
 | `NLM_INTERNAL_BASE` | `http://nb1777-mcp:8003` | dove il gateway raggiunge nb1777-mcp sulla rete interna |
 | `ONBOARDING_DIR` | `/var/lib/onboarding` | cartella condivisa col primo setup |
-| `ARCHIVE_DB_DIR` | `/var/lib/archive/db` | dove `/admin/archive` scrive i DB indicizzati (volume condiviso con archive-mcp) |
+| `ARCHIVE_DB_DIR` | `/var/lib/archive/db` | la cartella dei DB dell'archivio (volume condiviso con archive-mcp): il gateway ci mette i `.db` caricati così come sono; quelli da indicizzare li scrive il job `ingest` |
 | `GATEWAY_FORWARDED_ALLOW_IPS` | `127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` | peer fidati per `X-Forwarded-For` |
 | `TMPDIR` | (compose: `/var/lib/uploads`) | spool degli upload su disco |
 | `VPS1777_TAG` | `dev` | versione deployata (mostrata nel footer + card Update) |
@@ -41,6 +41,13 @@ OAuth 2.1 + DCR + reverse proxy MCP + pannello `/admin/*` + Mini App `/app/*`.
 
 Fuori da compose `GATEWAY_UPSTREAMS` e le variabili `*_FILE` vanno passate: nel codice
 (`app/settings.py`) sono vuote, e senza segreti il gateway nega (fail-closed).
+
+**Non tutte si cambiano dal `.env`.** Il servizio legge tutte le variabili della tabella, ma
+`compose.yaml` gliene passa solo una parte. Queste otto oggi NON le passa, quindi scriverle
+nel `.env` non ha effetto (vale il default del codice): `GATEWAY_LIMIT_CONCURRENCY`,
+`LOG_LEVEL`, `OAUTH_ADMIN_COOKIE_LIFETIME`, `OAUTH_MINIAPP_TOKEN_LIFETIME`,
+`OAUTH_TRUSTED_REDIRECT_HOSTS`, `NLM_INTERNAL_BASE`, `ONBOARDING_DIR`, `ARCHIVE_DB_DIR`. Per
+cambiarne una serve aggiungerla all'`environment:` del gateway in un overlay di compose.
 
 ## Endpoint principali
 
@@ -54,7 +61,7 @@ Fuori da compose `GATEWAY_UPSTREAMS` e le variabili `*_FILE` vanno passate: nel 
 - `POST /admin/update` — scrive l'intent di aggiornamento (consumato dalla CLI host)
 - `GET /admin/update/state` — JSON stato/progress per il polling della card
 - `/app`, `POST /app/auth`, `/app/api/*` — Mini App Telegram (vedi [docs/MINIAPP.md](../../docs/MINIAPP.md))
-- `GET /scarica/{name}?t=` e `GET|PUT|POST /carica/{t}` — link firmati di nb1777 (download di un artefatto, caricamento monouso): pubbliche, il gettone lo verifica nb1777-mcp
+- `GET /scarica/{name}?t=`, `GET|PUT|POST /carica/{t}` e `PUT|POST /carica/{t}/{nome}` (la forma per `curl -T`, che porta il nome del file nel percorso) — link firmati di nb1777 (download di un artefatto, caricamento monouso): pubbliche, il gettone lo verifica nb1777-mcp
 - `POST /internal/archive/{description,ruolo}` — solo dalla rete interna, col segreto `archive_desc_secret`
 - `* /{secret}/{service}/{path}` — reverse proxy a `<host>:<port>/<path>` (`internal/` risponde sempre 404)
 
@@ -78,5 +85,7 @@ docker run --rm -p 127.0.0.1:8080:8080 \
   vps1777/gateway:dev
 ```
 
-Se un file dei segreti manca il gateway parte lo stesso e nega tutto (fail-closed), con un
-solo avviso nel log: controlla i nomi prima di cercare un guasto altrove.
+Se un file dei segreti manca il gateway parte lo stesso e nega (fail-closed). Nel log c'è un
+avviso per `GATEWAY_SECRET` e uno per `OAUTH_SIGNING_SECRET`; per l'hash della password admin
+mancante NON c'è avviso (il login viene solo rifiutato): controlla i nomi prima di cercare un
+guasto altrove.

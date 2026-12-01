@@ -42,8 +42,9 @@ lock → preflight → changelog+confirmation → bundle download (sha256 + cosi
 Guarantees:
 
 - **Before touching anything**: an age-encrypted backup of the **core** tier
-  (`tools/backup.sh --senza-archivio`: small volumes, secrets, config, the DB
-  `description` files) + an unencrypted local snapshot of 2 data volumes,
+  (`tools/backup.sh --senza-archivio`: small volumes, secrets, config; the DB
+  descriptions and roles are exported only by the nightly backup, see
+  [BACKUP-RESTORE.md](BACKUP-RESTORE.md)) + an unencrypted local snapshot of 2 data volumes,
   `gateway-data` and `archive-data` (`backups/pre-update/`). The third, `nlm-auth`, is
   left out on purpose (`H14`): it holds the Google session cookies, and an unencrypted
   snapshot would copy them onto the host's disk — they are in the age backup,
@@ -52,7 +53,8 @@ Guarantees:
   [BACKUP-RESTORE.md](BACKUP-RESTORE.md), "The two tiers").
   The snapshot exists because auto-rollback **cannot depend on the age key**
   (which often lives only on your PC); the latest snapshot of versions n and n-1 is
-  kept, pruned by the successful update and by the daily check (see the table at the
+  kept and, always, that of the version in service (the only one `rollback --with-data`
+  uses), pruned by the successful update and by the daily check (see the table at the
   bottom).
 - **Supply chain**: the release bundle carries `images.lock` with the immutable
   image digests (one per service); after the pull, the local digests MUST match.
@@ -108,7 +110,8 @@ itself restarting mid-update); the outcome arrives on Telegram either way.
 optional one has nothing to do with updates and is switched on by hand (below, item 4).
 
 **1. New releases** — `vps1777-check-update.timer`, **once a day**. It makes an
-**unauthenticated** GET to `api.github.com/repos/neo1777/vps1777/releases/latest`
+**unauthenticated** GET (authenticated only if `VPS1777_GITHUB_TOKEN` is in the environment, for
+those who hit the anonymous rate limit) to `api.github.com/repos/neo1777/vps1777/releases/latest`
 — **zero telemetry**: no data leaves your VPS. If there's a new version:
 Telegram message to the owner (once per release) and a badge in the admin card.
 If GitHub is unreachable: no noise, just a "stale check" badge. On the same round, and
@@ -148,8 +151,13 @@ application already has its own safe channel. Details and how to turn it off:
 `vps1777 update --yes --eta-minima 48`: if the latest release was published less than
 48 hours ago, the run does nothing and says so in the journal ("in quarantena… riprovo
 al prossimo giro"). It gives a bad release time to be **withdrawn** before a machine
-installs it on its own: marking it as a *prerelease* on GitHub is enough, because the
-update reads `/releases/latest`, which excludes prereleases. It applies **only** to the
+installs it on its own. Withdrawing it takes **two** steps: marking it as a *prerelease* on
+GitHub (the update reads `/releases/latest`, which excludes prereleases) **and re-signing the
+channel** by running the `canale.yml` workflow (`gh workflow run canale.yml`, or from the
+Actions page), which rewrites the pointer to the latest stable release. The first step alone
+is not enough: the signed channel is refreshed right after every release and then only on
+Mondays, and as long as it names the withdrawn release the automatic run **follows the
+channel** (see below) and asks for it by name. It applies **only** to the
 automatic path: `vps1777 update` by hand, `--version` and the admin button install
 right away, and they are the way for an urgent fix. An unreadable publication date
 counts as "too young": when in doubt, it does not install on its own.
@@ -289,7 +297,7 @@ updating is the `autoupdate` feature (the timer, with quarantine and the safety 
 | Deployed version | `.env` → `VPS1777_TAG` (written ONLY by update/rollback/bootstrap/installer) |
 | Channel state (previous, history, nonce…) | `var/state.json` (`var/` directory in 0700) |
 | Staged releases (bundle + rollback-files) | `releases/vX.Y.Z/` (kept: current + previous) |
-| Pre-update snapshots | `backups/pre-update/` (kept: the latest of the last **2 versions** — n and n-1; the rest is pruned immediately. Owner decision of 29/08: the old 72h+3-versions rule didn't look at the WEIGHT, and 7 releases in 36h × 10 GB volumes filled the disk) |
+| Pre-update snapshots | `backups/pre-update/` (kept: the latest of the last **2 versions** — n and n-1 — and always that of the version in service; the rest is pruned immediately. Owner decision of 29/08: the old 72h+3-versions rule didn't look at the WEIGHT, and 7 releases in 36h × 10 GB volumes filled the disk) |
 | Check / intent / progress state (for the admin card) | `onboarding/update_{status,pending_update,progress}.json` |
 | Step history (one line per step, successful and overnight updates included; last 2,000 lines) | `onboarding/update_journal.ndjson` — `tail -n 20 onboarding/update_journal.ndjson` |
 | Migration registry | volume `gateway-data` → `state/migrations.json` |

@@ -1594,6 +1594,10 @@ findings:
       ⚠️ LIMITE del test, dichiarato: legge una STRINGA nel workflow, non costruisce il
       pacchetto. È la classe che H52 denuncia, applicata a sé stessa — prende «qualcuno
       ha tolto la riga», non «il tar è arrivato completo».
+      Aggiornamento del 01/12/2026: la ricetta non sta più in release.yml ma in
+      `tools/assembla-pacchetto.sh`, e `tools/tests/test-pacchetto-riproducibile.sh`
+      COSTRUISCE il pacchetto e conta le prove dentro: il limite qui sopra era vero il 27/07
+      e non vale più.
       📌 La stessa assenza aveva due facce: le prove erano fuori dal bundle E fuori dal
       corpus dell'audio (rilievo di 71d540e6 nel piano del round-8). Un file che non esce
       di casa in nessuna delle due direzioni finisce per non esistere per nessuno tranne
@@ -2908,6 +2912,10 @@ findings:
       nasce cieco — la forma misurata sette volte nella notte del 01-02/08 («il presidio
       segue la forma del dato, non il rischio»). Con la sostituzione un tool nuovo eredita
       la redazione per costruzione e chi lo scrive non deve saperlo.
+      (Il conto dei tool è quello del 02/08; il 01/12/2026 sono 19, tutti avvolti.)
+      Un'eccezione nata il 30/11/2026, dichiarata: i NOMI dei database caricati che il solo
+      pattern dei telefoni storpierebbe per via di una data restano interi, dove compaiono
+      interi (`_nome_esentabile` in redazione.py, col suo residuo scritto lì).
 
       Due meccanismi: per PATTERN (email, telefono) ovunque compaiano, transcript
       compresi; e per VALORE NOTO, leggendo i valori dell'anagrafica dall'indice stesso
@@ -3013,7 +3021,8 @@ findings:
         sono coperte altrove, e le esenzioni lo dicono: 4 `vps1777/...` hanno un
         `build:` accanto (si costruiscono qui, nessun digest a monte), 4 hanno il tag
         parametrico `${VPS1777_TAG:-dev}` e sono le nostre da GHCR, coperte da
-        images.lock (release.yml:177-192, verificato da tools/vps1777.py:1199) — che
+        images.lock (lo scrive il job `bundle` di release.yml, lo verifica
+        `verify_digests` in tools/vps1777.py; coordinate riviste il 01/12/2026) — che
         e' il punto successivo di SECURITY.md.
     natura: comportamento
     since: v0.43.1

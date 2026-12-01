@@ -4,6 +4,19 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- `setup.sh`: un commento in coda alla riga `VPS1777_FEATURES=…` (com'era scritto nell'esempio dei
+  documenti) non veniva tolto, l'ultima feature non combaciava più con niente e il timer
+  dell'aggiornamento automatico restava spento senza un avviso. Ora si toglie, come fa la CLI.
+- `tools/check.sh` lancia anche il controllo dei dati personali, che la CI esegue dal 29/11.
+- Documenti riletti contro il codice (01/12/2026), una sessantina di rilievi verificati uno per uno. I
+  più rilevanti: per **ritirare** un rilascio non basta segnarlo prerelease, va anche rifirmato il
+  canale (`canale.yml`), altrimenti l'aggiornamento automatico lo segue; quali variabili del gateway
+  NON si cambiano dal `.env`; che cosa manca in `.env.example` (`INGRESS_PROFILE`,
+  `VPS1777_RELEASE_CHANNEL`, `ARCHIVE_REDACT`) e che per un fork serve `VPS1777_GITHUB_REPO`
+  nell'ambiente; i percorsi che aprono la 8080 sono cinque e non quattro; il backup prima di un update
+  non contiene le descrizioni dei database; la semina di QUA-04 è finita.
+
 ### Sicurezza
 - Aggiornamento automatico: se il canale firmato nomina una release che su GitHub risulta **ritirata**
   (segnata prerelease o bozza), la macchina non la installa: si ferma e avvisa su Telegram che il canale
