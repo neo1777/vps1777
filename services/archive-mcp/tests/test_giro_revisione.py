@@ -187,3 +187,93 @@ def test_un_ruolo_gia_letto_non_si_perde_se_il_db_non_si_legge_per_un_attimo(db,
     monkeypatch.setattr(modulo.fts, "meta_value_conn", bloccato)
     (cartella / "a.db").touch()                       # lo snapshot cambia: il memo non vale più
     assert modulo._ruolo("a") == "riservato"          # e non «non dichiarato»
+
+
+# ── il ruolo di un DB BLOCCATO sulla lettura (01/12/2026, dalla rilettura dei documenti) ──
+# La prova qui sopra sostituisce `fts.meta_value_conn` con una funzione che solleva: così non
+# poteva vedere che la funzione VERA l'errore lo inghiottiva e dava «non dichiarato».
+
+class _ConnBloccataSuMeta:
+    """Una connessione vera, che risponde «database is locked» alla sola lettura di `meta`."""
+
+    def __init__(self, vera, errore="database is locked"):
+        self._vera, self._errore = vera, errore
+
+    def execute(self, sql, *a):
+        if "FROM meta" in sql:
+            raise sqlite3.OperationalError(self._errore)
+        return self._vera.execute(sql, *a)
+
+    def __getattr__(self, nome):
+        return getattr(self._vera, nome)
+
+
+@pytest.mark.parametrize("errore", ["database is locked", "disk I/O error", "unable to open database file"])
+def test_un_db_bloccato_sulla_lettura_del_ruolo_non_diventa_non_dichiarato(db, monkeypatch, errore):
+    modulo, cartella = db
+    c = sqlite3.connect(cartella / "a.db")
+    c.execute("UPDATE meta SET value='riservato' WHERE key='ruolo'")
+    c.commit()
+    c.close()
+    modulo._RUOLO_MEMO.clear()
+    vera = modulo._open
+    monkeypatch.setattr(modulo, "_open", lambda n: _ConnBloccataSuMeta(vera(n), errore) if n == "a" else vera(n))
+    assert modulo._ruolo("a") == modulo.RUOLO_ILLEGGIBILE          # mai letto: non so, quindi fuori
+    assert "a" not in modulo._RUOLO_MEMO, "un ruolo non letto non si ricorda"
+    assert "a" not in {r["db"] for r in modulo.search("memoria")}, "un riservato bloccato è entrato nella ricerca"
+    assert "a" not in modulo.count("memoria")["per_db"]
+    # sbloccato: si rilegge, ed è riservato
+    monkeypatch.setattr(modulo, "_open", vera)
+    assert modulo._ruolo("a") == "riservato"
+
+
+def test_la_scheda_di_un_db_bloccato_dice_non_letto_invece_di_non_dichiarato_e_basta(db, monkeypatch):
+    modulo, _ = db
+    vera = modulo._open
+    monkeypatch.setattr(modulo, "_open", lambda n: _ConnBloccataSuMeta(vera(n)) if n == "a" else vera(n))
+    modulo._STATS_MEMO.clear() if hasattr(modulo, "_STATS_MEMO") else None
+    scheda = {s["name"]: s for s in modulo.describe()}
+    assert scheda["a"].get("non_letto") is True
+    assert scheda["a"]["ruolo"] == modulo.RUOLO_ILLEGGIBILE, "«non dichiarato» qui sarebbe un ruolo falso"
+    assert "a" not in modulo._STATS_MEMO, "una scheda non letta non si ricorda"
+    # sbloccato, senza che il file cambi: la seconda chiamata RILEGGE e dà la scheda vera
+    monkeypatch.setattr(modulo, "_open", vera)
+    dopo = {s["name"]: s for s in modulo.describe()}["a"]
+    assert "non_letto" not in dopo and dopo["rows"] >= 1 and dopo["ruolo"] != modulo.RUOLO_ILLEGGIBILE
+
+
+def test_un_altra_tabella_che_manca_non_vale_il_default(tmp_path):
+    """Si perdona solo la tabella `meta` che non c'è: il testo dell'errore la nomina."""
+    from app import fts
+
+    class _SenzaUnAltra:
+        def execute(self, sql, *a):
+            raise sqlite3.OperationalError("no such table: messages")
+    with pytest.raises(sqlite3.OperationalError):
+        fts.meta_value_conn(_SenzaUnAltra(), "ruolo")
+
+
+def test_un_db_senza_tabella_meta_resta_non_dichiarato(tmp_path):
+    """La sola cosa che vale il default: il DB è di prima dei ruoli."""
+    from app import fts
+    conn = sqlite3.connect(tmp_path / "vecchio.db")
+    conn.execute("CREATE TABLE messages(uuid)")
+    assert fts.meta_value_conn(conn, "ruolo") == ""
+    assert fts.meta_value_conn(conn, "ruolo", "x") == "x"
+
+
+def test_meta_value_conn_su_un_db_davvero_bloccato_solleva(tmp_path):
+    """Con SQLite vero: un altro processo tiene il lucchetto esclusivo."""
+    from app import fts
+    percorso = tmp_path / "bloccato.db"
+    a = sqlite3.connect(percorso, isolation_level=None)
+    a.execute("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)")
+    a.execute("INSERT INTO meta VALUES ('ruolo', 'riservato')")
+    a.execute("BEGIN EXCLUSIVE")
+    b = sqlite3.connect(percorso, timeout=0)
+    try:
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            fts.meta_value_conn(b, "ruolo")
+    finally:
+        a.execute("ROLLBACK")
+    assert fts.meta_value_conn(b, "ruolo") == "riservato"

@@ -2017,12 +2017,18 @@ def describe() -> list[dict[str, Any]]:
                                  or RUOLO_NON_DICHIARATO)
             except sqlite3.DatabaseError:
                 # `non_letto`: zero righe qui NON vuol dire DB vuoto, vuol dire che non si è
-                # potuto leggere (prima le due cose erano indistinguibili)
+                # potuto leggere (prima le due cose erano indistinguibili). Il ruolo è
+                # «illeggibile», come lo dà `_ruolo`: «non dichiarato» qui era un ruolo falso
+                # su cui chi legge la scheda ragionava (H106).
                 info = {"rows": 0, "oldest": "", "newest": "", "labels": 0,
-                        "description": "", "ruolo": RUOLO_NON_DICHIARATO, "non_letto": True}
+                        "description": "", "ruolo": RUOLO_ILLEGGIBILE, "non_letto": True}
             finally:
                 conn.close()
-            _STATS_MEMO[name] = (snap, dict(info))
+            # Una scheda NON LETTA non si ricorda (H106): prima finiva nel ricordo come una
+            # lettura riuscita, e un blocco di un attimo lasciava «zero righe, non letto» di un
+            # archivio pieno finché il file non cambiava. Al giro dopo si rilegge.
+            if not info.get("non_letto"):
+                _STATS_MEMO[name] = (snap, dict(info))
         info["name"] = name
         info["snapshot"] = snap
         out.append(info)

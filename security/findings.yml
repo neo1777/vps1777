@@ -4840,6 +4840,9 @@ findings:
       Un ruolo che non si è potuto leggere e non si conosce vale «illeggibile»: il DB resta
       fuori dal perimetro di default, non viene contato nemmeno fra quelli fuori, ed è
       dichiarato fra i non contati. Non si ricorda: al giro dopo si rilegge.
+      ⚠️ Vedi H106 (01/12/2026): questa cura NON copriva il caso più probabile fra quelli che
+      descrive. Un «database is locked» veniva inghiottito in `fts.meta_value_conn` prima di
+      arrivare al ramo qui sopra, e la prova di questa voce sostituiva quella funzione.
     prova:
       - comando: "cd services/archive-mcp && uv run --locked --with pytest pytest -q tests/test_budget.py"
         dove: "PC"
@@ -5096,3 +5099,47 @@ findings:
       ancora, se non ha la forma di una password dopo una parola-spia. I modelli guardano il
       prefisso e una lunghezza minima: un fornitore che cambia prefisso va aggiunto a mano, e
       un token senza prefisso (quelli di Cloudflare, per esempio) nessun modello lo riconosce.
+
+  - id: H106
+    severity: low
+    title: "La cura di H100 non copriva il caso che descriveva: un database bloccato sulla lettura del ruolo valeva ancora «non dichiarato»"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-01"
+      come: lettura
+      nota: >
+        Dalla rilettura periodica dei documenti contro il codice: la riga che prometteva «file
+        bloccato → illeggibile» non tornava con `fts.meta_value_conn`. Riprodotta con un test
+        prima della cura (tre errori diversi, e uno con SQLite davvero bloccato da un'altra
+        connessione). Mai osservata sulla VPS di riferimento. `low` per le stesse ragioni di
+        H100: serve un errore proprio su quella lettura, e chi legge è un client autorizzato.
+    since: unreleased
+    why: >
+      H100 (22/11) aveva messo in `_ruolo` un `except sqlite3.DatabaseError` che chiude. Ma
+      l'errore più probabile non ci arrivava: `fts.meta_value_conn` catturava ogni
+      `OperationalError` e restituiva il default, e di quella classe sono «database is
+      locked», «disk I/O error», «unable to open database file». Un DB riservato bloccato per
+      un attimo proprio su quella lettura dava «non dichiarato», finiva nel ricordo ed entrava
+      nel perimetro di default fino al cambio del file. La prova di H100 sostituiva
+      `meta_value_conn` con una funzione che solleva, e così non poteva vederlo.
+    evidence:
+      - file: services/archive-mcp/app/fts.py
+        contains:
+          - 'if "no such table: meta" not in str(exc).lower():'
+      - file: services/archive-mcp/tests/test_giro_revisione.py
+        contains:
+          - "def test_un_db_bloccato_sulla_lettura_del_ruolo_non_diventa_non_dichiarato("
+          - "def test_meta_value_conn_su_un_db_davvero_bloccato_solleva("
+    fix: >
+      `meta_value_conn` restituisce il default SOLO se la tabella `meta` non c'è (un DB di
+      prima dei ruoli); ogni altro errore risale a chi chiama, che ha già il suo ramo che
+      chiude: `_ruolo` dà «illeggibile» senza ricordarlo, la scheda dice `non_letto` col
+      ruolo «illeggibile» e nemmeno lei si ricorda (prima una scheda non letta restava nel
+      ricordo come una lettura riuscita, con ruolo «non dichiarato»).
+    prova:
+      - comando: "cd services/archive-mcp && uvx pytest@9.2.0 -q tests/test_giro_revisione.py"
+        dove: "PC"
+        output: "sul codice di prima le prove nuove sono rosse: il DB riservato bloccato ha ruolo «non dichiarato» ed entra nella ricerca; dopo la cura verdi"
+        exit: 0
+        quando: "2026-12-01"
