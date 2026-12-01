@@ -4840,6 +4840,9 @@ findings:
       Un ruolo che non si è potuto leggere e non si conosce vale «illeggibile»: il DB resta
       fuori dal perimetro di default, non viene contato nemmeno fra quelli fuori, ed è
       dichiarato fra i non contati. Non si ricorda: al giro dopo si rilegge.
+      ⚠️ Vedi H106 (01/12/2026): questa cura NON copriva il caso più probabile fra quelli che
+      descrive. Un «database is locked» veniva inghiottito in `fts.meta_value_conn` prima di
+      arrivare al ramo qui sopra, e la prova di questa voce sostituiva quella funzione.
     prova:
       - comando: "cd services/archive-mcp && uv run --locked --with pytest pytest -q tests/test_budget.py"
         dove: "PC"
@@ -5123,7 +5126,7 @@ findings:
     evidence:
       - file: services/archive-mcp/app/fts.py
         contains:
-          - 'if "no such table" not in str(exc).lower():'
+          - 'if "no such table: meta" not in str(exc).lower():'
       - file: services/archive-mcp/tests/test_giro_revisione.py
         contains:
           - "def test_un_db_bloccato_sulla_lettura_del_ruolo_non_diventa_non_dichiarato("
@@ -5131,7 +5134,9 @@ findings:
     fix: >
       `meta_value_conn` restituisce il default SOLO se la tabella `meta` non c'è (un DB di
       prima dei ruoli); ogni altro errore risale a chi chiama, che ha già il suo ramo che
-      chiude: `_ruolo` dà «illeggibile» senza ricordarlo, la scheda dice `non_letto`.
+      chiude: `_ruolo` dà «illeggibile» senza ricordarlo, la scheda dice `non_letto` col
+      ruolo «illeggibile» e nemmeno lei si ricorda (prima una scheda non letta restava nel
+      ricordo come una lettura riuscita, con ruolo «non dichiarato»).
     prova:
       - comando: "cd services/archive-mcp && uvx pytest@9.2.0 -q tests/test_giro_revisione.py"
         dove: "PC"

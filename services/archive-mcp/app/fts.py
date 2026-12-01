@@ -696,7 +696,7 @@ def meta_value_conn(conn: sqlite3.Connection, key: str, default: str = "") -> st
     """Una voce dalla scheda `meta` del DB (es. `description`, D5). `default` se la
     tabella manca (DB precedenti alla feature) o la chiave non c'è.
 
-    🔴 SOLO «la tabella non c'è» vale il default (01/12/2026). Prima ogni `OperationalError`
+    🔴 SOLO «la tabella `meta` non c'è» vale il default (01/12/2026). Prima ogni `OperationalError`
     lo valeva, e di quella classe sono anche «database is locked», «disk I/O error»,
     «unable to open database file»: un DB bloccato per un attimo proprio su questa lettura
     dava il ruolo «non dichiarato», `_ruolo` lo metteva nel ricordo, e un archivio RISERVATO
@@ -708,7 +708,8 @@ def meta_value_conn(conn: sqlite3.Connection, key: str, default: str = "") -> st
     try:
         row = conn.execute("SELECT value FROM meta WHERE key = ?", (str(key),)).fetchone()
     except sqlite3.OperationalError as exc:
-        if "no such table" not in str(exc).lower():
+        # proprio QUELLA tabella: un'altra che manca non è il caso da perdonare
+        if "no such table: meta" not in str(exc).lower():
             raise
         return default
     return row[0] if row and row[0] is not None else default

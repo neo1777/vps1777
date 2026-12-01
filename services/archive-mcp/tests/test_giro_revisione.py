@@ -234,6 +234,23 @@ def test_la_scheda_di_un_db_bloccato_dice_non_letto_invece_di_non_dichiarato_e_b
     modulo._STATS_MEMO.clear() if hasattr(modulo, "_STATS_MEMO") else None
     scheda = {s["name"]: s for s in modulo.describe()}
     assert scheda["a"].get("non_letto") is True
+    assert scheda["a"]["ruolo"] == modulo.RUOLO_ILLEGGIBILE, "«non dichiarato» qui sarebbe un ruolo falso"
+    assert "a" not in modulo._STATS_MEMO, "una scheda non letta non si ricorda"
+    # sbloccato, senza che il file cambi: la seconda chiamata RILEGGE e dà la scheda vera
+    monkeypatch.setattr(modulo, "_open", vera)
+    dopo = {s["name"]: s for s in modulo.describe()}["a"]
+    assert "non_letto" not in dopo and dopo["rows"] >= 1 and dopo["ruolo"] != modulo.RUOLO_ILLEGGIBILE
+
+
+def test_un_altra_tabella_che_manca_non_vale_il_default(tmp_path):
+    """Si perdona solo la tabella `meta` che non c'è: il testo dell'errore la nomina."""
+    from app import fts
+
+    class _SenzaUnAltra:
+        def execute(self, sql, *a):
+            raise sqlite3.OperationalError("no such table: messages")
+    with pytest.raises(sqlite3.OperationalError):
+        fts.meta_value_conn(_SenzaUnAltra(), "ruolo")
 
 
 def test_un_db_senza_tabella_meta_resta_non_dichiarato(tmp_path):

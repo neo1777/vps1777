@@ -12,7 +12,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   restituisce il default solo se la tabella non c'è; ogni altro errore dà ruolo «illeggibile», fuori dal
   perimetro. Trovato rileggendo i documenti contro il codice; mai osservato sulla macchina di riferimento.
 - Archivio: nella scheda di `list_databases(schede=True)` un database che non si è potuto leggere porta
-  `non_letto: true`, invece di sembrare un archivio vuoto e non dichiarato.
+  `non_letto: true` e ruolo «illeggibile», invece di sembrare un archivio vuoto e non dichiarato; e quella
+  scheda non resta più nel ricordo: al giro dopo si rilegge.
 
 ## [0.98.38] — 2026-12-01
 
