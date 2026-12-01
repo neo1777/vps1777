@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.38] — 2026-12-01
+
 ### Aggiunto
 - Archivio: `ARCHIVE_TUTTI_APRE_I_RISERVATI` nel `.env` decide che cosa vuol dire `ruoli='tutti'`. È una
   scelta di chi installa: «tutti» è la parola che un modello sceglie per scrupolo in un compito tecnico.
