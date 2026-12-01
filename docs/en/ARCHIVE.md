@@ -521,7 +521,9 @@ was decided. Each recomputation restarts from the previous centres, so topics st
 with at least 15 exchanges gives birth to a new topic.
 If you put a **reserved** DB (or one whose role cannot be read) in `ARCHIVE_TEMI_DB`, every topic that contains even one of
 its exchanges is born "to be looked at" and does not come out until you mark it (since 0.98.38; before, a topic far from the
-anchors came out free).
+anchors came out free). Your "Libero" on such a topic remembers which reserved archives it contained: if at a
+recomputation the topic touches one more (or touches one for the first time, after you had freed it when it was only
+technical), it goes back to "to be looked at".
 
 **Personal topics** don't come out by themselves. A topic that resembles private life, health, job hunting or money
 (compared with fixed phrases, on the same model, with no external LLM) starts as "to review": it stays hidden until you

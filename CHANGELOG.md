@@ -20,7 +20,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 - Archivio, mappa dei temi: se in `ARCHIVE_TEMI_DB` c'è un database riservato (o dal ruolo che non si
   legge), ogni tema che contiene anche un solo suo scambio nasce «da guardare» e non esce finché il
   proprietario non lo marca. Prima il costruttore non guardava il ruolo, e un tema lontano dalle ancore
-  usciva libero con parole ed esempi. Vale dal prossimo ricalcolo della mappa.
+  usciva libero con parole ed esempi. Vale dal prossimo ricalcolo della mappa. E il «Libero» dato dalla
+  pagina admin ricorda quali archivi riservati il tema conteneva: se un tema già liberato ne riceve uno
+  nuovo, torna da guardare.
 
 ## [0.98.37] — 2026-11-30
 

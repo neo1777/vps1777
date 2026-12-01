@@ -39,3 +39,54 @@ def test_la_pagina_controlla_chi_e_e_cosa_scrive():
     assert 'audit({"event": "temi_marchio"' in corpo
     # tutto ciò che viene dal file passa da escape: le parole stanno nei messaggi dell'archivio
     assert re.search(r'parole = html\.escape\(', corpo)
+
+
+# ── il «libero» e gli archivi riservati, nel tempo (0.98.38) ─────────────────────────────
+# Un tema liberato quando era solo tecnico può ricevere, a un ricalcolo, gli scambi di un
+# archivio riservato aggiunto dopo: il sì del proprietario era su un'altra cosa.
+
+_P = admin_core.LIBERO_VISTI_I_RISERVATI
+
+
+def test_un_libero_semplice_non_vale_per_un_tema_che_ora_tocca_un_archivio_riservato():
+    marchi = {"4": "libero"}
+    assert admin_core.stato_del_tema({"id": 4}, marchi) == "libero"                          # ieri
+    assert admin_core.stato_del_tema({"id": 4, "riservati": []}, marchi) == "libero"
+    assert admin_core.stato_del_tema({"id": 4, "riservati": ["diario"]}, marchi) == "da_guardare"   # stanotte
+
+
+def test_il_libero_che_ricorda_gli_archivi_visti_vale_finche_sono_quelli():
+    marchi = {"4": _P + "diario"}
+    assert admin_core.stato_del_tema({"id": 4, "riservati": ["diario"]}, marchi) == "libero"
+    assert admin_core.stato_del_tema({"id": 4, "riservati": []}, marchi) == "libero"         # ne tocca di meno: va bene
+    assert admin_core.stato_del_tema({"id": 4, "riservati": ["diario", "lettere"]}, marchi) == "da_guardare"
+    assert admin_core.stato_del_tema({"id": 4, "riservati": ["lettere"]}, marchi) == "da_guardare"
+    due = {"4": _P + "diario,lettere"}
+    assert admin_core.stato_del_tema({"id": 4, "riservati": ["lettere", "diario"]}, due) == "libero"
+
+
+def test_riservato_vince_e_un_marchio_strano_chiude_anche_coi_riservati_dentro():
+    tema = {"id": 4, "riservati": ["diario"]}
+    assert admin_core.stato_del_tema(tema, {"4": "riservato"}) == "riservato"
+    for strano in ("libero+", "libero+riservati", "LIBERO", 1, ["libero"], {"stato": "libero"}):
+        assert admin_core.stato_del_tema(tema, {"4": strano}) == "riservato", strano
+    # il prefisso senza nomi è un «libero» che non ha visto nessun archivio riservato
+    assert admin_core.stato_del_tema(tema, {"4": _P}) == "da_guardare"
+    assert admin_core.stato_del_tema({"id": 4}, {"4": _P}) == "libero"
+
+
+def test_il_marchio_che_la_pagina_scrive_ricorda_gli_archivi_riservati_del_tema():
+    assert admin_core.marchio_per({"id": 4}, "libero") == "libero"
+    assert admin_core.marchio_per({"id": 4, "riservati": []}, "libero") == "libero"
+    assert admin_core.marchio_per({"id": 4, "riservati": ["lettere", "diario"]}, "libero") == _P + "diario,lettere"
+    assert admin_core.marchio_per({"id": 4, "riservati": ["diario"]}, "riservato") == "riservato"
+    # e ciò che scrive, il filtro lo legge come libero finché gli archivi sono quelli
+    tema = {"id": 4, "riservati": ["lettere", "diario"]}
+    assert admin_core.stato_del_tema(tema, {"4": admin_core.marchio_per(tema, "libero")}) == "libero"
+
+
+def test_la_pagina_scrive_il_marchio_rileggendo_il_tema_dalla_mappa():
+    """Il filo: quali archivi tocca il tema si legge dal disco, non dal form."""
+    sorgente = (Path(__file__).resolve().parents[1] / "app" / "admin.py").read_text(encoding="utf-8")
+    assert "marchi[tema] = admin_core.marchio_per(del_tema, stato)" in sorgente
+    assert "marchi[tema] = stato" not in sorgente

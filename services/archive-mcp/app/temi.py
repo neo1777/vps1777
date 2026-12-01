@@ -325,6 +325,9 @@ def segnali_ancore(G: np.ndarray, et: np.ndarray, ancore: dict[str, np.ndarray])
     return out
 
 
+_RUOLI_APERTI = ("", "primario", "fotografia", "riscontro")     # "" = non dichiarato
+
+
 def e_riservato(db: Path) -> bool:
     """True se il DB ha il ruolo «riservato», o se il ruolo non si riesce a leggere: non
     sapere non può far uscire libero un tema. Senza tabella `meta` o senza la voce il ruolo
@@ -339,7 +342,10 @@ def e_riservato(db: Path) -> bool:
         return "no such table" not in str(exc)
     except sqlite3.DatabaseError:
         return True
-    return bool(riga) and str(riga[0] or "").strip().lower() == "riservato"
+    # Stessa lettura di `normalizza_ruolo` del servizio (spazi e maiuscole non contano). Un
+    # valore che non è fra i ruoli aperti chiude: «riservato», ma anche una parola sconosciuta.
+    ruolo = str(riga[0] or "").strip().lower() if riga else ""
+    return ruolo not in _RUOLI_APERTI
 
 
 def calcola(scambi: list[dict[str, Any]], stato: dict[str, Any] | None,
@@ -389,6 +395,7 @@ def calcola(scambi: list[dict[str, Any]], stato: dict[str, Any] | None,
             "esempi": [{"db": scambi[i]["db"], "uuid": scambi[i]["uuid"]} for i in vicini],
             "ancora": sig["ancora"],
             "quota_ancora": sig["quota"],
+            "riservati": sorted({scambi[i]["db"] for i in idx} & riservati),
             "da_guardare": (sig["quota"] >= SOGLIA_ANCORA
                             or any(scambi[i]["db"] in riservati for i in idx)),
         })
@@ -420,12 +427,32 @@ def leggi_json(percorso: Path) -> Any:
         return None
 
 
+# IL «LIBERO» E GLI ARCHIVI RISERVATI, NEL TEMPO (dalla 0.98.38, dalla rilettura della cura).
+# Il marchio è per id di tema, e i temi tengono lo stesso id da un ricalcolo all'altro. Un tema
+# liberato quando era fatto di solo materiale tecnico può ricevere, una notte, gli scambi di un
+# archivio riservato aggiunto dopo ad ARCHIVE_TEMI_DB: il sì del proprietario era su un'altra
+# cosa. Perciò il costruttore scrive nel tema `riservati` (i nomi degli archivi riservati che
+# tocca), e il marchio «libero» semplice NON vale per un tema che ne tocca. Per liberarlo la
+# pagina admin scrive un marchio che RICORDA quali archivi riservati il proprietario aveva
+# davanti («libero+riservati:nome1,nome2»): se un giorno il tema ne tocca uno in più, torna da
+# guardare. I nomi non possono contenere una virgola: ARCHIVE_TEMI_DB è separata da virgole.
+LIBERO_VISTI_I_RISERVATI = "libero+riservati:"
+
+
 def stato_del_tema(tema: dict[str, Any], marchi: dict[str, str]) -> str:
     """libero | riservato | da_guardare. Il marchio del proprietario vince sempre; senza, un
     tema che somiglia alle ancore resta nascosto finché qualcuno non lo guarda."""
     m = marchi.get(str(tema.get("id")))
-    if m in ("libero", "riservato"):
-        return m
+    dentro = set(tema.get("riservati") or [])     # gli archivi riservati che il tema tocca OGGI
+    if m == "riservato":
+        return "riservato"
+    if m == "libero":
+        # un «libero» dato quando il tema non toccava archivi riservati non vale per quelli
+        return "da_guardare" if dentro else "libero"
+    if isinstance(m, str) and m.startswith(LIBERO_VISTI_I_RISERVATI):
+        visti = {n for n in m[len(LIBERO_VISTI_I_RISERVATI):].split(",") if n}
+        # liberato sapendo di QUEGLI archivi: se oggi ne tocca uno in più, si riguarda
+        return "libero" if dentro <= visti else "da_guardare"
     if m is not None:
         return "riservato"      # un marchio che non si capisce chiude, non apre
     return "da_guardare" if tema.get("da_guardare") else "libero"

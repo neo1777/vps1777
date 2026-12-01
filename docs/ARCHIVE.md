@@ -517,6 +517,8 @@ di cosa parla un tema, non cosa è stato deciso. Ogni ricalcolo riparte dai cent
 temi restano gli stessi, e un argomento nuovo con almeno 15 scambi fa nascere un tema.
 Se in `ARCHIVE_TEMI_DB` metti un DB **riservato** (o dal ruolo che non si legge), ogni tema che contiene anche un solo suo
 scambio nasce «da guardare» e non esce finché non lo marchi tu (dalla 0.98.38; prima un tema lontano dalle ancore usciva libero).
+Il tuo «Libero» su un tema così ricorda quali archivi riservati conteneva: se a un ricalcolo il tema ne tocca uno in più
+(o ne tocca uno per la prima volta, dopo che l'avevi liberato quando era solo tecnico), torna «da guardare».
 
 I **temi personali** non escono da soli. Un tema che somiglia a vita privata, salute, lavoro cercato o soldi
 (confronto con frasi fisse, sullo stesso modello, senza LLM esterni) nasce «da guardare»: resta nascosto finché

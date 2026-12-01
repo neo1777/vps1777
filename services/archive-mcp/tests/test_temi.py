@@ -313,8 +313,39 @@ def test_basta_UNO_scambio_riservato_dentro_un_tema() -> None:
     assert tocca["fonti"]["diario"] == 1 and tocca["da_guardare"]
 
 
-def test_il_marchio_del_proprietario_puo_liberare_un_tema_nato_da_un_riservato() -> None:
-    assert temi.stato_del_tema({"id": 7, "da_guardare": True}, {"7": "libero"}) == "libero"
+def test_il_costruttore_scrive_nel_tema_quali_archivi_riservati_tocca() -> None:
+    ancore = {"lavoro": np.eye(384, dtype=np.float32)[0]}
+    m, _ = temi.calcola(_scambi_di_due_archivi(), None, ancore, k=3, riservati=frozenset({"diario", "mai-visto"}))
+    for t in m["temi"]:
+        assert t["riservati"] == (["diario"] if "diario" in t["fonti"] else []), t["id"]
+
+
+def test_per_liberare_un_tema_che_tocca_un_riservato_serve_il_marchio_che_lo_ricorda() -> None:
+    ancore = {"lavoro": np.eye(384, dtype=np.float32)[0]}
+    m, _ = temi.calcola(_scambi_di_due_archivi(), None, ancore, k=3, riservati=frozenset({"diario"}))
+    (tema,) = [t for t in m["temi"] if t["riservati"]]
+    ident = str(tema["id"])
+    assert temi.stato_del_tema(tema, {ident: "libero"}) == "da_guardare"       # il «libero» di ieri non basta
+    assert temi.stato_del_tema(tema, {ident: temi.LIBERO_VISTI_I_RISERVATI + "diario"}) == "libero"
+    assert temi.stato_del_tema(tema, {ident: temi.LIBERO_VISTI_I_RISERVATI + "altro"}) == "da_guardare"
+    # e nella vista data alle sessioni: nascosto col «libero» semplice, visibile col marchio che ricorda
+    nascosta = temi.vista(m, {ident: "libero"})
+    assert ident not in {str(t["id"]) for t in nascosta["temi"]} and nascosta["nascosti"]["da_guardare"] >= 1
+    aperta = temi.vista(m, {ident: temi.LIBERO_VISTI_I_RISERVATI + "diario"})
+    assert ident in {str(t["id"]) for t in aperta["temi"]}
+
+
+def test_un_tema_liberato_ieri_che_stanotte_riceve_un_archivio_riservato_torna_da_guardare() -> None:
+    """Il caso nel tempo: gli id restano fra un ricalcolo e l'altro, il marchio è per id."""
+    ancore = {"lavoro": np.eye(384, dtype=np.float32)[0]}
+    ieri, stato = temi.calcola(_scambi_di_due_archivi(), None, ancore, k=3)          # «diario» non era riservato
+    (tema_ieri,) = [t for t in ieri["temi"] if "diario" in t["fonti"]]
+    marchi = {str(tema_ieri["id"]): "libero"}
+    assert temi.stato_del_tema(tema_ieri, marchi) == "libero"
+    oggi, _ = temi.calcola(_scambi_di_due_archivi(), stato, ancore, riservati=frozenset({"diario"}))
+    (tema_oggi,) = [t for t in oggi["temi"] if "diario" in t["fonti"]]
+    assert tema_oggi["id"] == tema_ieri["id"]
+    assert temi.stato_del_tema(tema_oggi, marchi) == "da_guardare"
 
 
 def test_e_riservato_legge_il_ruolo_e_chiude_quando_non_lo_sa(tmp_path) -> None:
@@ -330,7 +361,8 @@ def test_e_riservato_legge_il_ruolo_e_chiude_quando_non_lo_sa(tmp_path) -> None:
         return p
     assert temi.e_riservato(db_con("riservato")) is True
     assert temi.e_riservato(db_con(" Riservato ")) is True
-    for ruolo in ("primario", "fotografia", "riscontro", "", None):
+    assert temi.e_riservato(db_con("segreto")) is True                  # una parola che non è un ruolo: chiude
+    for ruolo in ("primario", " Fotografia ", "riscontro", "", None):
         assert temi.e_riservato(db_con(ruolo)) is False, ruolo
     assert temi.e_riservato(db_con(None, meta=False)) is False          # DB di prima dei ruoli: non dichiarato
     rotto = tmp_path / "rotto.db"

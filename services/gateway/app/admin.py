@@ -1737,7 +1737,13 @@ async def temi_view(request: Request) -> Response:
                 "/admin/temi?msg=" + quote_plus("Il file dei marchi c'è ma non si legge: non lo "
                                                 "riscrivo, per non perdere le scelte già fatte")
                 + "&kind=err", status_code=303)
-        marchi[tema] = stato
+        # il «libero» su un tema che tocca archivi riservati ricorda QUALI: se domani ne tocca
+        # uno in più, torna da guardare (admin_core.marchio_per). Il tema si rilegge dalla mappa
+        # sul disco, non dal form: quali archivi tocca non lo decide chi manda la richiesta.
+        mappa_ora = _read_json(cartella / "temi.json")
+        del_tema = next((t for t in (mappa_ora.get("temi") or []) if isinstance(t, dict)
+                         and str(t.get("id")) == tema), {})
+        marchi[tema] = admin_core.marchio_per(del_tema, stato)
         _scrivi_marchi(marchi)
         audit({"event": "temi_marchio", "by": email, "status": stato, "target": tema})
         return RedirectResponse("/admin/temi?msg=Fatto&kind=ok", status_code=303)
@@ -1753,9 +1759,14 @@ async def temi_view(request: Request) -> Response:
                  "riservato": '<span class="dot off"></span>riservato: nascosto',
                  "libero": '<span class="dot ok"></span>visibile alle sessioni'}[st]
         perche = ""
-        if st == "da_guardare":
+        if st == "da_guardare" and t.get("ancora"):
             perche = (f'<br><span class="muted">somiglia a «{html.escape(str(t.get("ancora", "")))}» '
                       f'({float(t.get("quota_ancora", 0)):.0%} degli scambi)</span>')
+        dentro = [str(n) for n in (t.get("riservati") or [])]
+        if dentro:
+            perche += ('<br><span class="muted">contiene scambi di archivi <b>riservati</b>: '
+                       f'{html.escape(", ".join(dentro))}. «Libero» lo mostra alle sessioni sapendo di '
+                       'questi; se un giorno ne tocca un altro torna da guardare</span>')
         bottoni = "".join(
             f'<form method="POST" action="/admin/temi" class="delform"><input type="hidden" name="tema" '
             f'value="{tema_id}"><input type="hidden" name="stato" value="{v}">'
