@@ -4,6 +4,16 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Aggiunto
+- Archivio: `ARCHIVE_TUTTI_APRE_I_RISERVATI` nel `.env` decide che cosa vuol dire `ruoli='tutti'`. È una
+  scelta di chi installa: «tutti» è la parola che un modello sceglie per scrupolo in un compito tecnico.
+
+### Cambiato
+- **Archivio, cambio di comportamento:** di fabbrica `ruoli='tutti'` non apre più i database riservati
+  (né quelli dal ruolo illeggibile): si aprono solo nominandoli, col nome o con `'riservato'` fra i ruoli.
+  Fino alla 0.98.37 «tutti» li apriva sempre. Chi vuole il comportamento di prima scrive
+  `ARCHIVE_TUTTI_APRE_I_RISERVATI=1` nel `.env` e riavvia archive-mcp (o lancia `vps1777 update`).
+
 ## [0.98.37] — 2026-11-30
 
 ### Cambiato

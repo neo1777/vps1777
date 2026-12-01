@@ -399,6 +399,28 @@ def _targets(db: str) -> list[str]:
 # `db_name` o in `ruoli`). Non vale per get_context e get_conversation, che cercano
 # un uuid già trovato: lì `_targets` resta com'era.
 RUOLI_DI_DEFAULT: tuple[str, ...] = ("primario", RUOLO_NON_DICHIARATO)
+
+# «TUTTI» E I RISERVATI: UNA SCELTA DI CHI INSTALLA (dalla 0.98.38).
+# `ruoli='tutti'` è la parola che un modello sceglie quando vuole essere scrupoloso in un
+# compito tecnico, non quando ha deciso di aprire materiale personale. Chi possiede
+# l'installazione decide che cosa vuol dire, con `ARCHIVE_TUTTI_APRE_I_RISERVATI` nel `.env`:
+# · 0 (di fabbrica) → «tutti» apre ogni database TRANNE i riservati, che si aprono solo nominandoli
+#   (`db_name`, o `'riservato'` scritto fra i ruoli). Chiuso così resta fuori anche un
+#   database dal ruolo illeggibile: potrebbe essere riservato;
+# · 1 → «tutti» apre ogni database, riservati compresi.
+# Si legge all'avvio del servizio, come `ARCHIVE_REDACT`.
+# DI FABBRICA CHIUSO (scelta di chi possiede il repo, 2026-12-01-soglia-tutti-riservati-di-fabbrica):
+# chi installa e dichiara un archivio riservato è protetto senza dover sapere niente; chi vuole
+# che «tutti» apra davvero tutto lo scrive nel `.env`. È un cambio di comportamento per le
+# installazioni che c'erano già: detto nel CHANGELOG.
+_TUTTI_DI_FABBRICA = "0"
+# Apre SOLO un sì scritto per intero: un valore vuoto, sbagliato o che non si capisce chiude
+# (dalla rilettura: un'impostazione scritta male deve chiudere, non aprire).
+_TUTTI_SI = ("1", "true", "yes", "si", "sì")
+TUTTI_APRE_I_RISERVATI = os.getenv("ARCHIVE_TUTTI_APRE_I_RISERVATI", _TUTTI_DI_FABBRICA
+                                   ).strip().lower() in _TUTTI_SI
+if TUTTI_APRE_I_RISERVATI:
+    log.warning("ARCHIVE_TUTTI_APRE_I_RISERVATI è acceso: ruoli='tutti' apre anche i database riservati")
 _RUOLO_MEMO: dict[str, tuple[str, str]] = {}
 
 
@@ -466,11 +488,15 @@ def _perimetro(db: str, ruoli: str = "") -> tuple[list[str], list[str]]:
     if db:
         return _targets(db), []
     voluti = _ruoli_voluti(ruoli)
-    if voluti is None:
+    if voluti is None and TUTTI_APRE_I_RISERVATI:
         return list(_DBS), []
     dentro, fuori = [], []
     for name in _DBS:
-        (dentro if _ruolo(name) in voluti else fuori).append(name)
+        if voluti is None:        # «tutti», ma i riservati no: e nemmeno chi potrebbe esserlo
+            aperto = _ruolo(name) not in ("riservato", RUOLO_ILLEGGIBILE)
+        else:
+            aperto = _ruolo(name) in voluti
+        (dentro if aperto else fuori).append(name)
     return dentro, fuori
 
 

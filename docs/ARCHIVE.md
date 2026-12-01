@@ -556,7 +556,16 @@ silenzio.** Il campo `ruolo` la rende leggibile.
 > **non dichiarati**: su un'installazione dove nessuno ha dichiarato niente non sparisce
 > nulla. Fotografie e riscontri si riaprono col parametro `ruoli` (`'fotografia'`,
 > `'riscontro, fotografia'`); il riservato solo nominandolo, con `db_name` o in `ruoli`
-> (`'riservato'`). `ruoli='tutti'` apre ogni DB, riservato compreso.
+> (`'riservato'`). `ruoli='tutti'` apre ogni DB; **se apre anche i riservati lo decidi tu**
+> (dalla 0.98.38). Di fabbrica **no**: «tutti» apre ogni DB tranne i riservati, che si aprono
+> solo nominandoli (e resta fuori anche un DB dal ruolo `illeggibile`, che potrebbe esserlo).
+> Con `ARCHIVE_TUTTI_APRE_I_RISERVATI=1` nel `.env` apre anche quelli (apre solo un sì scritto
+> per intero: `1`, `true`, `yes`, `si`; un valore vuoto o scritto male lascia chiuso, e
+> all'avvio il log del servizio dice quando è acceso). **Fino alla 0.98.37
+> «tutti» li apriva sempre**: se lo usavi per cercare anche nel riservato, aggiungi quella riga. «Tutti» è la parola che un
+> modello sceglie quando vuole essere scrupoloso in un compito tecnico, non quando ha deciso
+> di aprire materiale personale: per questo è un'impostazione e non un'abitudine. Si legge
+> all'avvio del servizio (dopo averla cambiata: `vps1777 update` o un riavvio di archive-mcp).
 > È un **cambio di contratto** e cambia il significato di uno zero: «0 sui primari» non è
 > «0 ovunque». Per questo `count`, col perimetro di default, aggiunge `anche_fuori`
 > (`{db: n}`, i match nelle fotografie e nei riscontri) e `search_ibrida` dice in

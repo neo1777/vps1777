@@ -79,8 +79,61 @@ def test_il_riservato_non_compare_mai_senza_nominarlo(db):
     assert _dbs(db.search("flutter", "pers")) == {"pers"}
 
 
-def test_tutti_riapre_ogni_db(db):
+def test_tutti_riapre_ogni_db(db, monkeypatch):
+    monkeypatch.setattr(db, "TUTTI_APRE_I_RISERVATI", True)
     assert _dbs(db.search("flutter", ruoli="tutti")) == set(_DB)
+
+
+# ── «tutti» e i riservati: lo decide chi installa (ARCHIVE_TUTTI_APRE_I_RISERVATI) ──
+
+def test_con_l_impostazione_chiusa_tutti_apre_ogni_db_tranne_i_riservati(db, monkeypatch):
+    monkeypatch.setattr(db, "TUTTI_APRE_I_RISERVATI", False)
+    assert _dbs(db.search("flutter", ruoli="tutti")) == set(_DB) - {"pers"}
+    assert "pers" not in db.count("flutter", ruoli="tutti")["per_db"]
+    assert "pers" not in db.check_term("flutter", ruoli="tutti")["per_db"]
+    assert db._perimetro("", "tutti")[1] == ["pers"]            # lasciato fuori, e lo si sa
+
+
+def test_chiusa_o_aperta_il_riservato_si_apre_sempre_nominandolo(db, monkeypatch):
+    for aperta in (False, True):
+        monkeypatch.setattr(db, "TUTTI_APRE_I_RISERVATI", aperta)
+        assert _dbs(db.search("flutter", "pers")) == {"pers"}                       # col suo nome
+        assert _dbs(db.search("flutter", ruoli="riservato")) == {"pers"}            # col suo ruolo
+        assert "pers" in _dbs(db.search("flutter", ruoli="primario, riservato"))
+
+
+def test_chiusa_resta_fuori_anche_chi_ha_il_ruolo_illeggibile(db, monkeypatch):
+    monkeypatch.setattr(db, "TUTTI_APRE_I_RISERVATI", False)
+    vero = db._ruolo
+    monkeypatch.setattr(db, "_ruolo", lambda n: db.RUOLO_ILLEGGIBILE if n == "foto" else vero(n))
+    dentro, fuori = db._perimetro("", "tutti")
+    assert "foto" in fuori and "pers" in fuori and "foto" not in dentro
+
+
+def test_l_impostazione_non_tocca_il_perimetro_di_default_ne_i_ruoli_scelti(db, monkeypatch):
+    for aperta in (False, True):
+        monkeypatch.setattr(db, "TUTTI_APRE_I_RISERVATI", aperta)
+        assert _dbs(db.search("flutter")) == {"prim", "nuovo"}
+        assert _dbs(db.search("flutter", ruoli="fotografia, riscontro")) == {"foto", "risc"}
+
+
+def test_come_si_legge_l_impostazione_dall_ambiente(db, monkeypatch):
+    """Apre SOLO un sì scritto per intero; tutto il resto chiude: vuoto, sbagliato, incomprensibile."""
+    import importlib
+    for valore, atteso in (("1", True), (" 1 ", True), ("true", True), ("YES", True), ("si", True), ("Sì", True),
+                           ("0", False), ("false", False), ("no", False), ("", False), ("  ", False),
+                           ("on", False), ("2", False), ("11", False), ("vero", False), ("aperto", False),
+                           ("1 # commento", False)):
+        monkeypatch.setenv("ARCHIVE_TUTTI_APRE_I_RISERVATI", valore)
+        assert importlib.reload(db).TUTTI_APRE_I_RISERVATI is atteso, valore
+    monkeypatch.delenv("ARCHIVE_TUTTI_APRE_I_RISERVATI")
+    di_fabbrica = importlib.reload(db)
+    assert di_fabbrica.TUTTI_APRE_I_RISERVATI is False, "di fabbrica «tutti» non apre i riservati"
+    assert di_fabbrica._TUTTI_DI_FABBRICA == "0"
+    # e senza toccare niente, sull'installazione di fabbrica, il riservato resta fuori da «tutti»
+    di_fabbrica.reload_registry()
+    assert "pers" not in _dbs(di_fabbrica.search("flutter", ruoli="tutti"))
+    di_fabbrica.reload_registry()
 
 
 def test_un_ruolo_scelto_vale_da_solo(db):
