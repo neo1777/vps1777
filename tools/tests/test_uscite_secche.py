@@ -70,6 +70,56 @@ def test_un_SystemExit_col_testo_esce_1_stampa_il_testo_e_avvisa(monkeypatch, tm
     assert "User=root" in capsys.readouterr().err
 
 
+def test_un_eccezione_non_gestita_in_update_o_rollback_esce_1_con_la_traccia_e_avvisa(monkeypatch, tmp_path, capsys):
+    def corpo():
+        raise KeyError("previous_images")
+    for comando in ("update", "rollback"):
+        codice, avvisi = _corri(monkeypatch, tmp_path, comando=comando, corpo=corpo)
+        assert codice == 1 and len(avvisi) == 1 and "USCITO 1" in avvisi[0]
+        err = capsys.readouterr().err
+        assert "Traceback" in err and "KeyError: 'previous_images'" in err      # la traccia resta nel terminale
+
+
+def test_un_eccezione_non_gestita_negli_altri_comandi_prosegue_com_era(monkeypatch, tmp_path):
+    avvisi: list[str] = []
+
+    def main_finto() -> int:
+        monkeypatch.setattr(v, "_COMANDO_RISOLTO", "status")
+        raise KeyError("x")
+    monkeypatch.setattr(v, "main", main_finto)
+    monkeypatch.setattr(v, "_USCITA_VOLUTA", False)
+    monkeypatch.setattr(v, "telegram_notify", lambda repo, testo: avvisi.append(testo))
+    monkeypatch.delenv("INVOCATION_ID", raising=False)
+    with pytest.raises(KeyError):
+        v._esci(v._main_con_le_uscite_secche())
+    assert avvisi == []
+
+
+def test_il_ctrl_c_non_gestito_non_diventa_un_avviso(monkeypatch, tmp_path):
+    avvisi: list[str] = []
+
+    def main_finto() -> int:
+        monkeypatch.setattr(v, "_COMANDO_RISOLTO", "update")
+        raise KeyboardInterrupt
+    monkeypatch.setattr(v, "main", main_finto)
+    monkeypatch.setattr(v, "_USCITA_VOLUTA", False)
+    monkeypatch.setattr(v, "telegram_notify", lambda repo, testo: avvisi.append(testo))
+    monkeypatch.delenv("INVOCATION_ID", raising=False)
+    with pytest.raises(KeyboardInterrupt):
+        v._esci(v._main_con_le_uscite_secche())
+    assert avvisi == []
+
+
+def test_il_testo_di_un_SystemExit_passa_dalla_redazione(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(v, "_redigi", lambda s: s.replace("segretissimo", "[REDATTO]"))
+
+    def corpo():
+        raise SystemExit("non va: segretissimo")
+    _corri(monkeypatch, tmp_path, comando="update", corpo=corpo)
+    err = capsys.readouterr().err
+    assert "[REDATTO]" in err and "segretissimo" not in err
+
+
 def test_l_uscita_a_fine_comando_avvisa_come_prima(monkeypatch, tmp_path):
     codice, avvisi = _corri(monkeypatch, tmp_path, comando="update", corpo=lambda: 2)
     assert codice == 2 and len(avvisi) == 1

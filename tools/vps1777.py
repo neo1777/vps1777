@@ -45,6 +45,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -6985,6 +6986,11 @@ def _esci(codice: int) -> None:
 # · un'uscita VOLUTA: il «no» a una conferma, un Ctrl-C (`die(..., voluta=True)`);
 # · il lucchetto occupato (75): c'è già un altro lavoro in corso, non è un guasto di questo;
 # · i comandi di sola lettura o di servizio: il loro errore resta nel terminale.
+# UN'ECCEZIONE NON GESTITA dentro uno di quei comandi (un KeyError, un OSError che nessuno
+# cattura) scavalcava `_esci` allo stesso modo, ed è l'uscita per errore più «per errore» di
+# tutte (dalla rilettura della cura): ora la traccia si stampa com'era e il comando esce 1
+# passando da `_esci`. Per gli altri comandi l'eccezione prosegue com'era. Il Ctrl-C non è
+# un `Exception` e non entra qui.
 # Il ripristino dei dati passa da qui come `rollback --with-data`; il ripristino di un backup
 # con `backup/restore.sh` è uno script a parte e NON passa da questa CLI.
 COMANDI_CHE_CAMBIANO_LA_MACCHINA = frozenset({"update", "rollback"})
@@ -7008,8 +7014,13 @@ def _main_con_le_uscite_secche() -> int:
         if not _uscita_secca_da_avvisare(codice):
             raise
         if not isinstance(e.code, int):
-            print(e.code, file=sys.stderr, flush=True)
+            print(_redigi(str(e.code)), file=sys.stderr, flush=True)
         return codice
+    except Exception:                                              # noqa: BLE001
+        if not _uscita_secca_da_avvisare(1):
+            raise
+        traceback.print_exc()
+        return 1
 
 
 if __name__ == "__main__":

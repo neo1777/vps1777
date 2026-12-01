@@ -127,7 +127,8 @@ manuale.
 
 **L'avviso quando lo lanci a mano.** Se `vps1777 update` o `vps1777 rollback`, lanciati a mano,
 escono con un errore, su Telegram arriva «è USCITO n»: dalla 0.98.38 anche quando il comando si
-ferma presto con un errore secco (manca un file, una verifica fallisce prima di cominciare);
+ferma presto con un errore secco (manca un file, una verifica fallisce prima di cominciare)
+o con un errore non previsto (una traccia di Python);
 prima arrivava solo per gli errori a fine comando. Non arriva per un «no» che dai a una
 conferma, per un Ctrl-C, per il 75 del lucchetto occupato, per un comando scritto male, né per
 gli errori degli altri comandi, che restano nel terminale. Sotto systemd (il timer, il pulsante)
