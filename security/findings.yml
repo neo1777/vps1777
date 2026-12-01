@@ -5096,3 +5096,45 @@ findings:
       ancora, se non ha la forma di una password dopo una parola-spia. I modelli guardano il
       prefisso e una lunghezza minima: un fornitore che cambia prefisso va aggiunto a mano, e
       un token senza prefisso (quelli di Cloudflare, per esempio) nessun modello lo riconosce.
+
+  - id: H106
+    severity: low
+    title: "La cura di H100 non copriva il caso che descriveva: un database bloccato sulla lettura del ruolo valeva ancora «non dichiarato»"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-01"
+      come: lettura
+      nota: >
+        Dalla rilettura periodica dei documenti contro il codice: la riga che prometteva «file
+        bloccato → illeggibile» non tornava con `fts.meta_value_conn`. Riprodotta con un test
+        prima della cura (tre errori diversi, e uno con SQLite davvero bloccato da un'altra
+        connessione). Mai osservata sulla VPS di riferimento. `low` per le stesse ragioni di
+        H100: serve un errore proprio su quella lettura, e chi legge è un client autorizzato.
+    since: unreleased
+    why: >
+      H100 (22/11) aveva messo in `_ruolo` un `except sqlite3.DatabaseError` che chiude. Ma
+      l'errore più probabile non ci arrivava: `fts.meta_value_conn` catturava ogni
+      `OperationalError` e restituiva il default, e di quella classe sono «database is
+      locked», «disk I/O error», «unable to open database file». Un DB riservato bloccato per
+      un attimo proprio su quella lettura dava «non dichiarato», finiva nel ricordo ed entrava
+      nel perimetro di default fino al cambio del file. La prova di H100 sostituiva
+      `meta_value_conn` con una funzione che solleva, e così non poteva vederlo.
+    evidence:
+      - file: services/archive-mcp/app/fts.py
+        contains:
+          - 'if "no such table" not in str(exc).lower():'
+      - file: services/archive-mcp/tests/test_giro_revisione.py
+        contains:
+          - "def test_un_db_bloccato_sulla_lettura_del_ruolo_non_diventa_non_dichiarato("
+          - "def test_meta_value_conn_su_un_db_davvero_bloccato_solleva("
+    fix: >
+      `meta_value_conn` restituisce il default SOLO se la tabella `meta` non c'è (un DB di
+      prima dei ruoli); ogni altro errore risale a chi chiama, che ha già il suo ramo che
+      chiude: `_ruolo` dà «illeggibile» senza ricordarlo, la scheda dice `non_letto`.
+    prova:
+      - comando: "cd services/archive-mcp && uvx pytest@9.2.0 -q tests/test_giro_revisione.py"
+        dove: "PC"
+        output: "sul codice di prima le prove nuove sono rosse: il DB riservato bloccato ha ruolo «non dichiarato» ed entra nella ricerca; dopo la cura verdi"
+        exit: 0
+        quando: "2026-12-01"

@@ -496,7 +496,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 
 ## Residui noti — cosa NON è ancora chiuso
 
-> **Questo conteggio è verificato dalla CI.** I 105 rilievi vivono in
+> **Questo conteggio è verificato dalla CI.** I 106 rilievi vivono in
 > [`security/findings.yml`](security/findings.yml): ognuno con il suo stato e, se
 > chiuso, con l'**evidenza puntuale** nel codice.
 > [`security/check_findings.py`](security/check_findings.py) gira a ogni PR e
@@ -511,7 +511,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 > aperto» quando i chiusi erano 8 su 43. Un claim senza coordinata è
 > infalsificabile: marcisce in silenzio. Ora non può più.
 
-Il registro conta **105 voci** (2 critiche, 16 alte, 59 medie, 28 basse): 43 dalla
+Il registro conta **106 voci** (2 critiche, 16 alte, 59 medie, 29 basse): 43 dalla
 campagna originaria (`v0.19.1 → v0.33.0`, affrontate tutte), 7 (`H44`-`H50`) dal
 ciclo di audit con misure sul sistema vivo culminato nella `v0.40.3`, 4 che non
 vengono da una review ma da quello che è successo dopo (`H51` da un guasto in
@@ -580,11 +580,14 @@ E una (`H104`, 26/11) dalla rilettura di una funzione del gate anti-leak mentre 
 dopo la parola «password», una parola seguita da una-tre cifre passava per nome di pacchetto.
 E una (`H105`, 28/11) da una misura fatta sullo stesso gate da un'altra sessione di lavoro: non
 riconosceva i token dei fornitori comuni (GitHub, Anthropic, AWS e altri).
+E una (`H106`, 01/12) dalla rilettura periodica dei documenti contro il codice: la cura di `H100`
+non copriva il caso che descriveva, perché l'errore di un database bloccato veniva inghiottito un
+piano più giù di dove era stato messo il ramo che chiude.
 Nessuna è aperta. Il conteggio, verificato contro il codice dal gate in CI:
 
 | | |
 |---|---|
-| **chiusi** | 90 |
+| **chiusi** | 91 |
 | **parziali** | 11 |
 | **accettati** | 4 |
 | **aperti** | 0 |

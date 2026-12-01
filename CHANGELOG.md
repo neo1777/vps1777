@@ -4,6 +4,16 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- Archivio (`H106`): un database **riservato** bloccato proprio mentre se ne leggeva il ruolo (un
+  caricamento in corso, un errore del disco) veniva trattato come «non dichiarato», quindi dentro le
+  ricerche di default, fino al cambio del file. La cura di `H100` (0.98.5) aveva messo il ramo che chiude
+  un piano più su di dove l'errore veniva inghiottito, e la sua prova non poteva vederlo. Ora la lettura
+  restituisce il default solo se la tabella non c'è; ogni altro errore dà ruolo «illeggibile», fuori dal
+  perimetro. Trovato rileggendo i documenti contro il codice; mai osservato sulla macchina di riferimento.
+- Archivio: nella scheda di `list_databases(schede=True)` un database che non si è potuto leggere porta
+  `non_letto: true`, invece di sembrare un archivio vuoto e non dichiarato.
+
 ## [0.98.38] — 2026-12-01
 
 ### Aggiunto
