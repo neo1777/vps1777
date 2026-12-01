@@ -515,6 +515,8 @@ classificata, o un DB v1 senza quelle colonne, non riceve un valore inventato.
 sui DB che scegli in `ARCHIVE_TEMI_DB`. Spenta se è vuota. Le etichette sono parole calcolate dalla macchina: dicono
 di cosa parla un tema, non cosa è stato deciso. Ogni ricalcolo riparte dai centri del precedente, quindi i
 temi restano gli stessi, e un argomento nuovo con almeno 15 scambi fa nascere un tema.
+Se in `ARCHIVE_TEMI_DB` metti un DB **riservato** (o dal ruolo che non si legge), ogni tema che contiene anche un solo suo
+scambio nasce «da guardare» e non esce finché non lo marchi tu (dalla 0.98.38; prima un tema lontano dalle ancore usciva libero).
 
 I **temi personali** non escono da soli. Un tema che somiglia a vita privata, salute, lavoro cercato o soldi
 (confronto con frasi fisse, sullo stesso modello, senza LLM esterni) nasce «da guardare»: resta nascosto finché

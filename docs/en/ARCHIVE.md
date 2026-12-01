@@ -519,6 +519,9 @@ your messages plus the replies that follow), and the nightly job keeps it update
 `ARCHIVE_TEMI_DB`. Empty means off. Labels are words computed by the machine: they say what a topic is about, not what
 was decided. Each recomputation restarts from the previous centres, so topics stay the same, and a new subject
 with at least 15 exchanges gives birth to a new topic.
+If you put a **reserved** DB (or one whose role cannot be read) in `ARCHIVE_TEMI_DB`, every topic that contains even one of
+its exchanges is born "to be looked at" and does not come out until you mark it (since 0.98.38; before, a topic far from the
+anchors came out free).
 
 **Personal topics** don't come out by themselves. A topic that resembles private life, health, job hunting or money
 (compared with fixed phrases, on the same model, with no external LLM) starts as "to review": it stays hidden until you
