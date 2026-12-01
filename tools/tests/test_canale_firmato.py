@@ -177,7 +177,13 @@ def test_l_update_automatico_guarda_il_canale_prima_di_dirsi_aggiornato():
                 and "release_channel" in r)
     assert "not target_req" in riga and '== "stable"' in riga
     fermo = corpo[corpo.index("if canale is None:"):corpo.index('st["canale"] = {"esito": "ok"')]
-    assert "telegram_notify(" in fermo and "return None" in fermo and "A mano resta possibile" in fermo
+    # dal 01/12/2026 il fermo (stato e Telegram) sta in `_automatico_fermo`, che serve anche la
+    # release ritirata; che cosa succede quando si ferma lo provano, eseguendolo,
+    # test_cmd_update_percorsi.py (canale scaduto, release ritirata)
+    assert "_automatico_fermo(repo, st, perche)" in fermo and "return None" in fermo
+    import inspect as _i
+    aiuto = _i.getsource(cli._automatico_fermo)
+    assert "telegram_notify(" in aiuto and "A mano resta possibile" in aiuto and "state_save(" in aiuto
     # dal 24/11/2026 (QUA-04) i due controlli stanno in due passi: cmd_update li chiama in quest'ordine
     import inspect
     sorgente = inspect.getsource(cli.cmd_update)

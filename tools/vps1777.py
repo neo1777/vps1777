@@ -4330,6 +4330,34 @@ def _update_release(repo: Path, target_req: str | None) -> dict | None:
     return rel
 
 
+def _automatico_fermo(repo: Path, st: dict, perche: str) -> None:
+    """L'aggiornamento automatico si ferma per via del canale: lo scrive nello stato e lo dice
+    su Telegram. Una voce sola per i suoi motivi (scaduto, non verificabile, release ritirata)."""
+    st["canale"] = {"esito": "fermo", "motivo": perche,
+                    "quando": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    state_save(repo, st)
+    warn(f"aggiornamento automatico FERMO: {perche}")
+    telegram_notify(repo, "⚠️ vps1777: l'aggiornamento automatico si è FERMATO.\n"
+                          f"{perche}\n"
+                          "Finché il canale firmato non torna valido la macchina non si aggiorna "
+                          "da sola. A mano resta possibile: `vps1777 update`.")
+
+
+def _release_ritirata(rel: dict) -> bool:
+    """True se la release che il canale firmato nomina è segnata prerelease o bozza su GitHub.
+
+    IL RITIRO DI UN RILASCIO (01/12/2026). Un rilascio sbagliato si ritira segnandolo
+    prerelease: `/releases/latest` smette di nominarlo. Ma il canale firmato lo nomina ancora
+    fino alla rifirma, e l'automatico «segue il canale» chiedendo la release PER NOME, strada
+    che risponde anche per una prerelease: passata la quarantena la macchina l'avrebbe
+    installata. E anche dopo la rifirma il canale di prima resta firmato e valido fino alla sua
+    scadenza. Qui il canale dice «esiste la N+1» e l'API dice «è ritirata»: la macchina non la
+    installa e non resta zitta, si ferma e lo dice. È nel verso del controllo anti-congelamento,
+    non contro: si crede alla firma su CHE COSA esiste, non contro chi l'ha ritirata.
+    Solo `True` scritto dall'API conta: un campo che manca non ferma niente."""
+    return rel.get("prerelease") is True or rel.get("draft") is True
+
+
 def _update_canale(repo: Path, args, target_req: str | None, st: dict, rel: dict) -> dict | None:
     """2-bis — la release da installare dopo aver sentito il canale firmato; None se l'automatico
     si deve fermare (canale scaduto o non verificabile: lo dice su Telegram)."""
@@ -4340,14 +4368,7 @@ def _update_canale(repo: Path, args, target_req: str | None, st: dict, rel: dict
     if getattr(args, "eta_minima", None) and not target_req and release_channel(repo) == "stable":
         canale, perche = canale_per_update(repo)
         if canale is None:
-            st["canale"] = {"esito": "fermo", "motivo": perche,
-                            "quando": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-            state_save(repo, st)
-            warn(f"aggiornamento automatico FERMO: {perche}")
-            telegram_notify(repo, "⚠️ vps1777: l'aggiornamento automatico si è FERMATO.\n"
-                                  f"{perche}\n"
-                                  "Finché il canale firmato non torna valido la macchina non si aggiorna "
-                                  "da sola. A mano resta possibile: `vps1777 update`.")
+            _automatico_fermo(repo, st, perche)
             return None
         st["canale"] = {"esito": "ok", "latest": canale["latest"], "scade_il": canale["scade_il"],
                         "quando": datetime.now(timezone.utc).isoformat(timespec="seconds")}
@@ -4361,6 +4382,12 @@ def _update_canale(repo: Path, args, target_req: str | None, st: dict, rel: dict
                 rel = release_by_tag(f"v{canale['latest']}")
             except (urllib.error.URLError, OSError) as exc:
                 die(f"GitHub irraggiungibile: {exc}")
+            if _release_ritirata(rel):
+                _automatico_fermo(repo, st, (
+                    f"il canale firmato nomina la v{canale['latest']}, che su GitHub risulta RITIRATA "
+                    "(segnata prerelease o bozza): non la installo. Il canale va rifirmato lanciando "
+                    "il workflow canale.yml"))
+                return None
     return rel
 
 

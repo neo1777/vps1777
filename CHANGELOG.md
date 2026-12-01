@@ -5,6 +5,13 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Sicurezza
+- Aggiornamento automatico: se il canale firmato nomina una release che su GitHub risulta **ritirata**
+  (segnata prerelease o bozza), la macchina non la installa: si ferma e avvisa su Telegram che il canale
+  va rifirmato. Prima il ritiro di un rilascio sbagliato dipendeva da un secondo gesto a mano (rifirmare
+  il canale): senza, passata la quarantena la macchina l'avrebbe installato, perché la release veniva
+  chiesta per nome. Vale solo per l'automatico: chi chiede una versione a mano ha già scelto.
+
+### Sicurezza
 - Archivio (`H106`): un database **riservato** bloccato proprio mentre se ne leggeva il ruolo (un
   caricamento in corso, un errore del disco) veniva trattato come «non dichiarato», quindi dentro le
   ricerche di default, fino al cambio del file. La cura di `H100` (0.98.5) aveva messo il ramo che chiude
