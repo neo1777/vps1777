@@ -4,7 +4,7 @@
 > Security posture in brief: only the gateway faces the network (backend on an
 > `internal:true` Docker network); non-root containers with `cap_drop: ALL` (exceptions:
 > the backup job, root with only three capabilities and the repo read-only, `H82`; the optional Caddy
-> proxy, root with `NET_BIND_SERVICE` only; the optional Portainer, root with the Docker socket, loopback-only);
+> proxy, root with `NET_BIND_SERVICE` only (plus `DAC_OVERRIDE` with the `caddy-dns01` feature, to read its token); the optional Portainer, root with the Docker socket, loopback-only);
 > secrets via Docker `secrets:` (files mounted read-only in `/run/secrets/`), never env vars; releases are
 > cosign-signed and verified **fail-closed**, images pinned by digest from the first
 > update on (a fresh install runs by tag until then, `H22`); age-encrypted
@@ -48,7 +48,7 @@ Cloudflared; col profilo Caddy è pubblicata anche la 80) — rimisurabile con `
 pubblicata nuda nei compose) e con `tools/tests/test-onboarding-8080-bind.sh` (la
 finestra 8080 dell'onboarding, l'eccezione nota di questa riga).
 
-> ⚠️ **QUATTRO PERCORSI CAMBIANO QUESTA RIGA, e NESSUNO chiede il permesso.** Quando il
+> ⚠️ **CINQUE PERCORSI CAMBIANO QUESTA RIGA, e NESSUNO chiede il permesso.** Quando il
 > Funnel non risponde, l'installazione scrive `GATEWAY_BIND=0.0.0.0` nel `.env` e il
 > gateway finisce in ascolto **su tutte le interfacce, sulla 8080 in HTTP** — non più solo
 > sulla 443 via tunnel.
@@ -56,6 +56,7 @@ finestra 8080 dell'onboarding, l'eccezione nota di questa riga).
 > | dove | quando scatta |
 > |---|---|
 > | [`deploy.sh`](deploy.sh) ramo `TS_FALLBACK` | il Funnel è configurato ma **non risponde da questo PC** — ed è `deploy.sh` stesso a mettere `TS_FALLBACK=1`, non l'operatore |
+> | [`deploy.sh`](deploy.sh), percorso principale (dal 22/11/2026) | il Funnel è stato acceso ma la **conferma da questo PC** non riesce: lo script apre la 8080 come ripiego, senza passare da `TS_FALLBACK` |
 > | [`installer/engine.py`](installer/engine.py) | il **login Tailscale** non si completa entro 90s |
 > | idem | il Funnel risulta attivo sulla VPS ma **non raggiungibile dal PC** |
 > | idem | il Funnel **non è confermato** (MagicDNS/HTTPS o `nodeAttr funnel` mancanti) |

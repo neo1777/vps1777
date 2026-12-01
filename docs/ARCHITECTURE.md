@@ -54,7 +54,7 @@ Tre reti base, tre ruoli distinti (H25):
 | Volume | Path container | Contenuto |
 |---|---|---|
 | `gateway-data` | `/var/lib/gateway` | `audit.jsonl` (l'audit log), i client OAuth registrati (`oauth_clients.json`), le liste di revoca dei token e delle sessioni admin (`oauth_revoked.json`, `admin_revoked.json`), la coda degli avvisi (`notifiche.json`): perdere il volume cancella i connettori registrati e le revoche |
-| `archive-data` | `/var/lib/archive` | `data/` (sources) + `db/` (SQLite FTS5: i messaggi e, dai bundle di Recupero Sessioni, le tabelle `sessioni`/`archi`/`memorie` — vedi [ARCHIVE.md](ARCHIVE.md)) + `models/` e gli indici `<db>.vec.db` della ricerca per senso ([RICERCA-IBRIDA.md](RICERCA-IBRIDA.md)). Lo scrivono il job `ingest` (i DB indicizzati, dalla 0.84: il gateway gli passa i file in `coda/`), il gateway (i `.db` drop-in, che mette direttamente in `db/`, le cancellazioni e le schede `description`/`ruolo` inoltrate da archive-mcp) e il job `indice-notturno` (gli indici); `archive-mcp` lo monta in sola lettura |
+| `archive-data` | `/var/lib/archive` | `data/` (sources) + `db/` (SQLite FTS5: i messaggi e, dai bundle di Recupero Sessioni, le tabelle `sessioni`/`archi`/`memorie` — vedi [ARCHIVE.md](ARCHIVE.md)) + `models/` e gli indici `<db>.vec.db` della ricerca per senso ([RICERCA-IBRIDA.md](RICERCA-IBRIDA.md)). Lo scrivono il job `ingest` (i DB indicizzati, dalla 0.84: il gateway gli passa i file in `coda/`), il gateway (i `.db` drop-in, che mette direttamente in `db/`, le cancellazioni e le schede `description`/`ruolo` inoltrate da archive-mcp, e `temi/marchi.json` dalla pagina `/admin/temi`) e il job `indice-notturno` (gli indici, e la mappa dei temi in `temi/`); `archive-mcp` lo monta in sola lettura |
 | `nlm-auth` | `/var/lib/nlm` | profilo NotebookLM `profiles/default/` + `AUTH_PENDING.flag` |
 | `nlm-artifacts` | `/var/lib/nlm-artifacts` | gli artefatti Studio scaricati da nb1777-mcp e i file in transito di `archive-ingest` e dei link di caricamento `/carica`. Niente segreti |
 | `gateway-uploads` | `/var/lib/uploads` | lo spool degli upload del gateway (`TMPDIR`): su disco e non nella tmpfs `/tmp`, che un bundle da 2,6 GB saturava |
@@ -288,7 +288,7 @@ rate-limit, lockout e audit non sono più evadibili.
 > letta da `settings.py` e verifica che l'XFF iniettato non vinca. *Qui c'era scritto
 > «un test non può verificarlo: la suite del gateway gira senza le dipendenze del
 > gateway»: era vero per QUELLA suite (`uvx pytest`, solo stdlib), non per il problema.
-> La via era girare dove le dipendenze ci sono* — job dedicato in `ci.yml` con
+> La via era girare dove le dipendenze ci sono* — due passi dedicati nel job `contract` di `ci.yml`, con
 > `uv sync --frozen`, così si misura la `uvicorn` che l'immagine installa davvero e non
 > una presa a parte. Chiude la voce di registro `39b5a89d`.
 > ⚠️ *Il test misura il COMPORTAMENTO, non ratifica la VERSIONE: il vincolo resta `>=`
@@ -305,8 +305,8 @@ in **sola lettura** due lavori a tempo: il **backup** (container `backup`, featu
 attiva di default, o `tools/backup.sh` sull'host) che lo mette nell'archivio
 cifrato con la chiave pubblica `age` — ed è il motivo per cui `nlm-auth` è escluso
 dallo snapshot pre-update, che non è cifrato — e il **check scadenze**
-(`vps1777 secrets-status`), che in un `busybox --network none` legge solo l'mtime
-del file dei cookie. Il gateway (l'unico esposto su Internet) e il bot hanno
+(`vps1777 secrets-status`), che dalla 0.74.0 chiede a nb1777-mcp quando è nata la
+sessione, e solo come riserva legge l'mtime del file dei cookie da un `busybox --network none`. Il gateway (l'unico esposto su Internet) e il bot hanno
 **accesso zero**: chiedono a lui.
 
 ```

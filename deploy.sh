@@ -489,7 +489,7 @@ rm -f secrets/ts_authkey.txt"
 
   # 3-bis. IL FALLBACK, e senza questo il fix sopra sarebbe solo un messaggio più onesto.
   # Il commento del punto 4 dice «la porta pubblica :8080 si chiude da sé» — ed è vero,
-  # perché `GATEWAY_BIND` sta a `127.0.0.1` per default (.env.example:91) e questo script
+  # perché `GATEWAY_BIND` sta a `127.0.0.1` per default (.env.example, riga `GATEWAY_BIND`) e questo script
   # non lo assegna mai. Va bene QUANDO il Funnel risponde; quando non risponde chiude
   # l'ultima via d'accesso a una macchina che l'utente non sa raggiungere altrimenti —
   # e il prodotto gli promette «niente shell sulla VPS» (README:20), quindi «entra in SSH
