@@ -5123,7 +5123,7 @@ findings:
         prima della cura (tre errori diversi, e uno con SQLite davvero bloccato da un'altra
         connessione). Mai osservata sulla VPS di riferimento. `low` per le stesse ragioni di
         H100: serve un errore proprio su quella lettura, e chi legge è un client autorizzato.
-    since: unreleased
+    since: v0.98.39
     why: >
       H100 (22/11) aveva messo in `_ruolo` un `except sqlite3.DatabaseError` che chiude. Ma
       l'errore più probabile non ci arrivava: `fts.meta_value_conn` catturava ogni
