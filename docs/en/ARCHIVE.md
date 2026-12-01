@@ -519,6 +519,11 @@ your messages plus the replies that follow), and the nightly job keeps it update
 `ARCHIVE_TEMI_DB`. Empty means off. Labels are words computed by the machine: they say what a topic is about, not what
 was decided. Each recomputation restarts from the previous centres, so topics stay the same, and a new subject
 with at least 15 exchanges gives birth to a new topic.
+If you put a **reserved** DB (or one whose role cannot be read) in `ARCHIVE_TEMI_DB`, every topic that contains even one of
+its exchanges is born "to be looked at" and does not come out until you mark it (since 0.98.38; before, a topic far from the
+anchors came out free). Your "Libero" on such a topic remembers which reserved archives it contained: if at a
+recomputation the topic touches one more (or touches one for the first time, after you had freed it when it was only
+technical), it goes back to "to be looked at".
 
 **Personal topics** don't come out by themselves. A topic that resembles private life, health, job hunting or money
 (compared with fixed phrases, on the same model, with no external LLM) starts as "to review": it stays hidden until you
@@ -560,8 +565,19 @@ The `ruolo` (role) field makes it readable.
 > **primary** and **undeclared** DBs: on an install where nobody declared anything, nothing
 > disappears. Snapshots and cross-checks reopen with the `ruoli` parameter
 > (`'fotografia'`, `'riscontro, fotografia'`); the reserved one only by naming it, with
-> `db_name` or in `ruoli` (`'riservato'`). `ruoli='tutti'` opens every DB, the reserved
-> one included. It is a **contract change** and it changes the meaning of a zero:
+> `db_name` or in `ruoli` (`'riservato'`). `ruoli='tutti'` opens every DB; **whether it
+> also opens the reserved ones is your choice** (since 0.98.38):
+> by default **no**: "all" opens every DB except the reserved ones, which open only by naming
+> them (and a DB whose role is `illeggibile` stays out too: it might be reserved). With
+> `ARCHIVE_TUTTI_APRE_I_RISERVATI=1` in `.env` it opens those too (only a full yes opens:
+> `1`, `true`, `yes`, `si`; an empty or mistyped value stays closed, and at startup the
+> service log says when it is on). **Up to 0.98.37 "all" always
+> opened them**: if you used it to search the reserved ones as well, add that line. The same
+> rule holds for **browsing**: `list_projects` and `archive_stats` without `db_name` do not go
+> through the reserved ones (since 0.98.38; before, they also returned their project names). "All" is the word a model picks when it
+> wants to be thorough in a technical task, not when it has decided to open personal
+> material: that is why it is a setting and not a habit. It is read when the service starts
+> (after changing it: `vps1777 update` or a restart of archive-mcp). It is a **contract change** and it changes the meaning of a zero:
 > "0 on primaries" is not "0 everywhere". That is why `count`, with the default scope,
 > adds `anche_fuori` (`{db: n}`, the matches in snapshots and cross-checks) and
 > `search_ibrida` says in `fuori_perimetro` which DBs it left out. Since 0.81.0

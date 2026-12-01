@@ -185,9 +185,10 @@ def search(
         "Lunghezza dello snippet (default 32). Per il testo attorno: get_context(uuid)."))] = 32,
     ruoli: Annotated[str, Field(description=(
         "Dove cercare senza db_name: '' (default) = primari e non dichiarati; 'tutti' = "
-        "ogni DB, RISERVATI COMPRESI; oppure ruoli separati da virgole (primario, fotografia, "
-        "riscontro, riservato, non dichiarato). Il riservato si interroga solo nominandolo: con "
-        "db_name, con 'riservato' fra i ruoli, o con 'tutti'."))] = "",
+        "ogni DB (i RISERVATI solo se chi ha installato l'ha scelto: ARCHIVE_TUTTI_APRE_I_RISERVATI); "
+        "oppure ruoli separati da virgole (primario, fotografia, riscontro, riservato, non "
+        "dichiarato). Il riservato si apre nominandolo: con db_name o con 'riservato' fra i "
+        "ruoli."))] = "",
 ) -> list[dict[str, Any]]:
     """Cerca nell'archivio full-text (SQLite FTS5) delle conversazioni, per LESSICO: quando
     sai come si chiama ciò che cerchi. Per il SENSO usa search_ibrida.
@@ -199,7 +200,7 @@ def search(
     togliendo i caratteri speciali; solo più tentativi coerenti a zero valgono «non c'è».
     Senza db_name cerca nei primari e nei non dichiarati: `count` dice se ce n'è anche
     nelle fotografie e nei riscontri (`anche_fuori`); `ruoli='fotografia,riscontro'` li riapre
-    (`'tutti'` apre anche i riservati).
+    (`'tutti'` può aprire anche i riservati: dipende dall'installazione).
     Una query malformata solleva un errore che spiega come correggerla, non una lista vuota.
 
     ⚠️ `voice='own'` NON vuol dire «lo ha scritto il proprietario»: vale anche per l'assistente (l'80%
@@ -259,9 +260,10 @@ def search_ibrida(
         "righe sono ~1.600 token contro ~1.100 dello snippet, a 200 ~2.400."))] = 120,
     ruoli: Annotated[str, Field(description=(
         "Dove cercare senza db_name: '' (default) = primari e non dichiarati; 'tutti' = "
-        "ogni DB, RISERVATI COMPRESI; oppure ruoli separati da virgole (primario, fotografia, "
-        "riscontro, riservato, non dichiarato). Il riservato si interroga solo nominandolo: con "
-        "db_name, con 'riservato' fra i ruoli, o con 'tutti'."))] = "",
+        "ogni DB (i RISERVATI solo se chi ha installato l'ha scelto: ARCHIVE_TUTTI_APRE_I_RISERVATI); "
+        "oppure ruoli separati da virgole (primario, fotografia, riscontro, riservato, non "
+        "dichiarato). Il riservato si apre nominandolo: con db_name o con 'riservato' fra i "
+        "ruoli."))] = "",
 ) -> dict[str, Any]:
     """Cerca per SENSO, non per lessico: FTS5 + vettori fusi in una sola RRF sui DB del
     perimetro (`ruoli`) che hanno un indice per senso (#281). Usala quando ricordi il
@@ -330,7 +332,7 @@ def check_term(term: str, db_name: str = "", ruoli: str = "") -> dict[str, Any]:
     Args:
         term: il termine da verificare (es. 'C++').
         db_name: nome DB ('' = il perimetro di `ruoli`).
-        ruoli: come in search ('' = primari e non dichiarati; 'tutti' = ogni DB, riservati compresi).
+        ruoli: come in search ('' = primari e non dichiarati; 'tutti' = ogni DB; i riservati solo se l'installazione lo consente).
     Ritorna {term, prefix, per_db:{nome:{count_term, count_prefix, collapsed}}}.
     `collapsed=true` su un DB = quel DB va ricostruito con tokenchars per
     distinguere il termine dal suo prefisso. Budget di 40 s, come count: i DB non
@@ -473,7 +475,8 @@ def list_projects(db_name: str = "", top: int = 1000) -> list[dict[str, Any]]:
     NAVIGARE i contenuti (quali progetti/chat ci sono) invece di solo cercarli.
     Ogni riga: {project, rows, db}. Ordinate per numero di messaggi. `top`
     (default 1000) vale per ogni DB: senza db_name le righe possono essere
-    top × numero di DB."""
+    top × numero di DB. Senza db_name i DB riservati NON compaiono: si aprono
+    solo nominandoli."""
     return db.list_projects(db_name, top=top)
 
 
@@ -484,7 +487,8 @@ def archive_stats(db_name: str = "") -> list[dict[str, Any]]:
     {period, rows, db}.
     COSTO: la prima chiamata su un DB scandisce tutto il DB (su installazioni
     grandi può richiedere decine di secondi); le successive sono memoizzate per
-    snapshot e costano zero finché il file non cambia (#269)."""
+    snapshot e costano zero finché il file non cambia (#269).
+    Senza db_name i DB riservati NON compaiono: si aprono solo nominandoli."""
     return db.archive_stats(db_name)
 
 

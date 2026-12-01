@@ -42,11 +42,15 @@ def main() -> int:
     dest = temi.cartella(a.db_dir)
     stato = None if a.da_zero else temi.leggi_json(dest / temi.FILE_STATO)
     scambi = []
+    riservati: set[str] = set()
     for nome in [x.strip() for x in a.db.split(",") if x.strip()]:
         db, indice = a.db_dir / f"{nome}.db", a.db_dir / f"{nome}.vec.db"
         if not db.is_file() or not indice.is_file():
             print(f"{nome}: manca il DB o il suo indice per senso, la mappa non lo copre", file=sys.stderr)
             return 3
+        if temi.e_riservato(db):
+            riservati.add(nome)
+            print(f"{nome}: archivio riservato (o dal ruolo illeggibile): i temi che lo toccano nascono «da guardare»")
         dal_db = temi.scambi_di(db, indice, nome)
         temi.testi_degli_scambi(dal_db, db)
         print(f"{nome}: {len(dal_db)} scambi")
@@ -54,7 +58,7 @@ def main() -> int:
     if not scambi:
         print("nessuno scambio: la mappa non cambia", file=sys.stderr)
         return 3
-    mappa, nuovo = temi.calcola(scambi, stato, ancore_da(stato, a.modello))
+    mappa, nuovo = temi.calcola(scambi, stato, ancore_da(stato, a.modello), riservati=frozenset(riservati))
     mappa["generato"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     temi.scrivi_json(dest / temi.FILE_STATO, nuovo)
     temi.scrivi_json(dest / temi.FILE_TEMI, mappa)

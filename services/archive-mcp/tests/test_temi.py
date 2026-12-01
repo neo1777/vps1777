@@ -271,6 +271,113 @@ def test_il_tema_vicino_all_ancora_nasce_da_guardare() -> None:
     assert guardare[0]["quota_ancora"] >= temi.SOGLIA_ANCORA
 
 
+# ── un archivio riservato in mappa: i suoi temi nascono «da guardare» (0.98.38) ──────────
+
+def _scambi_di_due_archivi():
+    """Come `_scambi_finti`, ma l'ultima nuvola (lontana dall'ancora) viene da un archivio «diario»."""
+    scambi = _scambi_finti()
+    for s in scambi[40:]:
+        s["db"] = "diario"
+    return scambi
+
+
+def test_senza_archivi_riservati_un_tema_lontano_dalle_ancore_resta_libero() -> None:
+    """La controprova: è ciò che succedeva anche a un archivio riservato, fino alla 0.98.37."""
+    ancore = {"lavoro": np.eye(384, dtype=np.float32)[0]}
+    m, _ = temi.calcola(_scambi_di_due_archivi(), None, ancore, k=3)
+    del_diario = [t for t in m["temi"] if "diario" in t["fonti"]]
+    assert del_diario and not any(t["da_guardare"] for t in del_diario)
+
+
+def test_un_tema_che_tocca_un_archivio_riservato_nasce_da_guardare() -> None:
+    ancore = {"lavoro": np.eye(384, dtype=np.float32)[0]}
+    m, st = temi.calcola(_scambi_di_due_archivi(), None, ancore, k=3, riservati=frozenset({"diario"}))
+    for t in m["temi"]:
+        if "diario" in t["fonti"]:
+            assert t["da_guardare"], t["id"]
+            assert temi.stato_del_tema(t, {}) == "da_guardare"
+    # gli altri temi non cambiano: resta da guardare solo quello vicino all'ancora
+    altri = [t for t in m["temi"] if "diario" not in t["fonti"]]
+    assert [t["ancora"] for t in altri if t["da_guardare"]] == ["lavoro"]
+    # e vale anche al ricalcolo dallo stato congelato
+    m2, _ = temi.calcola(_scambi_di_due_archivi(), st, ancore, riservati=frozenset({"diario"}))
+    assert all(t["da_guardare"] for t in m2["temi"] if "diario" in t["fonti"])
+
+
+def test_basta_UNO_scambio_riservato_dentro_un_tema() -> None:
+    ancore = {"lavoro": np.eye(384, dtype=np.float32)[0]}
+    scambi = _scambi_finti()
+    scambi[-1]["db"] = "diario"
+    m, _ = temi.calcola(scambi, None, ancore, k=3, riservati=frozenset({"diario"}))
+    (tocca,) = [t for t in m["temi"] if "diario" in t["fonti"]]
+    assert tocca["fonti"]["diario"] == 1 and tocca["da_guardare"]
+
+
+def test_il_costruttore_scrive_nel_tema_quali_archivi_riservati_tocca() -> None:
+    ancore = {"lavoro": np.eye(384, dtype=np.float32)[0]}
+    m, _ = temi.calcola(_scambi_di_due_archivi(), None, ancore, k=3, riservati=frozenset({"diario", "mai-visto"}))
+    for t in m["temi"]:
+        assert t["riservati"] == (["diario"] if "diario" in t["fonti"] else []), t["id"]
+
+
+def test_per_liberare_un_tema_che_tocca_un_riservato_serve_il_marchio_che_lo_ricorda() -> None:
+    ancore = {"lavoro": np.eye(384, dtype=np.float32)[0]}
+    m, _ = temi.calcola(_scambi_di_due_archivi(), None, ancore, k=3, riservati=frozenset({"diario"}))
+    (tema,) = [t for t in m["temi"] if t["riservati"]]
+    ident = str(tema["id"])
+    assert temi.stato_del_tema(tema, {ident: "libero"}) == "da_guardare"       # il «libero» di ieri non basta
+    assert temi.stato_del_tema(tema, {ident: temi.LIBERO_VISTI_I_RISERVATI + "diario"}) == "libero"
+    assert temi.stato_del_tema(tema, {ident: temi.LIBERO_VISTI_I_RISERVATI + "altro"}) == "da_guardare"
+    # e nella vista data alle sessioni: nascosto col «libero» semplice, visibile col marchio che ricorda
+    nascosta = temi.vista(m, {ident: "libero"})
+    assert ident not in {str(t["id"]) for t in nascosta["temi"]} and nascosta["nascosti"]["da_guardare"] >= 1
+    aperta = temi.vista(m, {ident: temi.LIBERO_VISTI_I_RISERVATI + "diario"})
+    assert ident in {str(t["id"]) for t in aperta["temi"]}
+
+
+def test_un_tema_liberato_ieri_che_stanotte_riceve_un_archivio_riservato_torna_da_guardare() -> None:
+    """Il caso nel tempo: gli id restano fra un ricalcolo e l'altro, il marchio è per id."""
+    ancore = {"lavoro": np.eye(384, dtype=np.float32)[0]}
+    ieri, stato = temi.calcola(_scambi_di_due_archivi(), None, ancore, k=3)          # «diario» non era riservato
+    (tema_ieri,) = [t for t in ieri["temi"] if "diario" in t["fonti"]]
+    marchi = {str(tema_ieri["id"]): "libero"}
+    assert temi.stato_del_tema(tema_ieri, marchi) == "libero"
+    oggi, _ = temi.calcola(_scambi_di_due_archivi(), stato, ancore, riservati=frozenset({"diario"}))
+    (tema_oggi,) = [t for t in oggi["temi"] if "diario" in t["fonti"]]
+    assert tema_oggi["id"] == tema_ieri["id"]
+    assert temi.stato_del_tema(tema_oggi, marchi) == "da_guardare"
+
+
+def test_e_riservato_legge_il_ruolo_e_chiude_quando_non_lo_sa(tmp_path) -> None:
+    def db_con(ruolo, *, meta=True):
+        p = tmp_path / f"db-{len(list(tmp_path.iterdir()))}.db"
+        c = sqlite3.connect(p)
+        if meta:
+            c.execute("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)")
+            if ruolo is not None:
+                c.execute("INSERT INTO meta VALUES ('ruolo', ?)", (ruolo,))
+        c.commit()
+        c.close()
+        return p
+    assert temi.e_riservato(db_con("riservato")) is True
+    assert temi.e_riservato(db_con(" Riservato ")) is True
+    assert temi.e_riservato(db_con("segreto")) is True                  # una parola che non è un ruolo: chiude
+    for ruolo in ("primario", " Fotografia ", "riscontro", "", None):
+        assert temi.e_riservato(db_con(ruolo)) is False, ruolo
+    assert temi.e_riservato(db_con(None, meta=False)) is False          # DB di prima dei ruoli: non dichiarato
+    rotto = tmp_path / "rotto.db"
+    rotto.write_bytes(b"non sono un db " * 100)
+    assert temi.e_riservato(rotto) is True                              # non si legge: chiude
+    assert temi.e_riservato(tmp_path / "non-c-e.db") is True
+
+
+def test_il_costruttore_passa_i_riservati_al_calcolo() -> None:
+    """Il filo: senza, le prove qui sopra resterebbero verdi su una cura non collegata."""
+    sorgente = (Path(__file__).resolve().parents[1] / "tools" / "costruisci_temi.py").read_text(encoding="utf-8")
+    assert "if temi.e_riservato(db):" in sorgente and "riservati.add(nome)" in sorgente
+    assert "riservati=frozenset(riservati))" in sorgente
+
+
 def test_ogni_strumento_del_servizio_sta_nell_immagine() -> None:
     """La 0.94.0 è uscita senza tools/costruisci_temi.py: il Dockerfile copiava i file per nome, la
     CLI lo lanciava nel container, e tutti i test giravano dal sorgente. L'ha visto la prima

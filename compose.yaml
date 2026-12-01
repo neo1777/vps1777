@@ -211,6 +211,11 @@ services:
       # 0 spegne la redazione in uscita (docs/ARCHIVE.md). Prima non era passata, e
       # `ARCHIVE_REDACT=0` nel .env non faceva niente (verifica della doc, 12/10/2026).
       ARCHIVE_REDACT: "${ARCHIVE_REDACT:-1}"
+      # Che cosa vuol dire `ruoli='tutti'` nelle ricerche: 0 (di fabbrica) = ogni database
+      # tranne i riservati, che si aprono solo nominandoli; 1 = ogni database, riservati
+      # compresi (docs/ARCHIVE.md). Va PASSATA qui: una variabile solo nel .env non arriva
+      # al servizio.
+      ARCHIVE_TUTTI_APRE_I_RISERVATI: "${ARCHIVE_TUTTI_APRE_I_RISERVATI:-0}"
       FASTMCP_STATELESS_HTTP: "true"
       # D9 (20/07) — il tool `set_description` NON scrive più qui: inoltra al
       # gateway, l'unico servizio sempre acceso a montare il volume in :rw (lo montano

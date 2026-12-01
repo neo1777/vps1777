@@ -532,10 +532,39 @@ def righe_salute(dati: dict, now: float | None = None) -> list[dict]:
 # `stato_del_tema` è il gemello di quello in services/archive-mcp/app/temi.py: i servizi hanno
 # build separate, e un filtro di sicurezza in due copie diverge in silenzio. Le tiene uguali un
 # test che legge entrambi i file (test_temi.py).
+# Il marchio che libera un tema RICORDANDO quali archivi riservati toccava (la spiegazione intera
+# sta accanto al gemello, in services/archive-mcp/app/temi.py).
+LIBERO_VISTI_I_RISERVATI = "libero+riservati:"
+
+
+def marchio_per(tema: dict, stato: str, a_schermo: list[str] | tuple[str, ...] = ()) -> str:
+    """Il marchio da scrivere quando il proprietario sceglie `stato` per questo tema: un «libero»
+    su un tema che tocca archivi riservati ricorda quali AVEVA DAVANTI.
+
+    `tema` è quello sul disco adesso; `a_schermo` sono i nomi che la pagina gli ha mostrato
+    (un campo nascosto del form). Si ricorda l'INTERSEZIONE: fra la pagina aperta e il clic può
+    passare un ricalcolo che aggiunge al tema un archivio riservato, e senza questo il «libero»
+    avrebbe liberato un archivio mai visto. Il form non può allargare (ciò che non è sul disco
+    si scarta); chi ne ha visti di meno libera solo quelli, e il tema torna da guardare."""
+    sul_disco = {str(n) for n in (tema.get("riservati") or [])}
+    visti = sorted(sul_disco & {str(n) for n in a_schermo})
+    if stato == "libero" and visti:
+        return LIBERO_VISTI_I_RISERVATI + ",".join(visti)
+    return stato
+
+
 def stato_del_tema(tema: dict, marchi: dict) -> str:
     m = marchi.get(str(tema.get("id")))
-    if m in ("libero", "riservato"):
-        return m
+    dentro = set(tema.get("riservati") or [])     # gli archivi riservati che il tema tocca OGGI
+    if m == "riservato":
+        return "riservato"
+    if m == "libero":
+        # un «libero» dato quando il tema non toccava archivi riservati non vale per quelli
+        return "da_guardare" if dentro else "libero"
+    if isinstance(m, str) and m.startswith(LIBERO_VISTI_I_RISERVATI):
+        visti = {n for n in m[len(LIBERO_VISTI_I_RISERVATI):].split(",") if n}
+        # liberato sapendo di QUEGLI archivi: se oggi ne tocca uno in più, si riguarda
+        return "libero" if dentro <= visti else "da_guardare"
     if m is not None:
         return "riservato"      # un marchio che non si capisce chiude, non apre
     return "da_guardare" if tema.get("da_guardare") else "libero"

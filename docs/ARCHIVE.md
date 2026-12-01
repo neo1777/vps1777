@@ -515,6 +515,10 @@ classificata, o un DB v1 senza quelle colonne, non riceve un valore inventato.
 sui DB che scegli in `ARCHIVE_TEMI_DB`. Spenta se è vuota. Le etichette sono parole calcolate dalla macchina: dicono
 di cosa parla un tema, non cosa è stato deciso. Ogni ricalcolo riparte dai centri del precedente, quindi i
 temi restano gli stessi, e un argomento nuovo con almeno 15 scambi fa nascere un tema.
+Se in `ARCHIVE_TEMI_DB` metti un DB **riservato** (o dal ruolo che non si legge), ogni tema che contiene anche un solo suo
+scambio nasce «da guardare» e non esce finché non lo marchi tu (dalla 0.98.38; prima un tema lontano dalle ancore usciva libero).
+Il tuo «Libero» su un tema così ricorda quali archivi riservati conteneva: se a un ricalcolo il tema ne tocca uno in più
+(o ne tocca uno per la prima volta, dopo che l'avevi liberato quando era solo tecnico), torna «da guardare».
 
 I **temi personali** non escono da soli. Un tema che somiglia a vita privata, salute, lavoro cercato o soldi
 (confronto con frasi fisse, sullo stesso modello, senza LLM esterni) nasce «da guardare»: resta nascosto finché
@@ -556,7 +560,18 @@ silenzio.** Il campo `ruolo` la rende leggibile.
 > **non dichiarati**: su un'installazione dove nessuno ha dichiarato niente non sparisce
 > nulla. Fotografie e riscontri si riaprono col parametro `ruoli` (`'fotografia'`,
 > `'riscontro, fotografia'`); il riservato solo nominandolo, con `db_name` o in `ruoli`
-> (`'riservato'`). `ruoli='tutti'` apre ogni DB, riservato compreso.
+> (`'riservato'`). `ruoli='tutti'` apre ogni DB; **se apre anche i riservati lo decidi tu**
+> (dalla 0.98.38). Di fabbrica **no**: «tutti» apre ogni DB tranne i riservati, che si aprono
+> solo nominandoli (e resta fuori anche un DB dal ruolo `illeggibile`, che potrebbe esserlo).
+> Con `ARCHIVE_TUTTI_APRE_I_RISERVATI=1` nel `.env` apre anche quelli (apre solo un sì scritto
+> per intero: `1`, `true`, `yes`, `si`; un valore vuoto o scritto male lascia chiuso, e
+> all'avvio il log del servizio dice quando è acceso). **Fino alla 0.98.37
+> «tutti» li apriva sempre**: se lo usavi per cercare anche nel riservato, aggiungi quella riga.
+> Vale la stessa regola per **navigare**: `list_projects` e `archive_stats` senza `db_name` non
+> scorrono i riservati (dalla 0.98.38; prima davano anche i nomi dei loro progetti). «Tutti» è la parola che un
+> modello sceglie quando vuole essere scrupoloso in un compito tecnico, non quando ha deciso
+> di aprire materiale personale: per questo è un'impostazione e non un'abitudine. Si legge
+> all'avvio del servizio (dopo averla cambiata: `vps1777 update` o un riavvio di archive-mcp).
 > È un **cambio di contratto** e cambia il significato di uno zero: «0 sui primari» non è
 > «0 ovunque». Per questo `count`, col perimetro di default, aggiunge `anche_fuori`
 > (`{db: n}`, i match nelle fotografie e nei riscontri) e `search_ibrida` dice in
