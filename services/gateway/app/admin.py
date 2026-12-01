@@ -1739,11 +1739,14 @@ async def temi_view(request: Request) -> Response:
                 + "&kind=err", status_code=303)
         # il «libero» su un tema che tocca archivi riservati ricorda QUALI: se domani ne tocca
         # uno in più, torna da guardare (admin_core.marchio_per). Il tema si rilegge dalla mappa
-        # sul disco, non dal form: quali archivi tocca non lo decide chi manda la richiesta.
+        # sul disco: quali archivi tocca non lo decide chi manda la richiesta. Dal form arriva
+        # solo che cosa era A SCHERMO (`visti`), e si ricorda l'intersezione: un ricalcolo fra la
+        # pagina aperta e il clic non fa liberare un archivio che il proprietario non ha visto.
         mappa_ora = _read_json(cartella / "temi.json")
         del_tema = next((t for t in (mappa_ora.get("temi") or []) if isinstance(t, dict)
                          and str(t.get("id")) == tema), {})
-        marchi[tema] = admin_core.marchio_per(del_tema, stato)
+        a_schermo = [n for n in str(form.get("visti") or "").split(",") if n]
+        marchi[tema] = admin_core.marchio_per(del_tema, stato, a_schermo)
         _scrivi_marchi(marchi)
         audit({"event": "temi_marchio", "by": email, "status": stato, "target": tema})
         return RedirectResponse("/admin/temi?msg=Fatto&kind=ok", status_code=303)
@@ -1766,10 +1769,12 @@ async def temi_view(request: Request) -> Response:
         if dentro:
             perche += ('<br><span class="muted">contiene scambi di archivi <b>riservati</b>: '
                        f'{html.escape(", ".join(dentro))}. «Libero» lo mostra alle sessioni sapendo di '
-                       'questi; se un giorno ne tocca un altro torna da guardare</span>')
+                       'questi, e di ciò che questi archivi vi aggiungeranno nelle notti dopo; se un '
+                       'giorno ne tocca un altro torna da guardare</span>')
         bottoni = "".join(
             f'<form method="POST" action="/admin/temi" class="delform"><input type="hidden" name="tema" '
             f'value="{tema_id}"><input type="hidden" name="stato" value="{v}">'
+            f'<input type="hidden" name="visti" value="{html.escape(",".join(dentro))}">'
             f'<button type="submit"{" class=danger" if v == "riservato" else ""}>{testo}</button></form>'
             for v, testo in (("libero", "Libero"), ("riservato", "Riservato")) if v != st)
         parole = html.escape(", ".join(t.get("parole", [])[:8]))

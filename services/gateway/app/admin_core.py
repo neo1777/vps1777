@@ -537,12 +537,19 @@ def righe_salute(dati: dict, now: float | None = None) -> list[dict]:
 LIBERO_VISTI_I_RISERVATI = "libero+riservati:"
 
 
-def marchio_per(tema: dict, stato: str) -> str:
+def marchio_per(tema: dict, stato: str, a_schermo: list[str] | tuple[str, ...] = ()) -> str:
     """Il marchio da scrivere quando il proprietario sceglie `stato` per questo tema: un «libero»
-    su un tema che tocca archivi riservati ricorda quali."""
-    dentro = sorted(str(n) for n in (tema.get("riservati") or []))
-    if stato == "libero" and dentro:
-        return LIBERO_VISTI_I_RISERVATI + ",".join(dentro)
+    su un tema che tocca archivi riservati ricorda quali AVEVA DAVANTI.
+
+    `tema` è quello sul disco adesso; `a_schermo` sono i nomi che la pagina gli ha mostrato
+    (un campo nascosto del form). Si ricorda l'INTERSEZIONE: fra la pagina aperta e il clic può
+    passare un ricalcolo che aggiunge al tema un archivio riservato, e senza questo il «libero»
+    avrebbe liberato un archivio mai visto. Il form non può allargare (ciò che non è sul disco
+    si scarta); chi ne ha visti di meno libera solo quelli, e il tema torna da guardare."""
+    sul_disco = {str(n) for n in (tema.get("riservati") or [])}
+    visti = sorted(sul_disco & {str(n) for n in a_schermo})
+    if stato == "libero" and visti:
+        return LIBERO_VISTI_I_RISERVATI + ",".join(visti)
     return stato
 
 

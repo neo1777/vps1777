@@ -77,16 +77,30 @@ def test_riservato_vince_e_un_marchio_strano_chiude_anche_coi_riservati_dentro()
 
 def test_il_marchio_che_la_pagina_scrive_ricorda_gli_archivi_riservati_del_tema():
     assert admin_core.marchio_per({"id": 4}, "libero") == "libero"
-    assert admin_core.marchio_per({"id": 4, "riservati": []}, "libero") == "libero"
-    assert admin_core.marchio_per({"id": 4, "riservati": ["lettere", "diario"]}, "libero") == _P + "diario,lettere"
-    assert admin_core.marchio_per({"id": 4, "riservati": ["diario"]}, "riservato") == "riservato"
+    assert admin_core.marchio_per({"id": 4, "riservati": []}, "libero", ["diario"]) == "libero"
+    due = {"id": 4, "riservati": ["lettere", "diario"]}
+    assert admin_core.marchio_per(due, "libero", ["lettere", "diario"]) == _P + "diario,lettere"
+    assert admin_core.marchio_per({"id": 4, "riservati": ["diario"]}, "riservato", ["diario"]) == "riservato"
     # e ciò che scrive, il filtro lo legge come libero finché gli archivi sono quelli
-    tema = {"id": 4, "riservati": ["lettere", "diario"]}
-    assert admin_core.stato_del_tema(tema, {"4": admin_core.marchio_per(tema, "libero")}) == "libero"
+    assert admin_core.stato_del_tema(due, {"4": admin_core.marchio_per(due, "libero", ["diario", "lettere"])}) == "libero"
+
+
+def test_il_marchio_ricorda_solo_cio_che_era_a_schermo():
+    """Fra la pagina aperta e il clic passa un ricalcolo: sul disco il tema ha A e B, a schermo c'era solo A."""
+    sul_disco = {"id": 4, "riservati": ["A", "B"]}
+    marchio = admin_core.marchio_per(sul_disco, "libero", ["A"])
+    assert marchio == _P + "A"
+    assert admin_core.stato_del_tema(sul_disco, {"4": marchio}) == "da_guardare"      # B non l'ha visto nessuno
+    # il form non può allargare: un nome che sul disco non c'è si scarta
+    assert admin_core.marchio_per({"id": 4, "riservati": ["A"]}, "libero", ["A", "B", "Z"]) == _P + "A"
+    # una pagina vecchia, senza il campo: un libero semplice, che su un tema coi riservati non apre
+    vecchia = admin_core.marchio_per(sul_disco, "libero")
+    assert vecchia == "libero" and admin_core.stato_del_tema(sul_disco, {"4": vecchia}) == "da_guardare"
 
 
 def test_la_pagina_scrive_il_marchio_rileggendo_il_tema_dalla_mappa():
     """Il filo: quali archivi tocca il tema si legge dal disco, non dal form."""
     sorgente = (Path(__file__).resolve().parents[1] / "app" / "admin.py").read_text(encoding="utf-8")
-    assert "marchi[tema] = admin_core.marchio_per(del_tema, stato)" in sorgente
+    assert "marchi[tema] = admin_core.marchio_per(del_tema, stato, a_schermo)" in sorgente
+    assert 'name="visti"' in sorgente and 'form.get("visti")' in sorgente
     assert "marchi[tema] = stato" not in sorgente
