@@ -410,6 +410,73 @@ def test_il_canale_piu_nuovo_dell_api_vince(b):
     assert "seguo il canale" in _uscita(b)
 
 
+# ── il ritiro di un rilascio (01/12/2026): il canale nomina una release segnata prerelease ──
+
+@pytest.mark.parametrize("segno", ["prerelease", "draft"])
+def test_il_canale_nomina_una_release_RITIRATA_l_automatico_si_ferma_e_lo_dice(b, segno):
+    b.canale = ({"latest": "0.98.14", "scade_il": "2027-01-08"}, "")
+    b.per_tag["v0.98.14"] = {"tag_name": "v0.98.14", "body": "", "published_at": "2026-10-01T00:00:00Z",
+                             segno: True}
+    assert b.esegui(eta_minima=48)[0] == 0
+    assert ("release_by_tag", "v0.98.14") in b.ev
+    assert b.st.get("current") != "0.98.14", "una release ritirata NON si installa"
+    assert b.passi() == []
+    assert b.st["canale"]["esito"] == "fermo" and "RITIRATA" in b.st["canale"]["motivo"]
+    avvisi = [e[1] for e in b.ev if e[0] == "telegram"]
+    assert len(avvisi) == 1 and "FERMATO" in avvisi[0] and "v0.98.14" in avvisi[0] and "canale.yml" in avvisi[0]
+
+
+def _http(codice: int):
+    import urllib.error
+    return urllib.error.HTTPError("https://api.github.com/x", codice, "x", None, None)  # type: ignore[arg-type]
+
+
+def test_il_canale_nomina_una_release_che_NON_C_E_PIU_l_automatico_si_ferma_e_lo_dice(b):
+    """Ritirata per cancellazione, o riportata a bozza: per nome GitHub risponde 404. Prima moriva
+    con «GitHub irraggiungibile», che è falso e non dice che cosa fare."""
+    b.canale = ({"latest": "0.98.14", "scade_il": "2027-01-08"}, "")
+    b.per_tag["v0.98.14"] = _http(404)
+    codice, _ = b.esegui(eta_minima=48)
+    assert codice == 0 and b.passi() == []
+    assert b.st["canale"]["esito"] == "fermo" and "NON C'È PIÙ" in b.st["canale"]["motivo"]
+    avvisi = [e[1] for e in b.ev if e[0] == "telegram"]
+    assert len(avvisi) == 1 and "FERMATO" in avvisi[0] and "canale.yml" in avvisi[0]
+    assert "irraggiungibile" not in _uscita(b)
+
+
+def test_un_altro_errore_di_github_sulla_release_per_nome_resta_un_errore(b):
+    b.canale = ({"latest": "0.98.14", "scade_il": "2027-01-08"}, "")
+    b.per_tag["v0.98.14"] = _http(500)
+    assert b.esegui(eta_minima=48)[0] == 1
+    assert "irraggiungibile" in _uscita(b)
+    assert b.st.get("canale", {}).get("esito") != "fermo", "un 500 non è un ritiro"
+
+
+def test_una_release_nominata_dal_canale_e_NON_ritirata_si_installa_come_prima(b):
+    b.canale = ({"latest": "0.98.14", "scade_il": "2027-01-08"}, "")
+    b.per_tag["v0.98.14"] = {"tag_name": "v0.98.14", "body": "", "published_at": "2026-10-01T00:00:00Z",
+                             "prerelease": False, "draft": False}
+    assert b.esegui(eta_minima=48)[0] == 0
+    assert b.st["current"] == "0.98.14" and b.st["canale"]["esito"] == "ok"
+
+
+def test_il_segno_di_ritirata_vale_solo_se_e_vero(b):
+    for rel, atteso in (({}, False), ({"prerelease": False}, False), ({"prerelease": None}, False),
+                        ({"prerelease": "false"}, False), ({"prerelease": 1}, False),
+                        ({"prerelease": True}, True), ({"draft": True}, True),
+                        ({"prerelease": True, "draft": False}, True)):
+        assert v._release_ritirata(rel) is atteso, rel
+
+
+def test_a_mano_una_prerelease_chiesta_per_nome_si_installa(b):
+    """Il presidio è dell'AUTOMATICO: chi chiede una versione a mano ha già scelto."""
+    b.per_tag["v0.98.14"] = {"tag_name": "v0.98.14", "body": "", "published_at": "2026-10-01T00:00:00Z",
+                             "prerelease": True}
+    assert b.esegui(version="v0.98.14")[0] == 0
+    assert b.st["current"] == "0.98.14"
+    assert not any(e[0] == "telegram" and "FERMATO" in e[1] for e in b.ev)
+
+
 def test_il_canale_piu_nuovo_ma_github_cade(b):
     b.canale = ({"latest": "0.98.14", "scade_il": "2027-01-08"}, "")
     b.per_tag["v0.98.14"] = OSError("rete")

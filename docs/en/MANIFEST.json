@@ -28,8 +28,8 @@
     },
     "docs/en/UPDATE.md": {
       "sorgente": "docs/UPDATE.md",
-      "sorgente_sha256": "ad5b6e8b4627d4b2ac1ae71180c51d8d68354cc7aa47f613742b0d7e34c3c654",
-      "traduzione_sha256": "2b69a06221d5023c52eecb95665a08d5da2529875e3d51d13e745c8040bf058a"
+      "sorgente_sha256": "c6df49b41219095497cdb9cdb6a768a6ff76347708458a67d2302dca4ca23135",
+      "traduzione_sha256": "cc511c23ac7fb25eccc498a76eb7dab1e3a1de400fa2e7fe15d7bee8a77c6219"
     },
     "docs/en/BACKUP-RESTORE.md": {
       "sorgente": "docs/BACKUP-RESTORE.md",
