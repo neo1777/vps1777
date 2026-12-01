@@ -40,8 +40,9 @@ lock → preflight → changelog+conferma → download bundle (sha256 + cosign)
 Garanzie:
 
 - **Prima di toccare qualunque cosa**: backup cifrato age del livello **core**
-  (`tools/backup.sh --senza-archivio`: volumi piccoli, secret, config, description
-  dei DB) + snapshot locale non cifrato di 2 volumi dati, `gateway-data` e
+  (`tools/backup.sh --senza-archivio`: volumi piccoli, secret, config; le description
+  e i ruoli dei DB li esporta solo il backup notturno, vedi
+  [BACKUP-RESTORE.md](BACKUP-RESTORE.md)) + snapshot locale non cifrato di 2 volumi dati, `gateway-data` e
   `archive-data` (`backups/pre-update/`). Il terzo, `nlm-auth`, resta fuori di
   proposito (`H14`): sono i cookie di sessione Google, e uno snapshot in chiaro li
   copierebbe sul disco dell'host — stanno nel backup age, cifrati, e il profilo si
@@ -106,7 +107,8 @@ Sulla VPS girano **tre** timer systemd di serie, con cadenze diverse: due
 quarto, facoltativo, non riguarda l'update e si accende a mano (sotto, al punto 4).
 
 **1. Nuove release** — `vps1777-check-update.timer`, **una volta al giorno**. Fa
-una GET **non autenticata** a `api.github.com/repos/neo1777/vps1777/releases/latest`
+una GET **non autenticata** (autenticata solo se nell'ambiente c'è `VPS1777_GITHUB_TOKEN`, per
+chi sbatte nel limite delle chiamate anonime) a `api.github.com/repos/neo1777/vps1777/releases/latest`
 — **zero telemetria**: nessun dato lascia la tua VPS. Se c'è una versione
 nuova: messaggio Telegram al owner (una sola volta per release) e badge nella
 card admin. Se GitHub è irraggiungibile: nessun rumore, solo un badge
@@ -145,8 +147,13 @@ suo canale sicuro. Dettagli e spegnimento: [OPS.md](OPS.md).
 `vps1777 update --yes --eta-minima 48`: se l'ultima release è stata pubblicata da meno
 di 48 ore, il giro non fa niente e lo scrive nel journal («in quarantena… riprovo al
 prossimo giro»). Serve a dare a un rilascio sbagliato il tempo di essere **ritirato**
-prima che una macchina lo installi da sola: basta segnarlo come *prerelease* su GitHub,
-perché l'update legge `/releases/latest`, che le prerelease le esclude. Vale **solo**
+prima che una macchina lo installi da sola. Per ritirarlo servono **due** gesti: segnarlo
+come *prerelease* su GitHub (l'update legge `/releases/latest`, che le prerelease le esclude)
+**e rifirmare il canale** lanciando il workflow `canale.yml` (`gh workflow run canale.yml`, o
+dalla pagina Actions), che riscrive il puntatore sull'ultima release stabile. Il solo primo
+gesto non basta: il canale firmato viene rinfrescato subito dopo ogni rilascio e poi solo il
+lunedì, e finché nomina la release ritirata il giro automatico **segue il canale** (vedi
+sotto) e la chiede per nome. Vale **solo**
 per il percorso automatico: `vps1777 update` a mano, `--version` e il pulsante admin
 installano subito, e sono la via per una correzione urgente. Una data di pubblicazione
 illeggibile vale come «troppo giovane»: in dubbio, da sola non installa.
@@ -282,7 +289,7 @@ costruiscono un `docker compose`; non `status` senza `--probe`) e la ignora: tog
 | Versione deployata | `.env` → `VPS1777_TAG` (scritta SOLO da update/rollback/bootstrap/installer) |
 | Stato del canale (previous, history, nonce…) | `var/state.json` (cartella `var/` in 0700) |
 | Release staged (bundle + rollback-files) | `releases/vX.Y.Z/` (tenute: corrente + precedente) |
-| Snapshot pre-update | `backups/pre-update/` (tenuti: l'ultimo delle ultime **2 versioni** — n e n-1; il resto si pota subito. Decisione owner del 29/08: la vecchia regola 72h+3-versioni non guardava il PESO, e 7 release in 36h × volumi da 10 GB hanno riempito il disco) |
+| Snapshot pre-update | `backups/pre-update/` (tenuti: l'ultimo delle ultime **2 versioni** — n e n-1 — e sempre quello della versione in esercizio; il resto si pota subito. Decisione owner del 29/08: la vecchia regola 72h+3-versioni non guardava il PESO, e 7 release in 36h × volumi da 10 GB hanno riempito il disco) |
 | Stato check / intent / progress (per la card admin) | `onboarding/update_{status,pending_update,progress}.json` |
 | Storia degli step (una riga per step, anche degli update riusciti e di quelli notturni; ultime 2.000 righe) | `onboarding/update_journal.ndjson` — `tail -n 20 onboarding/update_journal.ndjson` |
 | Registro migrazioni | volume `gateway-data` → `state/migrations.json` |

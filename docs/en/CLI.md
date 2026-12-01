@@ -107,8 +107,8 @@ The options:
   `vps1777-update.service` unit uses it, it is not run by hand. With it there is no
   confirmation.
 - `--no-require-cosign` — **emergency route**: skips the bundle signature check (same as
-  `VPS1777_REQUIRE_COSIGN=0` in `.env`). `secrets-status` flags it for as long as it stays
-  open.
+  `VPS1777_REQUIRE_COSIGN=0` in `.env`). `secrets-status` flags the `.env` line for as long as
+  it is there; the flag used on a single update leaves no trace.
 - `--require-cosign` — redundant: the check is already mandatory by default.
 
 What it leaves on disk: in `.env` the tag (`VPS1777_TAG`) and one digest per service
@@ -134,8 +134,11 @@ exit with an error, Telegram gets «è USCITO n»: since 0.98.38 also when the c
 with a hard error (a file is missing, a check fails before starting) or an unexpected one
 (a Python traceback); before, it only arrived for
 errors at the end of the command. It does not arrive for a "no" you give to a confirmation, for a
-Ctrl-C, for the 75 of the busy lock, for a mistyped command, nor for the errors of the other
-commands, which stay in the terminal. Under systemd (the timer, the button) the alert is sent by
+Ctrl-C, for the 75 of the busy lock, for a mistyped command. For the **other** commands run by
+hand the earlier rule holds: one that runs to the end and returns an error code alerts (except
+`canale-verifica`, whose 1 is an answer); a hard error of theirs does not, and stays in the
+terminal. Restoring a backup with `tools/restore.sh` is a separate script and does not go
+through here. Under systemd (the timer, the button) the alert is sent by
 `OnFailure=`, as before.
 
 ```bash
@@ -301,7 +304,7 @@ vps1777 indice-notturno --temi-da-zero     # from scratch: topics change, marks 
 ```
 
 Since 0.94.0, if `ARCHIVE_TEMI_DB` is set in `.env`, the run also recomputes the **topic map**
-after the indexes ([ARCHIVE.md](ARCHIVE.md)). From the second run on it does not need the model.
+after the indexes ([ARCHIVE.md](ARCHIVE.md)), if at least one index moved (or always, with `--temi`). From the second run on it does not need the model.
 
 ## vps1777 ingest-coda
 

@@ -16,7 +16,7 @@ Step-by-step sequence from an empty host to a running stack.
 |---|---|---|
 | Linux x86_64 (amd64) | any recent | Release images are published **for amd64 only**: on arm64 (Raspberry Pi, Ampere VPSes) the pull finds no image for the architecture. Debian 12 and 13 both tested with a full shakedown on a virgin machine (Debian 12 on 27/08/2026, Debian 13 on 23/11/2026: report in `docs/collaudi/`), with plain disks — Debian 13 with encrypted volumes, in August and on a single provider, was unstable (entry `H56`) / Ubuntu 24+ / Fedora / Arch |
 | Docker Engine | 24+ | with the `docker compose` plugin v2 |
-| python3 **+ bcrypt** | 3.10+ | only for `setup.sh` (computes the admin password hash). On Debian/Ubuntu `python3` is a package of its own: `sudo apt install python3 python3-bcrypt`. ⚠️ **`python3-pip` is NOT enough on Debian 12+ / Ubuntu 23.04+** — that is, on the very distro we recommend: there pip is already present and it is the *installation* that is forbidden (PEP 668), so `pip install bcrypt` fails. The right package is `python3-bcrypt` (Fedora: `sudo dnf install python3-bcrypt`). If `bcrypt` is already there, nothing else is needed — the preflight checks the capability, not the name |
+| python3 **+ bcrypt** | 3.10+ | `python3` is always needed (the `vps1777` CLI is Python); `bcrypt` only for `setup.sh` (computes the admin password hash). On Debian/Ubuntu `python3` is a package of its own: `sudo apt install python3 python3-bcrypt`. ⚠️ **`python3-pip` is NOT enough on Debian 12+ / Ubuntu 23.04+** — that is, on the very distro we recommend: there pip is already present and it is the *installation* that is forbidden (PEP 668), so `pip install bcrypt` fails. The right package is `python3-bcrypt` (Fedora: `sudo dnf install python3-bcrypt`). If `bcrypt` is already there, nothing else is needed — the preflight checks the capability, not the name |
 | RAM / disk | 4 GB / ~2 GB free | the project is sized for a 4 GB VPS; the images take ~2 GB |
 | `curl`, `sudo` | — | `setup.sh` asks GitHub for the latest release with `curl`; run it as a normal user with `sudo`, not as root (see step 5 below) |
 | Tailscale account **or** Caddy+domain **or** Cloudflare | one of the three | chosen at setup. With **Caddy**, ports 80 and 443 must be open inbound. With **Cloudflare**, **before** `./setup.sh` create the tunnel on the dashboard (one.dash.cloudflare.com → Networks → Tunnels): `setup.sh` asks for the public hostname and the token (without showing it, it saves it to `secrets/cloudflared_token.txt` with mode 600). If you leave the token empty the stack starts without the tunnel, and `setup.sh` tells you at the end how to add it. With **Tailscale** see [below](#if-you-chose-tailscale-you-turn-on-the-funnel) |
@@ -30,7 +30,10 @@ git clone https://github.com/neo1777/vps1777.git
 cd vps1777
 ./setup.sh                                      # interactive wizard
 # only if you answered "no" to "Procedo ora?": run the command setup.sh printed for you
-# (it also carries the feature overlays). With Tailscale and the default features:
+# (it also carries the feature overlays). The "yes" branch also fixes the permissions of
+# the secrets for the services: if your user's uid is not 1000, first run
+#   bash tools/permessi-servizi.sh .
+# With Tailscale and the default features:
 docker compose -f compose.yaml -f compose.ingress.tailscale.yaml -f compose.ops.backup.yaml \
   --profile ingress.tailscale --profile ops.backup pull
 docker compose -f compose.yaml -f compose.ingress.tailscale.yaml -f compose.ops.backup.yaml \

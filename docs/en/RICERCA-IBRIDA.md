@@ -84,7 +84,7 @@ wins on vectors alone.
 | `query` | — | the question in natural language, as you would say it. It is the signal for the vectors |
 | `query_fts` | `""` | an FTS5 expression (the syntax of `search`) for the full-text branch. If missing, the FTS branch derives one from the words of `query` |
 | `db_name` | `""` | one DB (whatever its role); empty = the DBs in the `ruoli` perimeter that have an index. Those in the perimeter without an index end up in `senza_indice` |
-| `ruoli` | `""` | where to search without `db_name` (since 0.74.0): `""` = primaries and undeclared; `tutti` = every DB; or comma-separated roles (`primario`, `fotografia`, `riscontro`, `riservato`, `non dichiarato`). The reserved one is queried only by naming it. The DBs left out come back in `fuori_perimetro`, grouped by role |
+| `ruoli` | `""` | where to search without `db_name` (since 0.74.0): `""` = primaries and undeclared; `tutti` = every DB except the reserved ones, which it opens only if `ARCHIVE_TUTTI_APRE_I_RISERVATI=1` is in `.env` (since 0.98.38, [ARCHIVE.md](ARCHIVE.md)); or comma-separated roles (`primario`, `fotografia`, `riscontro`, `riservato`, `non dichiarato`). The reserved one is queried by naming it: with `db_name` or with `riservato` among the roles. The DBs left out come back in `fuori_perimetro`, grouped by role |
 | `limit` | 20 | rows returned, from 1 to 200: above 200 it keeps 200, below 1 it is an error |
 | `since` / `until` | `""` | time window (ISO, `ts >= since`, `ts <= until`), as in `search`. It applies to **both** lists; rows without a ts stay out |
 | `campi` | `tutto` | `testo` keeps only the rows that have words, in the vector branch too (a vector does not say whether it hit the words or the actions) |

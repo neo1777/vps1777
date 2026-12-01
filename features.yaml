@@ -159,7 +159,7 @@ features:
   - id: archive.search
     nome: "Ricerca full-text archivio"
     cosa: "Cerca nelle conversazioni indicizzate (FTS5). È il tool MCP centrale di archive-mcp."
-    dove: ["mcp-tool:archive/search", "services/archive-mcp/app/server.py"]
+    dove: ["mcp-tool:archive-mcp/search", "services/archive-mcp/app/server.py"]
     status: active-default
     since: "0.19.0"
     verify:

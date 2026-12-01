@@ -41,10 +41,12 @@ messaggio dice quale file e come rimediare. Il rimedio dipende dalla natura del 
 
 - i tre casuali (`gateway_secret`, `archive_desc_secret`, `oauth_signing_secret`) li rigenera
   `setup.sh`, senza toccare gli altri;
-- la password dell'admin non si genera: si sceglie di nuovo con
-  `./tools/rotate-secret.sh admin_password`;
-- i token (Telegram, Cloudflare) li rilascia il fornitore, e si rimettono con
-  `./tools/rotate-secret.sh`.
+- la password dell'admin la CLI non la genera: si sceglie di nuovo con
+  `./tools/rotate-secret.sh admin_password` (anche `setup.sh`, se il suo file manca, la
+  richiede e offre di generarne una);
+- i token li rilascia il fornitore: quello di Telegram si rimette con
+  `./tools/rotate-secret.sh telegram_bot_token`; quelli di Cloudflare a mano (vedi sotto e
+  [docs/SECRETS.md](../docs/SECRETS.md)): lo script non li gestisce.
 
 Fa eccezione il token del bot lasciato vuoto di proposito (bot «in attesa»): è uno stato
 ammesso, e l'update prosegue.

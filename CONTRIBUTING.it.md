@@ -20,14 +20,14 @@ DEV_BUILD=1 ./setup.sh     # configura .env locale + secrets; a «Procedo ora?»
 docker compose -f compose.yaml -f compose.build.yaml -f compose.dev.yaml up --watch
 ```
 
-Compose Watch ricarica i container su modifica `services/*/app/*.py`.
+Compose Watch ricarica i container su modifica `services/*/app/*.py` (gateway, archive-mcp, nb1777-mcp, nb1777-bot; `ocr` no).
 L'overlay `compose.build.yaml` serve perché `compose.yaml` è pull-only
 (immagini da GHCR): il build locale esiste solo in dev/CI.
 
 ## Stile codice
 
 - Python: `ruff` (versione pinnata nella CI, oggi `ruff==0.15.22`; `ruff check services/ tools/ security/ installer/ plugins/`). I tipi: `python3 tools/tipi.py` (mypy, pinnato dentro lo strumento) contro il censimento `tools/tipi.json`: nessun errore di tipo in un file nuovo, nessun file censito che ne abbia di più. È una semina fino al 30/04/2027 (QUA-03); quando correggi errori in un file, abbassa il suo numero nel censimento
-- Complessità: nessuna funzione nuova oltre 10 (regola C901) e nessuna di quelle già censite che cresce: `python3 tools/complessita.py --ruff "uvx ruff@0.15.22"` (senza `--ruff` usa il `ruff` che trova nel PATH). È una semina fino al 31/01/2027 (QUA-04): dopo, ogni riga ancora da esaminare è rossa. Il censimento è `tools/complessita.json`; una riga si toglie spezzando la funzione, oppure diventa una deroga col motivo scritto e riletto da chi non ha scritto il codice
+- Complessità: nessuna funzione nuova oltre 10 (regola C901) e nessuna di quelle già censite che cresce: `python3 tools/complessita.py --ruff "uvx ruff@0.15.22"` (senza `--ruff` usa il `ruff` che trova nel PATH). La semina (QUA-04) è finita il 30/11/2026: il censimento è vuoto, quindi ogni funzione oltre 10 è rossa subito, salvo una deroga scritta e riletta. Il censimento è `tools/complessita.json`; una riga si toglie spezzando la funzione, oppure diventa una deroga col motivo scritto e riletto da chi non ha scritto il codice
 - Bash: `shellcheck` (pulito, soglia al minimo come in CI)
 - Yaml: 2 spazi indent, no `version:` in compose (deprecato)
 - Commit message: un prefisso che dice **cosa** tocca, poi la frase in italiano. Quelli
@@ -45,7 +45,7 @@ L'overlay `compose.build.yaml` serve perché `compose.yaml` è pull-only
 
 ```bash
 bash tools/check.sh              # lint, guardiani, test e scanner: ciò che fanno i job lint e contract della CI e scanner.yml
-bash tools/check.sh lint         # solo ruff e shellcheck, agli stessi pin della CI
+bash tools/check.sh lint         # ruff, complessità, tipi e shellcheck, agli stessi pin della CI
 bash tools/check.sh guardiani    # i controlli della CI che non sono test
 bash tools/check.sh test         # le suite, una alla volta, e i test bash
 bash tools/check.sh scanner      # Dockerfile, dipendenze dei lock, segreti nella storia (tools/scanner.sh)
@@ -115,7 +115,7 @@ I controlli che la CI rifarà (`tools/check.sh` li esegue tutti):
 worktree del repo); `bash tools/hooks/installa.sh --stato` dice se la copia installata è
 identica a quella versionata. Il `pre-commit` avvisa se non stai committando sul ramo
 principale (non blocca), passa `shellcheck` sui `.sh` e `ruff` sui `.py` che stai
-committando (blocca se trovano problemi), e passa il gate anti-leak: su un clone qualunque è
+committando (blocca se trovano problemi), ferma i marcatori di conflitto rimasti nelle righe in indice, e passa il gate anti-leak: su un clone qualunque è
 `security/check_no_leaks.py`, lo stesso della CI, e ferma il commit se trova materiale
 credenziale. Via d'uscita consapevole: `--no-verify`.
 

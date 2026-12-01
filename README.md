@@ -126,7 +126,7 @@ URL and the connectors.
 sudo apt install git curl python3 python3-bcrypt    # NOT python3-pip: PEP 668
 git clone https://github.com/neo1777/vps1777.git && cd vps1777
 ./setup.sh                                          # interactive wizard
-# if you answered "no" to "Proceed now?", run the command setup.sh prints; with the
+# if you answered "no" to "Procedo ora?" ("Proceed now?"), run the command setup.sh prints; with the
 # default features (backup, autoupdate) it also loads the backup overlay, e.g.:
 docker compose -f compose.yaml -f compose.ingress.tailscale.yaml -f compose.ops.backup.yaml \
   --profile ingress.tailscale --profile ops.backup up -d      # or caddy / cloudflared
