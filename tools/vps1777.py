@@ -4339,8 +4339,8 @@ def _automatico_fermo(repo: Path, st: dict, perche: str) -> None:
     warn(f"aggiornamento automatico FERMO: {perche}")
     telegram_notify(repo, "⚠️ vps1777: l'aggiornamento automatico si è FERMATO.\n"
                           f"{perche}\n"
-                          "Finché il canale firmato non torna valido la macchina non si aggiorna "
-                          "da sola. A mano resta possibile: `vps1777 update`.")
+                          "Finché il canale firmato non è rifirmato e valido la macchina non si "
+                          "aggiorna da sola. A mano resta possibile: `vps1777 update`.")
 
 
 def _release_ritirata(rel: dict) -> bool:
@@ -4380,6 +4380,17 @@ def _update_canale(repo: Path, args, target_req: str | None, st: dict, rel: dict
                  "seguo il canale")
             try:
                 rel = release_by_tag(f"v{canale['latest']}")
+            except urllib.error.HTTPError as exc:
+                if exc.code != 404:
+                    die(f"GitHub irraggiungibile: {exc}")
+                # RITIRATA PER CANCELLAZIONE: una release cancellata, o riportata a bozza (che
+                # senza credenziali non si vede), per nome risponde 404. Non è «GitHub
+                # irraggiungibile»: è lo stesso ritiro, e si dice con lo stesso fermo.
+                _automatico_fermo(repo, st, (
+                    f"il canale firmato nomina la v{canale['latest']}, che su GitHub NON C'È PIÙ "
+                    "(cancellata o riportata a bozza): non c'è niente da installare. Il canale va "
+                    "rifirmato lanciando il workflow canale.yml"))
+                return None
             except (urllib.error.URLError, OSError) as exc:
                 die(f"GitHub irraggiungibile: {exc}")
             if _release_ritirata(rel):
