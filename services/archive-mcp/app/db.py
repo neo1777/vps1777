@@ -500,6 +500,20 @@ def _perimetro(db: str, ruoli: str = "") -> tuple[list[str], list[str]]:
     return dentro, fuori
 
 
+def _da_navigare(db: str) -> list[str]:
+    """I database che `list_projects` e `archive_stats` scorrono. Con `db` vale quello
+    nominato; senza, tutti TRANNE i riservati e quelli dal ruolo illeggibile.
+
+    Fino alla 0.98.37 senza nome scorrevano ogni database (`_targets`), riservati compresi:
+    e i NOMI dei progetti di un archivio riservato sono contenuto, dato a chi non l'aveva
+    nominato (dalla rilettura dell'impostazione su «tutti»). È la stessa promessa del
+    perimetro delle ricerche, su un'altra porta: il riservato si apre solo nominandolo.
+    Qui `ARCHIVE_TUTTI_APRE_I_RISERVATI` non c'entra: questi tool non hanno un «tutti»."""
+    if db:
+        return _targets(db)
+    return [n for n in _DBS if _ruolo(n) not in ("riservato", RUOLO_ILLEGGIBILE)]
+
+
 def _fuori_per_ruolo(fuori: list[str]) -> dict[str, list[str]]:
     per: dict[str, list[str]] = {}
     for name in fuori:
@@ -1894,7 +1908,7 @@ def list_projects(db: str = "", *, top: int = 1000) -> list[dict[str, Any]]:
     top = _entro(top, 1, PROGETTI_MASSIMO)
     _maybe_reload()
     out: list[dict[str, Any]] = []
-    for name in _targets(db):
+    for name in _da_navigare(db):
         try:
             conn = _open(name)
         except KeyError:
@@ -1923,7 +1937,7 @@ def archive_stats(db: str = "") -> list[dict[str, Any]]:
     di cercare. Ogni riga porta `db`."""
     _maybe_reload()
     out: list[dict[str, Any]] = []
-    for name in _targets(db):
+    for name in _da_navigare(db):
         snap = _snapshot(_DBS[name]) if name in _DBS else ""
         ricordo = _PERIODI_MEMO.get(name)
         if ricordo is not None and ricordo[0] == snap:

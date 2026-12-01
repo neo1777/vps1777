@@ -168,3 +168,29 @@ def test_un_ruolo_cambiato_vale_subito(db, tmp_path):
     import os
     os.utime(tmp_path / "foto.db", (2_000_000_000, 2_000_000_000))
     assert "foto" in _dbs(db.search("flutter"))
+
+
+# ── la stessa promessa su un'altra porta: navigare senza nome non apre i riservati ──
+
+def test_list_projects_senza_nome_non_da_i_progetti_di_un_riservato(db):
+    """I NOMI dei progetti di un archivio riservato sono contenuto. Fino alla 0.98.37
+    `list_projects()` senza db_name scorreva ogni database."""
+    assert {r["db"] for r in db.list_projects()} == set(_DB) - {"pers"}
+    assert {r["db"] for r in db.list_projects("pers")} == {"pers"}          # nominandolo, sì
+
+
+def test_archive_stats_senza_nome_non_conta_un_riservato(db):
+    assert {r["db"] for r in db.archive_stats()} == set(_DB) - {"pers"}
+    assert {r["db"] for r in db.archive_stats("pers")} == {"pers"}
+
+
+def test_navigare_senza_nome_lascia_fuori_anche_chi_ha_il_ruolo_illeggibile(db, monkeypatch):
+    vero = db._ruolo
+    monkeypatch.setattr(db, "_ruolo", lambda n: db.RUOLO_ILLEGGIBILE if n == "foto" else vero(n))
+    assert {r["db"] for r in db.list_projects()} == set(_DB) - {"pers", "foto"}
+    assert {r["db"] for r in db.archive_stats()} == set(_DB) - {"pers", "foto"}
+
+
+def test_navigare_non_dipende_dall_impostazione_su_tutti(db, monkeypatch):
+    monkeypatch.setattr(db, "TUTTI_APRE_I_RISERVATI", True)
+    assert "pers" not in {r["db"] for r in db.list_projects()}

@@ -567,7 +567,9 @@ The `ruolo` (role) field makes it readable.
 > `ARCHIVE_TUTTI_APRE_I_RISERVATI=1` in `.env` it opens those too (only a full yes opens:
 > `1`, `true`, `yes`, `si`; an empty or mistyped value stays closed, and at startup the
 > service log says when it is on). **Up to 0.98.37 "all" always
-> opened them**: if you used it to search the reserved ones as well, add that line. "All" is the word a model picks when it
+> opened them**: if you used it to search the reserved ones as well, add that line. The same
+> rule holds for **browsing**: `list_projects` and `archive_stats` without `db_name` do not go
+> through the reserved ones (since 0.98.38; before, they also returned their project names). "All" is the word a model picks when it
 > wants to be thorough in a technical task, not when it has decided to open personal
 > material: that is why it is a setting and not a habit. It is read when the service starts
 > (after changing it: `vps1777 update` or a restart of archive-mcp). It is a **contract change** and it changes the meaning of a zero:

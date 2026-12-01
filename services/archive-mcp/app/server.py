@@ -475,7 +475,8 @@ def list_projects(db_name: str = "", top: int = 1000) -> list[dict[str, Any]]:
     NAVIGARE i contenuti (quali progetti/chat ci sono) invece di solo cercarli.
     Ogni riga: {project, rows, db}. Ordinate per numero di messaggi. `top`
     (default 1000) vale per ogni DB: senza db_name le righe possono essere
-    top × numero di DB."""
+    top × numero di DB. Senza db_name i DB riservati NON compaiono: si aprono
+    solo nominandoli."""
     return db.list_projects(db_name, top=top)
 
 
@@ -486,7 +487,8 @@ def archive_stats(db_name: str = "") -> list[dict[str, Any]]:
     {period, rows, db}.
     COSTO: la prima chiamata su un DB scandisce tutto il DB (su installazioni
     grandi può richiedere decine di secondi); le successive sono memoizzate per
-    snapshot e costano zero finché il file non cambia (#269)."""
+    snapshot e costano zero finché il file non cambia (#269).
+    Senza db_name i DB riservati NON compaiono: si aprono solo nominandoli."""
     return db.archive_stats(db_name)
 
 

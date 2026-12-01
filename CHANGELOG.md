@@ -13,6 +13,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   (né quelli dal ruolo illeggibile): si aprono solo nominandoli, col nome o con `'riservato'` fra i ruoli.
   Fino alla 0.98.37 «tutti» li apriva sempre. Chi vuole il comportamento di prima scrive
   `ARCHIVE_TUTTI_APRE_I_RISERVATI=1` nel `.env` e riavvia archive-mcp (o lancia `vps1777 update`).
+- **Archivio, cambio di comportamento:** `list_projects` e `archive_stats` senza `db_name` non scorrono
+  più i database riservati (né quelli dal ruolo illeggibile). Prima davano anche i nomi dei progetti di un
+  archivio riservato a chi non l'aveva nominato. Nominandolo si aprono come prima; l'impostazione su
+  «tutti» qui non c'entra.
 
 ## [0.98.37] — 2026-11-30
 
