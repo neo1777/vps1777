@@ -67,7 +67,7 @@ dentro: [`fatti.esempio.md`](../services/nb1777-mcp/app/memoria_1777/fatti.esemp
    Telegram all'owner (max 1 per coppia di versioni al giorno).
 3. **La cura** (nuova in 0.44.0): `canonico(full=true, taglio="pieno"|"lite"|"micro")` restituisce
    il **testo** della disciplina nel taglio chiesto e i due strati locali, ognuno con la sua
-   `origine` (`prodotto · neutra` / `locale · non nel prodotto`). La sessione si allinea **in
+   `origine` (`locale · <percorso> (non nel prodotto)`; la disciplina porta `origine_disciplina`: `prodotto · neutra · versionata con vps1777`). La sessione si allinea **in
    contesto, subito**, senza aspettare che le superfici vengano aggiornate a mano — che restano da
    fare, e va detto a chi parla.
 4. **L'ack**: quando l'owner ha aggiornato a mano le superfici cloud (claude.ai non ha connettori

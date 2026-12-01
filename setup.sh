@@ -503,9 +503,12 @@ COMPOSE_FILES=("-f" "compose.yaml" "-f" "compose.${INGRESS_PROFILE}.yaml")
 # deploy.sh ed engine.py lo passavano già. Stessa fonte, stesso default e stessa
 # semantica della CLI (enabled_features in tools/vps1777.py): il default vale solo a
 # CHIAVE ASSENTE, un valore esplicito, anche vuoto, vince; gli spazi si tolgono.
+# Un commento in coda alla riga (« # …») si toglie, come fa `env_read` della CLI: l'esempio
+# dei documenti lo portava, e qui «autoupdate#ildefault…» non combaciava con niente, quindi
+# il timer dell'auto-update non veniva acceso (rilettura dei documenti, 01/12/2026).
 # (Una riga sola di proposito: test_tre_installer_stessa_lista_unit sostituisce
 # le assegnazioni FEATURES= per provare il calcolo con valori imposti.)
-FEATURES="$({ grep -q '^VPS1777_FEATURES=' .env 2>/dev/null && sed -n 's/^VPS1777_FEATURES=//p' .env | tail -1 | tr -d '[:blank:]'; } || printf 'backup,autoupdate')"
+FEATURES="$({ grep -q '^VPS1777_FEATURES=' .env 2>/dev/null && sed -n 's/^VPS1777_FEATURES=//p' .env | tail -1 | sed 's/[[:blank:]]#.*$//' | tr -d '[:blank:]'; } || printf 'backup,autoupdate')"
 # feature → overlay e profilo: la stessa mappa di deploy.sh e di OPS_COMPOSE_FEATURES
 # (tools/vps1777.py).
 OPS_PROFILI=()

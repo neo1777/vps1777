@@ -106,7 +106,8 @@ Non con un comando `docker compose` a mano (quello non sopravvive a un reinstall
 cambia lo **stato dichiarato**. Nel `.env` della VPS:
 
 ```
-VPS1777_FEATURES=backup,autoupdate    # il default: backup notturno + auto-update sicuro
+# il default: backup notturno + auto-update sicuro
+VPS1777_FEATURES=backup,autoupdate
 # togli 'backup' per disattivarlo; l'installer/update applicheranno la scelta e la
 # riprodurranno a ogni operazione. Il referto post-install ti confermerà backup=OFF.
 ```

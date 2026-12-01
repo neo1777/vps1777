@@ -73,7 +73,7 @@ Two examples with the instructions inside:
    ping goes out to the owner (max 1 per version pair per day).
 3. **The cure** (new in 0.44.0): `canonico(full=true, taglio="pieno"|"lite"|"micro")` returns the
    **text** of the discipline in the requested cut plus the two local layers, each with its own
-   `origine` (`prodotto · neutra` / `locale · non nel prodotto`). The session aligns itself **in
+   `origine` (`locale · <path> (non nel prodotto)`; the discipline carries `origine_disciplina`: `prodotto · neutra · versionata con vps1777`). The session aligns itself **in
    context, right away**, without waiting for the surfaces to be updated by hand — which still
    remain to be done, and must be said to whoever is talking.
 4. **The ack**: when the owner has updated the cloud surfaces by hand (claude.ai has no connectors

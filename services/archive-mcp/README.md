@@ -20,8 +20,9 @@ errore — i tool rispondono con liste vuote finché non aggiungi un DB.
 | `ARCHIVE_DESC_SECRET` | *(vuoto)* | lo stesso segreto dato come variabile invece che come file (vince sul file) |
 | `ARCHIVE_DESC_SECRET_FILE` | *(vuoto; compose: `/run/secrets/archive_desc_secret`)* | segreto per inoltrare `set_description`/`set_ruolo` al gateway |
 | `GATEWAY_INTERNAL_BASE` | `http://gateway:8080` | dove inoltrarle |
-| `ARCHIVE_REDACT` | `1` | la redazione di credenziali e dati personali nelle risposte; `0` la spegne (lo scrive nel log all'avvio) |
+| `ARCHIVE_REDACT` | `1` | la redazione di credenziali e dati personali nelle risposte; `0`, `false` o `no` la spengono (lo scrive nel log all'avvio) |
 | `ARCHIVE_REDACT_ESENTI` | *(vuoto)* | valori dell'anagrafica dichiarati pubblici, che la redazione non maschera (CSV) |
+| `ARCHIVE_TUTTI_APRE_I_RISERVATI` | *(vuoto = no; compose: `0`)* | se `ruoli='tutti'` apre anche i database riservati. Apre solo `1`, `true`, `yes`, `si`, `sì`; ogni altro valore lascia chiuso (quando è acceso lo scrive nel log all'avvio) |
 
 ## Come popolarlo
 
@@ -47,7 +48,7 @@ Il minimo per la ricerca è una tabella `messages(uuid PRIMARY KEY, project, ts,
 
 Diciannove tool, in quattro famiglie (firme complete e descrizioni: `app/server.py`):
 
-- **ricerca**: `search` (FTS5 + BM25 su uno o tutti i DB; anche `raw`, `sort`, `since`/`until`, `project`), `search_ibrida` (per senso), `count`, `check_term`, `precedenti`, `delta`, `temi` (la mappa degli argomenti)
+- **ricerca**: `search` (FTS5 + BM25 su un DB o, senza `db_name`, sui primari e i non dichiarati: il parametro `ruoli` allarga il perimetro; anche `raw`, `sort`, `since`/`until`, `project`), `search_ibrida` (per senso), `count`, `check_term`, `precedenti`, `delta`, `temi` (la mappa degli argomenti)
 - **lettura**: `get_context`, `get_conversation`, `get_many`, `get_session`, `get_stirpe`
 - **inventario**: `list_databases(schede)`, `describe_databases`, `list_projects`, `archive_stats`, `check_integrity`
 - **scheda del DB** (la scrittura la inoltra al gateway: qui il volume è `:ro`): `set_description`, `set_ruolo`

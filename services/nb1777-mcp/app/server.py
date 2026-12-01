@@ -513,7 +513,7 @@ async def _carica_e_aggiungi(request: "Request", nb_id: str, titolo: str, nome: 
 async def internal_nlm_carica(request: "Request") -> "Response":
     """Riceve un file da un link di caricamento monouso (P15) e lo aggiunge come fonte.
 
-    Il gateway passa `?t=<gettone>&nome=<nome del file>` e il corpo in streaming. L'ordine
+    Il gateway passa il gettone nell'intestazione `x-carica-gettone` e `?nome=<nome del file>` e il corpo in streaming. L'ordine
     conta: prima il segreto interno, l'auth di Google e il Content-Length dichiarato (un
     rifiuto qui NON consuma il link: si può riprovare); poi si consuma il gettone, e solo
     allora si legge il file, a pezzi, con un tetto. Il file temporaneo si cancella sempre."""

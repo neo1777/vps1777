@@ -31,7 +31,8 @@ certificato DNS-01 di Caddy) sono
 una riga del `.env` della VPS:
 
 ```
-VPS1777_FEATURES=backup,autoupdate        # il default: backup + auto-update sicuro
+# il default: backup + auto-update sicuro
+VPS1777_FEATURES=backup,autoupdate
 ```
 
 L'installazione legge questa riga e accende le feature corrispondenti, su tutte le vie:

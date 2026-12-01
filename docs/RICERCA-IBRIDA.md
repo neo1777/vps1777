@@ -76,7 +76,7 @@ modello che vinca sui soli vettori.
 | `query` | — | la domanda in linguaggio naturale, come la diresti a voce. È il segnale per i vettori |
 | `query_fts` | `""` | un'espressione FTS5 (la sintassi di `search`) per il ramo full-text. Se manca, il ramo FTS ne ricava una dalle parole di `query` |
 | `db_name` | `""` | un DB (qualunque ruolo abbia); vuoto = i DB del perimetro di `ruoli` che hanno un indice. Quelli del perimetro senza indice finiscono in `senza_indice` |
-| `ruoli` | `""` | dove cercare senza `db_name` (dalla 0.74.0): `""` = primari e non dichiarati; `tutti` = ogni DB; oppure ruoli separati da virgole (`primario`, `fotografia`, `riscontro`, `riservato`, `non dichiarato`). Il riservato si interroga solo nominandolo. I DB lasciati fuori tornano in `fuori_perimetro`, raggruppati per ruolo |
+| `ruoli` | `""` | dove cercare senza `db_name` (dalla 0.74.0): `""` = primari e non dichiarati; `tutti` = ogni DB tranne i riservati, che apre solo se `ARCHIVE_TUTTI_APRE_I_RISERVATI=1` nel `.env` (dalla 0.98.38, [ARCHIVE.md](ARCHIVE.md)); oppure ruoli separati da virgole (`primario`, `fotografia`, `riscontro`, `riservato`, `non dichiarato`). Il riservato si interroga nominandolo: con `db_name` o con `riservato` fra i ruoli. I DB lasciati fuori tornano in `fuori_perimetro`, raggruppati per ruolo |
 | `limit` | 20 | righe restituite, da 1 a 200: oltre 200 si tiene 200, sotto 1 è un errore |
 | `since` / `until` | `""` | finestra temporale (ISO, `ts >= since`, `ts <= until`), come in `search`. Vale per **tutte e due** le liste; le righe senza ts restano fuori |
 | `campi` | `tutto` | `testo` tiene solo le righe che hanno parole, anche nel ramo vettoriale (un vettore non dice se ha colpito le parole o le azioni) |

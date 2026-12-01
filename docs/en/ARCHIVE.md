@@ -32,7 +32,7 @@ nobody gets in. The DB on disk is **in clear text**: there is no content
 encryption.
 
 **On output there is a partial redaction, and it must be stated at its true size**
-(since 02/08/2026, on by default; it is switched off only with `ARCHIVE_REDACT=0` in `.env`,
+(since 02/08/2026, on by default; it is switched off only with `ARCHIVE_REDACT=0` (or `false`, `no`) in `.env`,
 which `compose.yaml` passes to `archive-mcp` since 0.87.0: before, it did not, and a compose
 override was needed). Every response of every tool goes through a masking
 step that covers:
@@ -56,7 +56,7 @@ All of this also holds inside **snippets**, which are the delicate spot. The FTS
 highlights the searched term with `«»` (since 0.62.2 the redaction reads the text as if the
 markers were not there: a `ghp*` search returned `«ghp»_<rest>` in clear). And it is a
 **window** that starts and ends wherever it happens to, even halfway through a secret,
-marked with `…`; the vector branch of `search_ibrida` cuts the text at 400 characters. That
+marked with `…`; the vector branch of `search_ibrida` starts from a cut of the text at 400 characters (then replaced by the `passaggio` window or by that of the chunk that hit, also cut wherever they happen to). That
 is why, since 0.63.0, a secret **cut by the edge** is masked too: a known prefix followed by
 at least 8 characters at the end of the text, a run of at least 20 characters with upper
 case, lower case and digits right after the opening `…`, a private-key block of which only
@@ -84,7 +84,7 @@ keys of `per_db` the same name already came out whole. The exemption is narrow a
 that shape: a name is left whole if **only** the phone pattern changes it and every stretch it
 would take contains a valid `YYYYMMDD` date. An archive named like an email address, like a
 number (even with a prefix: `telegram-<number>`) or like a token **stays masked**, in the list
-and in every text: if you see it mangled in `list_databases`, rename it. It applies only where
+and in every text (not in dictionary **keys**, such as `per_db`, `anche_fuori` or a topic's `fonti`: redaction masks values, not field names): if you see it mangled in `list_databases`, rename it. It applies only where
 the name appears whole, between two boundaries; the text around it goes through the patterns as
 always; a name containing a non-exempt profile value stays masked; a name split by the `«»`
 markers of a snippet is not recognised.
@@ -521,7 +521,7 @@ was decided. Each recomputation restarts from the previous centres, so topics st
 with at least 15 exchanges gives birth to a new topic.
 If you put a **reserved** DB (or one whose role cannot be read) in `ARCHIVE_TEMI_DB`, every topic that contains even one of
 its exchanges is born "to be looked at" and does not come out until you mark it (since 0.98.38; before, a topic far from the
-anchors came out free). Your "Libero" on such a topic remembers which reserved archives it contained: if at a
+anchors came out free). Your "Libero" on such a topic remembers which reserved archives the page was showing when you pressed it: if at a
 recomputation the topic touches one more (or touches one for the first time, after you had freed it when it was only
 technical), it goes back to "to be looked at".
 
@@ -558,7 +558,7 @@ The `ruolo` (role) field makes it readable.
 | `riscontro` | not queried to **find** but to **verify**: intentional redundancy, twins re-ingested with a different indexer, probe DBs with a known-case-that-must-succeed |
 | `riservato` | personal material: out of technical tasks without an explicit request. Since 0.74.0 a search without `db_name` **skips** it; naming it queries it. It is a **declaration, not a lock**: whoever has access to the server reads it |
 | `non dichiarato` | **nobody has said anything** about that DB. It doesn't mean "unimportant", and it must not be guessed from the name: it is the value you read when `set_ruolo` was never called (or when the declaration was withdrawn by passing `""`) |
-| `illeggibile` | not a declaration: it is what you read when the role **could not be read** and was not known yet (file locked or damaged). The DB stays **out** of searches without `db_name` and is listed among the uncounted ones: not knowing the role must not let a reserved DB in |
+| `illeggibile` | not a declaration: it is what you read when the role **could not be read** and was not known yet (file locked or damaged). The DB stays **out** of searches without `db_name`: not knowing the role must not let a reserved DB in. `count` with the default scope says so (among the uncounted ones, with the reason), and so do `search_ibrida` and `precedenti` (in `fuori_perimetro`); `search` and `check_term` do not name it. In the **card** (`describe_databases`, `list_databases(schede=True)`) a DB that could not be read has `non_letto: true` and zero rows, which in that case do not mean "empty" (since 0.98.39 the card's role is `illeggibile` and the card is read again on the next call; before, it said "non dichiarato") |
 
 > **The role decides where to search (since 0.74.0, cure B of #278).** Without
 > `db_name`, `search`, `search_ibrida`, `count`, `check_term` and `precedenti` look at the
@@ -570,11 +570,11 @@ The `ruolo` (role) field makes it readable.
 > by default **no**: "all" opens every DB except the reserved ones, which open only by naming
 > them (and a DB whose role is `illeggibile` stays out too: it might be reserved). With
 > `ARCHIVE_TUTTI_APRE_I_RISERVATI=1` in `.env` it opens those too (only a full yes opens:
-> `1`, `true`, `yes`, `si`; an empty or mistyped value stays closed, and at startup the
+> `1`, `true`, `yes`, `si`, `sì`; an empty or mistyped value stays closed, and at startup the
 > service log says when it is on). **Up to 0.98.37 "all" always
 > opened them**: if you used it to search the reserved ones as well, add that line. The same
 > rule holds for **browsing**: `list_projects` and `archive_stats` without `db_name` do not go
-> through the reserved ones (since 0.98.38; before, they also returned their project names). "All" is the word a model picks when it
+> through the reserved ones nor the DBs whose role is `illeggibile` (since 0.98.38; before, they also returned their project names). "All" is the word a model picks when it
 > wants to be thorough in a technical task, not when it has decided to open personal
 > material: that is why it is a setting and not a habit. It is read when the service starts
 > (after changing it: `vps1777 update` or a restart of archive-mcp). It is a **contract change** and it changes the meaning of a zero:

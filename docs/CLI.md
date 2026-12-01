@@ -102,8 +102,8 @@ Le opzioni:
 - `--from-intent FILE` — il file d'intento scritto dal pulsante admin: lo usa la unit
   `vps1777-update.service`, non si lancia a mano. Con questo non chiede conferma.
 - `--no-require-cosign` — **via d'emergenza**: salta la verifica della firma del bundle
-  (come `VPS1777_REQUIRE_COSIGN=0` nel `.env`). `secrets-status` la segnala finché resta
-  aperta.
+  (come `VPS1777_REQUIRE_COSIGN=0` nel `.env`). `secrets-status` segnala la riga nel `.env`
+  finché c'è; il flag usato su un singolo update non lascia traccia.
 - `--require-cosign` — ridondante: la verifica è già obbligatoria di default.
 
 Cosa lascia sul disco: nel `.env` il tag (`VPS1777_TAG`) e un digest per servizio
@@ -130,8 +130,11 @@ escono con un errore, su Telegram arriva «è USCITO n»: dalla 0.98.38 anche qu
 ferma presto con un errore secco (manca un file, una verifica fallisce prima di cominciare)
 o con un errore non previsto (una traccia di Python);
 prima arrivava solo per gli errori a fine comando. Non arriva per un «no» che dai a una
-conferma, per un Ctrl-C, per il 75 del lucchetto occupato, per un comando scritto male, né per
-gli errori degli altri comandi, che restano nel terminale. Sotto systemd (il timer, il pulsante)
+conferma, per un Ctrl-C, per il 75 del lucchetto occupato, per un comando scritto male.
+Per gli **altri** comandi lanciati a mano vale la regola di prima: avvisa quello che arriva in
+fondo e ritorna un codice d'errore (tranne `canale-verifica`, il cui 1 è una risposta); non
+avvisa un loro errore secco, che resta nel terminale. Il ripristino di un backup con
+`tools/restore.sh` è uno script a parte e non passa da qui. Sotto systemd (il timer, il pulsante)
 l'avviso lo manda `OnFailure=`, come prima.
 
 ```bash
@@ -292,7 +295,7 @@ vps1777 indice-notturno --temi-da-zero     # da zero: i temi cambiano, i marchi 
 ```
 
 Dalla 0.94.0, se nel `.env` c'è `ARCHIVE_TEMI_DB`, dopo gli indici il giro ricalcola anche la
-**mappa dei temi** ([ARCHIVE.md](ARCHIVE.md)). Non serve il modello dal secondo calcolo in poi.
+**mappa dei temi** ([ARCHIVE.md](ARCHIVE.md)), se almeno un indice si è mosso (o sempre, con `--temi`). Non serve il modello dal secondo calcolo in poi.
 
 ## vps1777 ingest-coda
 
