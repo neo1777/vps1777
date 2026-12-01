@@ -157,7 +157,12 @@ channel** by running the `canale.yml` workflow (`gh workflow run canale.yml`, or
 Actions page), which rewrites the pointer to the latest stable release. The first step alone
 is not enough: the signed channel is refreshed right after every release and then only on
 Mondays, and as long as it names the withdrawn release the automatic run **follows the
-channel** (see below) and asks for it by name. It applies **only** to the
+channel** (see below) and asks for it by name. Since 0.98.39 there is a guard there: if the
+release the channel names turns out to be withdrawn (prerelease or draft), or is gone, the
+machine **does not install it**: it stops and alerts on Telegram that the channel must be
+re-signed. So the first step is enough to protect the machines; the second is what makes them
+**start again**, all of them: as long as the channel names the withdrawn release the automatic
+update is stopped also for those that had fallen behind and were waiting for the good stable. It applies **only** to the
 automatic path: `vps1777 update` by hand, `--version` and the admin button install
 right away, and they are the way for an urgent fix. An unreadable publication date
 counts as "too young": when in doubt, it does not install on its own.
@@ -265,6 +270,8 @@ pass, even when there is nothing to install:
   the one GitHub answered, it follows the channel.
 - channel **expired**, missing, or with a signature that does not verify → **it stops and warns
   you on Telegram**. It installs nothing by itself until the channel is valid again.
+- channel valid but the release it names is **withdrawn** (prerelease or draft) or gone →
+  **it stops and alerts you** the same way: the channel must be re-signed (since 0.98.39).
 
 The **manual** update (`vps1777 update`, or the button in the panel) does not look at the channel:
 whoever decides to update has already chosen, and packages are still verified as before. With

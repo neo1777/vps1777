@@ -153,7 +153,12 @@ come *prerelease* su GitHub (l'update legge `/releases/latest`, che le prereleas
 dalla pagina Actions), che riscrive il puntatore sull'ultima release stabile. Il solo primo
 gesto non basta: il canale firmato viene rinfrescato subito dopo ogni rilascio e poi solo il
 lunedì, e finché nomina la release ritirata il giro automatico **segue il canale** (vedi
-sotto) e la chiede per nome. Vale **solo**
+sotto) e la chiede per nome. Dalla 0.98.39 lì c'è un presidio: se la release che il canale
+nomina risulta ritirata (prerelease o bozza), o non c'è più, la macchina **non la installa**:
+si ferma e avvisa su Telegram che il canale va rifirmato. Il primo gesto basta quindi a
+proteggere le macchine; il secondo serve a farle **ripartire**, tutte: finché il canale nomina
+la release ritirata l'aggiornamento automatico è fermo anche per chi era rimasto indietro e
+aspettava la stabile buona. Vale **solo**
 per il percorso automatico: `vps1777 update` a mano, `--version` e il pulsante admin
 installano subito, e sono la via per una correzione urgente. Una data di pubblicazione
 illeggibile vale come «troppo giovane»: in dubbio, da sola non installa.
@@ -258,6 +263,8 @@ controlla, a ogni giro, anche quando non c'è niente da installare:
   di quella che GitHub ha risposto, segue il canale.
 - canale **scaduto**, assente o con una firma che non torna → **si ferma e ti avvisa su
   Telegram**. Non installa niente da solo finché il canale non torna valido.
+- canale valido ma la release che nomina è **ritirata** (prerelease o bozza) o non c'è più →
+  **si ferma e ti avvisa** allo stesso modo: va rifirmato il canale (dalla 0.98.39).
 
 L'aggiornamento **a mano** (`vps1777 update`, o il pulsante del pannello) non guarda il canale: chi
 decide di aggiornare ha già scelto, e i pacchetti restano verificati come prima. Con
