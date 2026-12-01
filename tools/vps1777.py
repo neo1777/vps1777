@@ -285,7 +285,15 @@ def warn(msg: str) -> None:
 ESITO_LOCK_OCCUPATO = 75
 
 
-def die(msg: str, code: int = 1) -> NoReturn:
+_USCITA_VOLUTA = False      # l'ha chiesta chi ha lanciato il comando: non è un guasto da avvisare
+
+
+def die(msg: str, code: int = 1, *, voluta: bool = False) -> NoReturn:
+    """Esce col messaggio. `voluta=True`: l'uscita l'ha chiesta la persona (un «no» a una
+    conferma, un Ctrl-C), e l'avviso di fallimento su Telegram non deve partire."""
+    global _USCITA_VOLUTA
+    if voluta:
+        _USCITA_VOLUTA = True
     print(f"{_c('31')}[✗]{_c('0')} {_redigi(msg)}", file=sys.stderr, flush=True)
     sys.exit(code)
 
@@ -4444,7 +4452,7 @@ def _update_conferma(args, rel: dict, cur: str, target: str) -> None:
     if not args.yes and not args.from_intent:
         ack = input(f"Aggiorno a v{target}? [s/N]: ").strip().lower()
         if ack not in ("s", "si", "y", "yes"):
-            die("annullato")
+            die("annullato", voluta=True)
 
 
 def _passi(repo: Path, target: str):
@@ -4914,7 +4922,7 @@ def _rollback_chiedi_conferma(args, cur: object, prev: object, snap: Path | None
     if not args.yes:
         ack = input(f"Rollback {cur} → {prev}{extra}? [s/N]: ").strip().lower()
         if ack not in ("s", "si", "y", "yes"):
-            die("annullato")
+            die("annullato", voluta=True)
 
 
 def _rollback_ripristina_i_file(repo: Path, cur: str, prev: str) -> None:
@@ -5108,7 +5116,7 @@ def _bootstrap_preflight(args, target: str) -> None:
     if not args.yes:
         ack = input(f"Converto questa installazione al canale update (v{target})? [s/N]: ").strip().lower()
         if ack not in ("s", "si", "y", "yes"):
-            die("annullato")
+            die("annullato", voluta=True)
 
 
 def _bootstrap_dir_runtime(repo: Path) -> None:
@@ -6857,14 +6865,16 @@ def cmd_help(repo: Path, args) -> int:
 
 
 _REPO_RISOLTO: Path | None = None
+_COMANDO_RISOLTO: str | None = None
 
 
 def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
     repo = find_repo(args.home)
-    global _REPO_RISOLTO
+    global _REPO_RISOLTO, _COMANDO_RISOLTO
     _REPO_RISOLTO = repo        # per l'avviso finale di `_esci`: lo stesso repo, anche con --home
+    _COMANDO_RISOLTO = args.cmd  # per decidere se un'uscita secca va avvisata
     os.chdir(repo)
     # Appena il repo è noto, `log`/`ok`/`warn`/`die` e le notifiche smettono di
     # poter stampare un segreto. Prima di qui `_redigi` è un no-op — dichiarato
@@ -6888,7 +6898,7 @@ def main() -> int:
     try:
         return handlers[args.cmd](repo, args)
     except KeyboardInterrupt:
-        die("interrotto")
+        die("interrotto", voluta=True)
         return 130
 
 
@@ -6964,5 +6974,43 @@ def _esci(codice: int) -> None:
     sys.exit(codice)
 
 
+# ── LE USCITE SECCHE (01/12/2026, rilievo A9 della rilettura del 28/11) ──────────────────
+# `die()` esce con `sys.exit`: l'eccezione scavalcava `_esci(main())` e l'avviso «USCITO n»
+# non partiva. Un update lanciato a mano che si fermava presto (manca un file, una verifica
+# fallisce prima di cominciare) restava muto su Telegram, mentre il commento sopra `_esci`
+# prometteva «ogni modo di lanciare il comando».
+# Scelta di chi possiede la macchina (2026-11-30-soglia-avvisi-uscite-per-errore): avvisano
+# le uscite secche dei SOLI comandi che cambiano la macchina. NON avvisano:
+# · un comando scritto male o un aiuto: escono dentro `parse_args`, prima che il comando sia noto;
+# · un'uscita VOLUTA: il «no» a una conferma, un Ctrl-C (`die(..., voluta=True)`);
+# · il lucchetto occupato (75): c'è già un altro lavoro in corso, non è un guasto di questo;
+# · i comandi di sola lettura o di servizio: il loro errore resta nel terminale.
+# Il ripristino dei dati passa da qui come `rollback --with-data`; il ripristino di un backup
+# con `backup/restore.sh` è uno script a parte e NON passa da questa CLI.
+COMANDI_CHE_CAMBIANO_LA_MACCHINA = frozenset({"update", "rollback"})
+
+
+def _uscita_secca_da_avvisare(codice: int) -> bool:
+    return (codice not in (0, ESITO_LOCK_OCCUPATO) and not _USCITA_VOLUTA
+            and _COMANDO_RISOLTO in COMANDI_CHE_CAMBIANO_LA_MACCHINA)
+
+
+def _main_con_le_uscite_secche() -> int:
+    """`main()`, ma un'uscita secca che va avvisata torna come codice invece di scavalcare
+    `_esci`. Tutte le altre uscite proseguono com'erano."""
+    try:
+        return main()
+    except SystemExit as e:
+        if e.code is None or isinstance(e.code, int):
+            codice = int(e.code or 0)
+        else:
+            codice = 1            # `raise SystemExit("testo")`: Python stamperebbe il testo e uscirebbe 1
+        if not _uscita_secca_da_avvisare(codice):
+            raise
+        if not isinstance(e.code, int):
+            print(e.code, file=sys.stderr, flush=True)
+        return codice
+
+
 if __name__ == "__main__":
-    _esci(main())
+    _esci(_main_con_le_uscite_secche())

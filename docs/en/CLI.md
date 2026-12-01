@@ -129,6 +129,14 @@ and the click on the «Aggiorna» button stays pending and starts again by itsel
 version (with a Telegram message), **2** if not even the rollback comes back healthy: that
 needs manual intervention.
 
+**The alert when you run it by hand.** If `vps1777 update` or `vps1777 rollback`, run by hand,
+exit with an error, Telegram gets «è USCITO n»: since 0.98.38 also when the command stops early
+with a hard error (a file is missing, a check fails before starting); before, it only arrived for
+errors at the end of the command. It does not arrive for a "no" you give to a confirmation, for a
+Ctrl-C, for the 75 of the busy lock, for a mistyped command, nor for the errors of the other
+commands, which stay in the terminal. Under systemd (the timer, the button) the alert is sent by
+`OnFailure=`, as before.
+
 ```bash
 vps1777 update                                     # by hand: the latest release, right away (asks for confirmation)
 systemctl start vps1777-auto-update.service        # AS ROOT: the timer's run, with the quarantine (the operator cannot start a unit)
