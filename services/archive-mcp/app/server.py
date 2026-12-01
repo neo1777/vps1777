@@ -505,10 +505,15 @@ def list_databases(schede: bool = False) -> list[Any]:
     tenuta per la storia, `riscontro` = si interroga per verificare non per
     trovare, `riservato` = materiale personale, fuori dai compiti tecnici senza
     richiesta esplicita. `non dichiarato` = nessuno si è pronunciato su quel DB:
-    NON vuol dire «poco importante», e non va indovinato dal nome."""
+    NON vuol dire «poco importante», e non va indovinato dal nome. Una scheda con
+    `non_letto: true` è di un DB che in questo momento non si è potuto leggere: le sue
+    zero righe e il suo ruolo non dicono niente."""
     if schede:
+        # `non_letto` resta quando c'è: senza, un DB che non si è potuto leggere (zero righe,
+        # «non dichiarato») sembrava un DB vuoto di cui nessuno si è pronunciato
         return [{k: d.get(k) for k in
-                 ("name", "ruolo", "rows", "oldest", "newest", "description")}
+                 ("name", "ruolo", "rows", "oldest", "newest", "description", "non_letto")
+                 if k != "non_letto" or d.get("non_letto")}
                 for d in db.describe()]
     return db.available_dbs()
 
