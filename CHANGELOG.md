@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.39] — 2026-12-01
+
 ### Corretto
 - `setup.sh`: un commento in coda alla riga `VPS1777_FEATURES=…` (com'era scritto nell'esempio dei
   documenti) non veniva tolto, l'ultima feature non combaciava più con niente e il timer
