@@ -493,3 +493,25 @@ def test_un_archivio_aperto_si_cerca_come_prima(db) -> None:
     with pytest.raises(modulo.SessioneNonRisolta) as exc:
         modulo.get_session("ffffffff-0000-4000-8000-000000000000")
     assert "NON cercata negli archivi riservati" not in str(exc.value)
+
+
+# ── H108 (03/12/2026): un uuid che si CALCOLA da fuori non apre il riservato ──
+
+@pytest.mark.parametrize("strumento", ["get_context", "get_conversation", "get_many"])
+def test_la_scheda_di_una_sessione_non_si_legge_dal_riservato_calcolandone_l_uuid(db_riservato, strumento) -> None:
+    """La strada vista da chi ha riletto H107: l'indexer dà alla scheda di una sessione un uuid
+    DERIVATO dal suo id (`_uid("recupero", "recupero/sessioni/<sid>.md", "0")`). Chi conosce
+    l'id della sessione lo calcola, e fino alla 0.98.40 con una lettura per uuid senza nome
+    riceveva dal riservato la stessa scheda che H107 chiude."""
+    modulo = db_riservato
+    uuid = archive_indexer._uid("recupero", f"recupero/sessioni/{B}.md", "0")
+    # l'uuid calcolato è quello vero: nominando l'archivio la scheda arriva
+    assert any("segno-scheda-B" in r["content"] for r in modulo.get_context(uuid, "nuovo"))
+    if strumento == "get_many":
+        esito = modulo.get_many([uuid])
+        assert esito["righe"] == [] and esito["mancanti"] == [uuid]
+        assert esito["non_cercati"]["db"] == ["nuovo"]
+        return
+    with pytest.raises(modulo.ArchivioNonCercato) as exc:
+        getattr(modulo, strumento)(uuid)
+    assert "nuovo" in str(exc.value) and "segno-scheda" not in str(exc.value)

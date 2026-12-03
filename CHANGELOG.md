@@ -10,6 +10,13 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   si apre solo nominandolo: ora vale anche qui. Il «non trovata» nomina gli archivi non cercati e
   dice di aprirli con `db_name`. Trovato con una prova dal vivo; sulla macchina di riferimento i
   riservati non hanno schede di sessione.
+- Archivio (H108): lo stesso per `get_context`, `get_conversation` e `get_many`. Senza un nome
+  leggevano da ogni archivio, con la ragione che «un uuid si chiede perché lo si è già trovato»;
+  ma molti uuid si calcolano da fuori (quello della scheda di una sessione dal suo id). Ora senza
+  nome guardano negli archivi aperti, fotografie e riscontri compresi, e non nei riservati.
+  **Cambia per chi usa i riservati:** un uuid trovato nominando un archivio riservato si rilegge
+  ripassando quel nome (`db_name`; ogni risultato porta il suo `db`). Se ciò che si cerca non c'è
+  e un archivio non è stato guardato, la risposta lo nomina invece di dire «non c'è».
 
 ## [0.98.40] — 2026-12-03
 

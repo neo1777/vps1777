@@ -13,13 +13,13 @@
     },
     "docs/en/ARCHITECTURE.md": {
       "sorgente": "docs/ARCHITECTURE.md",
-      "sorgente_sha256": "af82723178de175d1295968c570dea0781e66658830f36815ff93e5cd2841859",
-      "traduzione_sha256": "f669c14d2f12fd73d4edf1e8de11d210945138501695bc068f6bb4fcb504f890"
+      "sorgente_sha256": "3ffb32b032b79ecc664dca4d51ddf363263c7c45f9cb6cc488ac77d3ca90a74c",
+      "traduzione_sha256": "654585db045522beb07547e66db3ea26573c23c7f8190846dd449a6b0dab7261"
     },
     "docs/en/ARCHIVE.md": {
       "sorgente": "docs/ARCHIVE.md",
-      "sorgente_sha256": "9407bfb7d85d6d1e4f0ef92c10de1b1650940edeec7c8aa4a4d63ae9603c586e",
-      "traduzione_sha256": "43f3ad9091d57457b0f3368be39aa0beef268eca4a1d9763b6643a6e9575c3a3"
+      "sorgente_sha256": "4ac94898e6a9a28aad97dc9e643508c577224290b3254de0375a4f59f1e07d74",
+      "traduzione_sha256": "9fe60912697332db3b0a20908575cb59845961e31b7fc2a859dd43b18ea2881d"
     },
     "docs/en/INSTALL.md": {
       "sorgente": "docs/INSTALL.md",

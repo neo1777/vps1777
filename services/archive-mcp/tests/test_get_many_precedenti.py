@@ -148,10 +148,51 @@ def test_get_many_stesso_uuid_in_due_db_una_riga_sola_col_primario_prima(db):
     assert r["righe"][0]["db"] == "prim" and r["righe"][0]["anche_in"] == ["foto"]
 
 
-def test_get_many_trova_anche_fuori_dal_perimetro_di_ricerca(db):
-    """Un uuid si chiede perché lo si è già trovato: come get_context, guarda in ogni DB."""
+def test_get_many_trova_fuori_dal_perimetro_di_ricerca_ma_non_nel_riservato(db):
+    """Guarda anche nelle fotografie e nei riscontri (un uuid trovato lì si rilegge senza nome),
+    ma NON nel riservato (H108, 03/12/2026). Fino alla 0.98.40 questa prova pretendeva il
+    contrario, con la ragione «un uuid si chiede perché lo si è già trovato»: non regge, molti
+    uuid si calcolano da fuori (la scheda di una sessione dal suo id, un messaggio Telegram
+    dall'id della chat e da un numero che cresce)."""
     r = db.get_many(["f1", "p1"])
-    assert {x["uuid"]: x["db"] for x in r["righe"]} == {"f1": "foto", "p1": "pers"}
+    assert {x["uuid"]: x["db"] for x in r["righe"]} == {"f1": "foto"}
+    assert r["mancanti"] == ["p1"]
+    assert r["non_cercati"]["db"] == ["pers"] and "db_name" in r["non_cercati"]["perche"]
+
+
+def test_get_many_nominando_il_riservato_lo_legge(db):
+    r = db.get_many(["p1"], "pers")
+    assert [x["db"] for x in r["righe"]] == ["pers"] and "non_cercati" not in r
+
+
+def test_get_many_senza_mancanti_non_parla_dei_riservati(db):
+    assert "non_cercati" not in db.get_many(["h1", "f1"])
+
+
+@pytest.mark.parametrize("strumento", ["get_context", "get_conversation"])
+def test_un_uuid_del_riservato_non_si_legge_senza_nominarlo(db, strumento):
+    """H108. Il rifiuto nomina l'archivio non guardato e non porta niente del contenuto."""
+    with pytest.raises(db.ArchivioNonCercato) as exc:
+        getattr(db, strumento)("p1")
+    msg = str(exc.value)
+    assert "pers" in msg and "db_name" in msg and "materiale personale" not in msg, msg
+    righe = getattr(db, strumento)("p1", "pers")
+    assert any("materiale personale" in r["content"] for r in righe)
+
+
+@pytest.mark.parametrize("strumento", ["get_context", "get_conversation"])
+def test_un_uuid_che_non_c_e_non_e_un_non_c_e_se_un_archivio_non_e_stato_guardato(db, strumento):
+    """Un vuoto direbbe «non c'è» di un posto mai aperto: con un riservato presente è un errore
+    che lo nomina. Lo stesso uuid chiesto a un archivio nominato resta un vuoto."""
+    with pytest.raises(db.ArchivioNonCercato, match="pers"):
+        getattr(db, strumento)("uuid-che-non-esiste")
+    assert getattr(db, strumento)("uuid-che-non-esiste", "prim") == []
+
+
+@pytest.mark.parametrize("strumento", ["get_context", "get_conversation"])
+def test_un_uuid_degli_archivi_aperti_si_legge_come_prima(db, strumento):
+    assert {r["db"] for r in getattr(db, strumento)("h1")} == {"prim"}
+    assert {r["db"] for r in getattr(db, strumento)("f1")} == {"foto"}
 
 
 def test_get_many_con_db_name_guarda_solo_li(db):
