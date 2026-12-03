@@ -5,10 +5,24 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Corretto
+<<<<<<< HEAD
 - Backup: `.env.example` offriva `TZ` come «fuso del cron del backup», ma l'immagine del
   contenitore non porta i fusi e un valore diverso da UTC veniva ignorato in silenzio (misurato
   con `TZ=Europe/Rome`: l'ora restava UTC). Il backup parte alle 03:00 UTC: ora lo dicono
   l'esempio e il compose, e il contenitore all'avvio avvisa se trova un fuso che non può onorare.
+=======
+- Archivio: sette letture (`get_context`, `get_conversation`, `get_session`, `get_stirpe`, le
+  statistiche per voce) trattavano ogni errore di SQLite come «questo archivio è nato prima di
+  questa tabella». Un archivio bloccato da chi lo sta scrivendo, o un errore di disco, dava così
+  una risposta che sembrava completa: un thread di un solo messaggio, oppure la nota «questo DB non
+  ha la tabella `sightings`» su un archivio che l'aveva. Ora si perdona solo la tabella o la colonna
+  che manca davvero; ogni altro errore risale, e l'archivio viene saltato e dichiarato.
+- Archivio: `get_session` e `get_stirpe`, con l'unico archivio che conosce la sessione bloccato,
+  rispondevano «nessuna sessione … cercata in: X» (misurato con un lucchetto vero). Ora il «non
+  trovata» nomina gli archivi non letti e dice che non è un «non c'è». Dove l'errore di lettura
+  arriva fino allo strumento (`get_context`, `get_conversation`, `get_session`, `get_stirpe`) chi
+  chiama legge il nome dell'archivio e «riprova fra poco», non l'errore nudo di SQLite.
+>>>>>>> origin/main
 
 ## [0.98.39] — 2026-12-01
 

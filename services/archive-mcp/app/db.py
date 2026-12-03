@@ -204,12 +204,27 @@ def _nota_sporco(name: str, exc: Exception, saltati: list | None = None, *,
         saltati.append({"db": name, "ramo": "db", "motivo": motivo})
 
 
+class ArchivioNonLetto(RuntimeError):
+    """Un archivio che c'è ma che adesso non si è potuto leggere (bloccato da chi scrive, errore
+    di disco). Esiste perché chi chiama uno strumento legga una frase e non «database is locked»
+    nudo (03/12/2026, rilievo di Sagoma): l'errore di SQLite resta dentro, fra parentesi."""
+
+
+def _non_letto(name: str, exc: Exception) -> ArchivioNonLetto:
+    return ArchivioNonLetto(
+        f"l'archivio «{name}» adesso non si è potuto leggere ({str(exc)[:120]}): non vuol dire "
+        "che ciò che cerchi non c'è. Riprova fra poco.")
+
+
 def _solleva_se_sporco() -> None:
     """Per chi cerca una cosa precisa (un uuid) e non l'ha trovata: se un DB è stato saltato
     la risposta onesta non è «non c'è», è l'errore di quel DB."""
     visti = getattr(_LOCALE, "sporchi", None) or {}
     if visti:
-        raise next(iter(visti.values()))[0]
+        name, (exc, _motivo) = next(iter(visti.items()))
+        if isinstance(exc, sqlite3.DatabaseError):
+            raise _non_letto(name, exc) from exc
+        raise exc
 
 
 _ANAGRAFICA: tuple[tuple, set[str]] | None = None      # (firma della dir, valori)
@@ -2233,9 +2248,25 @@ def _risolvi_sessione(chiave: str, db: str) -> tuple[str, str, list[str]]:
     if len(trovati) > 1:
         _sessione_ambigua(k, trovati)
     if not trovati:
-        raise SessioneNonRisolta(_perche_non_trovata(k, db, senza_tabelle, vuoti,
-                                                     avvistata_in))
+        # la coda si legge PRIMA: `_perche_non_trovata` rielenca gli archivi, e il ricarico
+        # del registro azzera le note di questa chiamata
+        non_letti = _archivi_non_letti()
+        raise SessioneNonRisolta(_perche_non_trovata(k, db, senza_tabelle, vuoti, avvistata_in)
+                                 + non_letti)
     return _il_db_che_risponde(trovati)
+
+
+def _archivi_non_letti() -> str:
+    """La coda di un «non trovata» quando qualche archivio in questa chiamata non si è potuto
+    leggere (03/12/2026). Senza, un lucchetto sull'unico archivio che conosce la sessione dava
+    «nessuna sessione … cercata in: X»: un «non c'è» detto di un archivio mai letto (misurato
+    con un lucchetto esclusivo vero)."""
+    visti = getattr(_LOCALE, "sporchi", None) or {}
+    if not visti:
+        return ""
+    elenco = "; ".join(f"{n} ({motivo})" for n, (_exc, motivo) in sorted(visti.items()))
+    return (f" ATTENZIONE: archivi non letti in questa ricerca: {elenco}. La sessione può "
+            "essere lì: non è un «non c'è». Riprova fra poco.")
 
 
 def _perche_non_trovata(k: str, db: str, senza_tabelle: list[str], vuoti: list[str],
@@ -2281,6 +2312,8 @@ def get_session(session_id: str, db: str = "", *, limit: int = 200,
     conn = _open(scelto)
     try:
         out = fts.sessione_conn(conn, sid, limit=limit, max_chars=max_chars)
+    except sqlite3.DatabaseError as exc:
+        raise _non_letto(scelto, exc) from exc
     finally:
         conn.close()
     out["db"] = scelto
@@ -2300,6 +2333,8 @@ def get_stirpe(session_id: str, db: str = "", *, limit: int = 200,
     conn = _open(scelto)
     try:
         out = fts.stirpe_conn(conn, sid, limit=limit, max_chars=max_chars)
+    except sqlite3.DatabaseError as exc:
+        raise _non_letto(scelto, exc) from exc
     finally:
         conn.close()
     out["db"] = scelto
