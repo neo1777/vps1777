@@ -27,6 +27,20 @@ def _di_schema(exc: sqlite3.OperationalError) -> bool:
     return str(exc).startswith("no such table")
 
 
+def _manca(exc: sqlite3.OperationalError, *nomi: str) -> bool:
+    """L'errore dice che in questo DB manca PROPRIO una di queste tabelle o colonne (03/12/2026)?
+    È il solo caso che le letture «il DB è nato prima di questa tabella» devono perdonare. Un
+    `except sqlite3.OperationalError` nudo perdonava anche un DB bloccato da chi scrive o un
+    errore di disco, e la risposta diceva «questo DB non ha la tabella» di un DB che l'aveva:
+    la stessa forma di H106, un piano più in là. Il resto risale, e chi chiama salta il DB
+    e lo dichiara. Il nome si confronta senza l'alias (`m.parent_uuid` vale `parent_uuid`)."""
+    testo = str(exc).strip().lower()
+    for inizio in ("no such table: ", "no such column: "):
+        if testo.startswith(inizio):
+            return testo[len(inizio):].rsplit(".", 1)[-1] in {n.lower() for n in nomi}
+    return False
+
+
 _NON_DI_SINTASSI = ("interrupt", "locked", "busy", "disk i/o", "unable to open", "readonly",
                     "malformed", "not a database", "out of memory")
 
@@ -430,7 +444,9 @@ def _thread_ids(conn: sqlite3.Connection, uuid: str) -> set[str]:
             "SELECT u FROM up UNION SELECT u FROM down",
             (uuid, uuid),
         ).fetchall()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as exc:
+        if not _manca(exc, "parent_uuid"):
+            raise
         return {uuid}  # DB v1 senza colonna parent_uuid
     return {r[0] for r in rows if r[0]}
 
@@ -457,7 +473,9 @@ def _fonte_sessione(conn: sqlite3.Connection, uuid: str) -> str:
                 sid = m[0].rsplit("/", 1)[1][: -len(".md")]
                 r = conn.execute("SELECT source FROM sightings WHERE source = ? LIMIT 1",
                                  (f"sessions/{sid}.jsonl",)).fetchone()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as exc:
+        if not _manca(exc, "sightings"):
+            raise
         return ""  # DB senza `sightings`
     return r[0] if r else ""
 
@@ -754,7 +772,9 @@ def distribuzione_voce_conn(conn: sqlite3.Connection) -> dict[str, int]:
     try:
         return {(v or "(non classificate)"): int(n) for v, n in conn.execute(
             "SELECT voice, count(*) FROM messages GROUP BY voice ORDER BY 2 DESC")}
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as exc:
+        if not _manca(exc, "voice"):
+            raise
         return {}
 
 
@@ -824,7 +844,9 @@ def ultimo_ts_sessione_conn(conn: sqlite3.Connection, sid: str) -> str:
     try:
         r = conn.execute("SELECT max(last_ts) FROM sessioni WHERE sessionId=?",
                          (sid,)).fetchone()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as exc:
+        if not _manca(exc, "sessioni"):
+            raise
         return ""
     return (r[0] or "") if r else ""
 
@@ -867,7 +889,9 @@ def avvistamenti_sessione_conn(conn: sqlite3.Connection, chiave: str) -> int:
         return int(conn.execute(
             "SELECT count(DISTINCT uuid) FROM sightings WHERE substr(source, 1, ?) = ?",
             (len(pref), pref)).fetchone()[0])
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as exc:
+        if not _manca(exc, "sightings"):
+            raise
         return -1
 
 
@@ -880,9 +904,44 @@ def _scheda_da_avvistamenti(conn: sqlite3.Connection, membro: str) -> str | None
         pezzi = conn.execute(
             "SELECT m.content FROM sightings s JOIN messages m ON m.uuid = s.uuid "
             "WHERE s.source = ? ORDER BY m.ts, m.uuid", (membro,)).fetchall()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as exc:
+        if not _manca(exc, "sightings"):
+            raise
         return None
     return "\n".join((p[0] or "") for p in pezzi) if pezzi else None
+
+
+def _conversazione_avvistata(conn: sqlite3.Connection, sid: str,
+                             note: list[str]) -> dict[str, Any]:
+    """Le righe avvistate in `sessions/<sid>…` (tutti i filoni), per mittente, con primo e
+    ultimo ts e i file d'origine. Senza la tabella `sightings` il conto è None, e la nota lo
+    dice; ogni altro errore risale (un DB bloccato non è un DB senza la tabella)."""
+    pref = f"sessions/{sid}"
+    try:
+        per_sender = {(s or "(vuoto)"): int(n) for s, n in conn.execute(
+            "SELECT m.sender, count(DISTINCT m.uuid) FROM sightings s "
+            "JOIN messages m ON m.uuid = s.uuid WHERE substr(s.source, 1, ?) = ? "
+            "GROUP BY m.sender ORDER BY 2 DESC", (len(pref), pref))}
+        tot, primo, ultimo = conn.execute(
+            "SELECT count(DISTINCT m.uuid), min(NULLIF(m.ts,'')), max(NULLIF(m.ts,'')) "
+            "FROM sightings s JOIN messages m ON m.uuid = s.uuid "
+            "WHERE substr(s.source, 1, ?) = ?", (len(pref), pref)).fetchone()
+        fonti = [f for (f,) in conn.execute(
+            "SELECT DISTINCT source FROM sightings WHERE substr(source, 1, ?) = ? "
+            "ORDER BY source", (len(pref), pref))]
+        conversazione = {"messaggi": int(tot or 0), "per_sender": per_sender,
+                         "primo_ts": primo or "", "ultimo_ts": ultimo or "", "fonti": fonti}
+        if not tot:
+            note.append(f"nessuna riga avvistata in {pref}…: la conversazione non è in "
+                        f"questo DB (o ci è entrata da un'altra strada)")
+    except sqlite3.OperationalError as exc:
+        if not _manca(exc, "sightings"):
+            raise
+        conversazione = {"messaggi": None, "per_sender": {}, "primo_ts": "",
+                         "ultimo_ts": "", "fonti": []}
+        note.append("questo DB non ha la tabella `sightings`: i messaggi della "
+                    "conversazione non si possono contare da qui")
+    return conversazione
 
 
 def sessione_conn(conn: sqlite3.Connection, sid: str, *, limit: int = 200,
@@ -920,30 +979,7 @@ def sessione_conn(conn: sqlite3.Connection, sid: str, *, limit: int = 200,
     scheda = _scheda_da_avvistamenti(conn, _membro_scheda(sid, riga))
     if scheda is None:
         note.append("nessuna scheda `recupero:sessioni` per questa sessione in questo DB")
-    pref = f"sessions/{sid}"
-    conversazione: dict[str, Any]
-    try:
-        per_sender = {(s or "(vuoto)"): int(n) for s, n in conn.execute(
-            "SELECT m.sender, count(DISTINCT m.uuid) FROM sightings s "
-            "JOIN messages m ON m.uuid = s.uuid WHERE substr(s.source, 1, ?) = ? "
-            "GROUP BY m.sender ORDER BY 2 DESC", (len(pref), pref))}
-        tot, primo, ultimo = conn.execute(
-            "SELECT count(DISTINCT m.uuid), min(NULLIF(m.ts,'')), max(NULLIF(m.ts,'')) "
-            "FROM sightings s JOIN messages m ON m.uuid = s.uuid "
-            "WHERE substr(s.source, 1, ?) = ?", (len(pref), pref)).fetchone()
-        fonti = [f for (f,) in conn.execute(
-            "SELECT DISTINCT source FROM sightings WHERE substr(source, 1, ?) = ? "
-            "ORDER BY source", (len(pref), pref))]
-        conversazione = {"messaggi": int(tot or 0), "per_sender": per_sender,
-                         "primo_ts": primo or "", "ultimo_ts": ultimo or "", "fonti": fonti}
-        if not tot:
-            note.append(f"nessuna riga avvistata in {pref}…: la conversazione non è in "
-                        f"questo DB (o ci è entrata da un'altra strada)")
-    except sqlite3.OperationalError:
-        conversazione = {"messaggi": None, "per_sender": {}, "primo_ts": "",
-                         "ultimo_ts": "", "fonti": []}
-        note.append("questo DB non ha la tabella `sightings`: i messaggi della "
-                    "conversazione non si possono contare da qui")
+    conversazione = _conversazione_avvistata(conn, sid, note)
     archi_tot = int(conn.execute("SELECT count(*) FROM archi WHERE da=? OR a=?",
                                  (sid, sid)).fetchone()[0])
     archi = _righe_dict(conn.execute(
