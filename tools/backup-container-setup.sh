@@ -37,6 +37,22 @@ set -e
 echo "[backup] installing age + bash + zstd + sqlite (pinned)..."
 apk add --no-cache age=1.2.1-r0 bash=5.2.26-r0 zstd=1.5.6-r0 sqlite=3.45.3-r3 >/dev/null
 
+# Il fuso (03/12/2026). `.env.example` offriva `TZ` come «fuso del cron del backup», ma l'immagine
+# alpine non porta i fusi (/usr/share/zoneinfo non c'è) e un nome sconosciuto vale UTC, in
+# silenzio: misurato con `TZ=Europe/Rome`, `date` risponde in UTC. Chi lo impostava aveva il
+# backup alle 03:00 UTC credendolo alle 03:00 di casa. Installare `tzdata` qui vorrebbe un pin
+# che si rompe a ogni aggiornamento dei fusi (più volte l'anno), e un pin rotto ferma il
+# contenitore del backup: finché i pacchetti non sono cotti in un'immagine, l'ora è UTC e lo si
+# DICE, qui e nei documenti.
+# >>> avviso-fuso
+avvisa_del_fuso() {
+  if [ -n "${TZ:-}" ] && [ "$TZ" != "UTC" ] && [ ! -e "/usr/share/zoneinfo/$TZ" ]; then
+    echo "[backup] ATTENZIONE: TZ=$TZ qui non ha effetto (l'immagine non porta i fusi): il backup parte alle 03:00 UTC."
+  fi
+}
+# <<< avviso-fuso
+avvisa_del_fuso
+
 # Il log sta sul volume dei backup (W5, 04/10/2026): in /var/log, dentro il container,
 # moriva a ogni update, che ricrea il container. Ultime 5000 righe, circa un mese di notti.
 # backup-pull.sh non lo porta via: copia solo gli archivi e i loro .meta.

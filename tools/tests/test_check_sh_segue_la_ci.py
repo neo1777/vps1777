@@ -75,6 +75,8 @@ def passi(workflow: Path, job_voluti: tuple[str, ...]) -> list[dict]:
                 out.append(step)
             if step is not None and (m := re.match(r"^\s*(?:-\s+)?working-directory:\s*(\S+)", r)):
                 step["wd"] = m.group(1).strip("'\"")
+            if step is not None and (m := re.match(r"^\s*(?:-\s+)?uses:\s*\./(\S+)", r)):
+                step["codice"] += codice_dell_action(m.group(1).strip("'\""))
             if step is not None and (m := re.match(r"^(\s*)(?:-\s+)?run:\s*(.*)$", r)):
                 rientro, resto = len(m.group(1)), m.group(2).strip()
                 if resto in ("|", ">", "|-", ">-", "|+", ">+"):
@@ -88,6 +90,36 @@ def passi(workflow: Path, job_voluti: tuple[str, ...]) -> list[dict]:
                 step["codice"] = [resto]
         i += 1
     return out
+
+
+_RADICE_DALL_ACTION = re.compile(r"\$\{?GITHUB_ACTION_PATH\}?(?:/\.\.)+/")
+
+
+def codice_dell_action(percorso: str) -> list[str]:
+    """Le righe di codice dei `run:` di un'action LOCALE (`uses: ./.github/actions/x`).
+
+    03/12/2026: `passi` leggeva solo i `run:` del workflow, e un guardiano che la CI lancia
+    passando da un'action locale gli era invisibile. È successo davvero: il controllo dei dati
+    personali è nella CI dal 29/11 con `uses:`, e in `check.sh` è entrato solo il 01/12, perché
+    l'ha visto una rilettura dei documenti e non questa prova. Lo script dentro l'action è
+    scritto a partire dalla cartella dell'action (`$GITHUB_ACTION_PATH/../../../security/…`):
+    qui torna il percorso dalla radice del repo, quello che `check.sh` nomina."""
+    file = RADICE / percorso / "action.yml"
+    assert file.is_file(), f"uses: ./{percorso} ma {file.relative_to(RADICE)} non esiste"
+    righe, out, i = file.read_text(encoding="utf-8").splitlines(), [], 0
+    while i < len(righe):
+        if m := re.match(r"^(\s*)(?:-\s+)?run:\s*(.*)$", righe[i]):
+            rientro, resto = len(m.group(1)), m.group(2).strip()
+            if resto in ("|", ">", "|-", ">-", "|+", ">+"):
+                i += 1
+                while i < len(righe) and (not righe[i].strip()
+                                          or len(righe[i]) - len(righe[i].lstrip()) > rientro):
+                    out.append(righe[i].strip())
+                    i += 1
+                continue
+            out.append(resto)
+        i += 1
+    return [_RADICE_DALL_ACTION.sub(" ", c) for c in out if c and not c.startswith("#")]
 
 
 def righe_logiche(testo: str) -> list[str]:
@@ -239,3 +271,24 @@ def test_la_lettura_dei_workflow_vede_le_forme_che_usano(tmp_path: Path) -> None
     assert not any("solo-nel-commento" in r for r in codice), "un commento è diventato codice"
     assert not any("fuori.py" in r for r in codice), "uno step di un altro job è entrato"
     assert any(s["wd"] == "services/x" for s in p)
+
+
+def test_un_guardiano_lanciato_da_un_action_locale_si_vede() -> None:
+    """Il caso che mancava: i due controlli che la CI lancia con `uses: ./.github/actions/…`
+    devono comparire fra gli script letti, e toglierli da check.sh deve dare un buco."""
+    ci = _codice_ci()
+    eseguiti = {s for step in ci for r in step["codice"] for s in _SCRIPT.findall(r)}
+    for script in ("security/check_no_leaks.py", "security/check_dati_personali.py"):
+        assert script in eseguiti, f"{script}: la CI lo lancia da un'action locale e la sonda non lo vede"
+        vero = righe_logiche(CHECK.read_text(encoding="utf-8"))
+        senza = [r for r in vero if script not in r]
+        assert len(senza) < len(vero)
+        assert any(script in b for b in mancanze(ci, senza)), f"tolto {script} da check.sh, nessun buco"
+
+
+def test_un_action_locale_che_non_esiste_non_e_un_verde(tmp_path: Path) -> None:
+    import pytest
+    wf = tmp_path / "w.yml"
+    wf.write_text("jobs:\n  lint:\n    steps:\n      - uses: ./.github/actions/non-esiste\n", encoding="utf-8")
+    with pytest.raises(AssertionError, match="non esiste"):
+        passi(wf, ("lint",))
