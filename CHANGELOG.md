@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.40] — 2026-12-03
+
 ### Sicurezza
 - Immagine `caddy-dns01` (feature opzionale): il binario di Caddy 2.11.9 portava moduli Go con una
   CVE già corretta a monte (`golang.org/x/net` 0.60.0, OpenTelemetry 1.46.0) e la base era in pari
