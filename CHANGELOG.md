@@ -4,7 +4,6 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
-<<<<<<< HEAD
 ### Sicurezza
 - Immagine `caddy-dns01` (feature opzionale): il binario di Caddy 2.11.9 portava moduli Go con una
   CVE già corretta a monte (`golang.org/x/net` 0.60.0, OpenTelemetry 1.46.0) e la base era in pari
@@ -14,7 +13,7 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   porta già un modulo uguale o più nuovo (una sostituzione rimasta indietro lo riporterebbe giù) e
   se il binario costruito non porta le versioni scritte. Non provati: il tracing a runtime e un
   certificato vero.
-=======
+
 ### Corretto
 - Archivio: sette letture (`get_context`, `get_conversation`, `get_session`, `get_stirpe`, le
   statistiche per voce) trattavano ogni errore di SQLite come «questo archivio è nato prima di
@@ -27,7 +26,6 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   trovata» nomina gli archivi non letti e dice che non è un «non c'è». Dove l'errore di lettura
   arriva fino allo strumento (`get_context`, `get_conversation`, `get_session`, `get_stirpe`) chi
   chiama legge il nome dell'archivio e «riprova fra poco», non l'errore nudo di SQLite.
->>>>>>> origin/main
 
 ## [0.98.39] — 2026-12-01
 
