@@ -285,3 +285,26 @@ def test_le_immagini_obbligatorie_si_verificano_anche_se_attivi_le_dimentica(tmp
     _finto_docker(monkeypatch, set(obbligatorie[1:]), [])
     with pytest.raises(RuntimeError):
         v.verify_digests(repo, _lock(repo, "1.2.3"), "1.2.3", set())
+
+
+def test_i_replace_di_xcaddy_sono_legati_alla_base_con_cui_sono_stati_verificati():
+    """03/12/2026 (issue #717). I `--replace` del Dockerfile alzano moduli Go che la base porta
+    con una CVE già corretta. Quando la base sale e porta da sé una versione più nuova, un replace
+    rimasto fermo la riporterebbe GIÙ, in silenzio: l'immagine compila e parte lo stesso. Per
+    questo ogni cambio del digest del builder deve passare da una rilettura dei replace (toglierli,
+    o alzarli), e chi l'ha fatta aggiorna la riga `replace-verificati-con`."""
+    import re
+    testo = (RADICE / "services" / "caddy-dns01" / "Dockerfile").read_text(encoding="utf-8")
+    builder = re.search(r"^FROM caddy:[^\s@]*builder[^\s@]*@(sha256:[0-9a-f]{64}) AS build$", testo, re.M)
+    assert builder, "non trovo la riga FROM del builder fissata per digest"
+    replace = re.findall(r"--replace (\S+)=(\S+)@v[0-9][^\s]*", testo)
+    verificati = re.findall(r"^# replace-verificati-con: (sha256:[0-9a-f]{64})$", testo, re.M)
+    if not replace:
+        assert not verificati, "nessun --replace: la riga replace-verificati-con va tolta con loro"
+        return
+    for da, a in replace:
+        assert da == a, f"{da} sostituito con un ALTRO modulo ({a}): qui si alzano solo le versioni"
+    assert verificati == [builder.group(1)], (
+        "il digest del builder è cambiato (o la riga manca): rileggere i --replace contro "
+        "`go version -m /usr/bin/caddy` della base nuova, toglierli se la base li porta già, "
+        "poi aggiornare `replace-verificati-con`")

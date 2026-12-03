@@ -22,7 +22,23 @@
 
 # ─────────────────────────────────────────── builder
 FROM caddy:2.11-builder-alpine@sha256:86e132d1d6db8850352b2dbc15f82a4cb25363ac305ee41e11405873e5931f37 AS build
-RUN xcaddy build --with github.com/caddy-dns/cloudflare@v0.2.4
+# 03/12/2026 (issue #717): Caddy 2.11.9 porta nel binario moduli Go che hanno una CVE con
+# correzione già uscita (golang.org/x/net 0.60.0, OpenTelemetry 1.46.0 e sdk/log 0.22.0), e la base
+# `2.11` è in pari col suo digest: aspettare il prossimo Caddy lascerebbe l'avviso aperto. I
+# `--replace` portano solo quei moduli alla versione corretta. Si TOLGONO quando la base ne porta
+# una uguale o più nuova (lo si legge con `go version -m /usr/bin/caddy`): un replace rimasto
+# indietro riporterebbe GIÙ il modulo. Provato in locale: compila, e `caddy list-modules` elenca
+# ancora dns.providers.cloudflare; Trivy sull'immagine passa da 15 CVE con correzione a 0.
+# La riga qui sotto lega i replace alla base con cui sono stati verificati: quando il digest del
+# builder cambia (Dependabot), test_caddy_dns01.py va in rosso finché qualcuno non li ha riletti.
+# replace-verificati-con: sha256:86e132d1d6db8850352b2dbc15f82a4cb25363ac305ee41e11405873e5931f37
+RUN xcaddy build --with github.com/caddy-dns/cloudflare@v0.2.4 \
+      --replace golang.org/x/net=golang.org/x/net@v0.62.0 \
+      --replace go.opentelemetry.io/otel=go.opentelemetry.io/otel@v1.47.0 \
+      --replace go.opentelemetry.io/otel/trace=go.opentelemetry.io/otel/trace@v1.47.0 \
+      --replace go.opentelemetry.io/otel/metric=go.opentelemetry.io/otel/metric@v1.47.0 \
+      --replace go.opentelemetry.io/otel/sdk=go.opentelemetry.io/otel/sdk@v1.47.0 \
+      --replace go.opentelemetry.io/otel/sdk/log=go.opentelemetry.io/otel/sdk/log@v1.47.0
 
 # ─────────────────────────────────────────── runtime
 FROM caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
