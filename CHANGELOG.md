@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.41] — 2026-12-03
+
 ### Sicurezza
 - Archivio (H107): `get_session` e `get_stirpe`, senza il nome di un archivio, cercavano la
   sessione anche negli archivi riservati, e ne avrebbero dato la scheda. Dalla 0.98.38 un riservato

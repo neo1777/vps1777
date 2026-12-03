@@ -5170,7 +5170,7 @@ findings:
         riferimento i riservati non hanno schede di sessione, quindi niente è uscito; su
         un'installazione che ne avesse, la scheda sarebbe uscita. `low`: chi chiede è un client
         autorizzato e deve conoscere l'id (o un prefisso di otto caratteri) della sessione.
-    since: unreleased
+    since: v0.98.41
     why: >
       Dalla 0.98.38 un archivio riservato si apre solo nominandolo: le ricerche, `list_projects`,
       `archive_stats` e la mappa dei temi lo rispettano. `get_session` e `get_stirpe` erano
@@ -5219,7 +5219,7 @@ findings:
         Riprodotta con un archivio sintetico prima della cura; mai provata sugli archivi
         riservati della VPS di riferimento. `low` come H107: chi chiede è un client autorizzato
         e deve conoscere (o calcolare) l'uuid.
-    since: unreleased
+    since: v0.98.41
     why: >
       Le tre letture per uuid, senza `db_name`, scorrevano ogni archivio, riservati compresi.
       Un uuid non serve averlo trovato lì dentro: quello della scheda di una sessione è
