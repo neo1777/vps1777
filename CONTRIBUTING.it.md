@@ -104,7 +104,12 @@ I controlli che la CI rifarà (`tools/check.sh` li esegue tutti):
   `python3 security/confronta-installer.py` (i tre installer concordano),
   `python3 tools/nomi-nei-doc.py` e `python3 tools/coordinate-nei-doc.py` (i nomi e le
   coordinate citati nei doc esistono), `python3 tools/marcatori-di-conflitto.py` (nessun
-  marcatore di conflitto, nessun `.rej` o `.orig`)
+  marcatore di conflitto, nessun `.rej` o `.orig`), `python3 tools/changelog-rilasciato.py`
+  (le sezioni già rilasciate del `CHANGELOG.md` non cambiano: una voce nuova sta sotto
+  «Non rilasciato»; dopo aver portato `main` nel tuo ramo riguardala, perché git può
+  lasciarla sotto la versione appena uscita senza segnalare un conflitto. Una correzione
+  voluta a una sezione rilasciata si dichiara nel corpo della PR con una riga
+  `CHANGELOG-rilasciato: <perché>`)
 - se hai toccato un documento che ha una traduzione (`README.it.md`, `CONTRIBUTING.it.md`,
   le pagine con una copia in `docs/en/`): aggiorna **anche la traduzione**, poi
   `python3 tools/aggiorna-traduzioni.py` — mai il contrario: l'hash senza la traduzione è

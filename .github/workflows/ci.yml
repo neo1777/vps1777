@@ -623,6 +623,25 @@ jobs:
         run: |
           python3 tools/marcatori-di-conflitto.py --autoprova
           python3 tools/marcatori-di-conflitto.py
+      # Una voce scritta in un ramo prima di un rilascio, dopo il merge di main finisce sotto la
+      #   versione appena uscita, senza conflitto: git vede le stesse righe attorno. Qui la parte
+      #   rilasciata del CHANGELOG di main deve restare la coda, identica, di quello della PR
+      #   (03/12/2026; sugli ultimi 150 commit di main avrebbe detto di no una volta, a ragione).
+      #   Su una PR il checkout è il merge con main, quindi il confronto è col main di ADESSO.
+      #   Una correzione VOLUTA a una sezione rilasciata (rimettere a posto una voce finita
+      #   sotto la versione sbagliata: nella storia c'è, fe5824e) si dichiara nel corpo della PR
+      #   con una riga `CHANGELOG-rilasciato: <perché>`. Il corpo passa da ENV, mai interpolato
+      #   nel `run`: lo scrive chiunque apra la PR.
+      - name: Le sezioni rilasciate del CHANGELOG non cambiano
+        env:
+          PR_CORPO: ${{ github.event.pull_request.body }}
+        run: |
+          python3 tools/changelog-rilasciato.py --autoprova
+          if printf '%s\n' "$PR_CORPO" | tr -d '\r' | grep -qE '^CHANGELOG-rilasciato: .{20,}$'; then
+            python3 tools/changelog-rilasciato.py --ammetti
+          else
+            python3 tools/changelog-rilasciato.py
+          fi
       - name: Gate locale — l'autoprova (che sappia ancora dire di no)
         run: python3 tools/gate-locale.py --autoprova
       # 🔴 LE NOVE PROVE EMPIRICHE SONO L'UNICO STRATO CHE NESSUNO ESEGUE, e sta
