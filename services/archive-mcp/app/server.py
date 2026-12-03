@@ -356,7 +356,10 @@ def get_context(uuid: str, db_name: str = "", before: int = 3,
     incollati) il payload pieno uccideva la connessione proprio dove il contesto
     serve di più (#268) — parti con max_chars=2000 e allarga solo se serve.
     Ogni riga: {db, uuid, project, ts, content, speaker, voice, is_match, snapshot}; una riga SENZA
-    testo (un tool_use, l'output di un comando) porta anche `tools`, le sue azioni."""
+    testo (un tool_use, l'output di un comando) porta anche `tools`, le sue azioni.
+    Senza db_name NON legge dagli archivi riservati: un uuid trovato lì si rilegge
+    passando il `db` del risultato; se non lo trova e un archivio non è stato guardato,
+    l'errore lo nomina."""
     return db.get_context(uuid, db_name, before=before, after=after,
                           max_chars=max_chars)
 
@@ -383,7 +386,10 @@ def get_conversation(uuid: str, db_name: str = "", limit: int = 200,
     e quali sono queste. Senza `finestra` la chat è intera. Per averla tutta alza
     `limit` (e usa `max_chars`).
     `max_chars` come in get_context (#268): su 200 righe piene è la differenza
-    fra una risposta e una connessione morta."""
+    fra una risposta e una connessione morta.
+    Senza db_name NON legge dagli archivi riservati: un uuid trovato lì si rilegge
+    passando il `db` del risultato; se non lo trova e un archivio non è stato guardato,
+    l'errore lo nomina."""
     return db.get_conversation(uuid, db_name, limit=limit, max_chars=max_chars)
 
 
@@ -392,7 +398,7 @@ def get_many(
     uuids: Annotated[list[str], Field(description=(
         "Gli uuid da leggere, quelli tornati da search o search_ibrida (al massimo 50)."))],
     db_name: Annotated[str, Field(description=(
-        "Nome del DB; '' = tutti, prima i primari."))] = "",
+        "Nome del DB; '' = gli archivi aperti (non i riservati), prima i primari."))] = "",
     max_chars: Annotated[int, Field(description=(
         "Tronca OGNI riga a questi caratteri, dichiarandolo (default 4000; 0 = intera)."))
     ] = 4000,
@@ -403,8 +409,10 @@ def get_many(
 
     Ritorna {righe, mancanti}. Ogni riga: {db, uuid, project, ts, content, speaker,
     voice, snapshot}, nell'ordine degli uuid chiesti, più `tools` sulle righe senza testo
-    e `anche_in` se lo stesso uuid vive in altri DB. `mancanti` = gli uuid che nessun DB
-    ha. Come get_context guarda in ogni DB, non solo nel perimetro della ricerca."""
+    e `anche_in` se lo stesso uuid vive in altri DB. `mancanti` = gli uuid non trovati.
+    Senza db_name guarda negli archivi aperti (anche fotografie e riscontri), NON nei
+    riservati: un uuid trovato lì si rilegge passando il `db` del risultato. Se qualcosa
+    manca e un archivio non è stato guardato: `non_cercati`."""
     return db.get_many(uuids, db_name, max_chars=max_chars)
 
 
@@ -662,7 +670,8 @@ def get_session(sessionId: str, db_name: str = "", limit: int = 200,
 
     Un DB indicizzato PRIMA del contratto R1 non ha la tabella `sessioni`: lì la
     risposta è un errore che lo dice (e se la conversazione c'è comunque, dove),
-    mai una scheda vuota. ⚠️ CONCORRENZA: conta come una ricerca (#270)."""
+    mai una scheda vuota. Senza `db_name` NON cerca nei riservati: l'errore li nomina.
+    ⚠️ CONCORRENZA: conta come una ricerca (#270)."""
     return db.get_session(sessionId, db_name, limit=limit, max_chars=max_chars)
 
 

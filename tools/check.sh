@@ -261,16 +261,20 @@ fase_test() {
     return
   fi
   passo "nb1777-mcp (contract-test, nlm pinnato)" \
-    uv run --locked --directory services/nb1777-mcp pytest -q tests/
+    uv run --locked --python 3.12 --directory services/nb1777-mcp pytest -q tests/
   passo "gateway (stdlib)" uvx pytest@9.2.0 -q services/gateway/tests/
   passo "gateway gamba-2 XFF (uvicorn del lock)" \
-    uv run --locked --directory services/gateway --with pytest==9.2.0 pytest -q tests_runtime/
+    uv run --locked --python 3.12 --directory services/gateway --with pytest==9.2.0 pytest -q tests_runtime/
   passo "archive-mcp (stdlib)" uvx pytest@9.2.0 -q services/archive-mcp/tests/
   passo "nb1777-bot (stdlib)" uvx pytest@9.2.0 -q services/nb1777-bot/tests/
+  # `--python 3.12`: la CI e le immagini girano su Python 3.12, e non è un dettaglio. Dalla 3.13
+  # l'interprete toglie il rientro dalle docstring: la descrizione di uno strumento MCP misurava
+  # 2013 caratteri qui (3.14) e 2070 in CI, oltre il tetto di 2048 del client, e questo controllo
+  # era verde su un rosso vero (03/12/2026, PR 723).
   passo "nb1777-bot comandi (deps del lock)" \
-    uv run --locked --directory services/nb1777-bot --with pytest==9.2.0 pytest -q tests/test_comandi.py tests/test_notifiche_due_code.py
+    uv run --locked --python 3.12 --directory services/nb1777-bot --with pytest==9.2.0 pytest -q tests/test_comandi.py tests/test_notifiche_due_code.py
   passo "archive-mcp /health e indice (deps del lock)" \
-    uv run --locked --directory services/archive-mcp --with pytest==9.2.0 pytest -q \
+    uv run --locked --python 3.12 --directory services/archive-mcp --with pytest==9.2.0 pytest -q \
       tests/test_health.py tests/test_superficie_tool.py tests/test_temi.py tests/test_costruisci_indice.py \
       tests/test_ibrida_verifica.py tests/test_sessioni.py tests/test_fuori_dal_loop.py tests/test_annotazioni.py tests/test_get_many_precedenti.py
   passo "CLI e presìdi del repo (tools/tests)" \

@@ -497,7 +497,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 
 ## Residui noti — cosa NON è ancora chiuso
 
-> **Questo conteggio è verificato dalla CI.** I 106 rilievi vivono in
+> **Questo conteggio è verificato dalla CI.** I 108 rilievi vivono in
 > [`security/findings.yml`](security/findings.yml): ognuno con il suo stato e, se
 > chiuso, con l'**evidenza puntuale** nel codice.
 > [`security/check_findings.py`](security/check_findings.py) gira a ogni PR e
@@ -512,7 +512,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 > aperto» quando i chiusi erano 8 su 43. Un claim senza coordinata è
 > infalsificabile: marcisce in silenzio. Ora non può più.
 
-Il registro conta **106 voci** (2 critiche, 16 alte, 59 medie, 29 basse): 43 dalla
+Il registro conta **108 voci** (2 critiche, 16 alte, 59 medie, 31 basse): 43 dalla
 campagna originaria (`v0.19.1 → v0.33.0`, affrontate tutte), 7 (`H44`-`H50`) dal
 ciclo di audit con misure sul sistema vivo culminato nella `v0.40.3`, 4 che non
 vengono da una review ma da quello che è successo dopo (`H51` da un guasto in
@@ -584,11 +584,15 @@ riconosceva i token dei fornitori comuni (GitHub, Anthropic, AWS e altri).
 E una (`H106`, 01/12) dalla rilettura periodica dei documenti contro il codice: la cura di `H100`
 non copriva il caso che descriveva, perché l'errore di un database bloccato veniva inghiottito un
 piano più giù di dove era stato messo il ramo che chiude.
+E una (`H107`, 03/12) da una prova dal vivo dopo un rilascio: `get_session` e `get_stirpe`, senza
+il nome di un archivio, cercavano la sessione anche negli archivi riservati.
+E una (`H108`, 03/12) dalla rilettura di quella cura prima del merge: anche le tre letture per
+uuid, senza un nome, leggevano dai riservati, e molti uuid si calcolano da fuori.
 Nessuna è aperta. Il conteggio, verificato contro il codice dal gate in CI:
 
 | | |
 |---|---|
-| **chiusi** | 91 |
+| **chiusi** | 93 |
 | **parziali** | 11 |
 | **accettati** | 4 |
 | **aperti** | 0 |

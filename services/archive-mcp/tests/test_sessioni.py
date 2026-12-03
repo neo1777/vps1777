@@ -436,3 +436,82 @@ def test_un_db_sparito_fra_l_elenco_e_l_apertura_si_salta(db, monkeypatch) -> No
     veri = modulo._targets
     monkeypatch.setattr(modulo, "_targets", lambda nome: [*veri(nome), "sparito-nel-frattempo"])
     assert modulo.get_session(A)["db"] == "nuovo"
+
+
+# ── H107 (03/12/2026): senza un nome, la sessione non si cerca negli archivi riservati ──
+
+def _dichiara(percorso: Path, ruolo: str) -> None:
+    conn = sqlite3.connect(percorso)
+    conn.execute("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)")
+    conn.execute("INSERT OR REPLACE INTO meta VALUES ('ruolo', ?)", (ruolo,))
+    conn.commit()
+    conn.close()
+
+
+@pytest.fixture()
+def db_riservato(tmp_path, monkeypatch):
+    """Due archivi: `nuovo` conosce le sessioni ed è RISERVATO; `vecchio` è aperto."""
+    _bundle(tmp_path / "nuovo.db")
+    _vecchio(tmp_path / "vecchio.db")
+    for z in tmp_path.glob("*.zip"):
+        z.unlink()
+    _dichiara(tmp_path / "nuovo.db", "riservato")
+    return _modulo_db(tmp_path, monkeypatch)
+
+
+@pytest.mark.parametrize("strumento", ["get_session", "get_stirpe"])
+def test_una_sessione_che_sta_solo_in_un_riservato_non_esce_senza_nominarlo(db_riservato, strumento) -> None:
+    modulo = db_riservato
+    assert modulo._ruolo("nuovo") == "riservato"
+    with pytest.raises(modulo.SessioneNonRisolta) as exc:
+        getattr(modulo, strumento)(B)
+    msg = str(exc.value)
+    assert "NON cercata negli archivi riservati" in msg and "nuovo" in msg, msg
+    assert "db_name" in msg
+    assert "segno-scheda" not in msg and "titolo" not in msg, "niente del contenuto nel rifiuto"
+    # e nemmeno ciò che un'apertura avrebbe rivelato: se ha la tabella, se la conversazione c'è
+    assert "tabella sessioni vuota in: nuovo" not in msg and "avvistata" not in msg, msg
+
+
+@pytest.mark.parametrize("strumento", ["get_session", "get_stirpe"])
+def test_nominandolo_il_riservato_risponde(db_riservato, strumento) -> None:
+    out = getattr(db_riservato, strumento)(B, "nuovo")
+    assert out["db"] == "nuovo"
+
+
+def test_il_prefisso_non_diventa_ambiguo_per_colpa_di_un_riservato(db_riservato) -> None:
+    """A ed E hanno gli stessi primi 8 caratteri e stanno nel riservato: senza nome non si deve
+    sapere nemmeno che lì ci sono due candidati."""
+    with pytest.raises(db_riservato.SessioneNonRisolta) as exc:
+        db_riservato.get_session(A[:8])
+    assert "ambiguo" not in str(exc.value) and E not in str(exc.value), str(exc.value)
+
+
+def test_un_archivio_aperto_si_cerca_come_prima(db) -> None:
+    modulo, _ = db
+    assert modulo.get_session(B)["db"] == "nuovo"
+    with pytest.raises(modulo.SessioneNonRisolta) as exc:
+        modulo.get_session("ffffffff-0000-4000-8000-000000000000")
+    assert "NON cercata negli archivi riservati" not in str(exc.value)
+
+
+# ── H108 (03/12/2026): un uuid che si CALCOLA da fuori non apre il riservato ──
+
+@pytest.mark.parametrize("strumento", ["get_context", "get_conversation", "get_many"])
+def test_la_scheda_di_una_sessione_non_si_legge_dal_riservato_calcolandone_l_uuid(db_riservato, strumento) -> None:
+    """La strada vista da chi ha riletto H107: l'indexer dà alla scheda di una sessione un uuid
+    DERIVATO dal suo id (`_uid("recupero", "recupero/sessioni/<sid>.md", "0")`). Chi conosce
+    l'id della sessione lo calcola, e fino alla 0.98.40 con una lettura per uuid senza nome
+    riceveva dal riservato la stessa scheda che H107 chiude."""
+    modulo = db_riservato
+    uuid = archive_indexer._uid("recupero", f"recupero/sessioni/{B}.md", "0")
+    # l'uuid calcolato è quello vero: nominando l'archivio la scheda arriva
+    assert any("segno-scheda-B" in r["content"] for r in modulo.get_context(uuid, "nuovo"))
+    if strumento == "get_many":
+        esito = modulo.get_many([uuid])
+        assert esito["righe"] == [] and esito["mancanti"] == [uuid]
+        assert esito["non_cercati"]["db"] == ["nuovo"]
+        return
+    with pytest.raises(modulo.ArchivioNonCercato) as exc:
+        getattr(modulo, strumento)(uuid)
+    assert "nuovo" in str(exc.value) and "segno-scheda" not in str(exc.value)

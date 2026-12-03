@@ -574,7 +574,7 @@ The `ruolo` (role) field makes it readable.
 > service log says when it is on). **Up to 0.98.37 "all" always
 > opened them**: if you used it to search the reserved ones as well, add that line. The same
 > rule holds for **browsing**: `list_projects` and `archive_stats` without `db_name` do not go
-> through the reserved ones nor the DBs whose role is `illeggibile` (since 0.98.38; before, they also returned their project names). "All" is the word a model picks when it
+> through the reserved ones nor the DBs whose role is `illeggibile` (since 0.98.38; before, they also returned their project names). The same holds for `get_session` and `get_stirpe`: without `db_name` the session is looked up only in the open archives, and the "not found" answer names the ones it did not look in (since 0.98.41, H107; before, they would have returned the card of a session that lives in a reserved one). And for the reads by uuid, `get_context`, `get_conversation` and `get_many`: without `db_name` they look in the open archives (photographs and cross-checks included), not in the reserved ones; a uuid found in a reserved archive is read again by passing back the `db` of the result, and when an archive was not looked into the answer names it (`ArchivioNonCercato`, or `non_cercati` in `get_many`) instead of saying "not there" (since 0.98.41, H108). The refusal is the same for a uuid that is in the reserved archive and for one that does not exist: it does not tell what is inside. **`ARCHIVE_TUTTI_APRE_I_RISERVATI` does not apply here**, as for `list_projects`: these reads have no "all", and even with the setting open a reserved archive is read only by passing its name. "All" is the word a model picks when it
 > wants to be thorough in a technical task, not when it has decided to open personal
 > material: that is why it is a setting and not a habit. It is read when the service starts
 > (after changing it: `vps1777 update` or a restart of archive-mcp). It is a **contract change** and it changes the meaning of a zero:
@@ -583,8 +583,9 @@ The `ruolo` (role) field makes it readable.
 > `search_ibrida` says in `fuori_perimetro` which DBs it left out. Since 0.81.0
 > `search_ibrida` and `precedenti` also say in `senza_indice` which DBs **in the scope** have
 > no index by meaning and so were not looked at: there you need `search`. `get_context`,
-> `get_conversation` and `get_many` look up an uuid already found and still look at every
-> DB.
+> `get_conversation` and `get_many` read by uuid: without `db_name` they look in the open
+> archives (photographs and cross-checks included), **not in the reserved ones** (since
+> 0.98.41; before, they looked at every DB).
 
 > **Concurrency.** The server serves **2 searches at a time** (`search`,
 > `search_ibrida`, `count`, `archive_stats`, `delta`, `get_session`, `get_stirpe`; `precedenti`

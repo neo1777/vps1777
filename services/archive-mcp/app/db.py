@@ -411,8 +411,9 @@ def _targets(db: str) -> list[str]:
 # search_ibrida, count, check_term) guardano di default i primari e i NON DICHIARATI: su
 # un'installazione dove nessuno ha dichiarato niente non sparisce nulla. Fotografie e
 # riscontri si riaprono con `ruoli`; il riservato si interroga solo nominandolo (con
-# `db_name` o in `ruoli`). Non vale per get_context e get_conversation, che cercano
-# un uuid già trovato: lì `_targets` resta com'era.
+# `db_name` o in `ruoli`). Fino alla 0.98.40 non valeva per get_context, get_conversation e
+# get_many («cercano un uuid già trovato»): ma un uuid non serve averlo trovato lì, molti si
+# CALCOLANO da fuori (H108, 03/12/2026). Ora anche loro, senza nome, usano `_da_navigare`.
 RUOLI_DI_DEFAULT: tuple[str, ...] = ("primario", RUOLO_NON_DICHIARATO)
 
 # «TUTTI» E I RISERVATI: UNA SCELTA DI CHI INSTALLA (dalla 0.98.38).
@@ -527,6 +528,31 @@ def _da_navigare(db: str) -> list[str]:
     if db:
         return _targets(db)
     return [n for n in _DBS if _ruolo(n) not in ("riservato", RUOLO_ILLEGGIBILE)]
+
+
+class ArchivioNonCercato(LookupError):
+    """Ciò che si cercava non è negli archivi aperti, e ce ne sono di riservati (o dal ruolo
+    illeggibile) dove senza un nome non si è guardato. Non è un «non c'è»: il messaggio li
+    nomina e dice come aprirli."""
+
+
+def _chiusi_senza_nome(db: str) -> list[str]:
+    """Gli archivi dove una lettura SENZA nome non guarda: i riservati e quelli dal ruolo
+    illeggibile. Vuoto se l'archivio è stato nominato."""
+    if db:
+        return []
+    aperti = set(_da_navigare(""))
+    return sorted(n for n in _DBS if n not in aperti)
+
+
+def _solleva_se_non_cercato(chiusi: list[str], cosa: str) -> None:
+    """Per le letture che tornano una lista (un vuoto non può portare una nota): se qualche
+    archivio non è stato guardato, il vuoto direbbe «non c'è» di un posto mai aperto."""
+    if chiusi:
+        raise ArchivioNonCercato(
+            f"{cosa} non è negli archivi aperti. NON cercato negli archivi riservati o dal "
+            f"ruolo illeggibile, che si aprono solo nominandoli con db_name: {', '.join(chiusi)}. "
+            "Un risultato di ricerca porta il suo `db`: ripassalo.")
 
 
 def _fuori_per_ruolo(fuori: list[str]) -> dict[str, list[str]]:
@@ -1555,10 +1581,11 @@ def _chi_parla(conn: sqlite3.Connection, rows: list[dict[str, Any]]) -> None:
 def get_context(uuid: str, db: str = "", *, before: int = 3,
                 after: int = 3, max_chars: int = 0) -> list[dict[str, Any]]:
     """I messaggi attorno a uno `uuid` col contenuto PIENO — supera il
-    troncamento dello snippet di search. Cerca nel DB indicato o in tutti."""
+    troncamento dello snippet di search. Cerca nel DB indicato, o negli archivi aperti (H108)."""
     before, after = _entro(before, 0, CONTESTO_MASSIMO), _entro(after, 0, CONTESTO_MASSIMO)
     _maybe_reload()
-    for name in _targets(db):
+    chiusi = _chiusi_senza_nome(db)      # H108: senza nome, solo gli archivi aperti
+    for name in _da_navigare(db):
         try:
             conn = _open(name)
         except KeyError:
@@ -1584,16 +1611,18 @@ def get_context(uuid: str, db: str = "", *, before: int = 3,
         finally:
             conn.close()
     _solleva_se_sporco()
+    _solleva_se_non_cercato(chiusi, f"l'uuid '{uuid}'")
     return []
 
 
 def get_conversation(uuid: str, db: str = "", *, limit: int = 200,
                      max_chars: int = 0) -> list[dict[str, Any]]:
     """Il thread INTERO che contiene `uuid` (camminando parent_uuid), col contenuto
-    pieno. Cerca il DB che contiene l'uuid, o in tutti."""
+    pieno. Cerca nel DB indicato, o negli archivi aperti (H108)."""
     limit = _entro(limit, 1, LETTURA_MASSIMO)
     _maybe_reload()
-    for name in _targets(db):
+    chiusi = _chiusi_senza_nome(db)      # H108: senza nome, solo gli archivi aperti
+    for name in _da_navigare(db):
         try:
             conn = _open(name)
         except KeyError:
@@ -1619,6 +1648,7 @@ def get_conversation(uuid: str, db: str = "", *, limit: int = 200,
         finally:
             conn.close()
     _solleva_se_sporco()
+    _solleva_se_non_cercato(chiusi, f"l'uuid '{uuid}'")
     return []
 
 
@@ -1644,10 +1674,11 @@ def _get_many_voluti(uuids: list[str]) -> list[str]:
 
 
 def _get_many_ordine(db: str) -> list[str]:
-    """I DB in cui guardare: quello nominato, oppure tutti, prima i primari."""
+    """I DB in cui guardare: quello nominato, oppure gli archivi aperti, prima i primari
+    (H108: senza nome non i riservati né quelli dal ruolo illeggibile)."""
     if db:
         return _targets(db)
-    return sorted(_DBS, key=lambda n: _ORDINE_RUOLI.get(_ruolo(n), len(_ORDINE_RUOLI)))
+    return sorted(_da_navigare(""), key=lambda n: _ORDINE_RUOLI.get(_ruolo(n), len(_ORDINE_RUOLI)))
 
 
 def _get_many_leggi(conn: sqlite3.Connection, name: str, voluti: list[str],
@@ -1674,11 +1705,12 @@ def _get_many_leggi(conn: sqlite3.Connection, name: str, voluti: list[str],
 
 
 def get_many(uuids: list[str], db: str = "", *, max_chars: int = 0) -> dict[str, Any]:
-    """Le righe intere di più uuid: {righe, mancanti}. Come get_context guarda in ogni
-    DB (un uuid si chiede perché lo si è già trovato), prima i primari; lo stesso uuid
-    in più DB torna una volta, con gli altri in `anche_in`."""
+    """Le righe intere di più uuid: {righe, mancanti}. Come get_context guarda, senza un nome,
+    negli archivi aperti, prima i primari; lo stesso uuid in più DB torna una volta, con gli
+    altri in `anche_in`. Se qualcosa manca e ci sono archivi non guardati: `non_cercati`."""
     voluti = _get_many_voluti(uuids)
     _maybe_reload()
+    chiusi = _chiusi_senza_nome(db)
     ordine = _get_many_ordine(db)
     trovate: dict[str, dict[str, Any]] = {}
     for name in ordine:
@@ -1705,6 +1737,10 @@ def get_many(uuids: list[str], db: str = "", *, max_chars: int = 0) -> dict[str,
     if esito["mancanti"] and non_letti:
         # «mancante» qui può voler dire «sta in un DB che non ho potuto leggere»
         esito["saltati"] = [{"db": n, "ramo": "db", "motivo": m} for n, (_, m) in non_letti.items()]
+    if esito["mancanti"] and chiusi:
+        # «mancante» non è «non c'è» se qualche archivio non è stato guardato (H108)
+        esito["non_cercati"] = {"db": chiusi, "perche": "riservati o dal ruolo illeggibile: si "
+                                "aprono solo nominandoli con db_name"}
     return esito
 
 
@@ -2228,7 +2264,13 @@ def _risolvi_sessione(chiave: str, db: str) -> tuple[str, str, list[str]]:
     senza_tabelle: list[str] = []
     vuoti: list[str] = []
     avvistata_in: dict[str, int] = {}
-    for name in _targets(db):
+    # `_da_navigare`, non `_targets` (H107, 03/12/2026): senza un nome la sessione si cerca negli
+    # archivi aperti, non nei riservati. Un id di sessione si conosce da fuori (è il nome di un
+    # file di Claude Code), non da una ricerca già fatta lì dentro: senza questo, `get_session`
+    # dava la scheda (titolo, ultime parole, fili aperti) di una sessione che sta solo in un
+    # archivio riservato a chi non l'aveva nominato.
+    cercati = _da_navigare(db)
+    for name in cercati:
         try:
             conn = _open(name)
         except KeyError:
@@ -2251,7 +2293,8 @@ def _risolvi_sessione(chiave: str, db: str) -> tuple[str, str, list[str]]:
         # la coda si legge PRIMA: `_perche_non_trovata` rielenca gli archivi, e il ricarico
         # del registro azzera le note di questa chiamata
         non_letti = _archivi_non_letti()
-        raise SessioneNonRisolta(_perche_non_trovata(k, db, senza_tabelle, vuoti, avvistata_in)
+        raise SessioneNonRisolta(_perche_non_trovata(k, db, senza_tabelle, vuoti, avvistata_in,
+                                                     cercati)
                                  + non_letti)
     return _il_db_che_risponde(trovati)
 
@@ -2270,7 +2313,7 @@ def _archivi_non_letti() -> str:
 
 
 def _perche_non_trovata(k: str, db: str, senza_tabelle: list[str], vuoti: list[str],
-                        avvistata_in: dict[str, int]) -> str:
+                        avvistata_in: dict[str, int], cercati: list[str]) -> str:
     """Il messaggio quando nessun DB risolve `k`: distingue «non c'è» da «non potevo
     cercarla». Un DB indicizzato prima del contratto R1 non ha le tabelle, e lì una
     risposta vuota direbbe il falso."""
@@ -2285,7 +2328,7 @@ def _perche_non_trovata(k: str, db: str, senza_tabelle: list[str], vuoti: list[s
         msg = f"nessuna sessione '{k}' nel DB '{db}' (né in `sessioni` né negli archi)."
     else:
         parti = [f"nessuna sessione '{k}' negli archivi"]
-        con_dati = [n for n in available_dbs() if n not in senza_tabelle and n not in vuoti]
+        con_dati = [n for n in sorted(cercati) if n not in senza_tabelle and n not in vuoti]
         if con_dati:
             parti.append(f"cercata in: {', '.join(con_dati)}")
         if vuoti:
@@ -2293,6 +2336,12 @@ def _perche_non_trovata(k: str, db: str, senza_tabelle: list[str], vuoti: list[s
         if senza_tabelle:
             parti.append(f"SENZA tabella sessioni (indicizzati prima del contratto R1, "
                          f"lì non si può cercare): {', '.join(senza_tabelle)}")
+        chiusi = sorted(n for n in available_dbs() if n not in cercati)
+        if chiusi:
+            # si nominano (i nomi li dà già `list_databases`) ma non si aprono: nemmeno per
+            # dire se hanno la tabella
+            parti.append(f"NON cercata negli archivi riservati o dal ruolo illeggibile, che si "
+                         f"aprono solo nominandoli con db_name: {', '.join(chiusi)}")
         msg = "; ".join(parti) + "."
     if avvistata_in:
         dove = ", ".join(f"{n} ({c} righe)" for n, c in sorted(avvistata_in.items()))

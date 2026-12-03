@@ -185,8 +185,12 @@ VALID_SEVERITY = {"critical", "high", "medium", "low"}
 # + 1 (H100, low, 22/11) = 100. Un DB riservato entrava nelle ricerche se il ruolo non si leggeva.
 # + 1 (H106 low, 01/12/2026) = 106: dalla rilettura dei documenti contro il codice; la cura di
 # H100 non copriva il caso che descriveva (un «database is locked» inghiottito in fts.py).
-EXPECTED_TOTAL = 106
-EXPECTED_BY_SEVERITY = {"critical": 2, "high": 16, "medium": 59, "low": 29}
+# + 1 (H107 low, 03/12/2026) = 107: da una prova dal vivo; get_session e get_stirpe senza nome
+# cercavano anche negli archivi riservati.
+# + 1 (H108 low, 03/12/2026) = 108: dalla rilettura di H107; le tre letture per uuid senza nome
+# leggevano dai riservati, e molti uuid si calcolano da fuori.
+EXPECTED_TOTAL = 108
+EXPECTED_BY_SEVERITY = {"critical": 2, "high": 16, "medium": 59, "low": 31}
 
 RED, GRN, YEL, DIM, OFF = "\033[31m", "\033[32m", "\033[33m", "\033[2m", "\033[0m"
 if not sys.stdout.isatty():

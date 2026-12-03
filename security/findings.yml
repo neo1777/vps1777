@@ -5152,3 +5152,106 @@ findings:
         output: "sul codice di prima le prove nuove sono rosse: il DB riservato bloccato ha ruolo «non dichiarato» ed entra nella ricerca; dopo la cura verdi"
         exit: 0
         quando: "2026-12-01"
+
+
+  - id: H107
+    severity: low
+    title: "get_session e get_stirpe senza nome cercavano anche negli archivi riservati"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-03"
+      come: misura
+      nota: >
+        Da una prova dal vivo dopo l'installazione della 0.98.40: una sessione che non c'è,
+        chiesta senza nome dell'archivio, ha dato un «non trovata» che elencava anche i due
+        archivi riservati fra quelli guardati («tabella sessioni vuota in: …»). Letto il codice:
+        `_risolvi_sessione` scorreva `_targets("")`, cioè ogni archivio. Sulla VPS di
+        riferimento i riservati non hanno schede di sessione, quindi niente è uscito; su
+        un'installazione che ne avesse, la scheda sarebbe uscita. `low`: chi chiede è un client
+        autorizzato e deve conoscere l'id (o un prefisso di otto caratteri) della sessione.
+    since: unreleased
+    why: >
+      Dalla 0.98.38 un archivio riservato si apre solo nominandolo: le ricerche, `list_projects`,
+      `archive_stats` e la mappa dei temi lo rispettano. `get_session` e `get_stirpe` erano
+      rimasti fuori: senza `db_name` cercavano l'id in tutti gli archivi e rispondevano con la
+      scheda (titolo, cartella di lavoro, ultime parole, fili aperti) dal più aggiornato, anche
+      se era un riservato. Un id di sessione si conosce da fuori (è il nome di un file di
+      Claude Code), non da una ricerca già fatta in quell'archivio. Anche il rifiuto parlava:
+      un prefisso «ambiguo» elencava i candidati trovati nel riservato, e il «non trovata»
+      diceva se il riservato aveva la tabella e se la conversazione vi era stata avvistata.
+    evidence:
+      - file: services/archive-mcp/app/db.py
+        contains:
+          - "cercati = _da_navigare(db)"
+          - "NON cercata negli archivi riservati o dal ruolo illeggibile"
+      - file: services/archive-mcp/tests/test_sessioni.py
+        contains:
+          - "def test_una_sessione_che_sta_solo_in_un_riservato_non_esce_senza_nominarlo("
+          - "def test_il_prefisso_non_diventa_ambiguo_per_colpa_di_un_riservato("
+          - "def test_nominandolo_il_riservato_risponde("
+    fix: >
+      `_risolvi_sessione` scorre `_da_navigare(db)`, lo stesso perimetro di `list_projects`:
+      senza nome, tutti gli archivi tranne i riservati e quelli dal ruolo illeggibile; col
+      nome, quello nominato. Il «non trovata» nomina gli archivi non cercati (i nomi li dà già
+      `list_databases`) e dice che si aprono con `db_name`, senza aprirli nemmeno per dire se
+      hanno la tabella. Restano come sono, per scelta dichiarata nel codice, `get_context`,
+      `get_conversation` e `get_many`: chiedono un uuid, che si ottiene da una ricerca.
+    prova:
+      - comando: "cd services/archive-mcp && uvx pytest@9.2.0 -q tests/test_sessioni.py"
+        dove: "PC"
+        output: "27 passed; sul codice di prima 3 rosse: la scheda della sessione esce dal riservato non nominato, e il prefisso ambiguo ne elenca i candidati"
+        exit: 0
+        quando: "2026-12-03"
+
+  - id: H108
+    severity: low
+    title: "get_context, get_conversation e get_many senza nome leggevano anche dagli archivi riservati"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-03"
+      come: lettura
+      nota: >
+        Dalla rilettura della cura di H107, prima del merge: chi rileggeva ha visto che la
+        ragione scritta nel codice dal 05/10 («un uuid si chiede perché lo si è già trovato»)
+        non regge, perché l'indexer DERIVA molti uuid da dati che si conoscono da fuori.
+        Riprodotta con un archivio sintetico prima della cura; mai provata sugli archivi
+        riservati della VPS di riferimento. `low` come H107: chi chiede è un client autorizzato
+        e deve conoscere (o calcolare) l'uuid.
+    since: unreleased
+    why: >
+      Le tre letture per uuid, senza `db_name`, scorrevano ogni archivio, riservati compresi.
+      Un uuid non serve averlo trovato lì dentro: quello della scheda di una sessione è
+      l'impronta del suo percorso (`recupero/sessioni/<id>.md`), quello di un messaggio
+      Telegram dell'id della chat e di un numero che cresce, quello di un messaggio di Claude
+      Code sta scritto nel file della sessione. Con l'id di una sessione si calcolava l'uuid
+      della sua scheda e la si riceveva dal riservato: la stessa cosa che H107 chiude, da
+      un'altra porta; e `get_conversation` da lì risaliva il thread.
+    evidence:
+      - file: services/archive-mcp/app/db.py
+        contains:
+          - "def _chiusi_senza_nome("
+          - "class ArchivioNonCercato(LookupError):"
+          - "return sorted(_da_navigare(\"\"), key=lambda n: _ORDINE_RUOLI.get(_ruolo(n), len(_ORDINE_RUOLI)))"
+      - file: services/archive-mcp/tests/test_sessioni.py
+        contains:
+          - "def test_la_scheda_di_una_sessione_non_si_legge_dal_riservato_calcolandone_l_uuid("
+      - file: services/archive-mcp/tests/test_get_many_precedenti.py
+        contains:
+          - "def test_un_uuid_del_riservato_non_si_legge_senza_nominarlo("
+          - "def test_get_many_trova_fuori_dal_perimetro_di_ricerca_ma_non_nel_riservato("
+    fix: >
+      Senza un nome, `get_context`, `get_conversation` e `get_many` guardano negli archivi
+      aperti (`_da_navigare`: tutti tranne i riservati e quelli dal ruolo illeggibile;
+      fotografie e riscontri restano dentro). Se ciò che si cerca non c'è e qualche archivio
+      non è stato guardato, le prime due sollevano `ArchivioNonCercato`, che li nomina e dice
+      `db_name` (un vuoto direbbe «non c'è» di un posto mai aperto); `get_many` aggiunge
+      `non_cercati`. Ogni risultato di ricerca porta già il suo `db`: chi ha trovato un uuid
+      in un riservato nominandolo ha il nome da ripassare.
+    prova:
+      - comando: "cd services/archive-mcp && uvx pytest@9.2.0 -q tests/test_sessioni.py tests/test_get_many_precedenti.py"
+        dove: "PC"
+        output: "sul codice di prima le prove nuove sono rosse: la scheda di una sessione esce dal riservato con l'uuid calcolato dal suo id; dopo la cura verdi"
+        exit: 0
+        quando: "2026-12-03"
