@@ -4,6 +4,16 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- Immagine `caddy-dns01` (feature opzionale): il binario di Caddy 2.11.9 portava moduli Go con una
+  CVE già corretta a monte (`golang.org/x/net` 0.60.0, OpenTelemetry 1.46.0) e la base era in pari
+  col suo digest, quindi ricostruire non bastava. La build ora alza solo quei moduli alla versione
+  corretta; con la ricostruzione entrano anche `libssl3` e `libcrypto3` 3.5.10. Trivy sull'immagine:
+  da 15 CVE con correzione a 0 (misurato il 03/12/2026, issue #717). La build si ferma se la base
+  porta già un modulo uguale o più nuovo (una sostituzione rimasta indietro lo riporterebbe giù) e
+  se il binario costruito non porta le versioni scritte. Non provati: il tracing a runtime e un
+  certificato vero.
+
 ### Corretto
 - Archivio: sette letture (`get_context`, `get_conversation`, `get_session`, `get_stirpe`, le
   statistiche per voce) trattavano ogni errore di SQLite come «questo archivio è nato prima di
