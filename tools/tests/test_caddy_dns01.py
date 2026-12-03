@@ -313,6 +313,9 @@ def test_i_moduli_alzati_di_xcaddy_passano_tutti_dal_presidio():
         assert re.fullmatch(r"[a-z0-9][a-z0-9./_-]*@v\d+\.\d+\.\d+", voce), f"voce non riconosciuta: {voce}"
     assert codice.count("--replace") == 1, "c'è un --replace che non nasce dall'elenco ALZATI"
     assert '--replace $modulo=$modulo@$versione' in codice, "il replace deve alzare lo STESSO modulo"
+    assert '"$di_confronto" != "$CADDY_VERSION"' in codice, \
+        "manca il controllo che il caddy di confronto sia la versione che il builder costruisce"
+    assert '[ -z "$piu_nuova" ]' in codice, "un ordinamento che non risponde deve fermare la build"
     assert "toglilo da ALZATI" in codice and "nel binario costruito" in codice, \
         "mancano i due controlli della build (contro la base, e sul binario)"
     assert verificati == [builder.group(1)], (
