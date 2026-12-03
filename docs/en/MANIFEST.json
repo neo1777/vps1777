@@ -8,8 +8,8 @@
     },
     "CONTRIBUTING.md": {
       "sorgente": "CONTRIBUTING.it.md",
-      "sorgente_sha256": "152feb0a0b4c850d68a796aee0b6fe62684811da0ed6db9e443c68a4eea804b9",
-      "traduzione_sha256": "b1b6d9690beedd79301f280b28aa47b29b3477a0b7e122875ff9eb4115081d6a"
+      "sorgente_sha256": "223622f283ed7b7808053cce28487f23678b8d6332f99317c78834b8153f3a1c",
+      "traduzione_sha256": "5294dfdfdf4e41fa048030e0853fe371f309416e047e1be863ab169a2330a396"
     },
     "docs/en/ARCHITECTURE.md": {
       "sorgente": "docs/ARCHITECTURE.md",

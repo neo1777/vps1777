@@ -4,6 +4,13 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Aggiunto
+- `tools/changelog-rilasciato.py` (in CI e in `tools/check.sh`): le sezioni già rilasciate del
+  CHANGELOG non cambiano. Una voce scritta in un ramo prima di un rilascio finiva, dopo il merge di
+  `main`, sotto la versione appena uscita, senza un conflitto; ora la PR si ferma. Misurato sugli
+  ultimi 150 commit di `main`: avrebbe detto di no una volta, alla correzione di quel difetto, che
+  ora si dichiara nel corpo della PR (`CHANGELOG-rilasciato: <perché>`).
+
 ### Corretto
 - Archivio: sette letture (`get_context`, `get_conversation`, `get_session`, `get_stirpe`, le
   statistiche per voce) trattavano ogni errore di SQLite come «questo archivio è nato prima di

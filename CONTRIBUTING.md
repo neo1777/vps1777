@@ -108,7 +108,12 @@ The checks CI will run again (`tools/check.sh` runs them all):
   `python3 security/confronta-installer.py` (the three installers agree),
   `python3 tools/nomi-nei-doc.py` and `python3 tools/coordinate-nei-doc.py` (the names and
   coordinates cited in the docs exist), `python3 tools/marcatori-di-conflitto.py` (no
-  conflict markers, no `.rej` or `.orig`)
+  conflict markers, no `.rej` or `.orig`), `python3 tools/changelog-rilasciato.py` (the
+  already released sections of `CHANGELOG.md` do not change: a new entry goes under
+  «Non rilasciato»; after merging `main` into your branch look at it again, because git
+  can leave it under the version that just came out without reporting a conflict. An
+  intended correction to a released section is declared in the PR body with a line
+  `CHANGELOG-rilasciato: <why>`)
 - if you touched a document that has a translation (`README.it.md`, `CONTRIBUTING.it.md`,
   the pages with a copy in `docs/en/`): update **the translation too**, then
   `python3 tools/aggiorna-traduzioni.py` — never the other way round: the hash without
