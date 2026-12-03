@@ -9,9 +9,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   CVE già corretta a monte (`golang.org/x/net` 0.60.0, OpenTelemetry 1.46.0) e la base era in pari
   col suo digest, quindi ricostruire non bastava. La build ora alza solo quei moduli alla versione
   corretta; con la ricostruzione entrano anche `libssl3` e `libcrypto3` 3.5.10. Trivy sull'immagine:
-  da 15 CVE con correzione a 0 (misurato il 03/12/2026, issue #717). Una prova lega le sostituzioni
-  al digest della base: quando la base cambia vanno rilette, perché una sostituzione rimasta
-  indietro riporterebbe giù il modulo.
+  da 15 CVE con correzione a 0 (misurato il 03/12/2026, issue #717). La build si ferma se la base
+  porta già un modulo uguale o più nuovo (una sostituzione rimasta indietro lo riporterebbe giù) e
+  se il binario costruito non porta le versioni scritte. Non provati: il tracing a runtime e un
+  certificato vero.
 
 ## [0.98.39] — 2026-12-01
 

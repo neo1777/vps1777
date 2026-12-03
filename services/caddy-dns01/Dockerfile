@@ -24,21 +24,39 @@
 FROM caddy:2.11-builder-alpine@sha256:86e132d1d6db8850352b2dbc15f82a4cb25363ac305ee41e11405873e5931f37 AS build
 # 03/12/2026 (issue #717): Caddy 2.11.9 porta nel binario moduli Go che hanno una CVE con
 # correzione già uscita (golang.org/x/net 0.60.0, OpenTelemetry 1.46.0 e sdk/log 0.22.0), e la base
-# `2.11` è in pari col suo digest: aspettare il prossimo Caddy lascerebbe l'avviso aperto. I
-# `--replace` portano solo quei moduli alla versione corretta. Si TOLGONO quando la base ne porta
-# una uguale o più nuova (lo si legge con `go version -m /usr/bin/caddy`): un replace rimasto
-# indietro riporterebbe GIÙ il modulo. Provato in locale: compila, e `caddy list-modules` elenca
-# ancora dns.providers.cloudflare; Trivy sull'immagine passa da 15 CVE con correzione a 0.
-# La riga qui sotto lega i replace alla base con cui sono stati verificati: quando il digest del
-# builder cambia (Dependabot), test_caddy_dns01.py va in rosso finché qualcuno non li ha riletti.
+# `2.11` è in pari col suo digest: aspettare il prossimo Caddy lascerebbe l'avviso aperto. ALZATI
+# elenca i soli moduli portati alla versione corretta, e la build stessa li tiene onesti:
+#   · PRIMA legge i moduli del caddy della base (lo stesso digest del runtime qui sotto) e si
+#     FERMA se la base porta già una versione uguale o più nuova: un replace rimasto indietro
+#     riporterebbe GIÙ il modulo in silenzio, perché l'immagine compila e parte lo stesso
+#     (rilievo di Sagoma: il rosso arriva quando il replace è diventato inutile o dannoso, e non
+#     si spegne cambiando una riga);
+#   · DOPO legge il binario costruito e si ferma se una delle versioni scritte non c'è.
+# Misurato in locale: Trivy sull'immagine da 15 CVE con correzione a 0, e `caddy list-modules`
+# elenca ancora dns.providers.cloudflare. NON provato: il tracing a runtime (gli esportatori di
+# OpenTelemetry restano alla versione della base) e un certificato vero.
+# La riga qui sotto lega l'elenco alla base con cui è stato verificato: gira senza docker
+# (test_caddy_dns01.py) e avvisa al cambio di digest, prima della build.
 # replace-verificati-con: sha256:86e132d1d6db8850352b2dbc15f82a4cb25363ac305ee41e11405873e5931f37
-RUN xcaddy build --with github.com/caddy-dns/cloudflare@v0.2.4 \
-      --replace golang.org/x/net=golang.org/x/net@v0.62.0 \
-      --replace go.opentelemetry.io/otel=go.opentelemetry.io/otel@v1.47.0 \
-      --replace go.opentelemetry.io/otel/trace=go.opentelemetry.io/otel/trace@v1.47.0 \
-      --replace go.opentelemetry.io/otel/metric=go.opentelemetry.io/otel/metric@v1.47.0 \
-      --replace go.opentelemetry.io/otel/sdk=go.opentelemetry.io/otel/sdk@v1.47.0 \
-      --replace go.opentelemetry.io/otel/sdk/log=go.opentelemetry.io/otel/sdk/log@v1.47.0
+COPY --from=caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 /usr/bin/caddy /tmp/caddy-base
+RUN set -eu; \
+    ALZATI="golang.org/x/net@v0.62.0 go.opentelemetry.io/otel@v1.47.0 go.opentelemetry.io/otel/trace@v1.47.0 go.opentelemetry.io/otel/metric@v1.47.0 go.opentelemetry.io/otel/sdk@v1.47.0 go.opentelemetry.io/otel/sdk/log@v1.47.0"; \
+    sostituzioni=""; \
+    for voce in $ALZATI; do \
+      modulo="${voce%@*}"; versione="${voce#*@}"; \
+      della_base="$(go version -m /tmp/caddy-base | awk -v m="$modulo" '$1 == "dep" && $2 == m { print $3 }')"; \
+      if [ -z "$della_base" ]; then echo "ERRORE: $modulo non è nel caddy della base: toglilo da ALZATI"; exit 1; fi; \
+      piu_nuova="$(printf '%s\n%s\n' "$della_base" "$versione" | sort -V | tail -n 1)"; \
+      if [ "$piu_nuova" = "$della_base" ]; then echo "ERRORE: la base porta già $modulo $della_base, e ALZATI lo fisserebbe a $versione: toglilo da ALZATI"; exit 1; fi; \
+      sostituzioni="$sostituzioni --replace $modulo=$modulo@$versione"; \
+    done; \
+    xcaddy build --with github.com/caddy-dns/cloudflare@v0.2.4 $sostituzioni; \
+    for voce in $ALZATI; do \
+      modulo="${voce%@*}"; versione="${voce#*@}"; \
+      go version -m /usr/bin/caddy | awk -v m="$modulo" -v v="$versione" '$1 == "=>" && $2 == m && $3 == v { visto = 1 } END { exit !visto }' \
+        || { echo "ERRORE: nel binario costruito $modulo non è alla $versione"; exit 1; }; \
+    done; \
+    rm /tmp/caddy-base
 
 # ─────────────────────────────────────────── runtime
 FROM caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
