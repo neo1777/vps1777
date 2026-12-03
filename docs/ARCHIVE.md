@@ -568,7 +568,7 @@ silenzio.** Il campo `ruolo` la rende leggibile.
 > all'avvio il log del servizio dice quando è acceso). **Fino alla 0.98.37
 > «tutti» li apriva sempre**: se lo usavi per cercare anche nel riservato, aggiungi quella riga.
 > Vale la stessa regola per **navigare**: `list_projects` e `archive_stats` senza `db_name` non
-> scorrono i riservati né i DB dal ruolo `illeggibile` (dalla 0.98.38; prima davano anche i nomi dei loro progetti). «Tutti» è la parola che un
+> scorrono i riservati né i DB dal ruolo `illeggibile` (dalla 0.98.38; prima davano anche i nomi dei loro progetti). Lo stesso vale per `get_session` e `get_stirpe`: senza `db_name` la sessione si cerca solo negli archivi aperti, e il «non trovata» nomina quelli non cercati (dalla 0.98.41, H107; prima avrebbero dato la scheda di una sessione che sta in un riservato). «Tutti» è la parola che un
 > modello sceglie quando vuole essere scrupoloso in un compito tecnico, non quando ha deciso
 > di aprire materiale personale: per questo è un'impostazione e non un'abitudine. Si legge
 > all'avvio del servizio (dopo averla cambiata: `vps1777 update` o un riavvio di archive-mcp).

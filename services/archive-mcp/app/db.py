@@ -2228,7 +2228,13 @@ def _risolvi_sessione(chiave: str, db: str) -> tuple[str, str, list[str]]:
     senza_tabelle: list[str] = []
     vuoti: list[str] = []
     avvistata_in: dict[str, int] = {}
-    for name in _targets(db):
+    # `_da_navigare`, non `_targets` (H107, 03/12/2026): senza un nome la sessione si cerca negli
+    # archivi aperti, non nei riservati. Un id di sessione si conosce da fuori (è il nome di un
+    # file di Claude Code), non da una ricerca già fatta lì dentro: senza questo, `get_session`
+    # dava la scheda (titolo, ultime parole, fili aperti) di una sessione che sta solo in un
+    # archivio riservato a chi non l'aveva nominato.
+    cercati = _da_navigare(db)
+    for name in cercati:
         try:
             conn = _open(name)
         except KeyError:
@@ -2251,7 +2257,8 @@ def _risolvi_sessione(chiave: str, db: str) -> tuple[str, str, list[str]]:
         # la coda si legge PRIMA: `_perche_non_trovata` rielenca gli archivi, e il ricarico
         # del registro azzera le note di questa chiamata
         non_letti = _archivi_non_letti()
-        raise SessioneNonRisolta(_perche_non_trovata(k, db, senza_tabelle, vuoti, avvistata_in)
+        raise SessioneNonRisolta(_perche_non_trovata(k, db, senza_tabelle, vuoti, avvistata_in,
+                                                     cercati)
                                  + non_letti)
     return _il_db_che_risponde(trovati)
 
@@ -2270,7 +2277,7 @@ def _archivi_non_letti() -> str:
 
 
 def _perche_non_trovata(k: str, db: str, senza_tabelle: list[str], vuoti: list[str],
-                        avvistata_in: dict[str, int]) -> str:
+                        avvistata_in: dict[str, int], cercati: list[str]) -> str:
     """Il messaggio quando nessun DB risolve `k`: distingue «non c'è» da «non potevo
     cercarla». Un DB indicizzato prima del contratto R1 non ha le tabelle, e lì una
     risposta vuota direbbe il falso."""
@@ -2285,7 +2292,7 @@ def _perche_non_trovata(k: str, db: str, senza_tabelle: list[str], vuoti: list[s
         msg = f"nessuna sessione '{k}' nel DB '{db}' (né in `sessioni` né negli archi)."
     else:
         parti = [f"nessuna sessione '{k}' negli archivi"]
-        con_dati = [n for n in available_dbs() if n not in senza_tabelle and n not in vuoti]
+        con_dati = [n for n in sorted(cercati) if n not in senza_tabelle and n not in vuoti]
         if con_dati:
             parti.append(f"cercata in: {', '.join(con_dati)}")
         if vuoti:
@@ -2293,6 +2300,12 @@ def _perche_non_trovata(k: str, db: str, senza_tabelle: list[str], vuoti: list[s
         if senza_tabelle:
             parti.append(f"SENZA tabella sessioni (indicizzati prima del contratto R1, "
                          f"lì non si può cercare): {', '.join(senza_tabelle)}")
+        chiusi = sorted(n for n in available_dbs() if n not in cercati)
+        if chiusi:
+            # si nominano (i nomi li dà già `list_databases`) ma non si aprono: nemmeno per
+            # dire se hanno la tabella
+            parti.append(f"NON cercata negli archivi riservati o dal ruolo illeggibile, che si "
+                         f"aprono solo nominandoli con db_name: {', '.join(chiusi)}")
         msg = "; ".join(parti) + "."
     if avvistata_in:
         dove = ", ".join(f"{n} ({c} righe)" for n, c in sorted(avvistata_in.items()))

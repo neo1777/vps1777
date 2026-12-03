@@ -4,6 +4,13 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- Archivio (H107): `get_session` e `get_stirpe`, senza il nome di un archivio, cercavano la
+  sessione anche negli archivi riservati, e ne avrebbero dato la scheda. Dalla 0.98.38 un riservato
+  si apre solo nominandolo: ora vale anche qui. Il «non trovata» nomina gli archivi non cercati e
+  dice di aprirli con `db_name`. Trovato con una prova dal vivo; sulla macchina di riferimento i
+  riservati non hanno schede di sessione.
+
 ## [0.98.40] — 2026-12-03
 
 ### Sicurezza

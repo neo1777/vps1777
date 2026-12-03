@@ -5152,3 +5152,54 @@ findings:
         output: "sul codice di prima le prove nuove sono rosse: il DB riservato bloccato ha ruolo «non dichiarato» ed entra nella ricerca; dopo la cura verdi"
         exit: 0
         quando: "2026-12-01"
+
+
+  - id: H107
+    severity: low
+    title: "get_session e get_stirpe senza nome cercavano anche negli archivi riservati"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-03"
+      come: misura
+      nota: >
+        Da una prova dal vivo dopo l'installazione della 0.98.40: una sessione che non c'è,
+        chiesta senza nome dell'archivio, ha dato un «non trovata» che elencava anche i due
+        archivi riservati fra quelli guardati («tabella sessioni vuota in: …»). Letto il codice:
+        `_risolvi_sessione` scorreva `_targets("")`, cioè ogni archivio. Sulla VPS di
+        riferimento i riservati non hanno schede di sessione, quindi niente è uscito; su
+        un'installazione che ne avesse, la scheda sarebbe uscita. `low`: chi chiede è un client
+        autorizzato e deve conoscere l'id (o un prefisso di otto caratteri) della sessione.
+    since: unreleased
+    why: >
+      Dalla 0.98.38 un archivio riservato si apre solo nominandolo: le ricerche, `list_projects`,
+      `archive_stats` e la mappa dei temi lo rispettano. `get_session` e `get_stirpe` erano
+      rimasti fuori: senza `db_name` cercavano l'id in tutti gli archivi e rispondevano con la
+      scheda (titolo, cartella di lavoro, ultime parole, fili aperti) dal più aggiornato, anche
+      se era un riservato. Un id di sessione si conosce da fuori (è il nome di un file di
+      Claude Code), non da una ricerca già fatta in quell'archivio. Anche il rifiuto parlava:
+      un prefisso «ambiguo» elencava i candidati trovati nel riservato, e il «non trovata»
+      diceva se il riservato aveva la tabella e se la conversazione vi era stata avvistata.
+    evidence:
+      - file: services/archive-mcp/app/db.py
+        contains:
+          - "cercati = _da_navigare(db)"
+          - "NON cercata negli archivi riservati o dal ruolo illeggibile"
+      - file: services/archive-mcp/tests/test_sessioni.py
+        contains:
+          - "def test_una_sessione_che_sta_solo_in_un_riservato_non_esce_senza_nominarlo("
+          - "def test_il_prefisso_non_diventa_ambiguo_per_colpa_di_un_riservato("
+          - "def test_nominandolo_il_riservato_risponde("
+    fix: >
+      `_risolvi_sessione` scorre `_da_navigare(db)`, lo stesso perimetro di `list_projects`:
+      senza nome, tutti gli archivi tranne i riservati e quelli dal ruolo illeggibile; col
+      nome, quello nominato. Il «non trovata» nomina gli archivi non cercati (i nomi li dà già
+      `list_databases`) e dice che si aprono con `db_name`, senza aprirli nemmeno per dire se
+      hanno la tabella. Restano come sono, per scelta dichiarata nel codice, `get_context`,
+      `get_conversation` e `get_many`: chiedono un uuid, che si ottiene da una ricerca.
+    prova:
+      - comando: "cd services/archive-mcp && uvx pytest@9.2.0 -q tests/test_sessioni.py"
+        dove: "PC"
+        output: "27 passed; sul codice di prima 3 rosse: la scheda della sessione esce dal riservato non nominato, e il prefisso ambiguo ne elenca i candidati"
+        exit: 0
+        quando: "2026-12-03"

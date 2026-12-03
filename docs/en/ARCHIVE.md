@@ -574,7 +574,7 @@ The `ruolo` (role) field makes it readable.
 > service log says when it is on). **Up to 0.98.37 "all" always
 > opened them**: if you used it to search the reserved ones as well, add that line. The same
 > rule holds for **browsing**: `list_projects` and `archive_stats` without `db_name` do not go
-> through the reserved ones nor the DBs whose role is `illeggibile` (since 0.98.38; before, they also returned their project names). "All" is the word a model picks when it
+> through the reserved ones nor the DBs whose role is `illeggibile` (since 0.98.38; before, they also returned their project names). The same holds for `get_session` and `get_stirpe`: without `db_name` the session is looked up only in the open archives, and the "not found" answer names the ones it did not look in (since 0.98.41, H107; before, they would have returned the card of a session that lives in a reserved one). "All" is the word a model picks when it
 > wants to be thorough in a technical task, not when it has decided to open personal
 > material: that is why it is a setting and not a habit. It is read when the service starts
 > (after changing it: `vps1777 update` or a restart of archive-mcp). It is a **contract change** and it changes the meaning of a zero:
