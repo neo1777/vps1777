@@ -4,6 +4,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- Archivio: sette letture (`get_context`, `get_conversation`, `get_session`, `get_stirpe`, le
+  statistiche per voce) trattavano ogni errore di SQLite come «questo archivio è nato prima di
+  questa tabella». Un archivio bloccato da chi lo sta scrivendo, o un errore di disco, dava così
+  una risposta che sembrava completa: un thread di un solo messaggio, oppure la nota «questo DB non
+  ha la tabella `sightings`» su un archivio che l'aveva. Ora si perdona solo la tabella o la colonna
+  che manca davvero; ogni altro errore risale, e l'archivio viene saltato e dichiarato.
+
 ## [0.98.39] — 2026-12-01
 
 ### Corretto

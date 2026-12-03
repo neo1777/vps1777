@@ -1,0 +1,134 @@
+"""Un DB bloccato non è un DB senza la tabella (03/12/2026).
+
+Sette letture di `fts.py` perdonavano OGNI `sqlite3.OperationalError` come «questo DB è nato
+prima di questa tabella (o colonna)»: anche un DB bloccato da chi scrive, o un errore di disco.
+La risposta diceva allora «questo DB non ha la tabella `sightings`» di un DB che l'aveva, o dava
+un thread di un messaggio solo, senza dire di non aver potuto leggere. È la forma di H106
+(`meta_value_conn`), un piano più in là. Ora perdonano solo il nome che manca davvero
+(`fts._manca`); il resto risale, e chi chiama salta il DB e lo dichiara.
+
+Ogni lettura ha tre prove: il DB a cui il pezzo manca DAVVERO dà ancora il valore di ripiego
+(SQLite vero, nessun sostituto); una connessione vera che risponde con un guasto alla sola
+query in esame solleva; e, dove la funzione è una query sola, un lucchetto esclusivo vero
+tenuto da un'altra connessione solleva.
+"""
+from __future__ import annotations
+
+import sqlite3
+import sys
+from pathlib import Path
+
+import pytest
+
+_QUI = Path(__file__).resolve()
+sys.path.insert(0, str(_QUI.parents[1] / "app"))
+sys.path.insert(0, str(_QUI.parent))
+import fts  # noqa: E402
+import test_sessioni as ts  # noqa: E402  (il bundle sintetico e l'indexer vero)
+
+GUASTI = ["database is locked", "disk I/O error", "unable to open database file",
+          "no such table: altra", "no such column: m.altra"]
+
+
+class _Guasta:
+    """Una connessione vera che risponde `errore` alle sole query che contengono `segno`."""
+
+    def __init__(self, vera, segno, errore):
+        self._vera, self._segno, self._errore = vera, segno, errore
+
+    def execute(self, sql, *a):
+        if self._segno in sql:
+            raise sqlite3.OperationalError(self._errore)
+        return self._vera.execute(sql, *a)
+
+    def __getattr__(self, nome):
+        return getattr(self._vera, nome)
+
+
+@pytest.mark.parametrize("testo, nomi, atteso", [
+    ("no such table: sightings", ("sightings",), True),
+    ("no such column: m.parent_uuid", ("parent_uuid",), True),
+    ("no such column: voice", ("voice",), True),
+    ("No such table: Sightings", ("sightings",), True),
+    ("no such table: main.sightings", ("sightings",), True),
+    ("no such table: sessioni", ("sightings",), False),
+    ("no such column: m.altra", ("parent_uuid",), False),
+    ("database is locked", ("sightings",), False),
+    ("database table is locked: sightings", ("sightings",), False),
+    ("disk I/O error", ("sightings",), False),
+    ("interrupted", ("sightings",), False),
+    ("", ("sightings",), False),
+])
+def test_manca_perdona_solo_il_nome_che_manca(testo, nomi, atteso):
+    assert fts._manca(sqlite3.OperationalError(testo), *nomi) is atteso
+
+
+# nome, chiamata, valore di ripiego quando il pezzo manca davvero, segno della query
+LETTURE = [
+    ("thread", lambda c: fts._thread_ids(c, "u1"), {"u1"}, "parent_uuid"),
+    ("fonte", lambda c: fts._fonte_sessione(c, "u1"), "", "sightings"),
+    ("voci", fts.distribuzione_voce_conn, {}, "voice"),
+    ("ultimo_ts", lambda c: fts.ultimo_ts_sessione_conn(c, ts.A), "", "sessioni"),
+    ("avvistamenti", lambda c: fts.avvistamenti_sessione_conn(c, ts.A), -1, "sightings"),
+    ("scheda", lambda c: fts._scheda_da_avvistamenti(c, "recupero/sessioni/x.md"), None, "sightings"),
+]
+_ID = [x[0] for x in LETTURE]
+
+
+@pytest.fixture
+def v1(tmp_path):
+    """Un DB di prima di tutto: `messages` con le quattro colonne storiche e nient'altro."""
+    conn = sqlite3.connect(tmp_path / "v1.db", isolation_level=None)
+    conn.execute("CREATE TABLE messages(uuid TEXT, sender TEXT, ts TEXT, content TEXT)")
+    conn.execute("INSERT INTO messages VALUES ('u1', 'human', '2026-01-01', 'ciao')")
+    return conn
+
+
+@pytest.mark.parametrize("nome, chiama, ripiego, segno", LETTURE, ids=_ID)
+def test_il_pezzo_che_manca_davvero_da_ancora_il_ripiego(v1, nome, chiama, ripiego, segno):
+    assert chiama(v1) == ripiego
+
+
+@pytest.mark.parametrize("errore", GUASTI)
+@pytest.mark.parametrize("nome, chiama, ripiego, segno", LETTURE, ids=_ID)
+def test_un_guasto_non_diventa_il_ripiego(tmp_path, nome, chiama, ripiego, segno, errore):
+    conn = sqlite3.connect(ts._bundle(tmp_path / "a.db"))
+    with pytest.raises(sqlite3.OperationalError, match=errore.split(":")[0]):
+        chiama(_Guasta(conn, segno, errore))
+
+
+@pytest.mark.parametrize("nome, chiama, ripiego, segno", LETTURE, ids=_ID)
+def test_un_lucchetto_vero_solleva_e_tolto_il_lucchetto_si_legge(tmp_path, nome, chiama, ripiego, segno):
+    percorso = ts._bundle(tmp_path / "a.db")
+    a = sqlite3.connect(percorso, isolation_level=None)
+    a.execute("PRAGMA journal_mode=DELETE")
+    b = sqlite3.connect(percorso, timeout=0)
+    a.execute("BEGIN EXCLUSIVE")
+    try:
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            chiama(b)
+    finally:
+        a.execute("ROLLBACK")
+    chiama(b)       # senza lucchetto la stessa connessione legge
+
+
+def test_sessione_conn_senza_sightings_lo_dice_ancora(tmp_path):
+    conn = sqlite3.connect(ts._bundle(tmp_path / "a.db"), isolation_level=None)
+    conn.execute("DROP TABLE sightings")
+    out = fts.sessione_conn(conn, ts.A)
+    assert out["conversazione"]["messaggi"] is None
+    assert any("non ha la tabella `sightings`" in n for n in out["note"])
+
+
+@pytest.mark.parametrize("errore", GUASTI)
+def test_sessione_conn_non_dice_che_la_tabella_manca_quando_e_un_guasto(tmp_path, errore):
+    conn = sqlite3.connect(ts._bundle(tmp_path / "a.db"))
+    with pytest.raises(sqlite3.OperationalError):
+        fts.sessione_conn(_Guasta(conn, "sightings", errore), ts.A)
+
+
+def test_sessione_conn_col_guasto_sul_solo_conteggio(tmp_path):
+    """Il guasto arriva DOPO la scheda: è il ramo che scriveva la nota falsa."""
+    conn = sqlite3.connect(ts._bundle(tmp_path / "a.db"))
+    with pytest.raises(sqlite3.OperationalError, match="locked"):
+        fts.sessione_conn(_Guasta(conn, "GROUP BY m.sender", "database is locked"), ts.A)
