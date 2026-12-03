@@ -43,6 +43,8 @@ services:
     cap_drop: [ALL]
     cap_add: [DAC_OVERRIDE, SETUID, SETGID]
     environment:
+      # Non sposta l'ora del cron (03/12/2026): l'immagine non ha i fusi, un valore diverso da UTC
+      # è ignorato e backup-container-setup.sh lo dice all'avvio. Il backup parte alle 03:00 UTC.
       TZ: ${TZ:-UTC}
       BACKUP_DIR: /backups
       BACKUP_VOLUMES_DIR: /volumes   # backup.sh tara da qui → niente docker.sock

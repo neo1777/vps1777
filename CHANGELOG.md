@@ -4,6 +4,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- Backup: `.env.example` offriva `TZ` come «fuso del cron del backup», ma l'immagine del
+  contenitore non porta i fusi e un valore diverso da UTC veniva ignorato in silenzio (misurato
+  con `TZ=Europe/Rome`: l'ora restava UTC). Il backup parte alle 03:00 UTC: ora lo dicono
+  l'esempio e il compose, e il contenitore all'avvio avvisa se trova un fuso che non può onorare.
+
 ## [0.98.39] — 2026-12-01
 
 ### Corretto
