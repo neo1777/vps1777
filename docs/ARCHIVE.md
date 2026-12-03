@@ -568,7 +568,7 @@ silenzio.** Il campo `ruolo` la rende leggibile.
 > all'avvio il log del servizio dice quando è acceso). **Fino alla 0.98.37
 > «tutti» li apriva sempre**: se lo usavi per cercare anche nel riservato, aggiungi quella riga.
 > Vale la stessa regola per **navigare**: `list_projects` e `archive_stats` senza `db_name` non
-> scorrono i riservati né i DB dal ruolo `illeggibile` (dalla 0.98.38; prima davano anche i nomi dei loro progetti). Lo stesso vale per `get_session` e `get_stirpe`: senza `db_name` la sessione si cerca solo negli archivi aperti, e il «non trovata» nomina quelli non cercati (dalla 0.98.41, H107; prima avrebbero dato la scheda di una sessione che sta in un riservato). E per le letture per uuid, `get_context`, `get_conversation` e `get_many`: senza `db_name` guardano negli archivi aperti (fotografie e riscontri compresi), non nei riservati; un uuid trovato in un riservato si rilegge ripassando il `db` del risultato, e se un archivio non è stato guardato la risposta lo nomina (`ArchivioNonCercato`, o `non_cercati` in `get_many`) invece di dire «non c'è» (dalla 0.98.41, H108). «Tutti» è la parola che un
+> scorrono i riservati né i DB dal ruolo `illeggibile` (dalla 0.98.38; prima davano anche i nomi dei loro progetti). Lo stesso vale per `get_session` e `get_stirpe`: senza `db_name` la sessione si cerca solo negli archivi aperti, e il «non trovata» nomina quelli non cercati (dalla 0.98.41, H107; prima avrebbero dato la scheda di una sessione che sta in un riservato). E per le letture per uuid, `get_context`, `get_conversation` e `get_many`: senza `db_name` guardano negli archivi aperti (fotografie e riscontri compresi), non nei riservati; un uuid trovato in un riservato si rilegge ripassando il `db` del risultato, e se un archivio non è stato guardato la risposta lo nomina (`ArchivioNonCercato`, o `non_cercati` in `get_many`) invece di dire «non c'è» (dalla 0.98.41, H108). Il rifiuto è lo stesso per un uuid che nel riservato c'è e per uno che non esiste: non dice che cosa c'è dentro. **`ARCHIVE_TUTTI_APRE_I_RISERVATI` qui non conta**, come per `list_projects`: queste letture non hanno un «tutti», e anche con l'impostazione aperta un riservato si legge solo passando il suo nome. «Tutti» è la parola che un
 > modello sceglie quando vuole essere scrupoloso in un compito tecnico, non quando ha deciso
 > di aprire materiale personale: per questo è un'impostazione e non un'abitudine. Si legge
 > all'avvio del servizio (dopo averla cambiata: `vps1777 update` o un riavvio di archive-mcp).
@@ -578,7 +578,8 @@ silenzio.** Il campo `ruolo` la rende leggibile.
 > `fuori_perimetro` quali DB ha lasciato fuori. Dalla 0.81.0 `search_ibrida` e `precedenti`
 > dicono anche in `senza_indice` quali DB **del perimetro** non hanno un indice per senso e
 > quindi non sono stati guardati: lì serve `search`. `get_context`, `get_conversation` e
-> `get_many` cercano un uuid già trovato e guardano ancora tutti i DB.
+> `get_many` leggono per uuid: senza `db_name` guardano negli archivi aperti (anche fotografie e
+> riscontri), **non nei riservati** (dalla 0.98.41; prima guardavano tutti i DB).
 
 > **Concorrenza.** Il server serve **2 ricerche alla volta** (`search`,
 > `search_ibrida`, `count`, `archive_stats`, `delta`, `get_session`, `get_stirpe`; `precedenti`

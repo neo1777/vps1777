@@ -377,3 +377,33 @@ def test_precedenti_porta_senza_indice(db, monkeypatch):
     r = db.precedenti("x")
     assert r["senza_indice"] == ["claude-ai"]
     assert "senza indice" in r["nota"]
+
+
+@pytest.mark.parametrize("strumento", ["get_context", "get_conversation"])
+def test_il_rifiuto_non_dice_se_l_uuid_sta_nel_riservato(db, strumento):
+    """Proprietà dichiarata di H108 (dalla rilettura): il rifiuto scatta per QUALUNQUE uuid non
+    trovato negli archivi aperti, che nel riservato esista o no, e con lo stesso testo a meno
+    dell'uuid. Altrimenti farebbe da oracolo: «là dentro c'è / non c'è»."""
+    messaggi = []
+    for uuid in ("p1", "uuid-che-non-esiste"):
+        with pytest.raises(db.ArchivioNonCercato) as exc:
+            getattr(db, strumento)(uuid)
+        messaggi.append(str(exc.value).replace(uuid, "<uuid>"))
+    assert messaggi[0] == messaggi[1]
+
+
+def test_get_many_non_dice_se_l_uuid_sta_nel_riservato(db):
+    vero, finto = db.get_many(["p1"]), db.get_many(["uuid-che-non-esiste"])
+    assert vero["righe"] == finto["righe"] == []
+    assert vero["non_cercati"] == finto["non_cercati"]
+    assert set(vero) == set(finto)
+
+
+def test_l_impostazione_su_tutti_non_apre_le_letture_per_uuid(db, monkeypatch):
+    """`ARCHIVE_TUTTI_APRE_I_RISERVATI` decide che cosa vuol dire `ruoli='tutti'` nelle ricerche.
+    Le letture per uuid non hanno un «tutti»: anche con l'impostazione aperta il riservato si
+    legge solo nominandolo."""
+    monkeypatch.setattr(db, "TUTTI_APRE_I_RISERVATI", True)
+    with pytest.raises(db.ArchivioNonCercato):
+        db.get_context("p1")
+    assert db.get_many(["p1"])["mancanti"] == ["p1"]
