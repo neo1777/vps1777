@@ -132,3 +132,85 @@ def test_sessione_conn_col_guasto_sul_solo_conteggio(tmp_path):
     conn = sqlite3.connect(ts._bundle(tmp_path / "a.db"))
     with pytest.raises(sqlite3.OperationalError, match="locked"):
         fts.sessione_conn(_Guasta(conn, "GROUP BY m.sender", "database is locked"), ts.A)
+
+
+# ── che cosa legge chi ha chiamato lo strumento (rilievo di Sagoma, 03/12/2026) ──
+
+@pytest.fixture()
+def multi(tmp_path, monkeypatch):
+    ts._bundle(tmp_path / "nuovo.db")
+    for z in tmp_path.glob("*.zip"):
+        z.unlink()
+    return ts._modulo_db(tmp_path, monkeypatch), tmp_path
+
+
+def _lucchetto(percorso):
+    a = sqlite3.connect(percorso, isolation_level=None)
+    a.execute("PRAGMA journal_mode=DELETE")
+    a.execute("BEGIN EXCLUSIVE")
+    return a
+
+
+@pytest.mark.parametrize("strumento", ["get_session", "get_stirpe"])
+def test_la_sessione_di_un_archivio_bloccato_non_e_una_sessione_che_non_c_e(multi, strumento):
+    """Lucchetto vero sull'unico archivio che conosce la sessione. Chi chiama deve leggere che
+    l'archivio non si è potuto leggere, col suo nome: non «sessione non trovata», e non
+    l'errore nudo di SQLite."""
+    modulo, cartella = multi
+    assert getattr(modulo, strumento)(ts.B)["db"] == "nuovo"
+    a = _lucchetto(cartella / "nuovo.db")
+    try:
+        with pytest.raises(Exception) as exc:
+            getattr(modulo, strumento)(ts.B)
+    finally:
+        a.execute("ROLLBACK")
+    msg = str(exc.value)
+    assert "archivi non letti" in msg and "nuovo (non letto: database is locked)" in msg, msg
+    assert "non è un «non c'è»" in msg
+    assert getattr(modulo, strumento)(ts.B)["db"] == "nuovo"     # tolto il lucchetto, si legge
+
+
+@pytest.mark.parametrize("strumento", ["get_session", "get_stirpe"])
+def test_il_guasto_dopo_la_scelta_dell_archivio_arriva_come_una_frase(multi, monkeypatch, strumento):
+    """Il lucchetto arriva DOPO che l'archivio è stato scelto (fra `_risolvi_sessione` e la
+    lettura): la connessione vera risponde «locked» alle sole query sugli avvistamenti."""
+    modulo, _ = multi
+    vero = modulo._open
+    scelta = {"n": 0}
+
+    def apri(name):
+        scelta["n"] += 1
+        conn = vero(name)
+        return conn if scelta["n"] == 1 else _Guasta(conn, "sightings", "database is locked")
+    monkeypatch.setattr(modulo, "_open", apri)
+    with pytest.raises(modulo.ArchivioNonLetto) as exc:
+        getattr(modulo, strumento)(ts.B)
+    msg = str(exc.value)
+    assert "«nuovo»" in msg and "database is locked" in msg and "Riprova" in msg, msg
+
+
+def test_una_sessione_che_non_c_e_davvero_resta_un_non_trovata_senza_code(multi):
+    modulo, _ = multi
+    with pytest.raises(modulo.SessioneNonRisolta) as exc:
+        modulo.get_session("ffffffff-0000-4000-8000-000000000000")
+    assert "non letti" not in str(exc.value)
+
+
+@pytest.mark.parametrize("strumento", ["get_context", "get_conversation"])
+def test_un_messaggio_cercato_in_un_archivio_bloccato_arriva_come_una_frase(multi, strumento):
+    """Lucchetto vero: chi cerca UN uuid e non lo trova legge quale archivio non si è potuto
+    leggere, non «database is locked» senza un nome e non un «non c'è»."""
+    modulo, cartella = multi
+    conn = sqlite3.connect(cartella / "nuovo.db")
+    uuid = conn.execute("SELECT uuid FROM messages WHERE content <> '' LIMIT 1").fetchone()[0]
+    conn.close()
+    assert getattr(modulo, strumento)(uuid)
+    a = _lucchetto(cartella / "nuovo.db")
+    try:
+        with pytest.raises(modulo.ArchivioNonLetto) as exc:
+            getattr(modulo, strumento)(uuid)
+    finally:
+        a.execute("ROLLBACK")
+    msg = str(exc.value)
+    assert "«nuovo»" in msg and "locked" in msg and "Riprova" in msg, msg
+    assert getattr(modulo, strumento)(uuid)
