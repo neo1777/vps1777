@@ -285,3 +285,42 @@ def test_le_immagini_obbligatorie_si_verificano_anche_se_attivi_le_dimentica(tmp
     _finto_docker(monkeypatch, set(obbligatorie[1:]), [])
     with pytest.raises(RuntimeError):
         v.verify_digests(repo, _lock(repo, "1.2.3"), "1.2.3", set())
+
+
+def test_i_moduli_alzati_di_xcaddy_passano_tutti_dal_presidio():
+    """03/12/2026 (issue #717). `ALZATI` nel Dockerfile porta alcuni moduli Go del binario alla
+    versione che corregge una CVE. La misura vera sta nella build (si ferma se la base porta già
+    una versione uguale o più nuova, e se il binario non porta quelle scritte); qui si tiene ciò
+    che si vede senza docker:
+      · ogni voce è `modulo@vX.Y.Z` (niente `@latest`, niente percorsi);
+      · nel codice c'è UN SOLO `--replace`, quello costruito dall'elenco: una sostituzione
+        scritta a mano accanto sfuggirebbe ai due controlli della build (rilievo di Sagoma);
+      · l'elenco è legato al digest del builder con cui è stato verificato: al cambio di base
+        questa prova avvisa prima della build."""
+    import re
+    testo = (RADICE / "services" / "caddy-dns01" / "Dockerfile").read_text(encoding="utf-8")
+    codice = "\n".join(r for r in testo.splitlines() if not r.lstrip().startswith("#"))
+    builder = re.search(r"^FROM caddy:[^\s@]*builder[^\s@]*@(sha256:[0-9a-f]{64}) AS build$", testo, re.M)
+    assert builder, "non trovo la riga FROM del builder fissata per digest"
+    elenchi = re.findall(r'ALZATI="([^"]*)"', codice)
+    verificati = re.findall(r"^# replace-verificati-con: (sha256:[0-9a-f]{64})$", testo, re.M)
+    if not elenchi:
+        assert "--replace" not in codice, "un --replace senza l'elenco ALZATI è fuori dal presidio"
+        assert not verificati, "nessun modulo alzato: la riga replace-verificati-con va tolta"
+        return
+    assert len(elenchi) == 1 and elenchi[0].split(), "atteso un solo elenco ALZATI, non vuoto"
+    for voce in elenchi[0].split():
+        assert re.fullmatch(r"[a-z0-9][a-z0-9./_-]*@v\d+\.\d+\.\d+", voce), f"voce non riconosciuta: {voce}"
+    assert codice.count("--replace") == 1, "c'è un --replace che non nasce dall'elenco ALZATI"
+    assert '--replace $modulo=$modulo@$versione' in codice, "il replace deve alzare lo STESSO modulo"
+    assert '"$di_confronto" != "$CADDY_VERSION"' in codice, \
+        "manca il controllo che il caddy di confronto sia la versione che il builder costruisce"
+    assert '[ -z "$piu_nuova" ]' in codice, "un ordinamento che non risponde deve fermare la build"
+    assert "toglilo da ALZATI" in codice and "nel binario costruito" in codice, \
+        "mancano i due controlli della build (contro la base, e sul binario)"
+    assert verificati == [builder.group(1)], (
+        "il digest del builder è cambiato (o la riga manca): rileggere ALZATI contro la base "
+        "nuova (la build dice quali voci togliere), poi aggiornare `replace-verificati-con`")
+    runtime = re.findall(r"^FROM (caddy:[^\s@]+@sha256:[0-9a-f]{64})$", testo, re.M)
+    assert len(runtime) == 1 and f"COPY --from={runtime[0]} /usr/bin/caddy /tmp/caddy-base" in codice, \
+        "il caddy di confronto deve venire dalla STESSA base del runtime, per digest"
