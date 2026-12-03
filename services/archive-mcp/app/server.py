@@ -670,8 +670,7 @@ def get_session(sessionId: str, db_name: str = "", limit: int = 200,
 
     Un DB indicizzato PRIMA del contratto R1 non ha la tabella `sessioni`: lì la
     risposta è un errore che lo dice (e se la conversazione c'è comunque, dove),
-    mai una scheda vuota. Senza `db_name` NON cerca negli archivi riservati: il
-    «non trovata» li nomina, e si aprono passando il loro nome.
+    mai una scheda vuota. Senza `db_name` NON cerca nei riservati: l'errore li nomina.
     ⚠️ CONCORRENZA: conta come una ricerca (#270)."""
     return db.get_session(sessionId, db_name, limit=limit, max_chars=max_chars)
 
