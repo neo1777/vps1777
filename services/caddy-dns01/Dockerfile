@@ -43,8 +43,13 @@ FROM caddy:2.11-builder-alpine@sha256:86e132d1d6db8850352b2dbc15f82a4cb25363ac30
 # (test_caddy_dns01.py) e avvisa al cambio di digest, prima della build.
 # replace-verificati-con: sha256:86e132d1d6db8850352b2dbc15f82a4cb25363ac305ee41e11405873e5931f37
 COPY --from=caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 /usr/bin/caddy /tmp/caddy-base
-RUN set -eu; \
-    ALZATI="golang.org/x/net@v0.62.0 go.opentelemetry.io/otel@v1.47.0 go.opentelemetry.io/otel/trace@v1.47.0 go.opentelemetry.io/otel/metric@v1.47.0 go.opentelemetry.io/otel/sdk@v1.47.0 go.opentelemetry.io/otel/sdk/log@v1.47.0"; \
+# pipefail: nelle letture `go version -m … | awk` un `go` che fallisce deve fermare la build,
+# non dare ad awk un elenco vuoto.
+SHELL ["/bin/ash", "-euo", "pipefail", "-c"]
+# SC2086: $ALZATI e $sostituzioni si spezzano sugli spazi DI PROPOSITO (sono elenchi di parole
+# scritte qui sopra, senza caratteri speciali: la prova senza docker ne tiene la forma).
+# hadolint ignore=SC2086
+RUN ALZATI="golang.org/x/net@v0.62.0 go.opentelemetry.io/otel@v1.47.0 go.opentelemetry.io/otel/trace@v1.47.0 go.opentelemetry.io/otel/metric@v1.47.0 go.opentelemetry.io/otel/sdk@v1.47.0 go.opentelemetry.io/otel/sdk/log@v1.47.0"; \
     di_confronto="$(/tmp/caddy-base version | cut -d' ' -f1)"; \
     if [ "$di_confronto" != "$CADDY_VERSION" ]; then echo "ERRORE: il caddy di confronto è $di_confronto ma il builder costruisce $CADDY_VERSION: i due digest (builder e runtime) vanno alzati insieme"; exit 1; fi; \
     sostituzioni=""; \
