@@ -305,6 +305,28 @@ il recipient **non** li ri-cifra. Quindi:
 > (sono snapshot locali in chiaro per l'auto-rollback): la rotazione della chiave
 > age non li riguarda.
 
+## Obiettivi dichiarati: quanto si può perdere, in quanto si riparte
+
+Dichiarati il 04/12/2026. Sono **obiettivi**, non una garanzia (il progetto è distribuito senza
+garanzia, vedi la licenza): dicono contro quali numeri vps1777 si misura.
+
+| | Obiettivo | Su che cosa poggia | Misurato |
+|---|---|---|---|
+| **Dati che non si rigenerano** (utenti, client OAuth, audit, profilo NotebookLM, segreti, descrizioni e ruoli dei DB: il livello *core*) | al massimo **24 ore** persi | il backup di ogni notte alle 03:00 UTC, più uno a ogni `vps1777 update` | il backup notturno gira ogni notte sulla macchina di riferimento; `vps1777 check` avvisa al primo fallimento |
+| **Archivio** (i DB delle conversazioni: il livello *archivio*) | al massimo **7 giorni** di ciò che è entrato, **rigenerabili** | la copia ogni 7 giorni; ciò che manca si rifà col re-ingest dai bundle e dagli export | re-ingest di tutto l'archivio ≈ 2 ore (29/08/2026) |
+| **Tempo per ripartire** | servizio di nuovo su entro **24 ore** da quando hai una macchina e la chiave | la procedura qui sotto: clonare, copiare i due backup, due `restore.sh`, riavviare | 79 secondi dall'inizio del restore a servizio sano, **con dati minimi** (collaudo del 23/11/2026, `docs/COLLAUDO-VERGINE.md`). Coi dati veri **non è ancora misurato**: le 24 ore sono una stima larga |
+
+Valgono solo a tre condizioni, tutte tue:
+
+- i backup stanno **anche fuori dalla VPS** (`tools/backup-pull.sh`): se la macchina è persa, i
+  backup rimasti solo lì sono persi con lei;
+- la **chiave privata age** sta in una copia offline che sai ritrovare: senza, i backup non si
+  aprono;
+- per l'archivio, **conservi i bundle e gli export** da cui è stato costruito: senza, i giorni
+  dopo l'ultima copia settimanale non si rigenerano.
+
+Il tempo per procurarsi una macchina nuova non è nel conto.
+
 ## Disaster recovery
 
 Scenario: VPS morta, nuova macchina, vuoi ripristinare.

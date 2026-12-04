@@ -4,6 +4,13 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Aggiunto
+- Documenti: `docs/BACKUP-RESTORE.md` dichiara gli **obiettivi di ripristino** (scelta di chi
+  possiede il repo, 04/12/2026): al massimo 24 ore di dati non rigenerabili persi, al massimo 7
+  giorni di archivio (rigenerabili dalle fonti), servizio di nuovo su entro 24 ore. Accanto a ogni
+  numero c'è su che cosa poggia e che cosa è stato misurato: il tempo di ripristino coi dati veri
+  non lo è ancora.
+
 ## [0.98.41] — 2026-12-03
 
 ### Sicurezza
