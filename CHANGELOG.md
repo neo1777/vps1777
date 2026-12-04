@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.44] — 2026-12-04
+
 ### Sicurezza
 - Gateway: **un connettore vale per un servizio solo**. Fino a oggi un connettore autorizzato
   per l'archivio apriva anche i notebook, e viceversa: il gettone diceva per quale client era
