@@ -125,7 +125,10 @@ Threat model dichiarato:
   dichiara JSON è rifiutato: gateway e servizio non possono leggere due cose diverse. Il rifiuto
   è un errore JSON-RPC, non un invito a riautorizzare. Che cosa **non** fa: `tools/list` non è
   filtrato (un connettore limitato vede anche gli strumenti che non può chiamare); il gateway
-  guarda il nome dello strumento, non i suoi argomenti; un servizio aggiunto da chi installa,
+  guarda il nome dello strumento, non i suoi argomenti; non lega la sessione MCP al connettore
+  (la risposta di un client a una richiesta del server passa senza essere giudicata); e contro
+  un connettore di sola lettura che tiene occupato il servizio con letture lunghe l'unica difesa
+  è il tetto di richieste contemporanee per servizio; un servizio aggiunto da chi installa,
   di cui il gateway non ha elenchi, si concede solo per intero; i connettori collegati prima
   della 0.98.45 hanno `scrittura`, che è ciò che la pagina aveva concesso
 - **Un connettore, un servizio** (dalla 0.98.44). Sulla pagina di consenso il proprietario sceglie

@@ -80,15 +80,35 @@ def test_ogni_strumento_ammesso_esiste_e_il_servizio_lo_dichiara_di_sola_lettura
                 "lo potrebbe chiamare")
 
 
+def test_ogni_strumento_dei_servizi_sta_in_esattamente_un_elenco_del_gateway():
+    """Uno strumento nuovo deve essere MESSO da qualcuno in un elenco: senza, a runtime sarebbe
+    scrittura (dal lato chiuso), ma nessuno l'avrebbe scelto."""
+    p = _permessi()
+    for servizio, percorso in SERVIZI.items():
+        elenchi = [p.STRUMENTI[servizio][liv] for liv in p.LIVELLI]
+        insieme = set().union(*elenchi)
+        assert sum(len(e) for e in elenchi) == len(insieme), f"{servizio}: un nome in due elenchi"
+        assert insieme == set(_annotazioni(percorso)), (
+            f"{servizio}: gli elenchi del gateway e gli strumenti del servizio non coincidono: "
+            f"{sorted(insieme ^ set(_annotazioni(percorso)))}")
+
+
 def test_gli_strumenti_di_sola_lettura_che_il_gateway_tiene_fra_le_scritture_sono_dichiarati():
-    """Il gateway può essere più severo, ma lo deve SCEGLIERE: uno strumento nuovo che legge e
-    che nessuno ha messo in un elenco finirebbe fra le scritture in silenzio. Oggi nessuno."""
+    """Il gateway può essere più severo delle annotazioni, ma lo deve scegliere. Oggi nessuno."""
     p = _permessi()
     piu_severi: dict[str, set[str]] = {"archive": set(), "nb1777": set()}
     for servizio, percorso in SERVIZI.items():
         leggono_per_il_servizio = {n for n, sola in _annotazioni(percorso).items() if sola}
-        ammessi = p.STRUMENTI[servizio][p.LETTURA] | p.STRUMENTI[servizio][p.DOMANDE]
-        assert leggono_per_il_servizio - ammessi == piu_severi[servizio], servizio
+        assert leggono_per_il_servizio & p.STRUMENTI[servizio][p.SCRITTURA] == piu_severi[servizio]
+
+
+def test_il_nome_per_l_audit_e_solo_quello_di_uno_strumento_vero():
+    p = _permessi()
+    assert p.nome_per_l_audit("nb1777", "nb_delete") == "nb_delete"
+    assert p.nome_per_l_audit("archive", "nb_delete") == "sconosciuto"      # non è suo
+    for nome in ("inventato", "", None, 7, ["search"], "search "):
+        assert p.nome_per_l_audit("archive", nome) == "sconosciuto"
+    assert p.nome_per_l_audit("di-terzi", "qualcosa") == "sconosciuto"
 
 
 def test_scrittura_ammette_tutto_e_un_servizio_sconosciuto_ha_solo_la_scrittura():

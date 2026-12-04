@@ -44,8 +44,16 @@ def banco(tmp_path, monkeypatch):
     monkeypatch.setattr(oauth, "audit", eventi.append)
     monkeypatch.setattr(proxy, "audit", eventi.append)
     monkeypatch.setattr(proxy, "_negati", {})
-    monkeypatch.setattr(proxy, "_prendi_posto", lambda service, s: True)
-    monkeypatch.setattr(proxy, "_lascia_posto", lambda service: None)
+    posti = {"presi": 0, "lasciati": 0}
+
+    def _prendi(service, s):
+        posti["presi"] += 1
+        return True
+
+    def _lascia(service):
+        posti["lasciati"] += 1
+    monkeypatch.setattr(proxy, "_prendi_posto", _prendi)
+    monkeypatch.setattr(proxy, "_lascia_posto", _lascia)
     monkeypatch.setattr(oauth, "_clients", {
         "legge": _client("archive", "lettura"), "scrive": _client("archive", "scrittura"),
         "nb-legge": _client("nb1777", "lettura"), "nb-chiede": _client("nb1777", "domande"),
@@ -80,7 +88,8 @@ def banco(tmp_path, monkeypatch):
                                        headers=intestazioni, content=grezzo)
         return asyncio.run(_go())
 
-    return SimpleNamespace(chiama=chiama, arrivati=arrivati, eventi=eventi, dir=tmp_path)
+    return SimpleNamespace(chiama=chiama, arrivati=arrivati, eventi=eventi, dir=tmp_path,
+                           posti=posti)
 
 
 def _strumento(nome, id_=1, **argomenti):
@@ -287,3 +296,67 @@ def test_le_chiavi_nuove_passano_dall_elenco_ammesso_dell_audit():
     evento = {"event": "oauth_client_legato", "client_id": "c", "service": "archive",
               "permesso": "lettura", "come": "consenso"}
     assert audit_mod._redigi(evento) == evento
+
+
+# ───── i posti dell'upstream ─────
+
+def test_un_corpo_con_mezzo_surrogato_non_costa_un_posto(banco):
+    """Trovato rileggendo il primo commit: `json.loads` accetta "\\ud800", la riscrittura in
+    UTF-8 no, e l'eccezione saliva dopo che il posto dell'upstream era stato preso. Qualche
+    richiesta così esauriva i posti del servizio per tutti."""
+    grezzo = b'{"jsonrpc":"2.0","id":1,"method":"ping","params":{"x":"\\ud800"}}'
+    r = banco.chiama("legge", "archive", grezzo)
+    assert r.status_code == 200 and banco.posti["presi"] == banco.posti["lasciati"] == 1
+    assert b'"\\ud800"' in banco.arrivati[-1].content          # passa, scritto com'era: in ASCII
+
+
+@pytest.mark.parametrize("grezzo", [b'{"jsonrpc":"2.0","id":1,"method":"ping","params":{"x":NaN}}',
+                                    b'{"jsonrpc":"2.0","id":1,"method":"ping","params":[Infinity]}'])
+def test_nan_e_infinito_non_sono_json_e_non_passano(banco, grezzo):
+    assert banco.chiama("legge", "archive", grezzo).status_code == 400 and banco.arrivati == []
+    assert banco.posti["presi"] == banco.posti["lasciati"]
+
+
+def test_un_errore_imprevisto_nel_giudizio_lascia_comunque_il_posto(banco, monkeypatch):
+    def _rotto(*a, **k):
+        raise RuntimeError("non previsto")
+    monkeypatch.setattr(proxy, "_giudica", _rotto)
+    with pytest.raises(RuntimeError):
+        banco.chiama("legge", "archive", _strumento("search"))
+    assert banco.posti["presi"] == banco.posti["lasciati"] == 1
+
+
+@pytest.mark.parametrize("esito", ["passa", "rifiutato", "non_leggibile"])
+def test_ogni_uscita_lascia_il_posto(banco, esito):
+    corpo = {"passa": _strumento("search"), "rifiutato": _strumento("set_ruolo"),
+             "non_leggibile": b"{"}[esito]
+    banco.chiama("legge", "archive", corpo)
+    assert banco.posti["presi"] == banco.posti["lasciati"] == 1
+
+
+# ───── che cosa arriva all'upstream oltre al corpo ─────
+
+def test_il_tipo_del_corpo_inoltrato_e_quello_del_gateway_non_quello_del_client(banco):
+    """Il corpo riscritto è sempre UTF-8: se restasse l'intestazione del client (`charset=utf-16`),
+    il servizio leggerebbe byte UTF-8 come UTF-16. Di nuovo due lettori."""
+    testo = json.dumps(_strumento("search", query="caffè"))
+    r = banco.chiama("legge", "archive", testo.encode("utf-16"), tipo="application/json; charset=utf-16")
+    assert r.status_code == 200
+    arrivato = banco.arrivati[-1]
+    assert arrivato.headers["content-type"] == "application/json"
+    assert json.loads(arrivato.content.decode("ascii")) == json.loads(testo)
+    assert "content-encoding" not in arrivato.headers
+
+
+# ───── il nome dello strumento nell'audit ─────
+
+def test_un_nome_inventato_non_entra_nell_audit_e_non_moltiplica_le_righe(banco):
+    """Il nome lo sceglie il client: nel registro va solo se è uno strumento che il servizio ha
+    davvero. Cambiando nome a ogni chiamata la riga «una ogni dieci minuti» non scattava mai."""
+    for i in range(5):
+        banco.chiama("legge", "archive", _strumento(f"inventato-{i}-" + SEGRETO))
+    righe = [e for e in banco.eventi if e["event"] == "proxy_permesso_negato"]
+    assert len(righe) == 1 and righe[0]["tool"] == "sconosciuto"
+    assert SEGRETO not in json.dumps(banco.eventi)
+    banco.chiama("nb-legge", "nb1777", _strumento("nb_delete"))
+    assert banco.eventi[-1]["tool"] == "nb_delete"               # uno vero si scrive

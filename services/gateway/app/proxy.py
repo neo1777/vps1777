@@ -222,7 +222,11 @@ async def proxy(request: Request) -> Response:
         _lascia_posto(service)
         raise
     if limitato and request.method == "POST":
-        rifiuto, body = _giudica(request, body, service, livello, chi)
+        try:
+            rifiuto, body = _giudica(request, body, service, livello, chi)
+        except BaseException:
+            _lascia_posto(service)      # un errore non previsto nel giudizio non costa un posto
+            raise
         if rifiuto is not None:
             _lascia_posto(service)
             return rifiuto
@@ -255,7 +259,7 @@ def _giudica(request: Request, body: bytes | None, service: str, livello: str,
     if not perche:
         return None, permessi.riscrivi(dato)
     _audit_negato("proxy_permesso_negato", chi, service, sorted(set(perche.values()))[0],
-                  tool=next(iter(tool_chiamati(permessi.riscrivi(messaggi[min(perche)]))), ""))
+                  tool=_strumento_negato(service, messaggi[min(perche)]))
     risposta = permessi.risposta_di_rifiuto(dato, perche)
     if risposta is None:
         return Response(status_code=202), None
@@ -324,6 +328,16 @@ def _ammetti(request: Request, s: Any, secret: str, service: str,
     return None, upstream, claims
 
 
+def _strumento_negato(service: str, messaggio: dict[str, Any]) -> str:
+    """Il nome da scrivere nell'audit per un messaggio rifiutato: vuoto se non era una chiamata a
+    uno strumento, il nome se è uno strumento vero del servizio, una parola fissa altrimenti."""
+    if messaggio.get("method") != "tools/call":
+        return ""
+    parametri = messaggio.get("params")
+    return permessi.nome_per_l_audit(
+        service, parametri.get("name") if isinstance(parametri, dict) else None)
+
+
 # Un connettore configurato male insiste: una riga d'audit per chiamata riempirebbe il registro.
 # Si scrive la prima, poi una ogni dieci minuti per (evento, client, servizio, motivo, strumento),
 # con quante chiamate uguali sono state rifiutate nel frattempo.
@@ -367,8 +381,13 @@ async def _inoltra(request: Request, service: str, upstream: str, sub_path: str,
     # non si inoltra quello del client.
     headers.pop("authorization", None)
     if riscritto:
-        # il corpo è quello riscritto dal gateway: la lunghezza la ricalcola httpx
-        headers.pop("content-length", None)
+        # Il corpo è quello riscritto dal gateway, in ASCII: la lunghezza la ricalcola httpx, e il
+        # tipo lo dice il gateway. Con l'intestazione del client (`charset=utf-16`, o una
+        # codifica del contenuto) il servizio leggerebbe quei byte in un altro modo.
+        for nome in [k for k in headers if k.lower() in ("content-length", "content-type",
+                                                         "content-encoding")]:
+            del headers[nome]
+        headers["content-type"] = "application/json"
 
     method = request.method
     tools = tool_chiamati(body)

@@ -29,7 +29,10 @@ from typing import Any
 LETTURA, DOMANDE, SCRITTURA = "lettura", "domande", "scrittura"
 LIVELLI = (LETTURA, DOMANDE, SCRITTURA)
 
-# Per servizio: che cosa LEGGE e che cosa CHIEDE. Tutto il resto è scrittura.
+# Per servizio: che cosa LEGGE, che cosa CHIEDE, che cosa SCRIVE. A decidere sono solo i primi
+# due elenchi: ciò che non è lì è scrittura, anche se non sta nel terzo. Il terzo serve a sapere
+# quali nomi sono strumenti VERI (l'audit scrive il nome di uno strumento rifiutato solo se lo è)
+# e a tenere la prova che ogni strumento dei servizi sta in esattamente un elenco.
 STRUMENTI: dict[str, dict[str, frozenset[str]]] = {
     "archive": {
         LETTURA: frozenset({
@@ -38,6 +41,7 @@ STRUMENTI: dict[str, dict[str, frozenset[str]]] = {
             "list_databases", "describe_databases", "temi", "check_integrity", "get_session",
             "get_stirpe"}),
         DOMANDE: frozenset(),
+        SCRITTURA: frozenset({"set_description", "set_ruolo"}),
     },
     "nb1777": {
         LETTURA: frozenset({
@@ -47,6 +51,17 @@ STRUMENTI: dict[str, dict[str, frozenset[str]]] = {
             "doctor", "usage_get", "canonico"}),
         # la domanda resta nella cronologia del notebook e consuma la quota del proprietario
         DOMANDE: frozenset({"notebook_query", "notebook_query_esito"}),
+        SCRITTURA: frozenset({
+            "nb_create", "nb_rename", "nb_delete", "source_add_url", "source_add_text",
+            "source_add_file", "source_add_youtube", "source_add_drive", "source_delete",
+            "nb_export", "censimento", "source_upload_link", "source_rename", "source_replace",
+            "source_sync_drive", "studio_create_audio", "studio_create_video",
+            "studio_create_slides", "studio_create_mindmap", "studio_create_infographic",
+            "studio_create_data_table", "studio_create_report", "studio_create_quiz",
+            "studio_create_flashcards", "studio_create_all_9", "studio_delete", "studio_rename",
+            "studio_download", "studio_export_to_docs", "studio_export_to_sheets",
+            "research_start", "research_import", "note_save", "note_delete", "memoria_check",
+            "memoria_ack"}),
     },
 }
 
@@ -89,6 +104,15 @@ def strumenti_ammessi(servizio: str, livello: str) -> frozenset[str] | None:
     if suoi is None or livello not in livelli_di(servizio):
         return frozenset()
     return suoi[LETTURA] | (suoi[DOMANDE] if livello == DOMANDE else frozenset())
+
+
+def nome_per_l_audit(servizio: str, nome: Any) -> str:
+    """Il nome di uno strumento rifiutato, com'è solo se è uno strumento vero del servizio. Il
+    nome lo sceglie il client: scritto com'è sarebbe testo libero nel registro, e cambiandolo a
+    ogni chiamata il conto dei rifiuti ripetuti non scatterebbe mai."""
+    suoi = STRUMENTI.get(servizio, {})
+    veri = suoi.get(LETTURA, frozenset()) | suoi.get(DOMANDE, frozenset()) | suoi.get(SCRITTURA, frozenset())
+    return nome if isinstance(nome, str) and nome in veri else "sconosciuto"
 
 
 # I metodi del protocollo che un connettore limitato può mandare. `tools/call` è a parte: passa
@@ -134,15 +158,22 @@ def leggi(corpo: bytes | None) -> list[Any] | dict[str, Any]:
         raise
     except (ValueError, UnicodeDecodeError, RecursionError) as exc:
         raise NonLeggibile("non è JSON") from exc
-    if isinstance(dato, dict):
-        return dato
-    if isinstance(dato, list) and dato and all(isinstance(m, dict) for m in dato):
-        return dato
-    raise NonLeggibile("non è un messaggio né un elenco di messaggi")
+    if not (isinstance(dato, dict)
+            or (isinstance(dato, list) and dato and all(isinstance(m, dict) for m in dato))):
+        raise NonLeggibile("non è un messaggio né un elenco di messaggi")
+    try:
+        riscrivi(dato)      # ciò che si accetta deve potersi riscrivere: lo si scopre QUI
+    except (ValueError, TypeError, RecursionError) as exc:
+        raise NonLeggibile("non si può riscrivere") from exc
+    return dato
 
 
 def riscrivi(dato: list[Any] | dict[str, Any]) -> bytes:
-    return json.dumps(dato, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    """In ASCII: tutto ciò che non lo è esce come `\\uXXXX`, anche un mezzo surrogato, che in
+    UTF-8 non si potrebbe scrivere (la prima stesura ci provava, e l'eccezione saliva a posto
+    dell'upstream già preso). NaN e Infinity non sono JSON, e un altro lettore può non
+    accettarli: qui sollevano."""
+    return json.dumps(dato, ensure_ascii=True, allow_nan=False, separators=(",", ":")).encode("ascii")
 
 
 def negato(messaggio: dict[str, Any], ammessi: frozenset[str]) -> str | None:
