@@ -108,6 +108,10 @@ Threat model dichiarato:
   A ogni autorizzazione arriva un avviso su Telegram con nome e destinazione, e `/admin/connettori` elenca i client e li
   revoca: il rinnovo del token si rifiuta subito, l'accesso finisce entro la durata dell'access token (15 min)
 - JWT con `typ` separati: access_token (15min), refresh_token (30gg), admin (8h), miniapp (1h)
+- I permessi `mcp:read` e `mcp:write` sono **annunciati** nella discovery (alcuni client li vogliono
+  vedere) ma **non applicati**: non sono scritti nel gettone e nessuno li controlla. Un «Autorizza»
+  concede tutti i connettori della macchina, in lettura e in scrittura, e la pagina di consenso lo
+  dice così (dalla 0.98.42). I permessi per servizio sono in progetto
 - Path namespacing via `GATEWAY_SECRET`: l'URL contiene un segreto rotabile (se compromesso, rota e cambi URL)
 - Bcrypt rounds=12 per password admin (file `secrets/admin_password_bcrypt.txt`)
 - Pannello admin: token **CSRF** (synchronizer, verificato centralmente su ogni POST),
