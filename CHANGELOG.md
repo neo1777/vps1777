@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.43] — 2026-12-04
+
 ### Corretto
 - `docs/INSTALL.md`: chi installa con `setup.sh` deve armare il backup a mano (una chiave pubblica
   age in `tools/age-recipients.txt`); senza, il backup notturno fallisce e il primo
