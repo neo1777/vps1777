@@ -37,6 +37,8 @@ def banco(monkeypatch):
     monkeypatch.setattr(proxy, "get_settings", lambda: impostazioni)
     monkeypatch.setattr(jwt_helpers, "get_settings", lambda: impostazioni)
     monkeypatch.setattr(proxy, "audit", lambda e: None)
+    # dal 04/12/2026 il proxy chiede se il connettore del gettone esiste ancora
+    monkeypatch.setattr(proxy, "client_registrato", lambda cid: cid == "client-di-prova")
     visti: list[httpx.Request] = []
     vero = httpx.AsyncClient
 

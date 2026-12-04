@@ -4,6 +4,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- Gateway: la **revoca di un connettore vale subito**. Dal pannello la revoca fermava i rinnovi,
+  ma il gettone d'accesso già emesso restava buono fino alla scadenza (15 minuti): il pannello
+  diceva «revocato» di un connettore che lavorava ancora. Ora il proxy controlla a ogni chiamata
+  che il connettore per cui il gettone è stato emesso esista ancora (`client_revoked`).
+
 ### Aggiunto
 - Documenti: `docs/BACKUP-RESTORE.md` dichiara gli **obiettivi di ripristino** (scelta di chi
   possiede il repo, 04/12/2026): al massimo 24 ore di dati non rigenerabili persi, al massimo 7

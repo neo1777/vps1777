@@ -5255,3 +5255,46 @@ findings:
         output: "sul codice di prima le prove nuove sono rosse: la scheda di una sessione esce dal riservato con l'uuid calcolato dal suo id; dopo la cura verdi"
         exit: 0
         quando: "2026-12-03"
+
+  - id: H109
+    severity: low
+    title: "Un connettore revocato dal pannello continuava a funzionare fino alla scadenza del gettone d'accesso"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-04"
+      come: lettura
+      nota: >
+        Dalla ricognizione del login del 04/12/2026, chiesta da chi possiede il repo prima di
+        progettare i permessi per servizio. Era scritto: la docstring della revoca e
+        `SECURITY.md` dicevano «l'accesso finisce entro 15 minuti». `low`: serve un gettone
+        d'accesso già emesso per quel connettore, e la finestra è di 15 minuti; ma è proprio la
+        finestra in cui si revoca, cioè quando si sospetta del connettore.
+    since: unreleased
+    why: >
+      `revoca_client` toglie il client dall'elenco, e da lì il rinnovo è rifiutato. Il proxy però
+      accettava un gettone d'accesso guardando firma, tipo, scadenza e proprietario, non se il
+      client in `aud` esistesse ancora. Il pannello diceva «revocato» mentre il connettore
+      poteva ancora leggere e scrivere per un quarto d'ora.
+    evidence:
+      - file: services/gateway/app/proxy.py
+        contains:
+          - 'if not client_registrato(str(claims.get("aud", ""))):'
+          - 'return False, "client_revoked", None'
+      - file: services/gateway/app/oauth.py
+        contains:
+          - "def client_registrato(client_id: str) -> bool:"
+      - file: services/gateway/tests_runtime/test_revoca_subito.py
+        contains:
+          - "def test_revocato_il_connettore_il_suo_gettone_non_passa_e_l_altro_si("
+    fix: >
+      Il proxy, dopo il proprietario, chiede a `oauth.client_registrato` se il connettore del
+      gettone c'è ancora; se no, 401 `client_revoked`. Vale anche quando l'elenco dei client
+      non si è potuto leggere all'avvio: nessun client noto, nessun gettone accettato.
+    prova:
+      - comando: "cd services/gateway && uv run --locked --python 3.12 --with pytest==9.2.0 pytest -q tests_runtime/test_revoca_subito.py && uvx pytest@9.2.0 -q tests/test_proxy_check_bearer.py"
+        dove: "PC"
+        output: "sul proxy di prima 8 prove rosse (il gettone del connettore revocato passa); dopo la cura verdi"
+        exit: 0
+        quando: "2026-12-04"
+

@@ -24,6 +24,7 @@ from starlette.responses import JSONResponse, Response
 
 from .audit import audit
 from .jwt_helpers import JWTError, verify
+from .oauth import client_registrato
 from .risposte import RispostaChiusa
 from .settings import get_settings
 
@@ -174,6 +175,12 @@ def _check_bearer(request: Request) -> tuple[bool, str | None, dict | None]:
         return False, "owner_not_configured", None
     if str(claims.get("sub", "")).lower() not in allowed:
         return False, "subject_not_allowed", None
+    # Il gettone è del proprietario: ma il CONNETTORE per cui è stato emesso (`aud`) c'è ancora?
+    # Una revoca dal pannello deve valere subito, non fra un quarto d'ora (04/12/2026). Vale
+    # anche se l'elenco dei client non si è potuto leggere all'avvio: nessun client noto,
+    # nessun gettone accettato, finché i connettori non si riautorizzano (fail-closed).
+    if not client_registrato(str(claims.get("aud", ""))):
+        return False, "client_revoked", None
     return True, None, claims
 
 
