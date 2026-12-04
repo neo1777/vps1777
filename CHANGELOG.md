@@ -4,6 +4,15 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- Archivio: tre letture che arricchiscono le righe già trovate (chi parla, cioè `speaker` e `voice`;
+  le azioni delle righe senza testo; la finestra di testo nella ricerca per senso) trattavano ogni
+  errore di SQLite come «questo archivio non ha le colonne». Con un archivio bloccato le righe
+  arrivavano senza `speaker` e `voice`, e niente lo diceva. Ora `search`, `get_context`,
+  `get_conversation` e `get_many` saltano quell'archivio e lo dichiarano; `search_ibrida` tiene le
+  righe già scelte e aggiunge in `saltati` una voce di ramo `decorazione` che dice che cosa non
+  ha letto.
+
 ## [0.98.42] — 2026-12-04
 
 ### Sicurezza

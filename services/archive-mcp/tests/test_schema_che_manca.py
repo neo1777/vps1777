@@ -214,3 +214,79 @@ def test_un_messaggio_cercato_in_un_archivio_bloccato_arriva_come_una_frase(mult
     msg = str(exc.value)
     assert "«nuovo»" in msg and "locked" in msg and "Riprova" in msg, msg
     assert getattr(modulo, strumento)(uuid)
+
+
+# ── le decorazioni delle righe: chi parla, le azioni, la finestra (04/12/2026) ──
+
+def _righe_di(conn, n=3):
+    return [{"uuid": u, "content": c} for u, c in conn.execute(
+        "SELECT uuid, content FROM messages LIMIT ?", (n,))]
+
+
+@pytest.mark.parametrize("decora, segno", [("_chi_parla", "speaker"), ("_con_azioni", "tools")])
+def test_su_un_db_senza_le_colonne_la_decorazione_tace_come_prima(multi, v1, decora, segno):
+    modulo, _ = multi
+    righe = [{"uuid": "u1", "content": ""}]
+    getattr(modulo, decora)(v1, righe)
+    assert righe == [{"uuid": "u1", "content": ""}]
+
+
+@pytest.mark.parametrize("errore", GUASTI)
+@pytest.mark.parametrize("decora, segno", [("_chi_parla", "speaker"), ("_con_azioni", "tools")])
+def test_un_guasto_sulla_decorazione_non_passa_per_colonna_che_manca(multi, decora, segno, errore):
+    modulo, cartella = multi
+    conn = sqlite3.connect(cartella / "nuovo.db")
+    righe = [{"uuid": r["uuid"], "content": ""} for r in _righe_di(conn)]
+    with pytest.raises(sqlite3.OperationalError):
+        getattr(modulo, decora)(_Guasta(conn, segno, errore), righe)
+
+
+def test_la_ricerca_dichiara_il_db_che_si_blocca_mentre_dice_chi_parla(multi, monkeypatch):
+    """`search`: il DB che si blocca sulla lettura di speaker e voice va fra i saltati di questa
+    chiamata. Prima le sue righe arrivavano senza `speaker`, e niente lo diceva."""
+    modulo, _ = multi
+    assert modulo.search("domanda"), "il banco deve trovare almeno una riga"
+    vero = modulo._open
+    monkeypatch.setattr(modulo, "_open", lambda name: _Guasta(vero(name), "SELECT uuid, speaker", "database is locked"))
+    modulo._maybe_reload()
+    assert modulo.search("domanda") == []
+    assert "nuovo" in (getattr(modulo._LOCALE, "sporchi", None) or {})
+
+
+def test_nella_ricerca_per_senso_la_riga_resta_e_la_risposta_dice_che_cosa_non_ha_letto(multi):
+    """`_ibrida_decora` lavora su righe GIÀ scelte: non le butta, dichiara la decorazione mancata."""
+    from types import SimpleNamespace
+    modulo, cartella = multi
+    conn = sqlite3.connect(cartella / "nuovo.db")
+    righe = [{"db": "nuovo", **r} for r in _righe_di(conn)]
+    sano = SimpleNamespace(connessioni={"nuovo": conn}, termini=[], pezzo_di={}, saltati=[])
+    modulo._ibrida_decora(sano, SimpleNamespace(righe=righe), 0)
+    assert sano.saltati == [] and any("speaker" in r for r in righe)
+
+    righe = [{"db": "nuovo", **r} for r in _righe_di(conn)]
+    rotto = SimpleNamespace(connessioni={"nuovo": _Guasta(conn, "SELECT uuid, speaker", "database is locked")},
+                            termini=[], pezzo_di={}, saltati=[])
+    modulo._ibrida_decora(rotto, SimpleNamespace(righe=righe), 0)
+    assert len(righe) == 3 and not any("speaker" in r for r in righe)
+    (nota,) = rotto.saltati
+    assert nota["db"] == "nuovo" and nota["ramo"] == "decorazione" and "chi parla" in nota["motivo"]
+
+
+def test_la_finestra_di_testo_non_letta_dice_in_quale_db(multi):
+    """La nota porta il NOME del DB (pensiero di chi ha riletto: «qualcosa manca» senza dire dove
+    serve a poco), e la decorazione lavora un DB alla volta: chi parla si legge lo stesso."""
+    from types import SimpleNamespace
+    modulo, cartella = multi
+    conn = sqlite3.connect(cartella / "nuovo.db")
+    righe = [{"db": "nuovo", **r} for r in _righe_di(conn)]
+    scelta = modulo._Scelta(limit=3, righe=righe, scelti=[("nuovo", r["uuid"]) for r in righe])
+    r = SimpleNamespace(connessioni={"nuovo": _Guasta(conn, "SELECT uuid, content, tools", "database is locked")},
+                        termini=["domanda"], pezzo_di={}, saltati=[])
+    modulo._ibrida_decora(r, scelta, 40)
+    assert [(x["db"], x["ramo"]) for x in r.saltati] == [("nuovo", "decorazione")]
+    assert "finestra di testo" in r.saltati[0]["motivo"]
+    assert len(righe) == 3 and any("speaker" in x for x in righe)
+
+    sano = SimpleNamespace(connessioni={"nuovo": conn}, termini=["domanda"], pezzo_di={}, saltati=[])
+    modulo._ibrida_decora(sano, scelta, 40)
+    assert sano.saltati == [] and any(x.get("snippet") for x in righe)

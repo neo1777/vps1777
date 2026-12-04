@@ -46,7 +46,10 @@ campo non c'è. Un indice che non risponde non toglie più il DB: resta la sua m
 full-text. La ricerca ha anche un budget di tempo (dalla 0.81.0; dalla 0.81.1 è di 30 s,
 perché la ricerca dei vicini di sqlite-vec non si interrompe a metà e il proxy chiude a
 60): i DB non guardati in tempo finiscono in `saltati` col ramo `budget` e la risposta
-porta `parziale: true`. Su quei DB si rilancia con `db_name`.
+porta `parziale: true`. Su quei DB si rilancia con `db_name`. Un `saltati` di ramo
+`decorazione` (dalla 0.98.43) dice un'altra cosa: le righe ci sono, ma di quel DB non si è potuto
+leggere chi parla (`speaker`, `voice`) o la finestra di testo, di solito perché era occupato in
+quel momento. Per quelle righe non dedurre chi parla: rilancia, o chiedi `get_context`.
 Sulle query **esatte** l'ibrido non batte `search` — è tarato per non
 peggiorarle, non per vincerle. Se cerchi un termine preciso, usa `search`.
 

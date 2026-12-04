@@ -1285,12 +1285,7 @@ def search_ibrida(query: str, db: str = "", limit: int = 20, *,
             c.set_progress_handler(None, 0)
     k_rrf = _entro(k_rrf, 1, 1000)
     scelta = _ibrida_scegli(r, _ibrida_fondi(r, peso_fts, k_rrf), limit)
-    if passaggio:
-        _ibrida_passaggi(scelta, r.connessioni, r.termini, passaggio)
-    else:
-        _snippet_dal_pezzo(scelta.righe, r.connessioni, r.pezzo_di, r.termini)
-    for name in {riga["db"] for riga in scelta.righe}:
-        _chi_parla(r.connessioni[name], [x for x in scelta.righe if x["db"] == name])
+    _ibrida_decora(r, scelta, passaggio)
     return _ibrida_risposta(
         r, scelta.righe, senza_indice, fuori_perimetro,
         {"k_rrf": k_rrf, "peso_fts": peso_fts, "modello": semantica.MODELLO_ATTESO,
@@ -1303,6 +1298,35 @@ def search_ibrida(query: str, db: str = "", limit: int = 20, *,
 # ancora quello indicizzato (impronta): se è cambiato, la finestra non è più affidabile e
 # resta l'inizio. La riga dice quale pezzo con `pezzo` (0 = il primo).
 _SNIPPET_PAROLE = 60
+
+
+def _ibrida_decora(r: Any, scelta: Any, passaggio: int) -> None:
+    """Ciò che si aggiunge alle righe GIÀ scelte: la finestra di testo e chi parla.
+
+    Sono decorazioni: se un DB si blocca proprio qui, le sue righe restano nella risposta (sono
+    già state trovate e ordinate) e la risposta lo DICE in `saltati`, ramo «decorazione». Prima
+    l'errore veniva inghiottito un piano più giù come «questo DB non ha le colonne», e una riga
+    arrivava senza `speaker` e `voice` senza che niente lo dicesse (04/12/2026; la forma è di chi
+    ha riletto la cura di fts.py: una nota, non un errore che butta la risposta)."""
+    # Un DB alla volta, così la nota dice DOVE manca la decorazione e gli altri DB la ricevono
+    # lo stesso (le due funzioni scorrono i DB di ciò che ricevono: gliene si dà uno).
+    for name in sorted({riga["db"] for riga in scelta.righe}):
+        sue = [x for x in scelta.righe if x["db"] == name]
+        try:
+            if passaggio:
+                _ibrida_passaggi(_Scelta(limit=scelta.limit, righe=sue,
+                                         scelti=[(n, u) for n, u in scelta.scelti if n == name]),
+                                 r.connessioni, r.termini, passaggio)
+            else:
+                _snippet_dal_pezzo(sue, r.connessioni, r.pezzo_di, r.termini)
+        except sqlite3.DatabaseError as exc:
+            r.saltati.append({"db": name, "ramo": "decorazione",
+                              "motivo": f"finestra di testo non letta: {str(exc)[:120]}"})
+        try:
+            _chi_parla(r.connessioni[name], sue)
+        except sqlite3.DatabaseError as exc:
+            r.saltati.append({"db": name, "ramo": "decorazione",
+                              "motivo": f"chi parla (speaker, voice) non letto: {str(exc)[:120]}"})
 
 
 def _snippet_dal_pezzo(righe: list[dict[str, Any]], connessioni: dict[str, sqlite3.Connection],
@@ -1323,7 +1347,9 @@ def _snippet_dal_pezzo(righe: list[dict[str, Any]], connessioni: dict[str, sqlit
             testi = {rid: semantica.testo_indicizzabile(c, a, t) for rid, c, a, t in conn.execute(
                 f"SELECT rowid, content, attachments, tools FROM messages WHERE rowid IN ({seg})",
                 rowids)}
-        except sqlite3.OperationalError:            # DB v1: niente attachments/tools
+        except sqlite3.OperationalError as exc:     # DB v1: niente attachments/tools
+            if not fts._manca(exc, "attachments", "tools"):
+                raise
             testi = {rid: semantica.testo_indicizzabile(c, None, None) for rid, c in conn.execute(
                 f"SELECT rowid, content FROM messages WHERE rowid IN ({seg})", rowids)}
         for r in lista:
@@ -1547,7 +1573,9 @@ def _con_azioni(conn: sqlite3.Connection, rows: list[dict[str, Any]]) -> None:
         azioni = dict(conn.execute(
             "SELECT uuid, tools FROM messages WHERE uuid IN (%s) AND tools <> ''"
             % ",".join("?" * len(vuote)), vuote).fetchall())
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as exc:
+        if not fts._manca(exc, "tools"):
+            raise                 # bloccato o rotto: non è «questo DB non ha le azioni» (04/12/2026)
         return                    # DB v1: niente colonna `tools`
     for r in rows:
         if r["uuid"] in azioni:
@@ -1568,7 +1596,12 @@ def _chi_parla(conn: sqlite3.Connection, rows: list[dict[str, Any]]) -> None:
         voci = {r[0]: (r[1], r[2]) for r in conn.execute(
             "SELECT uuid, speaker, voice FROM messages WHERE uuid IN (%s)"
             % ",".join("?" * len(uuids)), uuids)}
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as exc:
+        if not fts._manca(exc, "speaker", "voice"):
+            # Un DB bloccato non è un DB senza le colonne: tacere qui toglieva `speaker` e `voice`
+            # da righe che li hanno, e la regola 3 del server («sapere chi parla») restava senza
+            # il dato e senza saperlo. Chi chiama salta il DB o lo dichiara (04/12/2026).
+            raise
         return                    # DB v1: niente colonne speaker/voice
     for r in rows:
         speaker, voice = voci.get(r.get("uuid"), ("", ""))

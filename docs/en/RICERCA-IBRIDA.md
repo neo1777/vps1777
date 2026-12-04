@@ -52,7 +52,10 @@ field isn't there. An index that doesn't answer no longer removes the DB: its fu
 half stays. The search also has a time budget (since 0.81.0; since 0.81.1 it is 30 s,
 because sqlite-vec's neighbour search can't be interrupted halfway and the proxy closes at
 60): the DBs not looked at in time end up in `saltati` with the `budget` branch and the
-response carries `parziale: true`. Run those DBs again with `db_name`.
+response carries `parziale: true`. Run those DBs again with `db_name`. A `saltati` entry of
+branch `decorazione` (since 0.98.43) says something else: the rows are there, but for that DB
+the speaker (`speaker`, `voice`) or the text window could not be read, usually because it was
+busy at that moment. For those rows do not infer who is speaking: run again, or ask `get_context`.
 
 On **exact** queries hybrid search does not beat `search` — it is tuned not to make
 them worse, not to win them. If you are looking for a precise term, use
