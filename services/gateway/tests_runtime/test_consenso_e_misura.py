@@ -37,6 +37,7 @@ def _nessuna_traccia(eventi: list[dict]) -> None:
 def gateway(tmp_path, monkeypatch):
     impostazioni = SimpleNamespace(
         gateway_public_base=BASE, oauth_trusted_redirect_hosts=["claude.ai"],
+        gateway_upstreams={"archive": "archive-mcp:8002", "nb1777": "nb1777-mcp:8001"},
         effective_signing_secret="s" * 48, oauth_admin_cookie_lifetime=28800,
         oauth_access_token_lifetime=900, oauth_refresh_token_lifetime=2592000,
         audit_log_path=str(tmp_path / "audit.log"))
@@ -45,7 +46,7 @@ def gateway(tmp_path, monkeypatch):
     eventi: list[dict] = []
     monkeypatch.setattr(oauth, "audit", eventi.append)
     monkeypatch.setattr(oauth, "_clients", {"c1": {"redirect_uris": ["https://claude.ai/cb"],
-                                                   "client_name": "prova"}})
+                                                   "client_name": "prova", "servizio": "archive"}})
     return eventi
 
 
@@ -119,7 +120,7 @@ def test_lo_scambio_del_codice_annota_la_misura_senza_il_segreto(gateway, monkey
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     monkeypatch.setattr(oauth, "_codes", {"codice-buono": {
         "client_id": "c1", "redirect_uri": "https://claude.ai/cb", "sub": PROPRIETARIO,
-        "code_challenge": challenge, "expires_at": int(time.time()) + 60}})
+        "servizio": "archive", "code_challenge": challenge, "expires_at": int(time.time()) + 60}})
     form = {"grant_type": "authorization_code", "code": "codice-buono", "client_id": "c1",
             "redirect_uri": "https://claude.ai/cb", "code_verifier": verifier,
             "resource": CONNETTORE, "scope": CONNETTORE}
@@ -141,12 +142,14 @@ def test_uno_scambio_rifiutato_non_scrive_la_misura(gateway):
 
 def test_il_consenso_non_mostra_piu_permessi_che_non_esistono(gateway):
     """La pagina diceva «ambiti richiesti: mcp:read, mcp:write», due permessi che nessuno scrive
-    nel gettone né controlla. Ora dice che cosa si concede oggi: tutto."""
+    nel gettone né controlla. Dalla tappa 1 dice per quale servizio vale, e che lettura e
+    scrittura vanno ancora insieme."""
     params = {"client_id": "c1", "redirect_uri": "https://claude.ai/cb", "code_challenge": "x" * 43,
               "code_challenge_method": "S256", "state": "s", "response_type": "code",
               "client_name": "prova"}
     testo = oauth._consent_page(PROPRIETARIO, params).body.decode("utf-8")
-    assert "che cosa concedi" in testo and "tutti i connettori di questa macchina" in testo
+    assert "che cosa concedi" in testo and "in lettura e in scrittura" in testo
+    assert "tutti i connettori" not in testo
     assert "mcp:read" not in testo and "ambiti richiesti" not in testo
 
 

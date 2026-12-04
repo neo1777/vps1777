@@ -36,7 +36,7 @@ def stato(tmp_path, monkeypatch):
         monkeypatch.setattr(oauth, nome, set())
     for nome in ("_scade_jti", "_scade_fam", "_codes"):
         monkeypatch.setattr(oauth, nome, {})
-    monkeypatch.setattr(oauth, "_clients", {"cid": {"redirect_uris": ["https://claude.ai/cb"]}})
+    monkeypatch.setattr(oauth, "_clients", {"cid": {"redirect_uris": ["https://claude.ai/cb"], "servizio": "archive"}})
     return tmp_path, eventi
 
 

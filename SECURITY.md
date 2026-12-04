@@ -110,8 +110,18 @@ Threat model dichiarato:
 - JWT con `typ` separati: access_token (15min), refresh_token (30gg), admin (8h), miniapp (1h)
 - I permessi `mcp:read` e `mcp:write` sono **annunciati** nella discovery (alcuni client li vogliono
   vedere) ma **non applicati**: non sono scritti nel gettone e nessuno li controlla. Un «Autorizza»
-  concede tutti i connettori della macchina, in lettura e in scrittura, e la pagina di consenso lo
-  dice così (dalla 0.98.42). I permessi per servizio sono in progetto
+  concede **un servizio solo**, in lettura e in scrittura insieme, e la pagina di consenso lo dice
+  così. La distinzione fra lettura e scrittura è in progetto
+- **Un connettore, un servizio** (dalla 0.98.44). Sulla pagina di consenso il proprietario sceglie
+  per quale servizio vale il permesso (l'archivio o i notebook); il servizio si scrive nella scheda
+  del client quando il codice viene scambiato, non cambia più, e il proxy lo ricontrolla a ogni
+  chiamata: sugli altri servizi il connettore riceve un 404. Un client senza servizio nella scheda
+  non passa. `/admin/connettori` mostra il servizio di ognuno e come l'ha avuto. I connettori
+  collegati prima della 0.98.44 si legano una volta, al primo avvio, al solo servizio che avevano
+  chiamato fin lì (letto dal registro di audit); chi non ne aveva chiamato nessuno, o ne aveva
+  chiamati due, va ricollegato: il suo rinnovo riceve `invalid_grant` e il client riparte dalla
+  pagina di consenso. Che cosa **non** è: il gettone non porta il servizio (il suo `aud`
+  resta il `client_id`), e i server dietro il gateway continuano a non validarlo in proprio
 - Path namespacing via `GATEWAY_SECRET`: l'URL contiene un segreto rotabile (se compromesso, rota e cambi URL)
 - Bcrypt rounds=12 per password admin (file `secrets/admin_password_bcrypt.txt`)
 - Pannello admin: token **CSRF** (synchronizer, verificato centralmente su ogni POST),
@@ -171,8 +181,10 @@ tutti i default. Ogni voce cita la versione in cui è entrata.
   suo `sub` deve essere fra le email ammesse (`OAUTH_ALLOWED_EMAILS`),
   altrimenti il proxy MCP rifiuta. Un token emesso per un altro soggetto non
   raggiunge gli upstream. L'**audience nel senso di RFC 8707** (aud = singolo
-  resource server, confrontata a ogni chiamata) invece **non è implementata, di
-  proposito**: la scelta e le sue condizioni sono dichiarate in
+  resource server, scritta nel gettone) invece **non è implementata**: dalla
+  0.98.44 il servizio è legato al connettore nella sua scheda e il proxy lo
+  controlla a ogni chiamata, che chiude lo stesso buco per un'altra strada. Che
+  cosa resta fuori è dichiarato in
   [§Postilla](#postilla--lhardening-che-faremo-al-100-più-avanti).
 - **Audit della chiamata proxata con `sub` e `client_id`** (`v0.45.0`, dal
   vaglio corso1777). Ogni riga `proxy_request` ora dice CHI (l'utente, `sub`) e
@@ -1143,21 +1155,24 @@ questa fase i rilasci sono frequenti e aggiungerebbero attrito:
   sbagliata si ritira in tempo segnandola *prerelease* (dettagli in
   [docs/UPDATE.md](docs/UPDATE.md)). Il gate torna in discussione se entra un secondo
   account con accesso in scrittura, o se un workflow ottiene il potere di creare tag.
-- **Audience restriction (RFC 8707) non implementata — scelta dichiarata**
-  (vaglio corso1777, 03/09/2026). Oggi l'`aud` dei nostri access token è il
-  `client_id` del client DCR, il proxy verifica il bearer **senza** confrontare
-  l'audience, e i server MCP dietro il gateway non validano il token in proprio:
-  un token buono per un servizio è buono per l'altro. È difendibile **in questo
+- **Audience nel gettone (RFC 8707) non implementata — scelta dichiarata**
+  (vaglio corso1777, 03/09/2026; riscritta il 04/12/2026). Fino alla 0.98.43 un
+  token buono per un servizio era buono per l'altro. Dalla 0.98.44 non più: ogni
+  connettore è legato a un servizio nella sua scheda e il proxy rifiuta le
+  chiamate verso gli altri (vedi «Un connettore, un servizio» qui sopra). Resta
+  vero che l'`aud` dei nostri access token è il `client_id` del client DCR, che
+  il parametro `resource` mandato dai client serve solo a proporre la scelta sul
+  consenso, e che i server MCP dietro il gateway non validano il token in
+  proprio: il controllo sta tutto nel gateway. È difendibile **in questo
   assetto**: installazione single-owner (il token è legato al `sub`
   dell'owner), backend su rete Docker `internal` non raggiungibile da fuori,
   container non-root con `cap_drop ALL` e rootfs read-only, path-secret sul
   gateway. Le condizioni che riaprono la voce sono due, e vanno prese sul
   serio: **più utenti/tenant** sullo stesso gateway, o **un backend esposto
-  senza il gateway davanti**. La contromisura è nota e piccola per gradi:
-  prima `expected_aud` fisso del gateway nel `verify()` del proxy, poi — se
-  serve davvero — `resource` (RFC 8707) e un token per servizio, con il
-  costo dichiarato (più giri al token endpoint, e il token exchange RFC 8693
-  se un backend dovrà chiamare l'altro).
+  senza il gateway davanti**. In quei casi serve il servizio scritto nel
+  gettone e verificato da chi lo riceve, con il costo dichiarato (più giri al
+  token endpoint, e il token exchange RFC 8693 se un backend dovrà chiamare
+  l'altro).
 
 ## Out of scope
 

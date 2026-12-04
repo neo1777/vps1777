@@ -231,6 +231,10 @@ _CHIAVI_NOTE = frozenset({
     # si scrive QUANTE sono (`scope_altri`) e quante hanno la forma di un indirizzo
     # (`scope_indirizzi`), mai il testo. Niente di ciò che il client scrive entra com'è.
     "resource", "scope", "scope_altri", "scope_indirizzi",
+    # 04/12/2026, tappa 1 del login: `come` un connettore è stato legato al suo servizio (una di
+    # due parole, `consenso` o `storia`); `ripetuti`, quante chiamate verso un servizio non
+    # concesso sono state rifiutate senza scrivere una riga ciascuna.
+    "come", "ripetuti",
     # scritte dal modulo stesso, non dai chiamanti. `dropped`/`last_error` appartengono al
     # record di recovery, che oggi si scrive DIRETTO (`audit_write_recovered`) e non passa di qui: sono
     # dichiarate perché il giorno che passasse non si rompa in silenzio.

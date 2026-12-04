@@ -115,7 +115,9 @@ def _install_stubs():
     _submod("settings", get_settings=lambda: _SETTINGS)
     # il vero oauth.py porta con sé notifiche, limiti e stato su disco: qui basta la domanda
     # che il proxy gli fa. La funzione VERA è provata in tests_runtime/test_revoca_subito.py.
-    _submod("oauth", client_registrato=lambda cid: bool(cid) and cid in _REGISTRATI)
+    # Idem per il servizio del connettore: quella vera è in tests_runtime/test_un_connettore_un_servizio.py.
+    _submod("oauth", client_registrato=lambda cid: bool(cid) and cid in _REGISTRATI,
+            servizio_concesso=lambda cid, servizio: True)
 
     spec = importlib.util.spec_from_file_location("app.proxy", str(APP_DIR / "proxy.py"))
     proxy = importlib.util.module_from_spec(spec)

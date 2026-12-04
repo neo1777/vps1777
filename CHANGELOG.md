@@ -4,6 +4,25 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- Gateway: **un connettore vale per un servizio solo**. Fino a oggi un connettore autorizzato
+  per l'archivio apriva anche i notebook, e viceversa: il gettone diceva per quale client era
+  stato emesso, non per quale servizio. Ora sulla pagina di consenso si sceglie il servizio, la
+  scelta si scrive nella scheda del client quando il codice viene scambiato e non cambia più, e
+  il proxy rifiuta con un 404 le chiamate verso gli altri servizi. Un client senza servizio non
+  passa. `/admin/connettori` mostra per ogni connettore il servizio e come l'ha avuto.
+  **Che cosa succede ai connettori già collegati:** al primo avvio ognuno viene legato, una
+  volta sola, al servizio che ha chiamato fin lì (lo si legge dal registro di audit). Chi non ha
+  mai chiamato niente, o ha chiamato più servizi, resta senza servizio: il pannello lo segnala,
+  e al primo rinnovo del gettone il client viene rimandato alla pagina di consenso, dove si
+  sceglie il servizio (non scatta l'allarme del gettone riusato). Se si torna alla versione precedente e si autorizza un
+  connettore da lì, al nuovo aggiornamento quel connettore va ricollegato.
+  Lettura e scrittura restano insieme: la distinzione è un lavoro a parte.
+
+### Corretto
+- Pannello, `/admin/connettori`: il testo diceva ancora che dopo una revoca l'accesso finisce
+  entro 15 minuti. Dalla 0.98.42 finisce subito.
+
 ## [0.98.43] — 2026-12-04
 
 ### Corretto
