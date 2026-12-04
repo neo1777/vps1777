@@ -303,6 +303,16 @@ def test_il_rinnovo_di_un_connettore_senza_servizio_chiede_di_riautorizzare_senz
     assert _rinnovo("di-archivio").status_code == 200    # chi è legato rinnova come prima
 
 
+def test_un_refresh_gia_ruotato_resta_un_segnale_di_riuso_anche_senza_servizio(gw, rinnovi):
+    """Il controllo «senza servizio» sta dopo quelli sul riuso: per un connettore rimasto fuori,
+    un refresh già usato ripresentato chiude la famiglia e avvisa, come per gli altri."""
+    oauth._revoked_refresh.add("gia-usato")
+    risposta = _rinnovo("nuovo", jti="gia-usato")
+    assert json.loads(risposta.body) == {"error": "invalid_grant", "reason": "revoked"}
+    assert "famiglia-1" in oauth._famiglie_revocate and len(rinnovi) == 1
+    assert [e["event"] for e in gw.eventi] == ["oauth_refresh_reuse"]
+
+
 def test_da_ricollegare_al_legame_passando_solo_dal_consenso(gw, rinnovi, monkeypatch):
     """La strada intera di un connettore di prima rimasto fuori: il proxy lo nega, il rinnovo lo
     rimanda all'autorizzazione, il proprietario sceglie il servizio, lo scambio lo lega."""

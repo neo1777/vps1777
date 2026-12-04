@@ -284,7 +284,8 @@ _CHIAVI_NOTE = frozenset({
     # 05/10 — `tool`, `ms`, `esito` della riga `proxy_tool` (S11, proxy.py). `tool` è
     # `params.name` del JSON-RPC, troncato a 80 caratteri: un nome scelto dal client, non
     # un argomento (gli argomenti non escono mai dal corpo). `ms` è misurato da noi; `esito`
-    # è di un vocabolario chiuso (ok, errore_tool, timeout, interrotto, errore_stream, 502).
+    # è di un vocabolario chiuso (ok, errore_tool, timeout, interrotto, errore_stream, 502; dal
+    # 04/12/2026 anche revocato, per un flusso fermato perché il connettore non vale più).
     # Quarta volta che questo presidio ferma qualcuno alla stessa riga.
     "tool", "ms", "esito",
     # 11/10 — P18: `giorni` del posticipo del promemoria dei secret (un intero, 0-30).

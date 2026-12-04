@@ -175,3 +175,29 @@ def test_una_risposta_a_pezzi_arriva_intera(banco):
     chiama, _ = banco
     r = chiama("GET", "a-pezzi")
     assert r.status_code == 200 and r.text == "uno-due-tre"
+
+
+def test_un_flusso_aperto_si_ferma_quando_il_connettore_viene_revocato(banco, monkeypatch):
+    """Fino alla 0.98.44 il permesso si guardava solo all'ingresso: una risposta già aperta
+    continuava a passare dopo la revoca. Qui il connettore sparisce dopo il primo pezzo."""
+    chiama, _ = banco
+    domande = []
+
+    def registrato(cid):
+        domande.append(cid)
+        return len(domande) <= 2          # l'ingresso e il primo pezzo; poi è revocato
+    monkeypatch.setattr(proxy, "client_registrato", registrato)
+    r = chiama("GET", "a-pezzi")
+    assert r.status_code == 200 and r.text == "uno-"
+
+
+def test_un_flusso_aperto_si_ferma_se_il_connettore_non_vale_piu_per_il_servizio(banco, monkeypatch):
+    chiama, _ = banco
+    domande = []
+
+    def concesso(cid, servizio):
+        domande.append(servizio)
+        return len(domande) <= 3          # l'ingresso e due pezzi
+    monkeypatch.setattr(proxy, "servizio_concesso", concesso)
+    assert chiama("GET", "a-pezzi").text == "uno-due-"
+    assert set(domande) == {"echo"}

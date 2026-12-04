@@ -15,6 +15,7 @@ import asyncio
 import json
 import logging
 import time
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import unquote
 
@@ -358,7 +359,12 @@ async def _inoltra(request: Request, service: str, upstream: str, sub_path: str,
         "client_id": claims.get("aud") if claims else None,
     })
 
-    flusso = _Flusso(service, tools, t0, client, upstream_resp)
+    # Una risposta in streaming può restare aperta a lungo: il permesso si riguarda a ogni pezzo
+    # che passa, non solo all'ingresso. Con OAuth spento non c'è niente da riguardare.
+    chi = str(claims.get("aud", "")) if claims else ""
+    flusso = _Flusso(service, tools, t0, client, upstream_resp,
+                     vale=(lambda: client_registrato(chi) and servizio_concesso(chi, service))
+                     if claims is not None else None)
     return _RispostaChiusa(
         flusso.corpo(),
         status_code=upstream_resp.status_code,
@@ -372,12 +378,20 @@ class _Flusso:
     """Il corpo di una risposta dell'upstream mentre passa, e la sua chiusura. `esito` parte da
     «interrotto»: se il generatore non parte nemmeno è perché il client ha chiuso prima.
     `chiudi` gira una volta sola, chiamata dal generatore o dalla risposta: scrive l'esito dei
-    tool, chiude upstream e client, lascia il posto dell'upstream."""
+    tool, chiude upstream e client, lascia il posto dell'upstream.
+
+    `vale` dice se il connettore può ancora ricevere (04/12/2026): fino alla 0.98.44 il permesso
+    si guardava solo all'ingresso della richiesta, e una risposta già aperta continuava a passare
+    dopo la revoca del connettore. Ora si riguarda a ogni pezzo: se il connettore è stato
+    revocato, il flusso si ferma lì, con esito `revocato`. NON si guarda la scadenza del gettone:
+    una chiamata partita con un gettone buono finisce, anche se dura più del gettone."""
 
     def __init__(self, service: str, tools: list[str], t0: float,
-                 client: httpx.AsyncClient, risposta: httpx.Response) -> None:
+                 client: httpx.AsyncClient, risposta: httpx.Response,
+                 vale: Callable[[], bool] | None = None) -> None:
         self.service, self.tools, self.t0 = service, tools, t0
         self.client, self.risposta = client, risposta
+        self.vale = vale
         self.esito = "interrotto"
         self._chiuso = False
 
@@ -397,6 +411,9 @@ class _Flusso:
         esito, coda = "ok", b""
         try:
             async for chunk in self.risposta.aiter_raw():
+                if self.vale is not None and not self.vale():
+                    esito = "revocato"
+                    break
                 if self.tools and esito == "ok":
                     # il marcatore può cadere a cavallo di due pezzi: si tiene la coda
                     finestra = coda + chunk.replace(b'": ', b'":')
