@@ -4,7 +4,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
-<<<<<<< HEAD
+### Sicurezza
+- Gateway: la **revoca di un connettore vale subito**. Dal pannello la revoca fermava i rinnovi,
+  ma il gettone d'accesso già emesso restava buono fino alla scadenza (15 minuti): il pannello
+  diceva «revocato» di un connettore che lavorava ancora. Ora il proxy controlla a ogni chiamata
+  che il connettore per cui il gettone è stato emesso esista ancora (`client_revoked`).
+  Se all'avvio l'elenco dei connettori non si riesce a leggere, nessun gettone viene accettato:
+  tutti i connettori chiedono di essere riautorizzati (prima continuavano fino alla scadenza).
+
 ### Cambiato
 - Gateway, pagina di consenso: non mostra più «ambiti richiesti: mcp:read, mcp:write», due
   permessi che il gateway annuncia ma non scrive nel gettone e non controlla. Dice che cosa si
@@ -16,15 +23,6 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   connettore contiene il segreto del gateway: di `resource` si scrive la forma, di `scope` solo i
   nomi di un elenco chiuso e quante sono le altre parole. La riga si scrive solo quando chi chiede
   è riconosciuto (il proprietario sul consenso, un codice o un rinnovo validi).
-=======
-### Sicurezza
-- Gateway: la **revoca di un connettore vale subito**. Dal pannello la revoca fermava i rinnovi,
-  ma il gettone d'accesso già emesso restava buono fino alla scadenza (15 minuti): il pannello
-  diceva «revocato» di un connettore che lavorava ancora. Ora il proxy controlla a ogni chiamata
-  che il connettore per cui il gettone è stato emesso esista ancora (`client_revoked`).
-  Se all'avvio l'elenco dei connettori non si riesce a leggere, nessun gettone viene accettato:
-  tutti i connettori chiedono di essere riautorizzati (prima continuavano fino alla scadenza).
->>>>>>> origin/main
 
 ### Aggiunto
 - Documenti: `docs/BACKUP-RESTORE.md` dichiara gli **obiettivi di ripristino** (scelta di chi
