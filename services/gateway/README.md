@@ -15,7 +15,7 @@ OAuth 2.1 + DCR + reverse proxy MCP + pannello `/admin/*` + Mini App `/app/*`.
 | `GATEWAY_SECRET_FILE` | (none; compose: `/run/secrets/gateway_secret`) | path al file contenente il namespace URL |
 | `OAUTH_SIGNING_SECRET_FILE` | (none; compose: `/run/secrets/oauth_signing_secret`) | JWT signing key file |
 | `OAUTH_PWD_HASH_FILE` | (none; compose: `/run/secrets/admin_password_bcrypt`) | hash bcrypt admin |
-| `OAUTH_ALLOWED_EMAILS` | (none) | CSV degli email autorizzati come admin |
+| `OAUTH_ALLOWED_EMAILS` | (none) | CSV delle email del proprietario. Al pannello `/admin` entra **solo la prima**; il proxy dei connettori accetta un token il cui `sub` è una qualunque della lista. Vuota: non passa nessuno |
 | `OAUTH_REQUIRED` | `true` | `false` spegne il Bearer sul proxy MCP: solo per sviluppo locale |
 | `OAUTH_ACCESS_TOKEN_LIFETIME` | `900` | sec |
 | `OAUTH_ADMIN_COOKIE_LIFETIME` | `28800` | sec: durata del cookie del pannello `/admin` |

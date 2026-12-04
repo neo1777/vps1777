@@ -234,7 +234,7 @@ version, not today's state (for that, the table after it and SECURITY.md).
 | v0.22.0 | **Fail-closed owner-gating**: without `TELEGRAM_OWNER_ID` the Mini App and the bot deny EVERYONE (`/app/auth` → 503, `is_owner` → False). |
 | v0.23.0 | **cosign REQUIRED by default** on self-update (see *Update channel*); deliberate escape `VPS1777_REQUIRE_COSIGN=0`. |
 | v0.24.0 | `GATEWAY_SECRET` redacted from access logs (redaction installed before serving the first request). |
-| v0.25.0 | **Per-IP rate-limit** on the auth endpoints: `/register` 10/5min, `/token` 60/min, `/app/auth` 20/5min. The MCP proxy verifies the **audience**: the access token's `sub` must be in `OAUTH_ALLOWED_EMAILS`, otherwise it refuses (401 `subject_not_allowed`). |
+| v0.25.0 | **Per-IP rate-limit** on the auth endpoints: `/register` 10/5min, `/token` 60/min, `/app/auth` 20/5min. The MCP proxy binds the token to the **owner** (this is not an audience check, which does not exist: see `SECURITY.md`, the note on RFC 8707): the access token's `sub` must be in `OAUTH_ALLOWED_EMAILS`, otherwise it refuses (401 `subject_not_allowed`). |
 | v0.26.0 | **The backup key off the VPS** (`age`): no auto-keygen on the server — the private key is born and stays on the PC, the backup container encrypts with the public key only. A private key on the same disk as the backups protects against nothing. |
 | v0.27.0 | **CI supply-chain**: GitHub Actions pinned to **full SHA** (no more moving tags — `trivy-action@master` was the worst case), Dependabot so the pins don't age, least-privilege per-job permissions, third-party images pinned to digest. |
 | v0.28.0 | **`forwarded_allow_ips` restricted** — see below. |

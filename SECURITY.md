@@ -101,7 +101,7 @@ finestra 8080 dell'onboarding, l'eccezione nota di questa riga).
 
 Threat model dichiarato:
 - Backend (archive-mcp, nb1777-mcp, bot, ocr e il lavoro a profilo `ingest`) su rete Docker `internal: true` — non raggiungibili dall'esterno; il job `indice-notturno` gira senza rete (`network_mode: none`) (nb1777-mcp e bot hanno anche l'uscita `egress`, senza porte pubblicate: possono uscire, non essere raggiunti — [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)); nessun servizio pubblica `ports` in `compose.yaml` (`H48`)
-- OAuth 2.1 + DCR + PKCE per tutti i client OAuth (claude.ai, Mini App, future integrazioni)
+- OAuth 2.1 + DCR + PKCE per i client OAuth (claude.ai e gli altri client MCP). La Mini App di Telegram **non** passa da OAuth: verifica la firma dell'`initData` di Telegram, controlla che sia il proprietario e gli dà un suo gettone di un'ora
 - La DCR è aperta (claude.ai registra un client a ogni connettore), quindi il consenso è la difesa: accetta solo
   redirect_uri https, loopback o schemi privati (RFC 8252), dice a quale host va il permesso e, se non è
   claude.ai, claude.com o il loopback, chiede una conferma in più; le registrazioni mai autorizzate scadono in 24 h (`H84`).

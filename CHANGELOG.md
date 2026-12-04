@@ -11,6 +11,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   numero c'è su che cosa poggia e che cosa è stato misurato: il tempo di ripristino coi dati veri
   non lo è ancora.
 
+### Corretto
+- Documenti, tre frasi che non tornavano col codice (dalla ricognizione del login del 04/12/2026):
+  `SECURITY.md` diceva che la Mini App usa OAuth (verifica l'`initData` di Telegram e ha un suo
+  gettone); `docs/ARCHITECTURE.md` diceva che il proxy «verifica l'audience» (lega il token al
+  proprietario; l'audience non è verificata, come scrive la postilla di `SECURITY.md`); il README
+  del gateway diceva che ogni email di `OAUTH_ALLOWED_EMAILS` è «admin» (al pannello entra solo
+  la prima).
+
 ## [0.98.41] — 2026-12-03
 
 ### Sicurezza
