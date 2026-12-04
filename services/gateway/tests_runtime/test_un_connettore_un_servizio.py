@@ -1,0 +1,287 @@
+"""Tappa 1 del login (04/12/2026): un connettore vale per UN servizio, coi moduli veri.
+
+Fino alla 0.98.43 un gettone emesso per un client apriva tutti i servizi dietro il gateway.
+Ora il servizio sta nella scheda del client: lo sceglie il proprietario al consenso, si scrive
+allo scambio del codice, e il proxy lo ricontrolla a ogni chiamata.
+
+Le prove seguono i rilievi di chi ha riletto il disegno prima del codice:
+  · un client senza servizio NON passa (niente «si lega al primo che chiama»);
+  · il divieto di cambiare servizio vale allo SCAMBIO, non solo al consenso: di due codici in
+    volo per lo stesso client verso due servizi, il secondo si rifiuta;
+  · i connettori di prima si legano una volta, dalla loro storia, e chi non ha storia resta fuori."""
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import json
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from app import admin, jwt_helpers, oauth, proxy
+from app import audit as audit_mod
+
+BASE = "https://gateway.example.invalid"
+SEGRETO = "0123456789abcdef" + "fedcba9876543210"          # finto
+PROPRIETARIO = "proprietario@example.invalid"
+CB = "https://claude.ai/cb"
+VERIFIER = "v" * 50
+CHALLENGE = base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).rstrip(b"=").decode()
+
+
+@pytest.fixture
+def gw(tmp_path, monkeypatch):
+    impostazioni = SimpleNamespace(
+        gateway_public_base=BASE, oauth_trusted_redirect_hosts=["claude.ai"],
+        gateway_upstreams={"archive": "archive-mcp:8002", "nb1777": "nb1777-mcp:8001"},
+        effective_gateway_secret=SEGRETO, oauth_required=True,
+        oauth_allowed_emails=[PROPRIETARIO], effective_signing_secret="s" * 48,
+        oauth_admin_cookie_lifetime=28800, oauth_access_token_lifetime=900,
+        oauth_refresh_token_lifetime=2592000, audit_log_path=str(tmp_path / "audit.log"))
+    for modulo in (oauth, admin, jwt_helpers, proxy):
+        monkeypatch.setattr(modulo, "get_settings", lambda: impostazioni)
+    eventi: list[dict] = []
+    monkeypatch.setattr(oauth, "audit", eventi.append)
+    monkeypatch.setattr(proxy, "audit", eventi.append)
+    monkeypatch.setattr(proxy, "_negati", {})
+    monkeypatch.setattr(oauth, "_codes", {})
+    monkeypatch.setattr(oauth, "_clients", {
+        "di-archivio": {"redirect_uris": [CB], "client_name": "a", "servizio": "archive",
+                        "legato_come": "consenso", "legato_il": 1},
+        "nuovo": {"redirect_uris": [CB], "client_name": "n"},
+    })
+    return SimpleNamespace(eventi=eventi, dir=tmp_path, impostazioni=impostazioni)
+
+
+def _chiama(client_id: str, servizio: str):
+    gettone = jwt_helpers.issue(typ="access", sub=PROPRIETARIO, aud=client_id, ttl=900)
+    richiesta = SimpleNamespace(headers={"authorization": f"Bearer {gettone}"})
+    return proxy._ammetti(richiesta, proxy.get_settings(), SEGRETO, servizio, "mcp")
+
+
+# ───── il proxy ─────
+
+def test_il_connettore_passa_sul_suo_servizio_e_non_sull_altro(gw):
+    negato, upstream, claims = _chiama("di-archivio", "archive")
+    assert negato is None and upstream == "archive-mcp:8002" and claims["aud"] == "di-archivio"
+    negato, upstream, claims = _chiama("di-archivio", "nb1777")
+    assert negato.status_code == 404 and upstream == "" and claims is None
+    assert json.loads(negato.body) == {"error": "not_found", "reason": "servizio_non_concesso"}
+    # nessun invito a rifare l'autorizzazione: certi client ripartirebbero per lo stesso rifiuto
+    assert "www-authenticate" not in {k.lower() for k in negato.headers.keys()}
+
+
+def test_un_client_senza_servizio_non_passa_da_nessuna_parte_e_non_si_lega_da_solo(gw):
+    for servizio in ("archive", "nb1777"):
+        negato, _, _ = _chiama("nuovo", servizio)
+        assert negato.status_code == 404 and json.loads(negato.body)["reason"] == "servizio_non_concesso"
+    assert "servizio" not in oauth._clients["nuovo"]
+    assert not [e for e in gw.eventi if e["event"] == "oauth_client_legato"]
+
+
+def test_un_servizio_che_non_e_una_stringa_nella_scheda_vale_come_nessuno(gw):
+    oauth._clients["nuovo"]["servizio"] = ["archive"]
+    assert _chiama("nuovo", "archive")[0].status_code == 404
+
+
+def test_il_rifiuto_ripetuto_si_conta_non_si_scrive_una_riga_per_chiamata(gw, monkeypatch):
+    orologio = [1000.0]
+    monkeypatch.setattr(proxy.time, "monotonic", lambda: orologio[0])
+    for _ in range(3):
+        _chiama("di-archivio", "nb1777")
+    righe = [e for e in gw.eventi if e["event"] == "proxy_servizio_negato"]
+    assert len(righe) == 1 and righe[0]["ripetuti"] == 0 and righe[0]["service"] == "nb1777"
+    orologio[0] += proxy._NEGATI_OGNI_S + 1
+    _chiama("di-archivio", "nb1777")
+    righe = [e for e in gw.eventi if e["event"] == "proxy_servizio_negato"]
+    assert len(righe) == 2 and righe[1]["ripetuti"] == 2
+
+
+def test_le_chiavi_nuove_passano_dall_elenco_ammesso_dell_audit():
+    for evento in ({"event": "oauth_client_legato", "client_id": "c", "service": "archive", "come": "consenso"},
+                   {"event": "proxy_servizio_negato", "service": "nb1777", "client_id": "c", "ripetuti": 3}):
+        assert audit_mod._redigi(evento) == evento
+
+
+# ───── lo scambio del codice ─────
+
+def _codice(nome: str, client_id: str, servizio: str | None) -> dict:
+    ctx = {"client_id": client_id, "redirect_uri": CB, "sub": PROPRIETARIO,
+           "code_challenge": CHALLENGE, "expires_at": int(time.time()) + 60}
+    if servizio is not None:
+        ctx["servizio"] = servizio
+    oauth._codes[nome] = ctx
+    return {"grant_type": "authorization_code", "code": nome, "client_id": client_id,
+            "redirect_uri": CB, "code_verifier": VERIFIER}
+
+
+def test_lo_scambio_lega_il_client_e_solo_allora(gw):
+    form = _codice("k1", "nuovo", "nb1777")
+    assert "servizio" not in oauth._clients["nuovo"]          # il clic da solo non lascia niente
+    assert oauth._grant_code(form).status_code == 200
+    scheda = oauth._clients["nuovo"]
+    assert (scheda["servizio"], scheda["legato_come"]) == ("nb1777", "consenso")
+    assert json.loads((gw.dir / "oauth_clients.json").read_text())["nuovo"]["servizio"] == "nb1777"
+    assert _chiama("nuovo", "nb1777")[0] is None and _chiama("nuovo", "archive")[0].status_code == 404
+
+
+def test_di_due_codici_in_volo_verso_due_servizi_il_secondo_si_rifiuta(gw):
+    primo, secondo = _codice("k1", "nuovo", "archive"), _codice("k2", "nuovo", "nb1777")
+    assert oauth._grant_code(primo).status_code == 200
+    risposta = oauth._grant_code(secondo)
+    assert risposta.status_code == 400
+    assert json.loads(risposta.body) == {"error": "invalid_grant", "reason": "service"}
+    assert oauth._clients["nuovo"]["servizio"] == "archive"   # non vince l'ultimo
+    assert len([e for e in gw.eventi if e["event"] == "oauth_access_issued"]) == 1
+    assert [e["reason"] for e in gw.eventi if e["event"] == "oauth_consent_servizio"] == ["altro_servizio"]
+
+
+@pytest.mark.parametrize("servizio", [None, "", "inventato", "ARCHIVE"])
+def test_un_codice_senza_un_servizio_vero_non_da_gettoni(gw, servizio):
+    risposta = oauth._grant_code(_codice("k1", "nuovo", servizio))
+    assert risposta.status_code == 400 and "servizio" not in oauth._clients["nuovo"]
+    assert not [e for e in gw.eventi if e["event"] == "oauth_access_issued"]
+
+
+def test_se_il_legame_non_si_salva_niente_gettoni_e_niente_legame(gw, monkeypatch):
+    monkeypatch.setattr(oauth, "_save_clients", lambda: False)
+    risposta = oauth._grant_code(_codice("k1", "nuovo", "archive"))
+    assert risposta.status_code == 503
+    assert not {"servizio", "legato_il", "legato_come"} & set(oauth._clients["nuovo"])
+    assert not [e for e in gw.eventi if e["event"] in ("oauth_access_issued", "oauth_client_legato")]
+
+
+def test_un_nuovo_consenso_per_lo_stesso_servizio_non_riscrive_il_legame(gw):
+    assert oauth._grant_code(_codice("k1", "di-archivio", "archive")).status_code == 200
+    assert oauth._clients["di-archivio"]["legato_il"] == 1
+    assert not [e for e in gw.eventi if e["event"] == "oauth_client_legato"]
+
+
+# ───── la pagina e il POST del consenso ─────
+
+def _params(client_id: str = "nuovo") -> dict:
+    return {"client_id": client_id, "redirect_uri": CB, "code_challenge": CHALLENGE,
+            "code_challenge_method": "S256", "state": "s", "response_type": "code"}
+
+
+def _post(monkeypatch, **campi):
+    monkeypatch.setattr(admin, "verify_admin_cookie", lambda _r: PROPRIETARIO)
+    monkeypatch.setattr(admin, "_verify_csrf", lambda form, email: True)
+    monkeypatch.setattr(oauth.notifiche, "accoda", lambda *a, **k: None)
+    form = {**_params(campi.pop("client_id", "nuovo")), "decision": "allow", **campi}
+
+    async def _form():
+        return form
+    richiesta = SimpleNamespace(method="POST", form=_form, cookies={}, url=BASE + "/authorize",
+                                query_params={})
+    return asyncio.run(oauth.authorize(richiesta))
+
+
+def test_la_pagina_offre_un_opzione_per_servizio_e_segna_quella_nominata_senza_il_segreto(gw):
+    proposto = oauth._servizio_proposto({"resource": f"{BASE}/{SEGRETO}/nb1777/mcp"})
+    assert proposto == "nb1777"
+    testo = oauth._consent_page(PROPRIETARIO, {**_params(), "client_name": "n"},
+                                proposto=proposto).body.decode("utf-8")
+    assert testo.count('type="radio" name="servizio"') == 2
+    assert 'value="nb1777" required checked' in testo and 'value="archive" required>' in testo
+    assert "le tue conversazioni archiviate" in testo and "i tuoi notebook di NotebookLM" in testo
+    assert SEGRETO not in testo
+
+
+@pytest.mark.parametrize("resource", [
+    "", BASE, f"{BASE}/{SEGRETO}", f"{BASE}/{SEGRETO}/inventato/mcp",
+    f"https://altrove.example.invalid/{SEGRETO}/archive/mcp", f"{BASE}x/{SEGRETO}/archive/mcp"])
+def test_un_resource_che_non_nomina_un_servizio_vero_non_propone_niente(gw, resource):
+    assert oauth._servizio_proposto({"resource": resource}) == ""
+
+
+def test_un_connettore_gia_legato_non_offre_scelta(gw):
+    testo = oauth._consent_page(PROPRIETARIO, {**_params("di-archivio"), "client_name": "a"},
+                                proposto="nb1777").body.decode("utf-8")
+    assert 'type="radio"' not in testo and 'name="servizio" value="archive"' in testo
+
+
+def test_autorizza_con_un_servizio_vero_mette_il_servizio_nel_codice(gw, monkeypatch):
+    risposta = _post(monkeypatch, servizio="nb1777")
+    assert risposta.status_code == 302
+    (ctx,) = oauth._codes.values()
+    assert ctx["servizio"] == "nb1777" and "servizio" not in oauth._clients["nuovo"]
+
+
+@pytest.mark.parametrize("campi", [{}, {"servizio": ""}, {"servizio": "inventato"},
+                                   {"servizio": "nb1777", "client_id": "di-archivio"}])
+def test_autorizza_senza_un_servizio_vero_o_verso_un_altro_non_emette_il_codice(gw, monkeypatch, campi):
+    risposta = _post(monkeypatch, **campi)
+    assert risposta.status_code == 200 and oauth._codes == {}
+    assert [e["event"] for e in gw.eventi] == ["oauth_consent_servizio"]
+
+
+# ───── i connettori di prima ─────
+
+def _storia(gw, *righe: tuple[str, str]) -> None:
+    testo = "".join(json.dumps({"ts": "x", "event": "proxy_request", "service": s, "client_id": c,
+                                "status": 200}) + "\n" for c, s in righe)
+    (gw.dir / "audit.log").write_text(testo + "riga rotta {\n" + json.dumps(
+        {"event": "proxy_auth_fail", "service": "nb1777", "client_id": "uno"}) + "\n")
+
+
+def test_chi_ha_chiamato_un_servizio_solo_resta_collegato_a_quello_gli_altri_no(gw):
+    oauth._clients.update({
+        "uno": {"redirect_uris": [CB]}, "due": {"redirect_uris": [CB]},
+        "mai": {"redirect_uris": [CB]}, "sparito": {"redirect_uris": [CB]},
+        "pendente": {"redirect_uris": [CB], "pendente": True}})
+    _storia(gw, ("uno", "nb1777"), ("uno", "nb1777"), ("due", "archive"), ("due", "nb1777"),
+            ("sparito", "tolto"), ("pendente", "archive"), ("di-archivio", "nb1777"))
+    assert oauth._lega_dalla_storia() == {"legati": 1, "da_ricollegare": 4}   # due, mai, sparito, nuovo
+    assert (oauth._clients["uno"]["servizio"], oauth._clients["uno"]["legato_come"]) == ("nb1777", "storia")
+    for cid in ("due", "mai", "sparito", "pendente", "nuovo"):
+        assert "servizio" not in oauth._clients[cid], cid
+    assert oauth._clients["di-archivio"]["servizio"] == "archive"     # chi è già legato non si tocca
+    assert json.loads((gw.dir / "oauth_clients.json").read_text())["uno"]["servizio"] == "nb1777"
+    assert json.loads((gw.dir / "oauth_legami.json").read_text())["legati"] == 1
+    assert _chiama("uno", "nb1777")[0] is None and _chiama("mai", "archive")[0].status_code == 404
+
+
+def test_il_passaggio_si_fa_una_volta_sola(gw):
+    oauth._clients["uno"] = {"redirect_uris": [CB]}
+    _storia(gw)
+    assert oauth._lega_dalla_storia() == {"legati": 0, "da_ricollegare": 2}
+    _storia(gw, ("uno", "archive"))             # una storia scritta DOPO non lega più nessuno
+    assert oauth._lega_dalla_storia() is None and "servizio" not in oauth._clients["uno"]
+
+
+def test_se_l_audit_non_si_legge_non_si_decide_niente_e_si_riprova(gw):
+    oauth._clients["uno"] = {"redirect_uris": [CB]}
+    (gw.dir / "audit.log").mkdir()              # c'è, ma non è un file leggibile
+    assert oauth._lega_dalla_storia() is None
+    assert not (gw.dir / "oauth_legami.json").exists() and "servizio" not in oauth._clients["uno"]
+    (gw.dir / "audit.log").rmdir()
+    _storia(gw, ("uno", "archive"))
+    assert oauth._lega_dalla_storia() == {"legati": 1, "da_ricollegare": 1}
+
+
+def test_se_le_schede_non_si_salvano_il_passaggio_non_e_dichiarato_fatto(gw, monkeypatch):
+    oauth._clients["uno"] = {"redirect_uris": [CB]}
+    _storia(gw, ("uno", "archive"))
+    monkeypatch.setattr(oauth, "_save_clients", lambda: False)
+    oauth._lega_dalla_storia()
+    assert oauth._clients["uno"]["servizio"] == "archive"       # in memoria il legame c'è
+    assert not (gw.dir / "oauth_legami.json").exists()          # ma al prossimo avvio si rifà
+
+
+def test_senza_audit_un_installazione_nuova_segna_il_passaggio_come_fatto(gw):
+    oauth._clients.clear()
+    assert oauth._lega_dalla_storia() == {"legati": 0, "da_ricollegare": 0}
+    assert (gw.dir / "oauth_legami.json").exists()
+
+
+def test_il_pannello_riceve_servizio_e_modo_di_ogni_connettore(gw):
+    oauth._clients["orfano"] = {"redirect_uris": [CB], "servizio": "tolto", "legato_come": "storia"}
+    per_id = {c["client_id"]: c for c in oauth.elenco_connettori()}
+    assert (per_id["di-archivio"]["servizio"], per_id["di-archivio"]["legato_come"],
+            per_id["di-archivio"]["servizio_esiste"]) == ("archive", "consenso", True)
+    assert per_id["nuovo"]["servizio"] == "" and per_id["orfano"]["servizio_esiste"] is False
+    negato = _chiama("orfano", "tolto")[0]                       # un servizio tolto non è instradato
+    assert negato.status_code == 404 and json.loads(negato.body)["error"] == "unknown_service"

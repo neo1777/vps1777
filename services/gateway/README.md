@@ -54,7 +54,7 @@ cambiarne una serve aggiungerla all'`environment:` del gateway in un overlay di 
 - `GET /health` — healthcheck (`?deep=1`: proba anche gli upstream MCP, 503 se giù; solo per i chiamanti interni, da fuori 403)
 - `GET /.well-known/oauth-{protected-resource,authorization-server}` — discovery OAuth
 - `POST /register` — Dynamic Client Registration OAuth
-- `GET|POST /authorize` (pagina di consenso e decisione: dice a quale host va il permesso e, se non è noto, chiede una conferma), `POST /token` — flow OAuth 2.1
+- `GET|POST /authorize` (pagina di consenso e decisione: dice a quale host va il permesso e, se non è noto, chiede una conferma; il proprietario sceglie per quale servizio vale, uno solo), `POST /token` — flow OAuth 2.1
 - `/admin/{login,setup,nlm,archive,update,salute,secrets,connettori,temi,audit}` — pannello admin; in più `POST /admin/logout`, `POST /admin/archive/delete`, `POST /admin/connettori/revoca`, `POST /admin/update/check`, `GET /admin/nlm/artifact/{name}`
 - `GET /internal/notifications` — la coda degli avvisi per il proprietario (un connettore OAuth appena autorizzato), che il bot preleva; solo rete interna + `X-Vps1777-Internal`, se no 404
 - `POST /admin/nlm` — upload del profilo nlm (tar.gz di `profiles/default`)

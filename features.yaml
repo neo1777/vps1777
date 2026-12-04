@@ -2022,9 +2022,9 @@ features:
            client_id — prima loggava solo event/service/method/status e da un accesso
            sospetto si risaliva all'utente, non all'agente. tmpfs del compose con
            noexec,nosuid,size (un rootfs read-only con tmpfs eseguibile è un caveau
-           blindato con la cassaforte aperta). L'audience RFC 8707 resta NON
-           implementata per scelta dichiarata: condizioni e contromisura in
-           SECURITY.md §Postilla."
+           blindato con la cassaforte aperta). L'audience RFC 8707 nel gettone resta
+           NON implementata per scelta dichiarata; dalla 0.98.44 ogni connettore è
+           legato a un servizio solo e il proxy lo controlla: SECURITY.md §Postilla."
     dove: ["services/gateway/app/proxy.py", "compose.yaml", "SECURITY.md#Postilla"]
     status: active-default
     since: "0.45.0"

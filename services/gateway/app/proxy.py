@@ -24,7 +24,7 @@ from starlette.responses import JSONResponse, Response
 
 from .audit import audit
 from .jwt_helpers import JWTError, verify
-from .oauth import client_registrato
+from .oauth import client_registrato, servizio_concesso
 from .risposte import RispostaChiusa
 from .settings import get_settings
 
@@ -259,7 +259,41 @@ def _ammetti(request: Request, s: Any, secret: str, service: str,
             status_code=401,
             headers={"www-authenticate": 'Bearer realm="vps1777"'},
         ), "", None
+
+    # 4. Il connettore vale per QUESTO servizio? (tappa 1 del login, 04/12/2026). `service` è lo
+    # stesso nome con cui il passo 2 ha appena scelto l'upstream: controllo e inoltro non possono
+    # vedere due servizi diversi. Si nega come il resto del proxy: per questo connettore quel
+    # servizio non esiste (la regola di tutta la catena, presidiata da test_proxy_internal_404).
+    # Non un 401, e niente `www-authenticate`: a quel segnale certi client ripartono con un giro
+    # di autorizzazione che finirebbe nello stesso rifiuto. Il motivo sta nel corpo, per chi
+    # deve capire perché un connettore non risponde, e nell'audit. Con OAuth spento non ci sono
+    # claims e non c'è niente da controllare.
+    if claims is not None and not servizio_concesso(str(claims.get("aud", "")), service):
+        _audit_servizio_negato(str(claims.get("aud", "")), service)
+        return JSONResponse({"error": "not_found", "reason": "servizio_non_concesso"},
+                            status_code=404), "", None
     return None, upstream, claims
+
+
+# Un connettore configurato male insiste: una riga d'audit per chiamata riempirebbe il registro.
+# Si scrive la prima, poi una ogni dieci minuti per coppia (client, servizio), con quante
+# chiamate uguali sono state rifiutate nel frattempo.
+_NEGATI_OGNI_S = 600.0
+_NEGATI_MAX = 200
+_negati: dict[tuple[str, str], list[float]] = {}     # (client, servizio) → [ultima riga, taciute]
+
+
+def _audit_servizio_negato(client_id: str, service: str) -> None:
+    ora = time.monotonic()
+    visto = _negati.get((client_id, service))
+    if visto is not None and ora - visto[0] < _NEGATI_OGNI_S:
+        visto[1] += 1
+        return
+    if visto is None and len(_negati) >= _NEGATI_MAX:
+        _negati.clear()          # il client_id qui è già di un client registrato: non cresce a piacere
+    audit({"event": "proxy_servizio_negato", "service": service, "client_id": client_id,
+           "ripetuti": int(visto[1]) if visto else 0})
+    _negati[(client_id, service)] = [ora, 0]
 
 
 async def _inoltra(request: Request, service: str, upstream: str, sub_path: str,

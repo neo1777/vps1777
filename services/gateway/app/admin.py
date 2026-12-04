@@ -1695,17 +1695,31 @@ async def connettori_view(request: Request) -> Response:
         dove = html.escape(c["dove"])
         if c["tipo"] in ("sconosciuta", "app"):
             dove += ' <span class="muted">(non nota)</span>'
+        if c["servizio"] and c["servizio_esiste"]:
+            come = {"consenso": "scelto al consenso",
+                    "storia": "dalle chiamate fatte prima che il legame esistesse"}.get(c["legato_come"], "")
+            servizio = (f'{html.escape(c["servizio"])}<br><span class="muted">{come}'
+                        f'{", " if come else ""}{_quando(c["legato_il"])}</span>')
+        elif c["servizio"]:
+            servizio = (f'<span class="dot err"></span>{html.escape(c["servizio"])}<br>'
+                        '<span class="muted">un servizio che non esiste più: revoca e '
+                        'ricollega</span>')
+        elif c["pendente"]:
+            servizio = '<span class="muted">—</span>'
+        else:
+            servizio = ('<span class="dot err"></span>nessuno<br><span class="muted">non può '
+                        'chiamare niente: revoca e ricollega</span>')
         righe += (
             f'<tr><td>{html.escape(c["nome"])}<br><span class="muted"><code>'
             f'{html.escape(c["client_id"])}</code></span></td>'
-            f'<td>{dove}</td><td>{stato}<br><span class="muted">registrato '
+            f'<td>{dove}</td><td>{servizio}</td><td>{stato}<br><span class="muted">registrato '
             f'{_quando(c["registrato"])}<br>autorizzato {_quando(c["autorizzato"])}</span></td>'
             '<td><form method="POST" action="/admin/connettori/revoca">'
             f'<input type="hidden" name="client_id" value="{html.escape(c["client_id"])}">'
             '<button type="submit" class="danger">Revoca</button></form></td></tr>')
     if righe:
         tabella = ('<section><div class="tblwrap"><table><thead><tr><th>nome dichiarato</th>'
-                   '<th>destinazione</th><th>stato</th><th></th></tr></thead>'
+                   '<th>destinazione</th><th>servizio</th><th>stato</th><th></th></tr></thead>'
                    f'<tbody>{righe}</tbody></table></div></section>')
     else:
         tabella = '<section><p class="muted">Nessun connettore registrato.</p></section>'
@@ -1717,9 +1731,10 @@ async def connettori_view(request: Request) -> Response:
 <section>
   <div class="kicker">chi può usare questo gateway</div>
   <p class="muted">Ogni connettore aggiunto su claude.ai registra un client qui. Il nome lo
-  dichiara l'app; la destinazione è dove arriva il permesso. Revocare toglie il client: il
-  rinnovo del token si rifiuta subito, e l'accesso finisce entro 15 minuti, quando scade
-  l'ultimo token d'accesso. Per riusare un connettore revocato lo si ricollega da claude.ai.
+  dichiara l'app; la destinazione è dove arriva il permesso. Ogni connettore vale per un
+  servizio solo, quello scelto al consenso: sugli altri è rifiutato. Revocare toglie il client:
+  da quel momento né il rinnovo né i token già emessi vengono accettati. Per riusare un
+  connettore revocato lo si ricollega da claude.ai.
   A ogni autorizzazione nuova arriva un avviso su Telegram.</p>
 </section>
 {tabella}

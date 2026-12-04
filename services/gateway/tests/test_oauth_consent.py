@@ -69,6 +69,7 @@ class _Settings:
     oauth_refresh_token_lifetime = 2_592_000
     gateway_public_base = "https://gw.example"
     oauth_trusted_redirect_hosts = ["claude.ai", "claude.com"]
+    gateway_upstreams = {"archive": "archive-mcp:8002", "nb1777": "nb1777-mcp:8001"}
 
 
 class _RateLimiter:
@@ -193,6 +194,8 @@ def _valid_query(**over):
         "code_challenge": "chal",
         "code_challenge_method": "S256",
         "response_type": "code",
+        # dalla tappa 1 del login il POST del consenso dice per quale servizio (nel GET è in più)
+        "servizio": "archive",
     }
     q.update(over)
     return q
@@ -421,6 +424,7 @@ def _seed_code(verifier="verif-secret"):
         "client_id": "cid",
         "redirect_uri": "https://claude.ai/cb",
         "sub": "admin@example.com",
+        "servizio": "archive",
         "code_challenge": oauth._b64url_sha256(verifier),
         "expires_at": int(time.time()) + 300,
     }
