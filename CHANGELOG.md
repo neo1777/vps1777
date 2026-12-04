@@ -4,6 +4,13 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- Pannello: **cambiare la password chiude le sessioni già aperte**. Prima chi era dentro (anche
+  con un cookie rubato, che è il motivo per cui la si cambia) restava dentro fino a 8 ore; le
+  chiudeva solo la rotazione della chiave di firma, che stacca anche tutti i connettori. Ora ogni
+  sessione porta un'impronta della password con cui è nata e vale finché quella è in uso.
+  **Dopo questo aggiornamento il pannello chiede una volta di rientrare.**
+
 ### Aggiunto
 - Documenti: `docs/BACKUP-RESTORE.md` dichiara gli **obiettivi di ripristino** (scelta di chi
   possiede il repo, 04/12/2026): al massimo 24 ore di dati non rigenerabili persi, al massimo 7

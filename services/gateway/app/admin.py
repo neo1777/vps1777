@@ -12,6 +12,8 @@ installa nb1777-mcp (nlm_profile.py), senza riavvii.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import html
 import json
 import os
@@ -73,6 +75,24 @@ def _revocations() -> admin_core.RevocationList:
 
 # ───── cookie helpers ─────
 
+def _impronta_password() -> str:
+    """Un'impronta della password di ADESSO, scritta in ogni sessione del pannello (04/12/2026).
+
+    Cambiare la password non chiudeva le sessioni già aperte: chi era dentro (anche con un
+    cookie rubato, che è la ragione per cui la si cambia) restava dentro fino a 8 ore. Le
+    chiudeva solo la rotazione della chiave di firma, che stacca anche tutti i connettori.
+    Ora la sessione porta l'impronta dell'hash con cui è nata, e vale finché quell'hash è
+    quello in uso: comunque la password venga cambiata (lo script di rotazione, il file a
+    mano, un ripristino), le sessioni di prima cadono.
+
+    È un HMAC con la chiave di firma, troncato: nel cookie non entra niente da cui risalire
+    all'hash. Senza hash configurato l'impronta esiste lo stesso, ma lì non entra nessuno."""
+    s = get_settings()
+    chiave = str(s.effective_signing_secret or "").encode("utf-8")
+    hash_in_uso = str(s.effective_pwd_hash or "").encode("utf-8")
+    return hmac.new(chiave, b"sessione-admin\x1f" + hash_in_uso, hashlib.sha256).hexdigest()[:32]
+
+
 def _admin_claims(request: Request) -> dict | None:
     """Claims del cookie admin se valido, non revocato e dell'admin. Altrimenti None."""
     tok = request.cookies.get(ADMIN_COOKIE)
@@ -93,6 +113,10 @@ def _admin_claims(request: Request) -> dict | None:
     revoche = _revocations()
     if not jti or revoche.is_revoked(jti) or revoche.prima_della_soglia(claims.get("iat")):
         return None
+    # La sessione è nata con QUESTA password? Una sessione senza impronta è di prima di questa
+    # cura: un nuovo login, una volta, come fu per i cookie senza `jti`.
+    if not hmac.compare_digest(str(claims.get("pw") or ""), _impronta_password()):
+        return None
     return claims
 
 
@@ -109,6 +133,7 @@ def _set_admin_cookie(response: Response, email: str) -> None:
     tok = issue(
         typ="admin", sub=email, aud="admin",
         ttl=s.oauth_admin_cookie_lifetime,
+        extra={"pw": _impronta_password()},
     )
     response.set_cookie(
         ADMIN_COOKIE, tok,
