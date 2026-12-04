@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.45] — 2026-12-04
+
 ### Sicurezza
 - Gateway: **un connettore può essere di sola lettura**. Sulla pagina di consenso, insieme al
   servizio, si sceglie che cosa il connettore può fare: solo leggere, leggere e scrivere e, per i
