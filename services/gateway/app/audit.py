@@ -224,6 +224,12 @@ _CHIAVI_NOTE = frozenset({
     "destinazione", "pendenti_tolti", "redirect_host", "salvata",
     # eliminazione di un DB: se con lui è stato tolto anche l'indice per senso
     "indice_tolto",
+    # 04/12/2026: che cosa un client OAuth dichiara oltre a ciò che il gateway legge.
+    # `resource` NON è il valore (l'indirizzo di un connettore contiene il segreto del gateway):
+    # è la sua FORMA, una di quattro parole decise da oauth._che_cosa_chiede. `scope` è l'elenco
+    # dei permessi chiesti, ripulito a un alfabeto stretto e tagliato a 80 caratteri;
+    # `scope_presente` dice se c'era; `grant_type` è il tipo di scambio chiesto a /token.
+    "resource", "scope", "scope_presente", "grant_type",
     # scritte dal modulo stesso, non dai chiamanti. `dropped`/`last_error` appartengono al
     # record di recovery, che oggi si scrive DIRETTO (`audit_write_recovered`) e non passa di qui: sono
     # dichiarate perché il giorno che passasse non si rompa in silenzio.

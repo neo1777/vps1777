@@ -352,9 +352,13 @@ async def register(request: Request) -> Response:
 
 
 # ───── authorize + consent (H8) ─────
-# Gli scope sono statici in questo single-tenant (l'unica identità è l'admin);
-# li mostriamo nella consent page così l'utente vede COSA sta concedendo.
-_SCOPES = "mcp:read, mcp:write"
+# CHE COSA SI CONCEDE, detto com'è (04/12/2026). Fino alla 0.98.41 la pagina di consenso
+# mostrava «ambiti richiesti: mcp:read, mcp:write»: due permessi che il gateway annuncia nella
+# discovery ma che non scrive nel gettone e non controlla da nessuna parte. Chi leggeva poteva
+# credere di star concedendo qualcosa di delimitato. Oggi un «Autorizza» dà al client TUTTI i
+# connettori di questa macchina, in lettura e in scrittura, e la pagina lo dice. Quando i permessi
+# per servizio esisteranno davvero, questa riga tornerà a elencarli.
+_CONCEDI = "tutti i connettori di questa macchina, in lettura e in scrittura"
 _SPIEGA = {
     "nota": "una destinazione nota.",
     "locale": "un'app su questo computer.",
@@ -362,6 +366,34 @@ _SPIEGA = {
     "sconosciuta": "una destinazione che questo gateway non conosce.",
 }
 _DA_CONFERMARE = {"app", "sconosciuta"}
+
+
+_SCOPE_AMMESSO = frozenset("abcdefghijklmnopqrstuvwxyz0123456789:_-. ")
+
+
+def _che_cosa_chiede(params: Any) -> dict[str, Any]:
+    """Che cosa il client ha messo nella richiesta OLTRE a ciò che il gateway legge: se indica
+    il servizio (`resource`, RFC 8707) e quali permessi chiede (`scope`). Serve a MISURARE che
+    cosa mandano i client veri prima di progettare un gettone per servizio (04/12/2026): oggi
+    i due parametri non vengono letti, e nessuno sapeva se arrivassero.
+
+    ⚠️ L'indirizzo di un connettore contiene il segreto del gateway: di `resource` NON si
+    annota mai il valore, solo se c'è e che forma ha (la radice del gateway, un indirizzo sotto
+    il gateway, o altro). Di `scope` si annota il testo, che è un elenco di nomi, ripulito e
+    tagliato."""
+    base = (get_settings().gateway_public_base or "").rstrip("/")
+    resource = str(params.get("resource", "") or "")
+    if not resource:
+        forma = "assente"
+    elif base and resource.rstrip("/") == base:
+        forma = "radice"
+    elif base and resource.startswith(base + "/"):
+        forma = "sotto-il-gateway"
+    else:
+        forma = "altro"
+    scope = str(params.get("scope", "") or "")
+    pulito = "".join(c for c in scope.lower() if c in _SCOPE_AMMESSO)[:80]
+    return {"resource": forma, "scope": pulito, "scope_presente": bool(scope)}
 
 
 def _validate_authorize_params(params: Any) -> tuple[dict[str, str] | None, Response | None]:
@@ -444,7 +476,7 @@ def _consent_page(email: str, p: dict[str, str], manca_conferma: bool = False) -
        conto. Il permesso arriva a <strong>{html.escape(dove)}</strong>: {_SPIEGA[tipo]}</p>
     {avviso}
     <div class="row stack"><label>redirect_uri</label><input type="text" value="{html.escape(p["redirect_uri"])}" readonly></div>
-    <div class="row stack"><label>ambiti richiesti</label><input type="text" value="{html.escape(_SCOPES)}" readonly></div>
+    <div class="row stack"><label>che cosa concedi</label><input type="text" value="{html.escape(_CONCEDI)}" readonly></div>
     <div class="toolbar">
       <button type="submit" name="decision" value="allow" class="primary">Autorizza</button>
       <button type="submit" name="decision" value="deny">Rifiuta</button>
@@ -489,6 +521,10 @@ async def authorize(request: Request) -> Response:
     params, err = _validate_authorize_params(request.query_params)
     if err is not None or params is None:
         return err or JSONResponse({"error": "invalid_request"}, status_code=400)
+    chiede = _che_cosa_chiede(request.query_params)
+    audit({"event": "oauth_authorize_richiesta", "client_id": params["client_id"],
+           "resource": chiede["resource"], "scope": chiede["scope"],
+           "scope_presente": chiede["scope_presente"]})
 
     # Verifica admin cookie (se già loggato)
     from .admin import verify_admin_cookie  # import qui per evitare circular
@@ -631,6 +667,12 @@ async def token(request: Request) -> Response:
         return JSONResponse({"error": "invalid_request"}, status_code=400)
 
     grant_type = form.get("grant_type", "")
+    if form.get("resource") or form.get("scope"):
+        # stessa misura di /authorize, sul secondo punto in cui un client può dichiararli
+        chiede = _che_cosa_chiede(form)
+        audit({"event": "oauth_token_richiesta", "grant_type": str(grant_type)[:40],
+               "resource": chiede["resource"], "scope": chiede["scope"],
+               "scope_presente": chiede["scope_presente"]})
     if grant_type == "authorization_code":
         return _grant_code(form)
     if grant_type == "refresh_token":

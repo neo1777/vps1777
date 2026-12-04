@@ -4,6 +4,15 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Cambiato
+- Gateway, pagina di consenso: non mostra più «ambiti richiesti: mcp:read, mcp:write», due
+  permessi che il gateway annuncia ma non scrive nel gettone e non controlla. Dice che cosa si
+  concede oggi: tutti i connettori della macchina, in lettura e in scrittura. I permessi per
+  servizio sono in progetto; quando esisteranno, la pagina li elencherà.
+- Gateway, audit: annota che cosa un client OAuth dichiara in `/authorize` e `/token` oltre a ciò
+  che il gateway legge (se indica il servizio, e quali permessi chiede). Di `resource` si scrive
+  solo la forma, mai il valore: l'indirizzo di un connettore contiene il segreto del gateway.
+
 ### Aggiunto
 - Documenti: `docs/BACKUP-RESTORE.md` dichiara gli **obiettivi di ripristino** (scelta di chi
   possiede il repo, 04/12/2026): al massimo 24 ore di dati non rigenerabili persi, al massimo 7
