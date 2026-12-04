@@ -270,3 +270,23 @@ def test_nella_ricerca_per_senso_la_riga_resta_e_la_risposta_dice_che_cosa_non_h
     assert len(righe) == 3 and not any("speaker" in r for r in righe)
     (nota,) = rotto.saltati
     assert nota["db"] == "nuovo" and nota["ramo"] == "decorazione" and "chi parla" in nota["motivo"]
+
+
+def test_la_finestra_di_testo_non_letta_dice_in_quale_db(multi):
+    """La nota porta il NOME del DB (pensiero di chi ha riletto: «qualcosa manca» senza dire dove
+    serve a poco), e la decorazione lavora un DB alla volta: chi parla si legge lo stesso."""
+    from types import SimpleNamespace
+    modulo, cartella = multi
+    conn = sqlite3.connect(cartella / "nuovo.db")
+    righe = [{"db": "nuovo", **r} for r in _righe_di(conn)]
+    scelta = modulo._Scelta(limit=3, righe=righe, scelti=[("nuovo", r["uuid"]) for r in righe])
+    r = SimpleNamespace(connessioni={"nuovo": _Guasta(conn, "SELECT uuid, content, tools", "database is locked")},
+                        termini=["domanda"], pezzo_di={}, saltati=[])
+    modulo._ibrida_decora(r, scelta, 40)
+    assert [(x["db"], x["ramo"]) for x in r.saltati] == [("nuovo", "decorazione")]
+    assert "finestra di testo" in r.saltati[0]["motivo"]
+    assert len(righe) == 3 and any("speaker" in x for x in righe)
+
+    sano = SimpleNamespace(connessioni={"nuovo": conn}, termini=["domanda"], pezzo_di={}, saltati=[])
+    modulo._ibrida_decora(sano, scelta, 40)
+    assert sano.saltati == [] and any(x.get("snippet") for x in righe)

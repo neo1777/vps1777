@@ -1308,17 +1308,22 @@ def _ibrida_decora(r: Any, scelta: Any, passaggio: int) -> None:
     l'errore veniva inghiottito un piano più giù come «questo DB non ha le colonne», e una riga
     arrivava senza `speaker` e `voice` senza che niente lo dicesse (04/12/2026; la forma è di chi
     ha riletto la cura di fts.py: una nota, non un errore che butta la risposta)."""
-    try:
-        if passaggio:
-            _ibrida_passaggi(scelta, r.connessioni, r.termini, passaggio)
-        else:
-            _snippet_dal_pezzo(scelta.righe, r.connessioni, r.pezzo_di, r.termini)
-    except sqlite3.DatabaseError as exc:
-        r.saltati.append({"db": "", "ramo": "decorazione",
-                          "motivo": f"finestra di testo non letta: {str(exc)[:120]}"})
+    # Un DB alla volta, così la nota dice DOVE manca la decorazione e gli altri DB la ricevono
+    # lo stesso (le due funzioni scorrono i DB di ciò che ricevono: gliene si dà uno).
     for name in sorted({riga["db"] for riga in scelta.righe}):
+        sue = [x for x in scelta.righe if x["db"] == name]
         try:
-            _chi_parla(r.connessioni[name], [x for x in scelta.righe if x["db"] == name])
+            if passaggio:
+                _ibrida_passaggi(_Scelta(limit=scelta.limit, righe=sue,
+                                         scelti=[(n, u) for n, u in scelta.scelti if n == name]),
+                                 r.connessioni, r.termini, passaggio)
+            else:
+                _snippet_dal_pezzo(sue, r.connessioni, r.pezzo_di, r.termini)
+        except sqlite3.DatabaseError as exc:
+            r.saltati.append({"db": name, "ramo": "decorazione",
+                              "motivo": f"finestra di testo non letta: {str(exc)[:120]}"})
+        try:
+            _chi_parla(r.connessioni[name], sue)
         except sqlite3.DatabaseError as exc:
             r.saltati.append({"db": name, "ramo": "decorazione",
                               "motivo": f"chi parla (speaker, voice) non letto: {str(exc)[:120]}"})
