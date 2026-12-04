@@ -70,10 +70,38 @@ def _revocations() -> admin_core.RevocationList:
         path = Path(get_settings().audit_log_path).parent / "admin_revoked.json"
         _admin_revoked = admin_core.RevocationList(
             path, avvisa=lambda motivo: audit({"event": "admin_revoked_unreadable", "error": motivo}))
+        _chiudi_se_la_password_e_cambiata(_admin_revoked, path.with_name("admin_password_vista.json"))
     return _admin_revoked
 
 
 # ───── cookie helpers ─────
+
+def _chiudi_se_la_password_e_cambiata(revoche: admin_core.RevocationList, visto: Path) -> None:
+    """All'avvio: la password è quella dell'ultima volta? Se no, tutte le sessioni di prima si
+    chiudono con la soglia delle revoche, che è la chiusura che NON torna indietro.
+
+    L'impronta nel cookie (`pw`) da sola lascia un caso aperto (rilievo di chi ha riletto la
+    cura): se l'hash di prima viene RIMESSO entro le 8 ore, da un rollback o da un ripristino, la
+    sessione di prima tornerebbe buona, ed è proprio il cookie per cui la password era stata
+    cambiata. Con la soglia alzata al cambio, resta chiusa. La rotazione riavvia il gateway
+    (`tools/rotate-secret.sh`), quindi il cambio si vede qui.
+
+    Il file accanto alle revoche tiene l'impronta dell'ultima password vista (un HMAC troncato,
+    non l'hash). La prima volta non c'è niente da confrontare: si scrive e basta.
+    NON chiude i connettori (i loro gettoni non dipendono dalla password: si revocano da
+    `/admin/connettori`) né la mini app (che entra con Telegram)."""
+    adesso = _impronta_password()
+    try:
+        prima = str(json.loads(visto.read_text(encoding="utf-8")).get("impronta") or "")
+    except (OSError, ValueError, AttributeError):
+        prima = ""          # mai visto, o illeggibile: non c'è un «prima» con cui confrontare
+    if prima == adesso:
+        return
+    if prima:
+        salvata = revoche.chiudi_tutte()
+        audit({"event": "admin_sessions_closed", "reason": "password_changed", "persisted": salvata})
+    _scrivi_json(visto, {"impronta": adesso}, modo=0o600)
+
 
 def _impronta_password() -> str:
     """Un'impronta della password di ADESSO, scritta in ogni sessione del pannello (04/12/2026).
