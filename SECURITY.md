@@ -106,7 +106,7 @@ Threat model dichiarato:
   redirect_uri https, loopback o schemi privati (RFC 8252), dice a quale host va il permesso e, se non è
   claude.ai, claude.com o il loopback, chiede una conferma in più; le registrazioni mai autorizzate scadono in 24 h (`H84`).
   A ogni autorizzazione arriva un avviso su Telegram con nome e destinazione, e `/admin/connettori` elenca i client e li
-  revoca: da quel momento si rifiutano sia il rinnovo sia i gettoni d'accesso già emessi (`H109`; fino alla 0.98.41 questi restavano buoni fino a 15 minuti), e una risposta in streaming già aperta si chiude al primo dato che passa (fino alla 0.98.44 continuava). La scadenza del gettone invece non interrompe una risposta già aperta
+  revoca: da quel momento si rifiutano sia il rinnovo sia i gettoni d'accesso già emessi (`H109`; fino alla 0.98.41 questi restavano buoni fino a 15 minuti), e una risposta in streaming già aperta si chiude al primo dato che passa (fino alla 0.98.44 continuava). Si ferma ciò che torna al client: un'operazione che il servizio ha già cominciato (una scrittura, un caricamento) va avanti. La scadenza del gettone invece non interrompe una risposta già aperta, e un flusso aperto non ha una durata massima
 - JWT con `typ` separati: access_token (15min), refresh_token (30gg), admin (8h), miniapp (1h)
 - I permessi `mcp:read` e `mcp:write` sono **annunciati** nella discovery (alcuni client li vogliono
   vedere) ma **non applicati**: non sono scritti nel gettone e nessuno li controlla. Un «Autorizza»

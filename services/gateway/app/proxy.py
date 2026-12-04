@@ -384,7 +384,14 @@ class _Flusso:
     si guardava solo all'ingresso della richiesta, e una risposta già aperta continuava a passare
     dopo la revoca del connettore. Ora si riguarda a ogni pezzo: se il connettore è stato
     revocato, il flusso si ferma lì, con esito `revocato`. NON si guarda la scadenza del gettone:
-    una chiamata partita con un gettone buono finisce, anche se dura più del gettone."""
+    una chiamata partita con un gettone buono finisce, anche se dura più del gettone.
+
+    Che cosa NON fa. Si ferma ciò che TORNA al client, non ciò che l'upstream sta facendo: una
+    chiamata a uno strumento già partita (una scrittura, un caricamento) va avanti di là, anche
+    se la risposta viene tagliata. `vale` riguarda il connettore e il suo servizio, di proposito
+    non le altre condizioni dell'ingresso (il proprietario ancora fra le email ammesse: cambia
+    solo con la configurazione e un riavvio, che chiude ogni flusso). E un flusso che resta
+    aperto non ha una durata massima: finché il connettore non viene revocato, continua."""
 
     def __init__(self, service: str, tools: list[str], t0: float,
                  client: httpx.AsyncClient, risposta: httpx.Response,
