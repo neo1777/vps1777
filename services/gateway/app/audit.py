@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -48,6 +49,13 @@ _PRUNE_SIZE = 5 * 1024 * 1024  # 5 MB
 # O(dimensione-del-log) per richiesta — un amplificatore, non un registro.
 _PRUNE_GROWTH = 1 * 1024 * 1024  # 1 MB
 _next_prune_at = _PRUNE_SIZE
+
+# La retention è una promessa sul TEMPO («90 giorni»), e fino alla 0.98.45 la manteneva solo la
+# potatura per dimensione: un registro sotto i 5 MB non veniva mai potato e teneva righe di
+# qualunque età (rilievo di un lettore esterno, 04/12/2026). Ora l'età si guarda una volta al
+# giorno, al primo evento dopo l'avvio e poi ogni 24 ore, qualunque sia la dimensione.
+_ETA_OGNI_S = 24 * 3600.0
+_prossima_potatura_per_eta = 0.0
 
 # ── tetto di DIMENSIONE e freno agli eventi anonimi (giro di revisione del 21/11/2026) ──
 # La potatura toglieva solo le righe più vecchie della retention: dentro i 90 giorni il file
@@ -320,6 +328,7 @@ def _redigi(event: dict[str, Any]) -> dict[str, Any]:
 def audit(event: dict[str, Any]) -> None:
     """Append evento al log JSONL. Non solleva mai eccezioni — ma non è più MUTO."""
     global _write_failures, _last_error, _last_failure_ts, _next_prune_at
+    global _prossima_potatura_per_eta
 
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     try:
@@ -361,7 +370,11 @@ def audit(event: dict[str, Any]) -> None:
     # ricresciuto dall'ultima volta (vedi _PRUNE_GROWTH).
     try:
         size = path.stat().st_size
-        if size > _next_prune_at:
+        adesso = time.time()
+        per_eta = adesso >= _prossima_potatura_per_eta
+        if per_eta:
+            _prossima_potatura_per_eta = adesso + _ETA_OGNI_S
+        if size > _next_prune_at or per_eta:
             _prune(path, s.audit_retention_days)
             dopo = path.stat().st_size
             # mai oltre il tetto dichiarato: con un file già grande «dopo + metà» lo superava,

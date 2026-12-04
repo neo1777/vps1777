@@ -180,22 +180,23 @@ il bot Telegram ti avvisa; se la nuova versione non torna in salute, **rollback
 automatico**. Manuale completo: [docs/UPDATE.md](docs/UPDATE.md).
 
 E di default **fa da sola**: `vps1777-auto-update.timer` applica lo stesso
-update (firma verificata, ritorno automatico se qualcosa non va) da sola, **appena una release ha 48 ore di vita** (la guarda ogni giorno) — feature `autoupdate` in
+update (firma verificata; se dopo l'aggiornamento lo stack non torna in salute, ritorno automatico alla versione di prima) da sola, **appena una release ha 48 ore di vita** (la guarda ogni giorno) — feature `autoupdate` in
 `VPS1777_FEATURES`, attiva di default; per spegnerla vedi [docs/OPS.md](docs/OPS.md).
 
 ## Sicurezza per design
 
 - Backend su rete Docker `internal: true` — **solo il gateway** è esposto verso l'esterno
 - Il gateway **non** ha accesso al Docker socket né al filesystem dell'host (container non privilegiato; l'unica eccezione è la cartella `onboarding/` in bind-mount, il canale stretto con cui lascia alle unit systemd dell'host le richieste di update e di indicizzazione), **né ai cookie Google** di NotebookLM: fra i servizi del core quel volume lo monta solo `nb1777-mcp`, quello che li usa (in sola lettura lo montano anche il container di backup, sempre acceso con la feature `backup` di default, che li cifra, e il check scadenze, che ne legge solo la data — vedi [SECURITY.md](SECURITY.md)). Vede però i **5 secret Docker a lui assegnati** — `gateway_secret`, `oauth_signing_secret`, `admin_password_bcrypt`, `archive_desc_secret` e `telegram_webapp_secret`, la chiave *derivata* dal token con cui verifica la Mini App ([docs/SECRETS.md](docs/SECRETS.md)); il token del bot, `telegram_bot_token`, lo monta solo `nb1777-bot`: un gateway compromesso li legge (e con la chiave derivata può forgiare un `initData` per la Mini App, non parlare con la voce del bot), ed è per questo che il suo perimetro è il più difeso
-- Secrets sensibili (password, signing key, token) via Docker `secrets:` (file montati in sola lettura in `/run/secrets/`: con compose è un bind-mount del file dell'host, non una tmpfs), **mai** in env var; il `GATEWAY_SECRET` è redatto dagli access-log
+- Secrets sensibili (password, signing key, token) via Docker `secrets:` (file montati in sola lettura in `/run/secrets/`: con compose è un bind-mount del file dell'host, non una tmpfs): i file compose del prodotto non li passano in variabili d'ambiente (il codice le accetta, per lo sviluppo in locale); il `GATEWAY_SECRET` è redatto dagli access-log
 - OAuth 2.1 con PKCE + refresh; JWT con `typ` separati (no cross-token-use); bcrypt rounds=12; il proxy lega anche il token al **proprietario** (il suo `sub` deve essere fra le email ammesse); ogni connettore è legato a un servizio solo e a un permesso solo (leggere, leggere e fare domande, o scrivere), scelti sulla pagina di consenso e fatti rispettare dal proxy a ogni chiamata; il gettone in sé non porta un'audience nel senso di RFC 8707, per scelta dichiarata in [SECURITY.md](SECURITY.md)
 - Mini App e bot **owner-only fail-closed**: senza `TELEGRAM_OWNER_ID` negano tutti, non aprono
-- Rate-limit per-IP sugli endpoint auth; `X-Forwarded-For` fidato **solo** dal proxy (IP client non falsificabile)
+- Rate-limit per-IP sugli endpoint auth; `X-Forwarded-For` fidato solo se arriva da un indirizzo privato o dal loopback, dove sta il proxy: un client che arriva da Internet non può falsificare il suo IP
 - Container non-root (UID 1000 `app`; fa eccezione il job di backup, che gira come root con tre capability: vedi SECURITY.md), `cap_drop: ALL`, `no-new-privileges`, **rootfs in sola lettura** su tutti i servizi di `compose.yaml` (`/tmp` è una tmpfs `noexec` da 64 MB), healthcheck su ogni servizio in esercizio (i job `indice-notturno` e `ingest`, che partono e finiscono, non ne hanno)
 - Hardening host automatico all'install: `unattended-upgrades` + `fail2ban` (registro di sicurezza, voce `H45` in `security/findings.yml`)
 - Update firmati **cosign** e verificati **fail-closed di default**; digest immutabili (`images.lock`); backup age + snapshot + **rollback automatico** ([docs/UPDATE.md](docs/UPDATE.md))
 - CI con GitHub Actions **pinnate a SHA** + Dependabot su tre fronti (action, immagini base, dipendenze Python) e Renovate sulle immagini di terzi degli overlay compose; chiave di backup **fuori dalla VPS** (solo il recipient pubblico sul server)
 - Gestione visuale opzionale (Portainer) **solo su loopback** + tunnel SSH — vedi [docs/OPS.md](docs/OPS.md)
+- L'endpoint pubblico è HTTPS; se all'installazione l'ingresso Tailscale non parte, gli installatori ripiegano su HTTP in chiaro sulla porta 8080 di tutte le interfacce e lo dicono a schermo: è un ripiego dichiarato, da chiudere (vedi SECURITY.md)
 
 Tutto questo è passato per una **review difensiva a tappeto** (luglio 2026): la rassegna completa dell'hardening applicato, il threat model, i flussi di dati verso terzi e i residui noti sono in [SECURITY.md](SECURITY.md).
 
@@ -219,8 +220,8 @@ colpo d'occhio:
   immagini per digest, snapshot pre-update n/n-1, health-gate e rollback
   automatico ([docs/UPDATE.md](docs/UPDATE.md)).
 - **Sicurezza azionabile**: scan Trivy settimanale filtrato su ciò che ha un fix,
-  e un workflow mensile che ricostruisce le immagini quando i fix Debian
-  arrivano — la pagina Security dice ciò su cui si può agire, non il rumore.
+  e un workflow mensile che conta le vulnerabilità che hanno già una correzione e
+  apre una issue quando c'è da agire — la pagina Security dice ciò su cui si può agire, non il rumore.
 - **La disciplina di memoria 1777** ([docs/MEMORIA-1777.md](docs/MEMORIA-1777.md)):
   il prodotto spedisce le regole con cui un assistente giudica i propri ricordi,
   versionate e servite da un tool — con i fatti dell'utente fuori dal repo, per

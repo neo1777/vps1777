@@ -104,8 +104,8 @@ Threat model dichiarato:
 - OAuth 2.1 + DCR + PKCE per i client OAuth (claude.ai e gli altri client MCP). La Mini App di Telegram **non** passa da OAuth: verifica la firma dell'`initData` di Telegram, controlla che sia il proprietario e gli dà un suo gettone di un'ora
 - La DCR è aperta (claude.ai registra un client a ogni connettore), quindi il consenso è la difesa: accetta solo
   redirect_uri https, loopback o schemi privati (RFC 8252), dice a quale host va il permesso e, se non è
-  claude.ai, claude.com o il loopback, chiede una conferma in più; le registrazioni mai autorizzate scadono in 24 h (`H84`).
-  A ogni autorizzazione arriva un avviso su Telegram con nome e destinazione, e `/admin/connettori` elenca i client e li
+  claude.ai, claude.com o il loopback, chiede una conferma in più; le registrazioni mai autorizzate scadono in 24 h: dopo, la pagina di consenso le rifiuta e le toglie (`H84`; fino alla 0.98.45 venivano tolte solo all'arrivo di una registrazione nuova, e nel frattempo restavano autorizzabili).
+  A ogni autorizzazione viene messo in coda un avviso per Telegram con nome e destinazione (arriva se il bot è configurato e raggiungibile: la coda tiene 50 avvisi e ne scarta uno dopo 30 tentativi), e `/admin/connettori` elenca i client e li
   revoca: da quel momento si rifiutano sia il rinnovo sia i gettoni d'accesso già emessi (`H109`; fino alla 0.98.41 questi restavano buoni fino a 15 minuti), e una risposta in streaming già aperta si chiude al primo dato che passa (fino alla 0.98.44 continuava). Si ferma ciò che torna al client: un'operazione che il servizio ha già cominciato (una scrittura, un caricamento) va avanti. La scadenza del gettone invece non interrompe una risposta già aperta, e un flusso aperto non ha una durata massima
 - JWT con `typ` separati: access_token (15min), refresh_token (30gg), admin (8h), miniapp (1h)
 - I permessi `mcp:read` e `mcp:write` sono **annunciati** nella discovery (alcuni client li vogliono
@@ -175,7 +175,7 @@ Threat model dichiarato:
 - Hardening host automatico all'install, nel suo perimetro: `unattended-upgrades` + `fail2ban` con la
   jail `sshd` (`H45`). I tre installer **non** toccano `sshd_config` (login con password e di root
   restano come li trovi) e **non** configurano un firewall: quelli restano all'operatore
-- Strumenti di management (Portainer) mai esposti: solo loopback + tunnel SSH (vedi [docs/OPS.md](docs/OPS.md)) (`H47`)
+- Strumenti di management (Portainer) mai esposti: solo loopback + tunnel SSH (vedi [docs/OPS.md](docs/OPS.md)) (`H47`). Fino alla 0.98.45 il tunnel non trovava niente: Portainer stava solo sulla rete interna, da cui Docker non pubblica le porte; ora ha anche una rete ponte senza uscita. Non riprovato con Portainer vero su una macchina
 
 ## Rassegna difensiva — l'hardening applicato
 
@@ -212,7 +212,7 @@ tutti i default. Ogni voce cita la versione in cui è entrata.
   un identificativo di persona entra in un log che prima non ne aveva — la
   retention resta quella dell'audit (`AUDIT_RETENTION_DAYS`, default 90 giorni)
   e il log vive nel volume dati, dentro il backup cifrato.
-- **Una riga per ogni chiamata a un tool** (`proxy_tool`, dalla 0.74.0, S11): nome del
+- **Una riga per ogni chiamata a un tool**, fino a 20 per richiesta (`proxy_tool`, dalla 0.74.0, S11; un batch più lungo ha le prime 20 e una riga che dice quante altre ce n'erano): nome del
   tool, millisecondi, esito (`ok`, `errore_tool`, `timeout`, `interrotto` quando il client
   chiude prima della fine, `errore_stream` se si rompe lo stream dall'upstream, `502`) e status, scritta a fine stream. Degli argomenti
   **niente**: possono essere testo personale, e dal corpo JSON-RPC si legge solo
@@ -283,8 +283,10 @@ tutti i default. Ogni voce cita la versione in cui è entrata.
   la privata sullo stesso disco dei backup). Vedi [docs/BACKUP-RESTORE.md](docs/BACKUP-RESTORE.md).
 - **Secrets sempre file-mounted** (baseline, `H68`): password, signing key, token via
   Docker `secrets:` in `/run/secrets/` (file in sola lettura: con compose è un bind-mount del file
-  dell'host, non una tmpfs), **mai** in env var — un env var lo mostra
-  `docker inspect` e lo ereditano tutti i processi figli. Vedi [docs/SECRETS.md](docs/SECRETS.md).
+  dell'host, non una tmpfs): i file compose del prodotto non li passano **mai** in env var — un env
+  var lo mostra `docker inspect` e lo ereditano tutti i processi figli. Il codice del gateway
+  accetta anche la variabile senza `_FILE` (serve allo sviluppo in locale, per esempio
+  `tools/schermate/avvia.sh`): la garanzia è di come il prodotto viene avviato, non del codice. Vedi [docs/SECRETS.md](docs/SECRETS.md).
   ⚠️ **Quanto ne è PRESIDIATO, perché la promessa è più larga della copertura:**
   `tools/tests/test_secrets_file_mounted.py` aggancia la variabile al segreto **per
   nome** (`GATEWAY_SECRET_FILE` ↔ `gateway_secret`), quindi verifica «mai in env var
@@ -432,8 +434,9 @@ tutti i default. Ogni voce cita la versione in cui è entrata.
 
 ### Privacy & osservabilità
 
-- **Retention dell'audit** (`v0.24.0`): `AUDIT_RETENTION_DAYS` (default 90) con
-  pruning opportunistico — l'audit non cresce all'infinito.
+- **Retention dell'audit** (`v0.24.0`): `AUDIT_RETENTION_DAYS` (default 90). La potatura
+  per età si fa una volta al giorno, al primo evento della giornata, e in più quando il file
+  cresce — l'audit non cresce all'infinito e non tiene righe oltre la retention.
 - **Niente comandi RAG nel bot** (dalla `v0.86.0`; prima, dalla `v0.24.0`, erano
   disattivabili con `BOT_RAG_COMMANDS=0`): `/lista` e `/chiedi`, che facevano passare
   titoli e risposte dai server di Telegram, sono tolti. Il bot ha solo `/start`; i
@@ -532,7 +535,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 
 ## Residui noti — cosa NON è ancora chiuso
 
-> **Questo conteggio è verificato dalla CI.** I 110 rilievi vivono in
+> **Questo conteggio è verificato dalla CI.** I 112 rilievi vivono in
 > [`security/findings.yml`](security/findings.yml): ognuno con il suo stato e, se
 > chiuso, con l'**evidenza puntuale** nel codice.
 > [`security/check_findings.py`](security/check_findings.py) gira a ogni PR e
@@ -547,7 +550,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 > aperto» quando i chiusi erano 8 su 43. Un claim senza coordinata è
 > infalsificabile: marcisce in silenzio. Ora non può più.
 
-Il registro conta **110 voci** (2 critiche, 16 alte, 59 medie, 33 basse): 43 dalla
+Il registro conta **112 voci** (2 critiche, 16 alte, 59 medie, 35 basse): 43 dalla
 campagna originaria (`v0.19.1 → v0.33.0`, affrontate tutte), 7 (`H44`-`H50`) dal
 ciclo di audit con misure sul sistema vivo culminato nella `v0.40.3`, 4 che non
 vengono da una review ma da quello che è successo dopo (`H51` da un guasto in
@@ -627,11 +630,14 @@ E una (`H109`, 04/12) dalla ricognizione del login: un connettore revocato funzi
 fino alla scadenza del gettone d'accesso.
 E una (`H110`, 04/12) dalla stessa ricognizione: le sessioni del pannello sopravvivevano al cambio
 di password.
+E due (`H111` e `H112`, 04/12) da un revisore esterno che ha confrontato README e SECURITY col
+codice: due scadenze dichiarate (le registrazioni mai autorizzate, la conservazione dell'audit) che
+il codice applicava solo quando succedeva qualcos'altro.
 Nessuna è aperta. Il conteggio, verificato contro il codice dal gate in CI:
 
 | | |
 |---|---|
-| **chiusi** | 95 |
+| **chiusi** | 97 |
 | **parziali** | 11 |
 | **accettati** | 4 |
 | **aperti** | 0 |
@@ -1104,7 +1110,7 @@ un'intenzione; dove non c'è una scadenza è scritto.
 | Che cosa | Perché | Fino a quando |
 |---|---|---|
 | I database dell'archivio (le tue conversazioni) | è il prodotto: ritrovarle | **nessuna scadenza**: restano finché non cancelli tu il database, intero, dal pannello. Non si cancella una conversazione sola |
-| Il log di audit del gateway (chi ha chiamato quale strumento, da quale IP; mai i contenuti) | ricostruire un accesso sospetto | 90 giorni (`AUDIT_RETENTION_DAYS`), e comunque un tetto in dimensione |
+| Il log di audit del gateway (chi ha chiamato quale strumento, da quale IP; mai i contenuti) | ricostruire un accesso sospetto | 90 giorni (`AUDIT_RETENTION_DAYS`), e comunque un tetto in dimensione. Le righe più vecchie si tolgono una volta al giorno, al primo evento della giornata (fino alla 0.98.45 solo quando il file superava i 5 MB: un registro piccolo le teneva oltre) |
 | I log dei container (stdout) | diagnosi | 10 MB × 5 file per servizio, poi i più vecchi si perdono |
 | L'access-log di Caddy, solo col profilo Caddy (IP del client, percorso col segreto mascherato) | diagnosi dell'ingresso | rotazione per dimensione; **nessuna scadenza in giorni** |
 | Gli snapshot pre-update (i volumi, **in chiaro**) | poter tornare indietro dopo un aggiornamento | l'ultimo delle ultime due versioni; il resto si cancella a ogni update, rollback o controllo giornaliero |

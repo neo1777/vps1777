@@ -11,13 +11,17 @@
 #   • Portainer monta il Docker socket (gli serve per gestire i container): è
 #     ESATTAMENTE il motivo per cui non lo si espone mai a internet. Il gateway
 #     pubblico resta senza socket; Portainer è un tool admin separato e locale.
-#   • Sta su `backend` (internal: true): nessun egress. Niente "phone home".
-#   ⚠️ DIFETTO APERTO (audit 12/10/2026, non corretto qui): Portainer sta SOLO su
-#     `backend`, e da una rete `internal` Docker accetta `ports:` e NON la applica, in
-#     silenzio (misurato sul gateway il 27/07: compose.ingress.tailscale.yaml, «LA RETE
-#     `funnel`»). Per lo stesso meccanismo 127.0.0.1:9443 non viene pubblicata e il
-#     tunnel SSH qui sopra non trova niente (dedotto, non ancora misurato su Portainer). La cura è quella del gateway: una rete
-#     bridge NON internal col masquerade spento.
+#   • Sta su `backend` (internal: true) e su `gestione`, un ponte col masquerade spento:
+#     l'ingresso dal loopback funziona, l'uscita verso Internet no. Niente "phone home".
+#     Perché due reti: UNA PORTA NON SI PUBBLICA DA UNA RETE `internal`. Docker accetta
+#     `ports:` e non la applica, in silenzio (misurato sul gateway il 27/07:
+#     compose.ingress.tailscale.yaml, «LA RETE `funnel`»). Fino alla 0.98.45 Portainer stava
+#     solo su `backend`: la porta 9443 non era pubblicata e il tunnel SSH qui sopra non
+#     trovava niente. Era scritto qui come difetto aperto dal 12/10/2026 e in nessun altro
+#     posto; l'ha ritrovato un lettore esterno il 04/12/2026. Il meccanismo è stato misurato
+#     quel giorno con due contenitori minimi (solo rete interna: nessuna porta; col ponte
+#     senza masquerade: porta sul loopback e nessuna uscita). NON è stato provato con
+#     Portainer vero su una macchina: `tools/portainer-vivo.sh` lo guarda ogni giorno.
 #
 # ── Uso ────────────────────────────────────────────────────────────────────
 #   docker compose -f compose.yaml -f compose.ingress.tailscale.yaml \
@@ -67,7 +71,15 @@ services:
       - portainer-data:/data
     networks:
       - backend                         # internal: nessun egress
+      - gestione                        # la porta sul loopback si pubblica da qui
     # NB: l'immagine Portainer non ha shell/wget → niente healthcheck via exec.
+
+networks:
+  gestione:
+    driver: bridge
+    driver_opts:
+      # ingresso sì (DNAT dal loopback dell'host), uscita no (niente SNAT)
+      com.docker.network.bridge.enable_ip_masquerade: "false"
 
 volumes:
   portainer-data:

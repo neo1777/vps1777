@@ -291,6 +291,13 @@ def _destinazione(redirect_uri: str) -> tuple[str, str]:
     return host, "nota" if host in fidati else "sconosciuta"
 
 
+def _pendente_scaduto(client: dict[str, Any]) -> bool:
+    """Mai autorizzato e registrato da più di 24 ore. Chi non ha il campo `pendente` (un
+    client autorizzato almeno una volta, o registrato prima di H84) non scade."""
+    return bool(client.get("pendente")) and (
+        time.time() - int(client.get("registered_at", 0) or 0) > _PENDENTE_TTL_S)
+
+
 def _sfoltisci_pendenti(now: float) -> int:
     """Toglie le registrazioni mai autorizzate più vecchie di 24 h e, oltre le 50, le più
     vecchie. I client autorizzati almeno una volta non si toccano, e nemmeno quelli
@@ -652,6 +659,15 @@ def _validate_authorize_params(params: Any) -> tuple[dict[str, str] | None, Resp
         # da chiunque lo intercetti. Rifiuta invece di emettere un code inutile.
         return None, JSONResponse({"error": "invalid_request", "reason": "code_challenge required"}, status_code=400)
     client = _clients.get(client_id)
+    if client and _pendente_scaduto(client):
+        # Una registrazione mai autorizzata vale 24 ore, e la scadenza si applica QUI, dove
+        # serve. Fino alla 0.98.45 i pendenti si toglievano solo all'arrivo di una registrazione
+        # nuova (`_sfoltisci_pendenti`): senza altre registrazioni un client restava
+        # autorizzabile per sempre, e un link di consenso preparato mesi prima funzionava ancora.
+        _clients.pop(client_id, None)
+        _save_clients()
+        audit({"event": "oauth_register_scaduta", "client_id": client_id})
+        client = None
     if not client:
         return None, JSONResponse({"error": "invalid_client"}, status_code=400)
     if redirect_uri not in client["redirect_uris"]:

@@ -387,3 +387,40 @@ def test_il_pannello_riceve_servizio_e_modo_di_ogni_connettore(gw):
     assert per_id["nuovo"]["servizio"] == "" and per_id["orfano"]["servizio_esiste"] is False
     negato = _chiama("orfano", "tolto")[0]                       # un servizio tolto non è instradato
     assert negato.status_code == 404 and json.loads(negato.body)["error"] == "unknown_service"
+
+
+# ───── una registrazione mai autorizzata scade DAVVERO dopo 24 ore ─────
+
+def _get(monkeypatch, client_id):
+    monkeypatch.setattr(admin, "verify_admin_cookie", lambda _r: PROPRIETARIO)
+    richiesta = SimpleNamespace(method="GET", query_params=_params(client_id), cookies={},
+                                url=BASE + "/authorize")
+    return asyncio.run(oauth.authorize(richiesta))
+
+
+def test_una_registrazione_mai_autorizzata_e_vecchia_non_si_autorizza_piu(gw, monkeypatch):
+    """Rilievo di un lettore esterno (04/12/2026): i pendenti si toglievano solo all'arrivo di
+    una registrazione NUOVA. Senza altre registrazioni un link di consenso preparato mesi prima
+    funzionava ancora. Qui non si registra nessun altro."""
+    oauth._clients["vecchio"] = {"redirect_uris": [CB], "client_name": "v", "pendente": True,
+                                 "registered_at": int(time.time()) - oauth._PENDENTE_TTL_S - 60}
+    risposta = _get(monkeypatch, "vecchio")
+    assert risposta.status_code == 400 and json.loads(risposta.body) == {"error": "invalid_client"}
+    assert "vecchio" not in oauth._clients
+    assert "vecchio" not in json.loads((gw.dir / "oauth_clients.json").read_text())
+    assert [e["event"] for e in gw.eventi] == ["oauth_register_scaduta"]
+
+
+def test_anche_il_post_del_consenso_rifiuta_una_registrazione_scaduta(gw, monkeypatch):
+    oauth._clients["nuovo"].update(pendente=True, registered_at=int(time.time()) - oauth._PENDENTE_TTL_S - 60)
+    risposta = _post(monkeypatch, concessione="archive:lettura")
+    assert risposta.status_code == 400 and oauth._codes == {} and "nuovo" not in oauth._clients
+
+
+def test_una_registrazione_recente_o_gia_autorizzata_non_scade(gw, monkeypatch):
+    oauth._clients["fresco"] = {"redirect_uris": [CB], "client_name": "f", "pendente": True,
+                                "registered_at": int(time.time()) - oauth._PENDENTE_TTL_S + 600}
+    oauth._clients["di-prima"] = {"redirect_uris": [CB], "client_name": "p", "registered_at": 1}
+    assert _get(monkeypatch, "fresco").status_code == 200
+    assert _get(monkeypatch, "di-prima").status_code == 200      # senza `pendente` non scade
+    assert _get(monkeypatch, "di-archivio").status_code == 200

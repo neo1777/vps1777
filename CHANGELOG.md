@@ -4,6 +4,42 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+Un revisore esterno (un altro modello, lanciato a mano su una copia pulita del repo pubblico) ha
+confrontato README e SECURITY col codice: 46 affermazioni, 10 non sostenute per intero. Le ho
+verificate una per una e sono tutte vere. Qui le cure.
+
+### Sicurezza
+- Gateway: una **registrazione OAuth mai autorizzata scade davvero dopo 24 ore** (`H111`). Veniva
+  tolta solo all'arrivo di una registrazione nuova: senza, restava autorizzabile, e un link di
+  consenso preparato mesi prima funzionava ancora. Ora la pagina di consenso la rifiuta e la toglie.
+- Gateway: l'**audit non tiene righe oltre la retention** (`H112`). La potatura per età partiva
+  solo quando il file superava i 5 MB: un registro piccolo teneva righe di qualunque età. Ora si
+  fa una volta al giorno, al primo evento della giornata.
+
+### Corretto
+- **Portainer ora è raggiungibile dal tunnel SSH**, come la documentazione diceva. Stava solo
+  sulla rete interna, da cui Docker non pubblica le porte (lo accetta e non lo fa, in silenzio):
+  la porta 9443 sul loopback non esisteva. Ora ha anche una rete ponte senza uscita verso
+  Internet. Il meccanismo è stato misurato con due contenitori minimi; non è stato riprovato con
+  Portainer vero su una macchina.
+- Sviluppo in locale (`compose.dev.yaml`): per lo stesso motivo le porte di gateway e
+  archive-mcp non venivano pubblicate. L'ha trovato la prova nuova scritta per Portainer.
+- README, italiano e inglese: il workflow mensile non ricostruisce le immagini, conta le
+  vulnerabilità con una correzione e apre una issue; il ritorno automatico riguarda lo stack che
+  non torna in salute dopo l'aggiornamento, non «qualsiasi cosa»; i segreti non passano in
+  variabili d'ambiente nei file compose del prodotto, ma il codice le accetta; `X-Forwarded-For`
+  è fidato dagli indirizzi privati e dal loopback, non «solo dal proxy»; detto il ripiego in
+  HTTP degli installatori quando l'ingresso Tailscale non parte.
+- SECURITY: l'avviso su Telegram per un connettore nuovo viene messo in coda e arriva se il bot
+  è raggiungibile; l'audit ha una riga per strumento fino a 20 per richiesta.
+
+### Aggiunto
+- Tre presìdi nati da questi rilievi: ogni grassetto della sezione «Sicurezza per design» del
+  README ha un'àncora controllabile (`test_readme_grassetti_ancorati.py`); un servizio che
+  dichiara `ports:` sta su una rete che può pubblicarla (`test_porte_pubblicate_davvero.py`); un
+  difetto aperto scritto in un commento cita una voce del registro o una issue
+  (`test_difetti_aperti_a_registro.py`).
+
 ## [0.98.45] — 2026-12-04
 
 ### Sicurezza

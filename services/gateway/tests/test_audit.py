@@ -24,6 +24,9 @@ def _wire(monkeypatch, tmp_path: Path, *, retention_days: int = 30) -> Path:
     monkeypatch.setattr(audit, "_write_failures", 0)
     monkeypatch.setattr(audit, "_last_error", "")
     monkeypatch.setattr(audit, "_next_prune_at", audit._PRUNE_SIZE)
+    # la potatura per età (una volta al giorno) qui è spenta: la provano i suoi test, che la
+    # riaccendono. Le altre prove restano quelle di prima.
+    monkeypatch.setattr(audit, "_prossima_potatura_per_eta", float("inf"))
     return log_path
 
 
@@ -122,6 +125,39 @@ def test_prune_toglie_le_voci_scadute(monkeypatch, tmp_path) -> None:
     audit._prune(log, retention_days=30)
     kept = [json.loads(ln)["event"] for ln in log.read_text().splitlines() if ln.strip()]
     assert kept == ["nuovo"]  # lo scaduto è potato, il vivo resta
+
+
+def test_un_registro_piccolo_non_tiene_righe_oltre_la_retention(monkeypatch, tmp_path) -> None:
+    """La promessa è sul TEMPO. Fino alla 0.98.45 la manteneva solo la potatura per dimensione
+    (sopra i 5 MB): un registro piccolo teneva righe di qualunque età, e la prova qui sopra,
+    che chiama `_prune` a mano, non poteva accorgersene. Qui non la chiama nessuno: arriva un
+    evento e basta."""
+    log = _wire(monkeypatch, tmp_path, retention_days=30)
+    monkeypatch.setattr(audit, "_prossima_potatura_per_eta", 0.0)
+    log.write_text(json.dumps({"event": "vecchio", "ts": "2000-01-01T00:00:00+00:00"}) + "\n",
+                   encoding="utf-8")
+    audit.audit({"event": "oggi"})
+    assert [json.loads(r)["event"] for r in log.read_text().splitlines()] == ["oggi"]
+
+
+def test_la_potatura_per_eta_si_fa_una_volta_al_giorno_non_a_ogni_evento(monkeypatch, tmp_path) -> None:
+    log = _wire(monkeypatch, tmp_path, retention_days=30)
+    monkeypatch.setattr(audit, "_prossima_potatura_per_eta", 0.0)
+    orologio = [1_000_000.0]
+    monkeypatch.setattr(audit.time, "time", lambda: orologio[0])
+    potature = []
+    vera = audit._prune
+    monkeypatch.setattr(audit, "_prune", lambda p, g: (potature.append(orologio[0]), vera(p, g)))
+    for _ in range(50):
+        audit.audit({"event": "e"})
+    assert len(potature) == 1                       # il primo evento dopo l'avvio, poi basta
+    orologio[0] += audit._ETA_OGNI_S - 1
+    audit.audit({"event": "e"})
+    assert len(potature) == 1
+    orologio[0] += 2
+    audit.audit({"event": "e"})
+    assert len(potature) == 2                       # passato un giorno
+    assert len(log.read_text().splitlines()) == 52
 
 
 # ── redazione: l'audit accetta solo ciò che SA (d96526b5) ────────────────────
