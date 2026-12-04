@@ -191,8 +191,10 @@ VALID_SEVERITY = {"critical", "high", "medium", "low"}
 # leggevano dai riservati, e molti uuid si calcolano da fuori.
 # + 1 (H109 low, 04/12/2026) = 109: dalla ricognizione del login; un connettore revocato
 # funzionava ancora fino alla scadenza del gettone d'accesso.
-EXPECTED_TOTAL = 109
-EXPECTED_BY_SEVERITY = {"critical": 2, "high": 16, "medium": 59, "low": 32}
+# + 1 (H110 low, 04/12/2026) = 110: dalla stessa ricognizione; le sessioni del pannello
+# sopravvivevano al cambio di password.
+EXPECTED_TOTAL = 110
+EXPECTED_BY_SEVERITY = {"critical": 2, "high": 16, "medium": 59, "low": 33}
 
 RED, GRN, YEL, DIM, OFF = "\033[31m", "\033[32m", "\033[33m", "\033[2m", "\033[0m"
 if not sys.stdout.isatty():

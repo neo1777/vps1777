@@ -126,6 +126,15 @@ class RevocationList:
         except (TypeError, ValueError):
             return self.non_prima_di > 0
 
+    def chiudi_tutte(self, now: float | None = None) -> bool:
+        """Da adesso valgono solo le sessioni aperte DOPO: alza la soglia e la salva. È la chiusura
+        che non torna indietro (04/12/2026): la usa il pannello quando vede che la password è
+        cambiata, così le sessioni di prima restano chiuse anche se poi l'hash di prima viene
+        rimesso (un rollback, un ripristino). Il secondo intero, non la frazione: `iat` di un
+        gettone è un intero, e chi entra nello stesso secondo non deve trovarsi già fuori."""
+        self.non_prima_di = max(self.non_prima_di, float(int(time.time() if now is None else now)))
+        return self.save()
+
     def _sync(self, now: float | None = None) -> None:
         """Ricarica solo se il file è cambiato sotto di noi (stat, non read)."""
         if self._stat_mtime() != self._mtime:

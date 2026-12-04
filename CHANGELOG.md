@@ -11,6 +11,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   che il connettore per cui il gettone è stato emesso esista ancora (`client_revoked`).
   Se all'avvio l'elenco dei connettori non si riesce a leggere, nessun gettone viene accettato:
   tutti i connettori chiedono di essere riautorizzati (prima continuavano fino alla scadenza).
+- Pannello: **cambiare la password chiude le sessioni già aperte**. Prima chi era dentro (anche
+  con un cookie rubato, che è il motivo per cui la si cambia) restava dentro fino a 8 ore; le
+  chiudeva solo la rotazione della chiave di firma, che stacca anche tutti i connettori. Ora ogni
+  sessione porta un'impronta della password con cui è nata e vale finché quella è in uso; e al
+  cambio il gateway chiude le sessioni di prima in modo che non tornino valide nemmeno se l'hash
+  di prima viene rimesso (un rollback, un ripristino). Non chiude i connettori, che si revocano
+  da `/admin/connettori`, né la Mini App, che entra con Telegram: lo script di rotazione ora lo
+  dice. **Dopo questo aggiornamento il pannello chiede una volta di rientrare.**
 
 ### Cambiato
 - Gateway, pagina di consenso: non mostra più «ambiti richiesti: mcp:read, mcp:write», due

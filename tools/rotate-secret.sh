@@ -181,6 +181,9 @@ print(bcrypt.hashpw(os.environ["ADMIN_PWD_RAW"].encode(), bcrypt.gensalt(12)).de
     [ ! -f "$SCRIPT_DIR/permessi-servizi.sh" ] || bash "$SCRIPT_DIR/permessi-servizi.sh" "$REPO_ROOT" || die "permessi dei segreti per i servizi non messi (vedi sopra)"
     docker compose restart gateway
     ok "Fatto. Login admin con la nuova password."
+    log "Le sessioni del pannello aperte con la password di prima sono chiuse."
+    warn "I connettori NON dipendono dalla password: se ne sospetti uno, revocalo da /admin/connettori."
+    warn "Nemmeno la Mini App: entra con Telegram."
     ;;
   telegram_bot_token)
     FILE=secrets/telegram_bot_token.txt
