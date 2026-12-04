@@ -118,3 +118,30 @@ def test_l_impronta_non_e_l_hash_e_cambia_con_la_chiave_di_firma(pannello):
     assert HASH_A not in prima and len(prima) == 32
     pannello.effective_signing_secret = "t" * 48
     assert admin._impronta_password() != prima
+
+
+def test_se_la_chiusura_non_si_salva_la_password_non_e_segnata_come_vista(pannello, tmp_path, monkeypatch):
+    """La soglia alzata solo in memoria muore al riavvio. Se intanto la password fosse segnata
+    come «già vista», il riavvio dopo non richiuderebbe più, e l'hash rimesso riaprirebbe la
+    sessione di prima. Finché il salvataggio fallisce si riprova a ogni avvio, e l'audit lo dice."""
+    from app import admin_core
+    eventi: list[dict] = []
+    monkeypatch.setattr(admin, "audit", eventi.append)
+    admin._revocations()                                        # primo avvio: ricorda HASH_A
+    visto = tmp_path / "admin_password_vista.json"
+    prima = visto.read_text()
+    pannello.effective_pwd_hash = HASH_B
+    monkeypatch.setattr(admin_core.RevocationList, "save", lambda self: False)      # disco pieno
+    _riavvia(monkeypatch)
+    admin._revocations()
+    assert visto.read_text() == prima, "password segnata come vista senza aver salvato la chiusura"
+    assert [e["persisted"] for e in eventi if e["event"] == "admin_sessions_closed"] == [False]
+    monkeypatch.undo()                                          # il disco torna scrivibile
+    for modulo in (admin, jwt_helpers):
+        monkeypatch.setattr(modulo, "get_settings", lambda: pannello)
+    monkeypatch.setattr(admin, "audit", eventi.append)
+    _riavvia(monkeypatch)
+    admin._revocations()                                        # riprova, e stavolta salva
+    assert visto.read_text() != prima
+    assert [e["persisted"] for e in eventi if e["event"] == "admin_sessions_closed"] == [False, True]
+    assert admin._revocations().non_prima_di > 0

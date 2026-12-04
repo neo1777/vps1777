@@ -100,6 +100,12 @@ def _chiudi_se_la_password_e_cambiata(revoche: admin_core.RevocationList, visto:
     if prima:
         salvata = revoche.chiudi_tutte()
         audit({"event": "admin_sessions_closed", "reason": "password_changed", "persisted": salvata})
+        if not salvata:
+            # La soglia vale in memoria ma non è sul disco: al prossimo riavvio non ci sarebbe.
+            # NON si segna la password come vista, così il prossimo avvio riprova a chiudere
+            # (rilievo di chi ha riletto: scrivendola comunque, il caso dell'hash rimesso si
+            # riapriva in silenzio).
+            return
     _scrivi_json(visto, {"impronta": adesso}, modo=0o600)
 
 
