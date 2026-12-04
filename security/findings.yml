@@ -5298,3 +5298,51 @@ findings:
         exit: 0
         quando: "2026-12-04"
 
+  - id: H110
+    severity: low
+    title: "Le sessioni del pannello sopravvivevano al cambio di password"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-04"
+      come: lettura
+      nota: >
+        Dalla ricognizione del login del 04/12/2026. `low`: serve già un cookie di sessione
+        valido, e dura al massimo 8 ore; ma è il caso per cui la password si cambia (si sospetta
+        che qualcuno sia entrato), e lì il cambio non aveva effetto su chi era già dentro.
+    since: unreleased
+    why: >
+      Il cookie del pannello è un gettone firmato che dura 8 ore, revocabile uno per uno (logout)
+      o tutti insieme solo ruotando la chiave di firma, che stacca anche tutti i connettori.
+      Niente lo legava alla password: `tools/rotate-secret.sh admin_password` scriveva l'hash
+      nuovo e riavviava il gateway, e le sessioni aperte con la password di prima restavano
+      valide fino alla scadenza.
+    evidence:
+      - file: services/gateway/app/admin.py
+        contains:
+          - "def _impronta_password() -> str:"
+          - 'if not hmac.compare_digest(str(claims.get("pw") or ""), _impronta_password()):'
+          - "def _chiudi_se_la_password_e_cambiata("
+      - file: services/gateway/app/admin_core.py
+        contains:
+          - "def chiudi_tutte(self, now: float | None = None) -> bool:"
+      - file: services/gateway/tests_runtime/test_password_chiude_le_sessioni.py
+        contains:
+          - "def test_cambiata_la_password_la_sessione_di_prima_cade("
+          - "def test_rimesso_l_hash_di_prima_la_sessione_di_prima_NON_torna("
+    fix: >
+      Due legami. Ogni sessione porta un'impronta della password con cui è nata (un HMAC con la
+      chiave di firma, troncato: non l'hash) e vale finché quella è in uso, comunque la password
+      venga cambiata. E all'avvio il gateway confronta la password con l'ultima vista: se è
+      cambiata alza la soglia delle revoche, così le sessioni di prima restano chiuse anche se
+      l'hash di prima viene rimesso (un rollback, un ripristino). Non chiude i connettori né la
+      Mini App, che non dipendono dalla password: lo script di rotazione lo dice. Limite: un
+      ripristino che riporta indietro insieme dati e segreti riporta anche la password di prima,
+      e con lei chi la conosceva.
+    prova:
+      - comando: "cd services/gateway && uv run --locked --python 3.12 --with pytest==9.2.0 pytest -q tests_runtime/test_password_chiude_le_sessioni.py"
+        dove: "PC"
+        output: "7 passed; sul pannello di prima 4 rosse su 5; tolta la sola soglia, rossa la prova dell'hash rimesso"
+        exit: 0
+        quando: "2026-12-04"
+
