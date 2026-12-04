@@ -5,7 +5,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Sicurezza
-<<<<<<< HEAD
+- Gateway: la **revoca di un connettore vale subito**. Dal pannello la revoca fermava i rinnovi,
+  ma il gettone d'accesso già emesso restava buono fino alla scadenza (15 minuti): il pannello
+  diceva «revocato» di un connettore che lavorava ancora. Ora il proxy controlla a ogni chiamata
+  che il connettore per cui il gettone è stato emesso esista ancora (`client_revoked`).
+  Se all'avvio l'elenco dei connettori non si riesce a leggere, nessun gettone viene accettato:
+  tutti i connettori chiedono di essere riautorizzati (prima continuavano fino alla scadenza).
 - Pannello: **cambiare la password chiude le sessioni già aperte**. Prima chi era dentro (anche
   con un cookie rubato, che è il motivo per cui la si cambia) restava dentro fino a 8 ore; le
   chiudeva solo la rotazione della chiave di firma, che stacca anche tutti i connettori. Ora ogni
@@ -14,14 +19,6 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   di prima viene rimesso (un rollback, un ripristino). Non chiude i connettori, che si revocano
   da `/admin/connettori`, né la Mini App, che entra con Telegram: lo script di rotazione ora lo
   dice. **Dopo questo aggiornamento il pannello chiede una volta di rientrare.**
-=======
-- Gateway: la **revoca di un connettore vale subito**. Dal pannello la revoca fermava i rinnovi,
-  ma il gettone d'accesso già emesso restava buono fino alla scadenza (15 minuti): il pannello
-  diceva «revocato» di un connettore che lavorava ancora. Ora il proxy controlla a ogni chiamata
-  che il connettore per cui il gettone è stato emesso esista ancora (`client_revoked`).
-  Se all'avvio l'elenco dei connettori non si riesce a leggere, nessun gettone viene accettato:
-  tutti i connettori chiedono di essere riautorizzati (prima continuavano fino alla scadenza).
->>>>>>> origin/main
 
 ### Aggiunto
 - Documenti: `docs/BACKUP-RESTORE.md` dichiara gli **obiettivi di ripristino** (scelta di chi
