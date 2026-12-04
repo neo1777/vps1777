@@ -5,6 +5,18 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Sicurezza
+- Gateway: **un connettore può essere di sola lettura**. Sulla pagina di consenso, insieme al
+  servizio, si sceglie che cosa il connettore può fare: solo leggere, leggere e scrivere e, per i
+  notebook, un livello in mezzo, leggere e fare domande (una domanda resta nella cronologia del
+  notebook e consuma quota). Niente è già segnato: finché non si sceglie una riga non si
+  autorizza. Il permesso sta nella scheda del connettore e non cambia. Per un connettore
+  limitato il proxy lascia passare solo l'endpoint MCP, solo i metodi del protocollo che conosce
+  e solo gli strumenti di un elenco chiuso; il resto riceve un errore dello strumento. Al
+  servizio arriva il corpo letto e riscritto dal gateway, non i byte ricevuti.
+  **I connettori già collegati** restano com'erano, cioè in lettura e scrittura: è scritto nella
+  loro scheda al primo avvio, e `/admin/connettori` lo mostra. Per averne uno di sola lettura se
+  ne collega uno nuovo. Limiti dichiarati in SECURITY: l'elenco degli strumenti che il client
+  vede non è filtrato, e il gateway guarda il nome dello strumento, non i suoi argomenti.
 - Gateway: una **risposta già aperta si ferma quando il connettore viene revocato**. Il permesso
   si guardava solo all'ingresso della richiesta: una risposta in streaming aperta prima della
   revoca continuava a passare finché l'upstream mandava dati. Ora il proxy riguarda il

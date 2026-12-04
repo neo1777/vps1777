@@ -109,11 +109,30 @@ Threat model dichiarato:
   revoca: da quel momento si rifiutano sia il rinnovo sia i gettoni d'accesso già emessi (`H109`; fino alla 0.98.41 questi restavano buoni fino a 15 minuti), e una risposta in streaming già aperta si chiude al primo dato che passa (fino alla 0.98.44 continuava). Si ferma ciò che torna al client: un'operazione che il servizio ha già cominciato (una scrittura, un caricamento) va avanti. La scadenza del gettone invece non interrompe una risposta già aperta, e un flusso aperto non ha una durata massima
 - JWT con `typ` separati: access_token (15min), refresh_token (30gg), admin (8h), miniapp (1h)
 - I permessi `mcp:read` e `mcp:write` sono **annunciati** nella discovery (alcuni client li vogliono
-  vedere) ma **non applicati**: non sono scritti nel gettone e nessuno li controlla. Un «Autorizza»
-  concede **un servizio solo**, in lettura e in scrittura insieme, e la pagina di consenso lo dice
-  così. La distinzione fra lettura e scrittura è in progetto
+  vedere) ma non sono ciò che decide: non sono scritti nel gettone, e ciò che un client chiede
+  nello `scope` non concede niente. Decide la scelta del proprietario sulla pagina di consenso
+- **Leggere, chiedere, scrivere** (dalla 0.98.45). Accanto al servizio, la scheda di ogni
+  connettore porta un permesso, scelto sulla pagina di consenso (dove niente è già segnato) e non
+  più modificabile: `lettura`, `domande` (solo per i notebook: una domanda resta nella cronologia
+  del notebook e consuma quota, quindi non è lettura) o `scrittura`. Per un connettore limitato
+  il proxy applica tre elenchi **chiusi**: raggiunge solo l'endpoint MCP del servizio (nessun
+  altro percorso, solo POST, GET e DELETE); manda solo i metodi del protocollo che il gateway
+  conosce e che non cambiano niente; chiama solo gli strumenti scritti, identici, nell'elenco di
+  chi legge o chiede (`services/gateway/app/permessi.py`). Uno strumento o un metodo nuovo è
+  scrittura finché qualcuno non lo mette in elenco, e una prova tiene gli elenchi mai più larghi
+  di ciò che i due servizi dichiarano (`readOnlyHint`). All'upstream arriva il corpo **letto e
+  riscritto dal gateway**, non i byte ricevuti, e un corpo con una chiave doppia o che non si
+  dichiara JSON è rifiutato: gateway e servizio non possono leggere due cose diverse. Il rifiuto
+  è un errore JSON-RPC, non un invito a riautorizzare. Che cosa **non** fa: `tools/list` non è
+  filtrato (un connettore limitato vede anche gli strumenti che non può chiamare); il gateway
+  guarda il nome dello strumento, non i suoi argomenti; non lega la sessione MCP al connettore
+  (la risposta di un client a una richiesta del server passa senza essere giudicata); e contro
+  un connettore di sola lettura che tiene occupato il servizio con letture lunghe l'unica difesa
+  è il tetto di richieste contemporanee per servizio; un servizio aggiunto da chi installa,
+  di cui il gateway non ha elenchi, si concede solo per intero; i connettori collegati prima
+  della 0.98.45 hanno `scrittura`, che è ciò che la pagina aveva concesso
 - **Un connettore, un servizio** (dalla 0.98.44). Sulla pagina di consenso il proprietario sceglie
-  per quale servizio vale il permesso (l'archivio o i notebook); il servizio si scrive nella scheda
+  per quale servizio vale il permesso (l'archivio o i notebook) e con quale livello; il servizio si scrive nella scheda
   del client quando il codice viene scambiato, non cambia più, e il proxy lo ricontrolla a ogni
   chiamata: sugli altri servizi il connettore riceve un 404. Un client senza servizio nella scheda
   non passa. `/admin/connettori` mostra il servizio di ognuno e come l'ha avuto. I connettori

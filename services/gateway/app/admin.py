@@ -1695,15 +1695,21 @@ async def connettori_view(request: Request) -> Response:
         dove = html.escape(c["dove"])
         if c["tipo"] in ("sconosciuta", "app"):
             dove += ' <span class="muted">(non nota)</span>'
-        if c["servizio"] and c["servizio_esiste"]:
+        if c["servizio"] and c["servizio_esiste"] and c["permesso"]:
             come = {"consenso": "scelto al consenso",
                     "storia": "dalle chiamate fatte prima che il legame esistesse"}.get(c["legato_come"], "")
-            servizio = (f'{html.escape(c["servizio"])}<br><span class="muted">{come}'
+            che = {"lettura": "solo lettura", "domande": "lettura e domande",
+                   "scrittura": "lettura e scrittura"}.get(c["permesso"], "")
+            servizio = (f'{html.escape(c["servizio"])}: {che}<br><span class="muted">{come}'
                         f'{", " if come else ""}{_quando(c["legato_il"])}</span>')
-        elif c["servizio"]:
+        elif c["servizio"] and not c["servizio_esiste"]:
             servizio = (f'<span class="dot err"></span>{html.escape(c["servizio"])}<br>'
                         '<span class="muted">un servizio che non esiste più: revoca e '
                         'ricollega</span>')
+        elif c["servizio"]:
+            servizio = (f'<span class="dot err"></span>{html.escape(c["servizio"])}<br>'
+                        '<span class="muted">senza un permesso: non può chiamare niente, va '
+                        'ricollegato</span>')
         elif c["pendente"]:
             servizio = '<span class="muted">—</span>'
         else:
@@ -1732,7 +1738,8 @@ async def connettori_view(request: Request) -> Response:
   <div class="kicker">chi può usare questo gateway</div>
   <p class="muted">Ogni connettore aggiunto su claude.ai registra un client qui. Il nome lo
   dichiara l'app; la destinazione è dove arriva il permesso. Ogni connettore vale per un
-  servizio solo, quello scelto al consenso: sugli altri è rifiutato. Revocare toglie il client:
+  servizio solo e con un permesso solo (leggere, leggere e fare domande, o anche scrivere),
+  quelli scelti al consenso: il resto gli è rifiutato. Revocare toglie il client:
   da quel momento né il rinnovo né i token già emessi vengono accettati. Per riusare un
   connettore revocato lo si ricollega da claude.ai.
   A ogni autorizzazione nuova arriva un avviso su Telegram.</p>

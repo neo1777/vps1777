@@ -41,6 +41,8 @@ def banco(monkeypatch):
     monkeypatch.setattr(proxy, "client_registrato", lambda cid: cid == "client-di-prova")
     # e se vale per questo servizio (la funzione vera: test_un_connettore_un_servizio.py)
     monkeypatch.setattr(proxy, "servizio_concesso", lambda cid, servizio: True)
+    # e con quale permesso: qui tutto (i limiti: test_permesso_del_connettore.py)
+    monkeypatch.setattr(proxy, "permesso_del_client", lambda cid: "scrittura")
     visti: list[httpx.Request] = []
     vero = httpx.AsyncClient
 

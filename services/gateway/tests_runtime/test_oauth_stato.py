@@ -84,7 +84,7 @@ def banco_token(stato, monkeypatch):
         oauth_refresh_token_lifetime=3600)
     monkeypatch.setattr(oauth, "get_settings", lambda: impostazioni)
     monkeypatch.setattr(jwt_helpers, "get_settings", lambda: impostazioni)
-    monkeypatch.setattr(oauth, "_clients", {"cid": {"client_name": "prova", "servizio": "archive"}})
+    monkeypatch.setattr(oauth, "_clients", {"cid": {"client_name": "prova", "servizio": "archive", "permesso": "scrittura"}})
     monkeypatch.setattr(oauth, "_revoked_refresh", set())
     monkeypatch.setattr(oauth, "_famiglie_revocate", set())
     avvisi: list = []
