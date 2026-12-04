@@ -48,6 +48,15 @@ If you answer "no" to "Procedo ora?", `setup.sh` also skips step 5 below (`vps17
 CLI, systemd units, hardening): starting the stack by hand does not bring them back.
 To get them, re-run `./setup.sh` and answer "yes": the steps already done are skipped.
 
+> **With `setup.sh` the backup has to be armed by hand.** The `backup` feature is on by default,
+> but the backup encrypts with an age public key that `setup.sh` does not create (the private one
+> must never be on the VPS): without an `age1…` line in `tools/age-recipients.txt` the nightly
+> backup fails, and **`vps1777 update` stops at the backup step** ("backup fallito — stack
+> intatto, update annullato"). `setup.sh` warns about it ("Backup DICHIARATO ma NON ARMATO"). It
+> takes two commands, and the key is generated on your PC: see
+> [BACKUP-RESTORE](BACKUP-RESTORE.md). The installers (`deploy.sh` and the graphical one) do it
+> for you.
+
 ## What `setup.sh` does
 
 1. Checks Docker + Compose v2 + python3

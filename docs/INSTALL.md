@@ -46,6 +46,14 @@ Rispondendo «no» a «Procedo ora?», `setup.sh` salta anche il passo 5 qui sot
 `vps1777`, unit systemd, hardening): avviare lo stack a mano non li recupera. Per
 averli, rilancia `./setup.sh` e rispondi «sì»: gli step già fatti vengono saltati.
 
+> **Con `setup.sh` il backup va armato a mano.** La feature `backup` è accesa di default, ma il
+> backup cifra con una chiave pubblica age che `setup.sh` non crea (la privata non deve mai stare
+> sulla VPS): senza una riga `age1…` in `tools/age-recipients.txt` il backup notturno fallisce, e
+> **`vps1777 update` si ferma al passo del backup** («backup fallito — stack intatto, update
+> annullato»). `setup.sh` lo avvisa («Backup DICHIARATO ma NON ARMATO»). Si arma in due comandi,
+> la chiave si genera sul tuo PC: vedi [BACKUP-RESTORE](BACKUP-RESTORE.md). Gli installatori
+> (`deploy.sh` e quello grafico) lo fanno da sé.
+
 ## Cosa fa `setup.sh`
 
 1. Verifica Docker + Compose v2 + python3
