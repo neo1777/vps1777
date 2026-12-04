@@ -49,7 +49,7 @@ def gw(tmp_path, monkeypatch):
     monkeypatch.setattr(oauth, "_codes", {})
     monkeypatch.setattr(oauth, "_clients", {
         "di-archivio": {"redirect_uris": [CB], "client_name": "a", "servizio": "archive",
-                        "legato_come": "consenso", "legato_il": 1},
+                        "permesso": "scrittura", "legato_come": "consenso", "legato_il": 1},
         "nuovo": {"redirect_uris": [CB], "client_name": "n"},
     })
     return SimpleNamespace(eventi=eventi, dir=tmp_path, impostazioni=impostazioni)
@@ -112,6 +112,7 @@ def _codice(nome: str, client_id: str, servizio: str | None) -> dict:
            "code_challenge": CHALLENGE, "expires_at": int(time.time()) + 60}
     if servizio is not None:
         ctx["servizio"] = servizio
+        ctx["permesso"] = "scrittura"
     oauth._codes[nome] = ctx
     return {"grant_type": "authorization_code", "code": nome, "client_id": client_id,
             "redirect_uri": CB, "code_verifier": VERIFIER}
@@ -179,14 +180,20 @@ def _post(monkeypatch, **campi):
     return asyncio.run(oauth.authorize(richiesta))
 
 
-def test_la_pagina_offre_un_opzione_per_servizio_e_segna_quella_nominata_senza_il_segreto(gw):
+def test_la_pagina_offre_una_riga_per_concessione_e_non_ne_segna_nessuna(gw):
+    """Niente di già segnato (scelta del proprietario, 04/12/2026): né il permesso più largo né
+    il più stretto devono passare per distrazione. Ciò che il client nomina si dice a parole."""
     proposto = oauth._servizio_proposto({"resource": f"{BASE}/{SEGRETO}/nb1777/mcp"})
     assert proposto == "nb1777"
     testo = oauth._consent_page(PROPRIETARIO, {**_params(), "client_name": "n"},
                                 proposto=proposto).body.decode("utf-8")
-    assert testo.count('type="radio" name="servizio"') == 2
-    assert 'value="nb1777" required checked' in testo and 'value="archive" required>' in testo
-    assert "le tue conversazioni archiviate" in testo and "i tuoi notebook di NotebookLM" in testo
+    valori = [riga.split('value="')[1].split('"')[0]
+              for riga in testo.split('type="radio" name="concessione"')[1:]]
+    assert valori == ["archive:lettura", "archive:scrittura",
+                      "nb1777:lettura", "nb1777:domande", "nb1777:scrittura"]
+    assert testo.count(" required>") == 5 and "checked" not in testo
+    assert "nomina il servizio «nb1777»" in testo
+    assert "le tue conversazioni archiviate" in testo and "consumano la tua quota" in testo
     assert SEGRETO not in testo
 
 
@@ -200,18 +207,21 @@ def test_un_resource_che_non_nomina_un_servizio_vero_non_propone_niente(gw, reso
 def test_un_connettore_gia_legato_non_offre_scelta(gw):
     testo = oauth._consent_page(PROPRIETARIO, {**_params("di-archivio"), "client_name": "a"},
                                 proposto="nb1777").body.decode("utf-8")
-    assert 'type="radio"' not in testo and 'name="servizio" value="archive"' in testo
+    assert 'type="radio"' not in testo and 'name="concessione" value="archive:scrittura"' in testo
 
 
 def test_autorizza_con_un_servizio_vero_mette_il_servizio_nel_codice(gw, monkeypatch):
-    risposta = _post(monkeypatch, servizio="nb1777")
+    risposta = _post(monkeypatch, concessione="nb1777:scrittura")
     assert risposta.status_code == 302
     (ctx,) = oauth._codes.values()
     assert ctx["servizio"] == "nb1777" and "servizio" not in oauth._clients["nuovo"]
 
 
-@pytest.mark.parametrize("campi", [{}, {"servizio": ""}, {"servizio": "inventato"},
-                                   {"servizio": "nb1777", "client_id": "di-archivio"}])
+@pytest.mark.parametrize("campi", [
+    {}, {"concessione": ""}, {"concessione": "inventato:scrittura"}, {"concessione": "archive"},
+    {"concessione": "archive:domande"}, {"concessione": "nb1777:"}, {"servizio": "archive"},
+    {"concessione": "nb1777:scrittura", "client_id": "di-archivio"},
+    {"concessione": "archive:lettura", "client_id": "di-archivio"}])
 def test_autorizza_senza_un_servizio_vero_o_verso_un_altro_non_emette_il_codice(gw, monkeypatch, campi):
     risposta = _post(monkeypatch, **campi)
     assert risposta.status_code == 200 and oauth._codes == {}
@@ -318,13 +328,14 @@ def test_da_ricollegare_al_legame_passando_solo_dal_consenso(gw, rinnovi, monkey
     rimanda all'autorizzazione, il proprietario sceglie il servizio, lo scambio lo lega."""
     assert _chiama("nuovo", "nb1777")[0].status_code == 404
     assert _rinnovo("nuovo").status_code == 400
-    risposta = _post(monkeypatch, servizio="nb1777")
+    risposta = _post(monkeypatch, concessione="nb1777:domande")
     assert risposta.status_code == 302 and "servizio" not in oauth._clients["nuovo"]
     codice = risposta.headers["location"].split("code=")[1].split("&")[0]
     scambio = oauth._grant_code({"grant_type": "authorization_code", "code": codice,
                                  "client_id": "nuovo", "redirect_uri": CB, "code_verifier": VERIFIER})
     assert scambio.status_code == 200
-    assert (oauth._clients["nuovo"]["servizio"], oauth._clients["nuovo"]["legato_come"]) == ("nb1777", "consenso")
+    assert (oauth._clients["nuovo"]["servizio"], oauth._clients["nuovo"]["permesso"],
+            oauth._clients["nuovo"]["legato_come"]) == ("nb1777", "domande", "consenso")
     gettoni = json.loads(scambio.body)
     richiesta = SimpleNamespace(headers={"authorization": f"Bearer {gettoni['access_token']}"})
     assert proxy._ammetti(richiesta, proxy.get_settings(), SEGRETO, "nb1777", "mcp")[0] is None
@@ -368,7 +379,8 @@ def test_senza_audit_un_installazione_nuova_segna_il_passaggio_come_fatto(gw):
 
 
 def test_il_pannello_riceve_servizio_e_modo_di_ogni_connettore(gw):
-    oauth._clients["orfano"] = {"redirect_uris": [CB], "servizio": "tolto", "legato_come": "storia"}
+    oauth._clients["orfano"] = {"redirect_uris": [CB], "servizio": "tolto", "permesso": "scrittura",
+                                "legato_come": "storia"}
     per_id = {c["client_id"]: c for c in oauth.elenco_connettori()}
     assert (per_id["di-archivio"]["servizio"], per_id["di-archivio"]["legato_come"],
             per_id["di-archivio"]["servizio_esiste"]) == ("archive", "consenso", True)

@@ -176,6 +176,7 @@ def _reset(monkeypatch):
         "client_name": "Claude",
         "registered_at": 0,
         "servizio": "archive",      # dalla tappa 1 del login: senza, il rinnovo si rifiuta
+        "permesso": "scrittura",    # dalla tappa 2: idem
     }
     oauth._codes.clear()
     # la registrazione ora RIFIUTA (503) se il client non finisce su disco: qui il disco non c'è
@@ -196,7 +197,7 @@ def _valid_query(**over):
         "code_challenge_method": "S256",
         "response_type": "code",
         # dalla tappa 1 del login il POST del consenso dice per quale servizio (nel GET è in più)
-        "servizio": "archive",
+        "concessione": "archive:scrittura",
     }
     q.update(over)
     return q
@@ -426,6 +427,7 @@ def _seed_code(verifier="verif-secret"):
         "redirect_uri": "https://claude.ai/cb",
         "sub": "admin@example.com",
         "servizio": "archive",
+        "permesso": "scrittura",
         "code_challenge": oauth._b64url_sha256(verifier),
         "expires_at": int(time.time()) + 300,
     }

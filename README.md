@@ -205,8 +205,8 @@ default; to turn it off see [docs/OPS.md](docs/OPS.md) (Italian).
   not a tmpfs), **never** in env vars; the `GATEWAY_SECRET` is redacted from access logs
 - OAuth 2.1 with PKCE + refresh; JWTs with separate `typ` (no cross-token use); bcrypt
   rounds=12; the proxy also binds the token to the **owner** (its `sub` must be an allowed
-  email), and each connector is bound to one service, chosen on the consent page and
-  checked by the proxy on every call; the token itself carries no audience in the RFC 8707
+  email), and each connector is bound to one service and one permission level (read, read and
+  ask, or write), chosen on the consent page and enforced by the proxy on every call; the token itself carries no audience in the RFC 8707
   sense — see [SECURITY.md](SECURITY.md)
 - Mini App and bot are **owner-only fail-closed**: without `TELEGRAM_OWNER_ID` they deny
   everyone rather than open up

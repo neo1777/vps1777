@@ -25,7 +25,8 @@ from starlette.responses import JSONResponse, Response
 
 from .audit import audit
 from .jwt_helpers import JWTError, verify
-from .oauth import client_registrato, servizio_concesso
+from . import permessi
+from .oauth import client_registrato, permesso_del_client, servizio_concesso
 from .risposte import RispostaChiusa
 from .settings import get_settings
 
@@ -195,6 +196,15 @@ async def proxy(request: Request) -> Response:
     negato, upstream, claims = _ammetti(request, s, path_params.get("secret", ""), service, sub_path)
     if negato is not None:
         return negato
+    # Il connettore ha un permesso limitato (lettura, o lettura e domande)? Allora raggiunge solo
+    # l'endpoint MCP, e il corpo di ogni POST viene giudicato prima di inoltrarlo.
+    chi = str(claims.get("aud", "")) if claims else ""
+    livello = permesso_del_client(chi) if claims is not None else permessi.SCRITTURA
+    limitato = livello != permessi.SCRITTURA
+    if limitato and (sub_path.rstrip("/") != permessi.PERCORSO_MCP
+                     or request.method not in permessi.METODI_HTTP):
+        _audit_negato("proxy_permesso_negato", chi, service, "percorso")
+        return JSONResponse({"error": "not_found", "reason": "permesso_limitato"}, status_code=404)
 
     if not _prendi_posto(service, s):
         audit({"event": "proxy_upstream_busy", "service": service})
@@ -211,7 +221,45 @@ async def proxy(request: Request) -> Response:
     except BaseException:
         _lascia_posto(service)
         raise
-    return await _inoltra(request, service, upstream, sub_path, body, claims)
+    if limitato and request.method == "POST":
+        rifiuto, body = _giudica(request, body, service, livello, chi)
+        if rifiuto is not None:
+            _lascia_posto(service)
+            return rifiuto
+    return await _inoltra(request, service, upstream, sub_path, body, claims,
+                          riscritto=limitato and request.method == "POST")
+
+
+def _giudica(request: Request, body: bytes | None, service: str, livello: str,
+             chi: str) -> tuple[Response | None, bytes | None]:
+    """Il corpo di un POST di un connettore limitato: o un rifiuto, o il corpo DA INOLTRARE, che
+    è quello letto e riscritto qui e non i byte arrivati. Così l'upstream vede per costruzione
+    ciò su cui si è deciso: chiavi doppie, codifiche e scritture esotiche non possono far leggere
+    al gateway una cosa e al servizio un'altra.
+
+    Il rifiuto di un messaggio leggibile è una risposta JSON-RPC con HTTP 200 (o 202 se erano
+    solo notifiche): il client mostra l'errore dello strumento, e non riparte con
+    un'autorizzazione che finirebbe nello stesso punto."""
+    if not request.headers.get("content-type", "").lower().startswith("application/json"):
+        _audit_negato("proxy_permesso_negato", chi, service, "tipo_del_corpo")
+        return JSONResponse({"error": "bad_request", "reason": "content_type"}, status_code=400), None
+    try:
+        dato = permessi.leggi(body)
+    except permessi.NonLeggibile as exc:
+        _audit_negato("proxy_permesso_negato", chi, service, "corpo_non_leggibile")
+        return JSONResponse({"error": "bad_request", "reason": str(exc)}, status_code=400), None
+    ammessi = permessi.strumenti_ammessi(service, livello) or frozenset()
+    messaggi = dato if isinstance(dato, list) else [dato]
+    perche = {i: motivo for i, m in enumerate(messaggi)
+              if (motivo := permessi.negato(m, ammessi)) is not None}
+    if not perche:
+        return None, permessi.riscrivi(dato)
+    _audit_negato("proxy_permesso_negato", chi, service, sorted(set(perche.values()))[0],
+                  tool=next(iter(tool_chiamati(permessi.riscrivi(messaggi[min(perche)]))), ""))
+    risposta = permessi.risposta_di_rifiuto(dato, perche)
+    if risposta is None:
+        return Response(status_code=202), None
+    return JSONResponse(risposta, status_code=200), None
 
 
 def _ammetti(request: Request, s: Any, secret: str, service: str,
@@ -270,35 +318,39 @@ def _ammetti(request: Request, s: Any, secret: str, service: str,
     # deve capire perché un connettore non risponde, e nell'audit. Con OAuth spento non ci sono
     # claims e non c'è niente da controllare.
     if claims is not None and not servizio_concesso(str(claims.get("aud", "")), service):
-        _audit_servizio_negato(str(claims.get("aud", "")), service)
+        _audit_negato("proxy_servizio_negato", str(claims.get("aud", "")), service)
         return JSONResponse({"error": "not_found", "reason": "servizio_non_concesso"},
                             status_code=404), "", None
     return None, upstream, claims
 
 
 # Un connettore configurato male insiste: una riga d'audit per chiamata riempirebbe il registro.
-# Si scrive la prima, poi una ogni dieci minuti per coppia (client, servizio), con quante
-# chiamate uguali sono state rifiutate nel frattempo.
+# Si scrive la prima, poi una ogni dieci minuti per (evento, client, servizio, motivo, strumento),
+# con quante chiamate uguali sono state rifiutate nel frattempo.
 _NEGATI_OGNI_S = 600.0
 _NEGATI_MAX = 200
-_negati: dict[tuple[str, str], list[float]] = {}     # (client, servizio) → [ultima riga, taciute]
+_negati: dict[tuple[str, ...], list[float]] = {}     # chiave → [ultima riga, taciute]
 
 
-def _audit_servizio_negato(client_id: str, service: str) -> None:
+def _audit_negato(evento: str, client_id: str, service: str, reason: str = "",
+                  tool: str = "") -> None:
     ora = time.monotonic()
-    visto = _negati.get((client_id, service))
+    chiave = (evento, client_id, service, reason, tool)
+    visto = _negati.get(chiave)
     if visto is not None and ora - visto[0] < _NEGATI_OGNI_S:
         visto[1] += 1
         return
     if visto is None and len(_negati) >= _NEGATI_MAX:
-        _negati.clear()          # il client_id qui è già di un client registrato: non cresce a piacere
-    audit({"event": "proxy_servizio_negato", "service": service, "client_id": client_id,
-           "ripetuti": int(visto[1]) if visto else 0})
-    _negati[(client_id, service)] = [ora, 0]
+        # il client è già uno registrato, ma il nome dello strumento lo sceglie lui: il tetto
+        # tiene comunque la memoria ferma
+        _negati.clear()
+    audit({"event": evento, "service": service, "client_id": client_id,
+           "ripetuti": int(visto[1]) if visto else 0, "reason": reason, "tool": tool})
+    _negati[chiave] = [ora, 0]
 
 
 async def _inoltra(request: Request, service: str, upstream: str, sub_path: str,
-                   body: bytes | None, claims: dict | None) -> Response:
+                   body: bytes | None, claims: dict | None, riscritto: bool = False) -> Response:
     """Manda la richiesta all'upstream e ne restituisce la risposta in streaming. Chi chiama ha
     già preso il posto per `service`: qui lo si lascia in OGNI uscita."""
     target = f"http://{upstream}/{sub_path}".rstrip("/")
@@ -314,6 +366,9 @@ async def _inoltra(request: Request, service: str, upstream: str, sub_path: str,
     # autenticare in proprio, gli si emette un token SUO (audience del servizio),
     # non si inoltra quello del client.
     headers.pop("authorization", None)
+    if riscritto:
+        # il corpo è quello riscritto dal gateway: la lunghezza la ricalcola httpx
+        headers.pop("content-length", None)
 
     method = request.method
     tools = tool_chiamati(body)
@@ -362,8 +417,10 @@ async def _inoltra(request: Request, service: str, upstream: str, sub_path: str,
     # Una risposta in streaming può restare aperta a lungo: il permesso si riguarda a ogni pezzo
     # che passa, non solo all'ingresso. Con OAuth spento non c'è niente da riguardare.
     chi = str(claims.get("aud", "")) if claims else ""
+    livello = permesso_del_client(chi) if claims is not None else ""
     flusso = _Flusso(service, tools, t0, client, upstream_resp,
-                     vale=(lambda: client_registrato(chi) and servizio_concesso(chi, service))
+                     vale=(lambda: client_registrato(chi) and servizio_concesso(chi, service)
+                           and permesso_del_client(chi) == livello)
                      if claims is not None else None)
     return _RispostaChiusa(
         flusso.corpo(),

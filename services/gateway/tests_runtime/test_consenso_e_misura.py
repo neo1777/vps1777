@@ -46,7 +46,8 @@ def gateway(tmp_path, monkeypatch):
     eventi: list[dict] = []
     monkeypatch.setattr(oauth, "audit", eventi.append)
     monkeypatch.setattr(oauth, "_clients", {"c1": {"redirect_uris": ["https://claude.ai/cb"],
-                                                   "client_name": "prova", "servizio": "archive"}})
+                                                   "client_name": "prova", "servizio": "archive",
+                                                   "permesso": "scrittura"}})
     return eventi
 
 
@@ -120,7 +121,7 @@ def test_lo_scambio_del_codice_annota_la_misura_senza_il_segreto(gateway, monkey
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     monkeypatch.setattr(oauth, "_codes", {"codice-buono": {
         "client_id": "c1", "redirect_uri": "https://claude.ai/cb", "sub": PROPRIETARIO,
-        "servizio": "archive", "code_challenge": challenge, "expires_at": int(time.time()) + 60}})
+        "servizio": "archive", "permesso": "scrittura", "code_challenge": challenge, "expires_at": int(time.time()) + 60}})
     form = {"grant_type": "authorization_code", "code": "codice-buono", "client_id": "c1",
             "redirect_uri": "https://claude.ai/cb", "code_verifier": verifier,
             "resource": CONNETTORE, "scope": CONNETTORE}
@@ -148,7 +149,7 @@ def test_il_consenso_non_mostra_piu_permessi_che_non_esistono(gateway):
               "code_challenge_method": "S256", "state": "s", "response_type": "code",
               "client_name": "prova"}
     testo = oauth._consent_page(PROPRIETARIO, params).body.decode("utf-8")
-    assert "che cosa concedi" in testo and "in lettura e in scrittura" in testo
+    assert "che cosa concedi" in testo and "archive:scrittura" in testo
     assert "tutti i connettori" not in testo
     assert "mcp:read" not in testo and "ambiti richiesti" not in testo
 

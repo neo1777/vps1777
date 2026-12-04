@@ -235,6 +235,8 @@ _CHIAVI_NOTE = frozenset({
     # due parole, `consenso` o `storia`); `ripetuti`, quante chiamate verso un servizio non
     # concesso sono state rifiutate senza scrivere una riga ciascuna.
     "come", "ripetuti",
+    # tappa 2: il livello di un connettore sul suo servizio (lettura, domande, scrittura)
+    "permesso",
     # scritte dal modulo stesso, non dai chiamanti. `dropped`/`last_error` appartengono al
     # record di recovery, che oggi si scrive DIRETTO (`audit_write_recovered`) e non passa di qui: sono
     # dichiarate perché il giorno che passasse non si rompa in silenzio.

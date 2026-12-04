@@ -23,7 +23,7 @@ from urllib.parse import quote, urlsplit
 from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
-from . import notifiche
+from . import notifiche, permessi
 from .audit import audit
 from .jwt_helpers import JWTError, issue, verify
 from .ratelimit import RateLimiter
@@ -375,19 +375,12 @@ async def register(request: Request) -> Response:
 # `resource` la radice del gateway, cioè non dicono quale servizio vogliono. Per questo decide
 # il proprietario, e ciò che il client dichiara serve solo a proporre la scelta.
 #
-# I permessi di lettura e di scrittura NON esistono ancora: la riga lo dice com'è.
-# Che cosa APRE ogni servizio, per i due che il prodotto porta: la scelta la può proporre il
-# client, e un suggerimento sbagliato si nota solo se accanto al nome c'è scritto che cos'è.
-_CHE_COSA_APRE = {
-    "archive": "le tue conversazioni archiviate",
-    "nb1777": "i tuoi notebook di NotebookLM",
-}
-
-
-def _concedi(servizio: str) -> str:
-    apre = _CHE_COSA_APRE.get(servizio)
-    return (f"il servizio «{servizio}»{f' ({apre})' if apre else ''}, "
-            "in lettura e in scrittura")
+# LETTURA, DOMANDE, SCRITTURA (tappa 2, 04/12/2026). Accanto al servizio la scheda porta il
+# `permesso`, uno dei livelli di `permessi.py`: lo sceglie il proprietario sulla stessa pagina,
+# senza che niente sia già segnato, e il proxy lo fa rispettare con un elenco chiuso di strumenti
+# e di metodi. Come il servizio, una volta scritto non cambia.
+def _concedi(servizio: str, permesso: str) -> str:
+    return f"«{servizio}»: {permessi.dice(servizio, permesso)}"
 
 
 def _servizi() -> list[str]:
@@ -415,41 +408,58 @@ def servizio_del_client(client_id: str) -> str:
     return s if isinstance(s, str) else ""
 
 
-def _lega(client_id: str, servizio: str, come: str) -> str:
-    """Scrive nella scheda del client il servizio per cui vale. Una volta scritto non cambia:
-    per un altro servizio si collega un altro connettore. Controllo e scrittura stanno nello
-    stesso passo, senza attese in mezzo: di due scambi in volo per lo stesso client verso due
-    servizi il secondo trova `diverso`.
+def permesso_del_client(client_id: str) -> str:
+    """Il livello che il connettore ha sul suo servizio, o stringa vuota se non ne ha uno che
+    quel servizio conosce. Vuota vuol dire una cosa sola: non passa."""
+    c = _clients.get(client_id) or {}
+    liv = c.get("permesso")
+    return liv if isinstance(liv, str) and liv in permessi.livelli_di(servizio_del_client(client_id)) else ""
 
-    Torna `gia` (era già quello), `legato` (scritto e SALVATO), `diverso` (è legato a un altro:
-    non si tocca), `non_valido` (il nome non è di un servizio vero), `non_salvato` (il disco non
-    ha preso la scrittura: il legame NON resta, e chi chiama non emette gettoni), `assente` (il
-    client non c'è più)."""
+
+def _lega(client_id: str, servizio: str, permesso: str, come: str) -> str:
+    """Scrive nella scheda del client il servizio per cui vale e che cosa ci può fare. Una volta
+    scritti non cambiano: per un altro servizio, o per un altro permesso, si collega un altro
+    connettore. Controllo e scrittura stanno nello stesso passo, senza attese in mezzo: di due
+    scambi in volo per lo stesso client verso due concessioni diverse il secondo trova `diverso`.
+
+    Torna `gia` (era già così), `legato` (scritto e SALVATO), `diverso` (è legato ad altro: non
+    si tocca), `non_valido` (il servizio non c'è, o non ha quel livello), `non_salvato` (il disco
+    non ha preso la scrittura: il legame NON resta, e chi chiama non emette gettoni), `assente`
+    (il client non c'è più).
+
+    Un solo caso in cui si completa una scheda già legata: ha il servizio ma non un permesso
+    valido (un connettore autorizzato tornando alla 0.98.44 dopo il passaggio). Il servizio
+    resta quello, il permesso si scrive adesso."""
     c = _clients.get(client_id)
     if c is None:
         return "assente"
-    ora = servizio_del_client(client_id)
-    if ora:
-        return "gia" if ora == servizio else "diverso"
-    if servizio not in _servizi():
+    if servizio not in _servizi() or permesso not in permessi.livelli_di(servizio):
         return "non_valido"
-    c["servizio"] = servizio
-    c["legato_il"] = int(time.time())
-    c["legato_come"] = come
+    ora, liv = servizio_del_client(client_id), permesso_del_client(client_id)
+    if ora and liv:
+        return "gia" if (ora, liv) == (servizio, permesso) else "diverso"
+    if ora and ora != servizio:
+        return "diverso"
+    prima = {k: c.get(k) for k in ("servizio", "permesso", "legato_il", "legato_come")}
+    c.update(servizio=servizio, permesso=permesso, legato_il=int(time.time()), legato_come=come)
     if not _save_clients():
-        for k in ("servizio", "legato_il", "legato_come"):
-            c.pop(k, None)
+        for k, v in prima.items():
+            if v is None:
+                c.pop(k, None)
+            else:
+                c[k] = v
         return "non_salvato"
     audit({"event": "oauth_client_legato", "client_id": client_id, "service": servizio,
-           "come": come})
+           "permesso": permesso, "come": come})
     return "legato"
 
 
 def servizio_concesso(client_id: str, servizio: str) -> bool:
     """Questo connettore può chiamare questo servizio? Lo chiede il proxy a ogni chiamata, col
-    nome con cui ha appena instradato. Senza un servizio nella scheda la risposta è no."""
+    nome con cui ha appena instradato. Senza un servizio nella scheda la risposta è no, e senza
+    un permesso valido per quel servizio pure: che cosa può fare lo dice `permesso_del_client`."""
     legato = servizio_del_client(client_id)
-    return bool(legato) and legato == servizio
+    return bool(legato) and legato == servizio and bool(permesso_del_client(client_id))
 
 
 # ───── i connettori di prima: legati dalla loro storia, una volta ─────
@@ -512,7 +522,9 @@ def _lega_dalla_storia() -> dict[str, int] | None:
             continue
         chiamati = storia.get(cid, set())
         if len(chiamati) == 1 and chiamati <= servizi:
-            c.update(servizio=next(iter(chiamati)), legato_il=adesso, legato_come="storia")
+            # chi era collegato prima poteva tutto: è ciò che la pagina gli aveva concesso
+            c.update(servizio=next(iter(chiamati)), permesso=permessi.SCRITTURA,
+                     legato_il=adesso, legato_come="storia")
             nuovi.append((cid, c["servizio"]))
         else:
             fuori += 1
@@ -525,9 +537,35 @@ def _lega_dalla_storia() -> dict[str, int] | None:
         # una riga per client: è la risposta a «perché questo connettore è legato all'archivio?»
         for cid, servizio in nuovi:
             audit({"event": "oauth_client_legato", "client_id": cid, "service": servizio,
-                   "come": "storia"})
+                   "permesso": permessi.SCRITTURA, "come": "storia"})
         audit({"event": "oauth_legami_dalla_storia", "rows": legati, "dropped": fuori})
     return conto
+
+
+def _permessi_file() -> Path:
+    return Path(get_settings().audit_log_path).parent / "oauth_permessi.json"
+
+
+def _permessi_a_chi_c_e_gia() -> int | None:
+    """Il passaggio della tappa 2, UNA volta (lo dice `oauth_permessi.json`): ogni connettore
+    che ha già un servizio e nessun permesso riceve `scrittura`, scritto per esteso. È ciò che
+    aveva: fino alla 0.98.45 la pagina di consenso concedeva il servizio «in lettura e in
+    scrittura», e lo diceva. Da qui in poi un client con un servizio e senza permesso non passa:
+    l'assenza del campo non decide niente. None = già fatto."""
+    if _permessi_file().exists():
+        return None
+    nuovi = [cid for cid, c in _clients.items()
+             if servizio_del_client(cid) and not isinstance(c.get("permesso"), str)]
+    for cid in nuovi:
+        _clients[cid]["permesso"] = permessi.SCRITTURA
+    if (not nuovi or _save_clients()) and _scrivi_stato(
+            _permessi_file(), {"fatta_il": int(time.time()), "scritti": len(nuovi)},
+            "oauth_clients_persist_error"):
+        for cid in nuovi:
+            audit({"event": "oauth_client_legato", "client_id": cid,
+                   "service": servizio_del_client(cid), "permesso": permessi.SCRITTURA,
+                   "come": "passaggio"})
+    return len(nuovi)
 
 
 def all_avvio() -> None:
@@ -538,6 +576,7 @@ def all_avvio() -> None:
     passaggio non riesce, i connettori senza servizio restano fuori e l'audit dice perché."""
     try:
         _lega_dalla_storia()
+        _permessi_a_chi_c_e_gia()
     except Exception as exc:  # noqa: BLE001 — il gateway deve partire comunque, a porte chiuse
         audit({"event": "oauth_legami_storia_illeggibile", "error": type(exc).__name__})
 
@@ -629,26 +668,36 @@ def _validate_authorize_params(params: Any) -> tuple[dict[str, str] | None, Resp
     }, None
 
 
+def _concessioni() -> list[tuple[str, str]]:
+    """Tutte le coppie (servizio, livello) che si possono concedere, nell'ordine della pagina."""
+    return [(s, liv) for s in _servizi() for liv in permessi.livelli_di(s)]
+
+
 def _scelta_servizio(client_id: str, proposto: str) -> str:
-    """Il pezzo di pagina che dice per quale servizio vale il permesso. Un connettore già legato
-    non offre scelta; uno nuovo la offre fra i servizi veri, col proposto già segnato."""
-    legato = servizio_del_client(client_id)
-    if legato:
-        return (f'<input type="hidden" name="servizio" value="{html.escape(legato)}">'
-                '<div class="row stack"><label>che cosa concedi</label><input type="text" '
-                f'value="{html.escape(_concedi(legato))}" readonly></div>')
-    nomi = _servizi()
-    if not nomi:
+    """Il pezzo di pagina che dice per quale servizio vale il permesso e che cosa concede. Un
+    connettore già legato non offre scelta. Uno nuovo sceglie UNA riga fra tutte le coppie
+    servizio-livello, e NIENTE è già segnato: né il più largo né il più stretto devono passare
+    per distrazione (scelta del proprietario, 04/12/2026). Ciò che il client nomina nella
+    richiesta si dice a parole, senza segnare niente."""
+    servizio, permesso = servizio_del_client(client_id), permesso_del_client(client_id)
+    if servizio and permesso:
+        return (f'<input type="hidden" name="concessione" value="{html.escape(servizio)}:'
+                f'{html.escape(permesso)}"><div class="row stack"><label>che cosa concedi</label>'
+                f'<input type="text" value="{html.escape(_concedi(servizio, permesso))}" '
+                "readonly></div>")
+    coppie = [(s, liv) for s, liv in _concessioni() if not servizio or s == servizio]
+    if not coppie:
         return ('<div class="flash err">Dietro questo gateway non c\'è nessun servizio: '
                 "non c'è niente da concedere.</div>")
-    if len(nomi) == 1:
-        proposto = nomi[0]
     voci = "".join(
-        f'<div class="row"><label><input type="radio" name="servizio" value="{html.escape(n)}" '
-        f'required{" checked" if n == proposto else ""}> {html.escape(_concedi(n))}</label></div>'
-        for n in nomi)
-    return ('<div class="row stack"><label>che cosa concedi (un servizio solo: per un altro si '
-            f"collega un altro connettore)</label></div>{voci}")
+        f'<div class="row"><label><input type="radio" name="concessione" '
+        f'value="{html.escape(s)}:{html.escape(liv)}" required> '
+        f"{html.escape(_concedi(s, liv))}</label></div>"
+        for s, liv in coppie)
+    chiede = (f'<p class="muted">L\'applicazione nomina il servizio «{html.escape(proposto)}»: '
+              "è lei a dirlo, la scelta è tua.</p>" if proposto and not servizio else "")
+    return ('<div class="row stack"><label>che cosa concedi (una riga sola; non si cambia dopo: '
+            f"per un altro servizio o un altro permesso si collega un altro connettore)</label></div>{chiede}{voci}")
 
 
 def _consent_page(email: str, p: dict[str, str], manca_conferma: bool = False,
@@ -807,21 +856,23 @@ async def _authorize_decide(request: Request) -> Response:
     if tipo in _DA_CONFERMARE and str(form.get("conferma_destinazione", "")) != "1":
         audit({"event": "oauth_consent_unconfirmed", "client_id": params["client_id"],
                "sub": email, "redirect_host": dove, "destinazione": tipo})
-        return _consent_page(email, params, manca_conferma=True,
-                             proposto=str(form.get("servizio", "")))
+        return _consent_page(email, params, manca_conferma=True)
 
-    # Per quale servizio: si ricontrolla qui contro l'elenco vero (il modulo lo sceglie il
-    # browser, e un POST si scrive anche a mano) e contro il legame che il client ha già.
-    servizio = str(form.get("servizio", ""))
-    legato = servizio_del_client(params["client_id"])
-    if servizio not in _servizi() or (legato and legato != servizio):
+    # Per quale servizio e con quale permesso: si ricontrolla qui contro l'elenco vero (il modulo
+    # lo sceglie il browser, e un POST si scrive anche a mano) e contro il legame che il client
+    # ha già.
+    servizio, _, permesso = str(form.get("concessione", "")).partition(":")
+    legato, ha = servizio_del_client(params["client_id"]), permesso_del_client(params["client_id"])
+    valida = (servizio, permesso) in _concessioni()
+    altro = bool(legato) and (legato != servizio or (bool(ha) and ha != permesso))
+    if not valida or altro:
         audit({"event": "oauth_consent_servizio", "client_id": params["client_id"], "sub": email,
-               "reason": "altro_servizio" if legato and servizio in _servizi() else "non_valido"})
+               "reason": "altro_servizio" if valida and altro else "non_valido"})
         return _consent_page(
-            email, params, proposto=legato,
-            errore=("Questo connettore vale già per un altro servizio e non si sposta: "
-                    "per questo servizio collega un connettore nuovo." if legato
-                    else "Scegli per quale servizio vale il permesso."))
+            email, params,
+            errore=("Questo connettore ha già un servizio e un permesso, e non si spostano: "
+                    "per un'altra concessione collega un connettore nuovo." if altro
+                    else "Scegli che cosa concedi: una riga."))
 
     # Autorizza → emette il code (stessa logica di prima, ora dietro consenso).
     client = _clients.get(params["client_id"]) or {}
@@ -833,7 +884,7 @@ async def _authorize_decide(request: Request) -> Response:
     base = get_settings().gateway_public_base.rstrip("/")
     notifiche.accoda("oauth", (
         f"🔐 Nuovo connettore autorizzato: «{params['client_name']}» verso {dove} "
-        f"({_SPIEGA[tipo].rstrip('.')}), per il servizio «{servizio}». Se non sei stato tu, revocalo da "
+        f"({_SPIEGA[tipo].rstrip('.')}), per il servizio «{servizio}», permesso: {permesso}. Se non sei stato tu, revocalo da "
         f"{base}/admin/connettori"))
     adesso = int(time.time())
     for vecchio in [c for c, v in _codes.items() if v["expires_at"] < adesso]:
@@ -844,11 +895,13 @@ async def _authorize_decide(request: Request) -> Response:
         "redirect_uri": redirect_uri,
         "sub": email,
         "servizio": servizio,
+        "permesso": permesso,
         "code_challenge": params["code_challenge"],
         "expires_at": int(time.time()) + 300,
     }
     audit({"event": "oauth_code_issued", "client_id": params["client_id"], "sub": email,
-           "redirect_host": dove, "destinazione": tipo, "service": servizio})
+           "redirect_host": dove, "destinazione": tipo, "service": servizio,
+           "permesso": permesso})
     return RedirectResponse(
         f"{redirect_uri}{sep}code={code}&state={quote(state, safe='')}", status_code=302)
 
@@ -869,6 +922,7 @@ def elenco_connettori() -> list[dict[str, Any]]:
                     "autorizzato": int(c.get("autorizzato_il", 0) or 0),
                     "pendente": bool(c.get("pendente")),
                     "servizio": servizio_del_client(cid),
+                    "permesso": permesso_del_client(cid),
                     "servizio_esiste": servizio_del_client(cid) in _servizi(),
                     "legato_come": str(c.get("legato_come", "")),
                     "legato_il": int(c.get("legato_il", 0) or 0)})
@@ -957,7 +1011,8 @@ def _grant_code(form: Any) -> Response:
 
     # Il legame col servizio si scrive QUI, a scambio riuscito, non al clic su «Autorizza»: un
     # consenso il cui codice non viene mai scambiato non lascia niente nella scheda.
-    esito = _lega(client_id, str(ctx.get("servizio", "")), "consenso")
+    esito = _lega(client_id, str(ctx.get("servizio", "")), str(ctx.get("permesso", "")),
+                  "consenso")
     if esito == "non_salvato":
         return JSONResponse({"error": "temporarily_unavailable"}, status_code=503)
     if esito not in ("gia", "legato"):      # nel frattempo legato a un altro, o servizio tolto
@@ -1031,9 +1086,9 @@ def _grant_refresh(form: Any) -> Response:
                          "che va ricollegato. Se non te lo aspetti, revocalo del tutto in "
                          "/admin/connettori.")
         return JSONResponse({"error": "invalid_grant", "reason": "revoked"}, status_code=400)
-    if not servizio_del_client(client_id):
-        # Un connettore rimasto senza servizio (collegato prima della tappa 1 e senza una storia
-        # con un servizio solo): i gettoni che rinnovasse il proxy li rifiuterebbe tutti, e per
+    if not (servizio_del_client(client_id) and permesso_del_client(client_id)):
+        # Un connettore rimasto senza servizio o senza permesso (collegato prima della tappa 1 e
+        # senza una storia con un servizio solo): i gettoni che rinnovasse il proxy li rifiuterebbe tutti, e per
         # il client un 404 vuol dire «indirizzo sbagliato», non «riautorizza». `invalid_grant`
         # invece lo fa ripartire dall'autorizzazione: il proprietario arriva alla pagina di
         # consenso, sceglie il servizio, e allo scambio il connettore si lega. NON è un riuso:
