@@ -64,5 +64,6 @@ networks:
   funnel:
     driver: bridge
     driver_opts:
-      # ingresso sì (DNAT), uscita no (niente SNAT): è tutta la cura.
+      # ingresso sì (DNAT), connessioni verso fuori no (niente SNAT): è tutta la cura.
+      # Limite misurato il 04/12/2026: le connessioni verso fuori non tornano (niente SNAT); i nomi esterni però si risolvono, e un pacchetto a senso unico può uscire.
       com.docker.network.bridge.enable_ip_masquerade: "false"

@@ -559,7 +559,7 @@ def test_consenso_verso_claude_dice_la_destinazione_senza_conferma():
 
 def _client_sconosciuto():
     oauth._clients["ext"] = {"redirect_uris": ["https://evil.example/cb"],
-                             "client_name": "Claude", "registered_at": 0, "pendente": True}
+                             "client_name": "Claude", "registered_at": int(time.time()), "pendente": True}
     return _valid_query(client_id="ext", redirect_uri="https://evil.example/cb")
 
 

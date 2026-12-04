@@ -36,7 +36,7 @@
 | `backend` | bridge | ✅ true | all the services in `compose.yaml` (internal communication) and Portainer; not the `indice-notturno` job (no network), not the ingress proxies (only `ingress`), not the `backup` container |
 | `ingress` | bridge | ❌ false | **only** the ingress proxy (caddy/cloudflared) and, with its profile, the gateway |
 | `egress` | bridge | ❌ false | nb1777-mcp, bot — they go out to the Internet, **outside** of `ingress` |
-| `funnel` | bridge without masquerade | ❌ false | only with the Tailscale profile: the gateway. Ingress yes, egress no (H50) |
+| `funnel` | bridge without masquerade | ❌ false | only with the Tailscale profile: the gateway. Ingress yes, no outbound connections; external names still resolve (H50) |
 | `default` (implicit) | bridge | ❌ false | only the `backup` container (`ops.backup` profile): it needs egress for `apk add` at every start; no other service sits on it |
 
 In `compose.yaml` the gateway sits **only** on `backend` (H50): declaring `ingress` for it
@@ -201,7 +201,7 @@ it does not open — proven on the simplest case (no `gateway_secret` → the pr
 everything) by `services/gateway/tests/test_fail_closed_senza_config.py`. What follows is the summary of the hardening: first the defensive review (July 2026,
 `v0.19.1 → v0.33.0`, which at the closing of the dossier counted **35 closed · 7
 partial · 1 accepted · 0 open** out of 43), then what came after. Today the register
-holds 110 findings: 95 closed, 11 partial, 4 accepted, 0 open. The operational detail
+holds 112 findings: 97 closed, 11 partial, 4 accepted, 0 open. The operational detail
 lives in [../../SECURITY.md](../../SECURITY.md), which is the source of truth — here is
 the summary, there the register that CI verifies.
 

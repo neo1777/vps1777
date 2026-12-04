@@ -187,7 +187,7 @@ def test_un_flusso_aperto_si_ferma_quando_il_connettore_viene_revocato(banco, mo
 
     def registrato(cid):
         domande.append(cid)
-        return len(domande) <= 2          # l'ingresso e il primo pezzo; poi è revocato
+        return len(domande) <= 3          # l'ingresso, dopo l'attesa del corpo, il primo pezzo; poi è revocato
     monkeypatch.setattr(proxy, "client_registrato", registrato)
     r = chiama("GET", "a-pezzi")
     assert r.status_code == 200 and r.text == "uno-"
@@ -199,7 +199,41 @@ def test_un_flusso_aperto_si_ferma_se_il_connettore_non_vale_piu_per_il_servizio
 
     def concesso(cid, servizio):
         domande.append(servizio)
-        return len(domande) <= 3          # l'ingresso e due pezzi
+        return len(domande) <= 4          # l'ingresso, dopo l'attesa del corpo e due pezzi
     monkeypatch.setattr(proxy, "servizio_concesso", concesso)
     assert chiama("GET", "a-pezzi").text == "uno-due-"
     assert set(domande) == {"echo"}
+
+
+def test_revocato_mentre_il_gateway_aspetta_il_corpo_la_richiesta_non_parte(banco, monkeypatch):
+    """Rilievo di un lettore esterno (04/12/2026). Il permesso si guardava all'arrivo delle
+    intestazioni; poi il proxy aspetta il corpo, fino a due minuti, e inoltrava senza riguardare.
+    Un client poteva aprire un POST, trattenere il corpo, e la richiesta partiva verso il
+    servizio DOPO la revoca. Qui il connettore c'è all'ammissione e non c'è più dopo l'attesa."""
+    chiama, visti = banco
+    domande = []
+
+    def registrato(cid):
+        domande.append(cid)
+        return len(domande) == 1          # sì all'ammissione, no quando il corpo è arrivato
+    monkeypatch.setattr(proxy, "client_registrato", registrato)
+    r = chiama("POST", "v1/risorse", corpo=b"{}")
+    assert r.status_code == 401 and r.json()["reason"] == "client_revoked"
+    assert visti == [] and len(domande) == 2
+
+
+def test_dopo_ogni_attesa_il_proxy_riguarda_il_permesso_prima_di_inoltrare():
+    """La regola, non il caso: in `proxy()` fra l'ammissione e l'inoltro non può restare
+    un'attesa (`await`) senza un nuovo sguardo al permesso. Chi aggiunge un'attesa lì dentro
+    (un'altra lettura, una coda) trova questa prova rossa."""
+    import ast
+    import inspect
+    albero = ast.parse(inspect.getsource(proxy))
+    (funzione,) = [n for n in albero.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "proxy"]
+    inoltro = max(n.lineno for n in ast.walk(funzione)
+                  if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "_inoltra")
+    attese = [n.lineno for n in ast.walk(funzione) if isinstance(n, ast.Await) and n.lineno < inoltro]
+    sguardi = [n.lineno for n in ast.walk(funzione)
+               if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "_ancora_ammesso"]
+    assert attese, "la prova non trova più l'attesa del corpo: va riletta"
+    assert sguardi and max(attese) < max(sguardi) < inoltro

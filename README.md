@@ -179,7 +179,7 @@ Telegram bot notifies you; if the new version doesn't come up healthy, **automat
 rollback**. Full manual: [docs/en/UPDATE.md](docs/en/UPDATE.md).
 
 And by default **it takes care of itself**: `vps1777-auto-update.timer` applies the
-same update (signature verified, automatic rollback if anything fails) on its own, **as soon as a release is 48 hours old** (it looks every day) — feature `autoupdate` in `VPS1777_FEATURES`, on by
+same update (signature verified; if the stack does not come back healthy after the update, automatic rollback to the previous version) on its own, **as soon as a release is 48 hours old** (it looks every day) — feature `autoupdate` in `VPS1777_FEATURES`, on by
 default; to turn it off see [docs/OPS.md](docs/OPS.md) (Italian).
 
 ## Security by design
@@ -202,7 +202,9 @@ default; to turn it off see [docs/OPS.md](docs/OPS.md) (Italian).
   is why its perimeter is the most defended
 - Sensitive secrets (passwords, signing keys, tokens) via Docker `secrets:` (files
   mounted read-only in `/run/secrets/`: with compose it's a bind-mount of the host file,
-  not a tmpfs), **never** in env vars; the `GATEWAY_SECRET` is redacted from access logs
+  not a tmpfs): the product's compose files do not pass them as environment variables
+  (the code accepts them, for local development); the `GATEWAY_SECRET` is redacted from
+  access logs
 - OAuth 2.1 with PKCE + refresh; JWTs with separate `typ` (no cross-token use); bcrypt
   rounds=12; the proxy also binds the token to the **owner** (its `sub` must be an allowed
   email), and each connector is bound to one service and one permission level (read, read and
@@ -210,8 +212,9 @@ default; to turn it off see [docs/OPS.md](docs/OPS.md) (Italian).
   sense — see [SECURITY.md](SECURITY.md)
 - Mini App and bot are **owner-only fail-closed**: without `TELEGRAM_OWNER_ID` they deny
   everyone rather than open up
-- Per-IP rate limiting on auth endpoints; `X-Forwarded-For` trusted **only** from the
-  proxy (client IP can't be spoofed)
+- Per-IP rate limiting on auth endpoints; `X-Forwarded-For` trusted only when it comes
+  from a private or loopback address, where the proxy lives: a client coming from the
+  Internet cannot spoof its IP
 - Non-root containers (UID 1000 `app`; the backup job is the exception: it runs as root with three
   capabilities, see SECURITY.md), `cap_drop: ALL`, `no-new-privileges`, a
   **read-only rootfs** on every service in `compose.yaml` (`/tmp` is a 64 MB `noexec`
@@ -227,6 +230,9 @@ default; to turn it off see [docs/OPS.md](docs/OPS.md) (Italian).
   the public recipient on the server)
 - Optional visual management (Portainer) **loopback-only** + SSH tunnel — see
   [docs/OPS.md](docs/OPS.md) (Italian)
+- The public endpoint is HTTPS; if the Tailscale ingress does not come up at install
+  time, the installers fall back to plain HTTP on port 8080 on all interfaces and say so
+  on screen: a declared fallback, meant to be closed (see SECURITY.md)
 
 All of this went through a **wall-to-wall defensive review** (July 2026): the full
 hardening record, the threat model, third-party data flows and the known residuals are
@@ -252,8 +258,9 @@ a glance:
   bundles, digest-pinned images, pre-update snapshots (n and n−1), a health gate and
   automatic rollback ([docs/en/UPDATE.md](docs/en/UPDATE.md)).
 - **Actionable security**: weekly Trivy scans filtered to what actually has a fix, and
-  a monthly workflow that rebuilds images when Debian fixes land — the Security tab
-  shows what you can act on, not noise.
+  a monthly workflow that counts the vulnerabilities that already have a fix and opens
+  an issue when there is something to act on — the Security tab shows what you can act
+  on, not noise.
 - **The 1777 memory discipline** ([docs/en/MEMORIA-1777.md](docs/en/MEMORIA-1777.md)):
   the product ships the rules by which an AI assistant judges its own memories,
   versioned and served by a tool — with the user's personal facts outside the repo,

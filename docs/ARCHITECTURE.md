@@ -34,7 +34,7 @@
 | `backend` | bridge | ✅ true | tutti i servizi di `compose.yaml` (comunicazione interna) e Portainer; non il job `indice-notturno` (nessuna rete), non i proxy d'ingresso (solo `ingress`), non il container `backup` |
 | `ingress` | bridge | ❌ false | **solo** il proxy d'ingresso (caddy/cloudflared) e, col suo profilo, il gateway |
 | `egress` | bridge | ❌ false | nb1777-mcp, bot — escono su Internet, **fuori** da `ingress` |
-| `funnel` | bridge senza masquerade | ❌ false | solo col profilo Tailscale: il gateway. Ingresso sì, uscita no (H50) |
+| `funnel` | bridge senza masquerade | ❌ false | solo col profilo Tailscale: il gateway. Ingresso sì, connessioni verso fuori no; i nomi esterni si risolvono (H50) |
 | `default` (implicita) | bridge | ❌ false | solo il container `backup` (profilo `ops.backup`): gli serve l'uscita per `apk add` a ogni avvio; nessun altro servizio ci sta |
 
 In `compose.yaml` il gateway sta **solo** su `backend` (H50): dichiarargli `ingress` gli
@@ -199,7 +199,7 @@ apre — provato sul caso più semplice (nessun `gateway_secret` → il proxy ne
 tutto) da `services/gateway/tests/test_fail_closed_senza_config.py`. Segue la sintesi degli hardening: prima la review difensiva (luglio 2026,
 `v0.19.1 → v0.33.0`, che alla chiusura del dossier contava **35 chiusi · 7 parziali ·
 1 accettato · 0 aperti** su 43), poi quello che è venuto dopo. Oggi il registro ha
-110 rilievi: 95 chiusi, 11 parziali, 4 accettati, 0 aperti. Il dettaglio operativo sta in
+112 rilievi: 97 chiusi, 11 parziali, 4 accettati, 0 aperti. Il dettaglio operativo sta in
 [SECURITY.md](../SECURITY.md), che è la fonte di verità — qui c'è la sintesi, là il
 registro che la CI verifica.
 

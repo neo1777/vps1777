@@ -193,8 +193,11 @@ VALID_SEVERITY = {"critical", "high", "medium", "low"}
 # funzionava ancora fino alla scadenza del gettone d'accesso.
 # + 1 (H110 low, 04/12/2026) = 110: dalla stessa ricognizione; le sessioni del pannello
 # sopravvivevano al cambio di password.
-EXPECTED_TOTAL = 110
-EXPECTED_BY_SEVERITY = {"critical": 2, "high": 16, "medium": 59, "low": 33}
+# + 2 (H111 e H112 low, 04/12/2026) = 112: da un revisore esterno che ha confrontato README e
+# SECURITY col codice; due scadenze dichiarate (24 ore per le registrazioni mai autorizzate, 90
+# giorni per l'audit) che il codice applicava solo quando succedeva qualcos'altro.
+EXPECTED_TOTAL = 112
+EXPECTED_BY_SEVERITY = {"critical": 2, "high": 16, "medium": 59, "low": 35}
 
 RED, GRN, YEL, DIM, OFF = "\033[31m", "\033[32m", "\033[33m", "\033[2m", "\033[0m"
 if not sys.stdout.isatty():

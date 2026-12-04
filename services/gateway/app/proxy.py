@@ -210,17 +210,20 @@ async def proxy(request: Request) -> Response:
         audit({"event": "proxy_upstream_busy", "service": service})
         return JSONResponse({"error": "upstream_busy"}, status_code=503,
                             headers={"retry-after": "5"})
-    try:
-        body = None
-        if request.method in {"POST", "PUT", "PATCH"}:
-            # un client che apre la richiesta e non manda il corpo non tiene il posto per sempre
-            body = await asyncio.wait_for(request.body(), timeout=_CORPO_TIMEOUT_S)
-    except asyncio.TimeoutError:
+    fuori_tempo, body = await _aspetta_il_corpo(request, service)
+    if fuori_tempo is not None:
+        return fuori_tempo
+    # L'attesa del corpo può durare fino a due minuti, e in quel tempo il connettore può essere
+    # stato revocato: il permesso si riguarda DOPO l'attesa, prima di mandare qualunque cosa al
+    # servizio. Fino alla 0.98.45 lo si guardava solo all'arrivo delle intestazioni: un client
+    # poteva aprire un POST, trattenere il corpo, e la richiesta partiva a revoca già fatta
+    # (rilievo di un lettore esterno, 04/12/2026). La regola: fra un controllo e ciò che il
+    # controllo protegge non resta un'attesa. La tiene una prova che legge questa funzione.
+    if claims is not None and not _ancora_ammesso(chi, service, livello):
         _lascia_posto(service)
-        return JSONResponse({"error": "request_timeout"}, status_code=408)
-    except BaseException:
-        _lascia_posto(service)
-        raise
+        audit({"event": "proxy_auth_fail", "service": service, "reason": "client_revoked"})
+        return JSONResponse({"error": "unauthorized", "reason": "client_revoked"},
+                            status_code=401, headers={"www-authenticate": 'Bearer realm="vps1777"'})
     if limitato and request.method == "POST":
         try:
             rifiuto, body = _giudica(request, body, service, livello, chi)
@@ -232,6 +235,30 @@ async def proxy(request: Request) -> Response:
             return rifiuto
     return await _inoltra(request, service, upstream, sub_path, body, claims,
                           riscritto=limitato and request.method == "POST")
+
+
+async def _aspetta_il_corpo(request: Request, service: str) -> tuple[Response | None, bytes | None]:
+    """Il corpo della richiesta, se ne ha uno. Chi chiama ha già preso il posto dell'upstream:
+    qui lo si lascia se l'attesa finisce male. Un client che apre la richiesta e non manda il
+    corpo non tiene il posto per sempre."""
+    if request.method not in {"POST", "PUT", "PATCH"}:
+        return None, None
+    try:
+        return None, await asyncio.wait_for(request.body(), timeout=_CORPO_TIMEOUT_S)
+    except asyncio.TimeoutError:
+        _lascia_posto(service)
+        return JSONResponse({"error": "request_timeout"}, status_code=408), None
+    except BaseException:
+        _lascia_posto(service)
+        raise
+
+
+def _ancora_ammesso(chi: str, service: str, livello: str) -> bool:
+    """Il connettore c'è ancora, vale ancora per questo servizio e ha ancora lo stesso permesso?
+    È la stessa domanda dell'ammissione, rifatta dopo un'attesa; il flusso di risposta la rifà a
+    ogni pezzo (`_Flusso.vale`)."""
+    return (client_registrato(chi) and servizio_concesso(chi, service)
+            and permesso_del_client(chi) == livello)
 
 
 def _giudica(request: Request, body: bytes | None, service: str, livello: str,
@@ -438,8 +465,7 @@ async def _inoltra(request: Request, service: str, upstream: str, sub_path: str,
     chi = str(claims.get("aud", "")) if claims else ""
     livello = permesso_del_client(chi) if claims is not None else ""
     flusso = _Flusso(service, tools, t0, client, upstream_resp,
-                     vale=(lambda: client_registrato(chi) and servizio_concesso(chi, service)
-                           and permesso_del_client(chi) == livello)
+                     vale=(lambda: _ancora_ammesso(chi, service, livello))
                      if claims is not None else None)
     return _RispostaChiusa(
         flusso.corpo(),

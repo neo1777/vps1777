@@ -5346,3 +5346,84 @@ findings:
         exit: 0
         quando: "2026-12-04"
 
+  - id: H111
+    severity: low
+    title: "Una registrazione OAuth mai autorizzata restava autorizzabile oltre le 24 ore dichiarate"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-04"
+      come: lettura
+      nota: >
+        Da un revisore esterno (un altro modello, lanciato a mano dal proprietario su una copia
+        pulita del repo pubblico) che ha confrontato README e SECURITY col codice. `low`: per
+        ottenere un gettone serve comunque il sì del proprietario sulla pagina di consenso; ma la
+        difesa di H84 contro un link di consenso preparato da altri contava su quella scadenza.
+    since: unreleased
+    why: >
+      H84 dichiara che le registrazioni mai autorizzate scadono in 24 ore. Il codice le toglieva
+      solo all'arrivo di una registrazione NUOVA (`_sfoltisci_pendenti`, chiamata da `/register`):
+      la pagina di consenso controllava che il client esistesse, non da quanto. Senza altre
+      registrazioni un client pendente restava autorizzabile per sempre, e un link di consenso
+      preparato mesi prima funzionava ancora. La prova di H84 esercitava lo sfoltimento facendo
+      arrivare un'altra registrazione: provava la funzione, non la promessa.
+    evidence:
+      - file: services/gateway/app/oauth.py
+        contains:
+          - "def _pendente_scaduto(client: dict[str, Any]) -> bool:"
+          - "if client and _pendente_scaduto(client):"
+          - '"event": "oauth_register_scaduta"'
+      - file: services/gateway/tests_runtime/test_un_connettore_un_servizio.py
+        contains:
+          - "def test_una_registrazione_mai_autorizzata_e_vecchia_non_si_autorizza_piu("
+          - "def test_anche_il_post_del_consenso_rifiuta_una_registrazione_scaduta("
+    fix: >
+      La scadenza si applica dove serve: `_validate_authorize_params`, che il GET e il POST del
+      consenso condividono, rifiuta e toglie un client mai autorizzato registrato da più di 24
+      ore. Chi è stato autorizzato almeno una volta non scade.
+    prova:
+      - comando: "cd services/gateway && uv run --locked --python 3.12 --with pytest==9.2.0 pytest -q tests_runtime/test_un_connettore_un_servizio.py -k registrazione"
+        dove: "PC"
+        output: "3 passed"
+        exit: 0
+        quando: "2026-12-04"
+
+  - id: H112
+    severity: low
+    title: "La retention dell'audit (90 giorni) valeva solo sopra i 5 MB: un registro piccolo teneva righe di qualunque età"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-04"
+      come: lettura
+      nota: >
+        Dallo stesso revisore esterno. `low`: l'audit non porta contenuti, ma porta chi ha
+        chiamato quale strumento e da quale IP, e la tabella «che cosa conserviamo e fino a
+        quando» di SECURITY prometteva 90 giorni.
+    since: unreleased
+    why: >
+      La potatura per età stava dentro la potatura per dimensione, che parte solo quando il file
+      supera i 5 MB. Un'installazione con poco traffico non ci arriva mai: le righe restavano
+      oltre la retention, a tempo indefinito. La prova esistente chiamava `_prune` a mano e
+      vedeva togliere la riga vecchia: provava la funzione, non che qualcuno la chiamasse.
+    evidence:
+      - file: services/gateway/app/audit.py
+        contains:
+          - "_ETA_OGNI_S = 24 * 3600.0"
+          - "per_eta = adesso >= _prossima_potatura_per_eta"
+          - "if size > _next_prune_at or per_eta:"
+      - file: services/gateway/tests/test_audit.py
+        contains:
+          - "def test_un_registro_piccolo_non_tiene_righe_oltre_la_retention("
+          - "def test_la_potatura_per_eta_si_fa_una_volta_al_giorno_non_a_ogni_evento("
+    fix: >
+      L'età si guarda una volta al giorno, qualunque sia la dimensione: al primo evento dopo
+      l'avvio e poi ogni 24 ore. Limite: la potatura scatta su un evento; un gateway che non
+      riceve nessuna richiesta per giorni non pota finché non ne arriva una.
+    prova:
+      - comando: "uvx pytest@9.2.0 -q services/gateway/tests/test_audit.py"
+        dove: "PC"
+        output: "18 passed"
+        exit: 0
+        quando: "2026-12-04"
+
