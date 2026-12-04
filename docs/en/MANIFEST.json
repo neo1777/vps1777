@@ -23,8 +23,8 @@
     },
     "docs/en/INSTALL.md": {
       "sorgente": "docs/INSTALL.md",
-      "sorgente_sha256": "66cb39799c4c8225415bc45803742021fc736a9110d01d4df2603bfd9e3a7a72",
-      "traduzione_sha256": "4a01354f9cb6a2071eea2ccf1742a5750328a556668285932a2f1c9449d025e7"
+      "sorgente_sha256": "136ecda381bd1138750e44b213c160848c3f4877cd6d1c34dc331bf10bdca70b",
+      "traduzione_sha256": "90660e6002bf5addf5f52b110f946e478d0ebec953ad70b54809e2966d634600"
     },
     "docs/en/UPDATE.md": {
       "sorgente": "docs/UPDATE.md",
