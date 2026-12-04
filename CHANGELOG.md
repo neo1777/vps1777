@@ -4,12 +4,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
-### Documenti
+### Corretto
 - `docs/INSTALL.md`: chi installa con `setup.sh` deve armare il backup a mano (una chiave pubblica
   age in `tools/age-recipients.txt`); senza, il backup notturno fallisce e il primo
   `vps1777 update` si ferma al passo del backup. Prima lo diceva solo l'avviso di `setup.sh`.
-
-### Corretto
 - Archivio: tre letture che arricchiscono le righe già trovate (chi parla, cioè `speaker` e `voice`;
   le azioni delle righe senza testo; la finestra di testo nella ricerca per senso) trattavano ogni
   errore di SQLite come «questo archivio non ha le colonne». Con un archivio bloccato le righe
