@@ -20,6 +20,18 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   da `/admin/connettori`, né la Mini App, che entra con Telegram: lo script di rotazione ora lo
   dice. **Dopo questo aggiornamento il pannello chiede una volta di rientrare.**
 
+### Cambiato
+- Gateway, pagina di consenso: non mostra più «ambiti richiesti: mcp:read, mcp:write», due
+  permessi che il gateway annuncia ma non scrive nel gettone e non controlla. Dice che cosa si
+  concede oggi: tutti i connettori della macchina, in lettura e in scrittura. I permessi per
+  servizio sono in progetto; quando esisteranno, la pagina li elencherà.
+- Gateway, audit: annota che cosa un client OAuth dichiara oltre a ciò che il gateway legge (se
+  indica il servizio, e quali permessi chiede), per misurarlo prima di progettare i permessi per
+  servizio. Niente di ciò che il client scrive entra nel registro com'è, perché l'indirizzo di un
+  connettore contiene il segreto del gateway: di `resource` si scrive la forma, di `scope` solo i
+  nomi di un elenco chiuso e quante sono le altre parole. La riga si scrive solo quando chi chiede
+  è riconosciuto (il proprietario sul consenso, un codice o un rinnovo validi).
+
 ### Aggiunto
 - Documenti: `docs/BACKUP-RESTORE.md` dichiara gli **obiettivi di ripristino** (scelta di chi
   possiede il repo, 04/12/2026): al massimo 24 ore di dati non rigenerabili persi, al massimo 7

@@ -352,9 +352,13 @@ async def register(request: Request) -> Response:
 
 
 # ───── authorize + consent (H8) ─────
-# Gli scope sono statici in questo single-tenant (l'unica identità è l'admin);
-# li mostriamo nella consent page così l'utente vede COSA sta concedendo.
-_SCOPES = "mcp:read, mcp:write"
+# CHE COSA SI CONCEDE, detto com'è (04/12/2026). Fino alla 0.98.41 la pagina di consenso
+# mostrava «ambiti richiesti: mcp:read, mcp:write»: due permessi che il gateway annuncia nella
+# discovery ma che non scrive nel gettone e non controlla da nessuna parte. Chi leggeva poteva
+# credere di star concedendo qualcosa di delimitato. Oggi un «Autorizza» dà al client TUTTI i
+# connettori di questa macchina, in lettura e in scrittura, e la pagina lo dice. Quando i permessi
+# per servizio esisteranno davvero, questa riga tornerà a elencarli.
+_CONCEDI = "tutti i connettori di questa macchina, in lettura e in scrittura"
 _SPIEGA = {
     "nota": "una destinazione nota.",
     "locale": "un'app su questo computer.",
@@ -362,6 +366,44 @@ _SPIEGA = {
     "sconosciuta": "una destinazione che questo gateway non conosce.",
 }
 _DA_CONFERMARE = {"app", "sconosciuta"}
+
+
+# I soli nomi di permesso che l'audit scrive per esteso. Tutto il resto si CONTA e basta.
+_SCOPE_NOTI = frozenset({"mcp:read", "mcp:write", "mcp", "openid", "offline_access", "profile",
+                         "email"})
+_SCOPE_LETTO = 2000          # caratteri dello scope che si guardano: il resto non conta
+
+
+def _che_cosa_chiede(params: Any) -> dict[str, Any]:
+    """Che cosa il client ha messo nella richiesta OLTRE a ciò che il gateway legge: se indica
+    il servizio (`resource`, RFC 8707) e quali permessi chiede (`scope`). Serve a MISURARE che
+    cosa mandano i client veri prima di progettare un gettone per servizio (04/12/2026): oggi
+    i due parametri non vengono letti, e nessuno sapeva se arrivassero.
+
+    ⚠️ NIENTE DI CIÒ CHE IL CLIENT SCRIVE ENTRA NELL'AUDIT COM'È. L'indirizzo di un connettore
+    contiene il segreto del gateway, e un client può metterlo in `resource` ma anche in `scope`
+    (ci sono client che mandano come scope l'indirizzo della risorsa: rilievo di chi ha
+    riletto la prima stesura, che ripuliva lo scope a un alfabeto e lo scriveva, cioè scriveva
+    il segreto senza le barre). Quindi:
+      · di `resource` si annota la FORMA, una di quattro parole;
+      · di `scope` si annotano solo le parole di un elenco chiuso (`_SCOPE_NOTI`), e delle altre
+        QUANTE sono e quante hanno la forma di un indirizzo."""
+    base = (get_settings().gateway_public_base or "").rstrip("/")
+    resource = str(params.get("resource", "") or "")
+    if not resource:
+        forma = "assente"
+    elif base and resource.rstrip("/") == base:
+        forma = "radice"
+    elif base and resource.startswith(base + "/"):
+        forma = "sotto-il-gateway"
+    else:
+        forma = "altro"
+    parole = str(params.get("scope", "") or "")[:_SCOPE_LETTO].split()
+    altri = [p for p in parole if p not in _SCOPE_NOTI]
+    return {"resource": forma,
+            "scope": " ".join(sorted({p for p in parole if p in _SCOPE_NOTI})),
+            "scope_altri": len(altri),
+            "scope_indirizzi": sum(1 for p in altri if "/" in p)}
 
 
 def _validate_authorize_params(params: Any) -> tuple[dict[str, str] | None, Response | None]:
@@ -444,7 +486,7 @@ def _consent_page(email: str, p: dict[str, str], manca_conferma: bool = False) -
        conto. Il permesso arriva a <strong>{html.escape(dove)}</strong>: {_SPIEGA[tipo]}</p>
     {avviso}
     <div class="row stack"><label>redirect_uri</label><input type="text" value="{html.escape(p["redirect_uri"])}" readonly></div>
-    <div class="row stack"><label>ambiti richiesti</label><input type="text" value="{html.escape(_SCOPES)}" readonly></div>
+    <div class="row stack"><label>che cosa concedi</label><input type="text" value="{html.escape(_CONCEDI)}" readonly></div>
     <div class="toolbar">
       <button type="submit" name="decision" value="allow" class="primary">Autorizza</button>
       <button type="submit" name="decision" value="deny">Rifiuta</button>
@@ -489,7 +531,6 @@ async def authorize(request: Request) -> Response:
     params, err = _validate_authorize_params(request.query_params)
     if err is not None or params is None:
         return err or JSONResponse({"error": "invalid_request"}, status_code=400)
-
     # Verifica admin cookie (se già loggato)
     from .admin import verify_admin_cookie  # import qui per evitare circular
     email = verify_admin_cookie(request)
@@ -502,6 +543,12 @@ async def authorize(request: Request) -> Response:
         next_url = quote(str(request.url), safe="")
         return RedirectResponse(f"/admin/login?next={next_url}", status_code=303)
 
+    # La misura si scrive QUI, quando il proprietario è già dentro: prima del login chiunque
+    # abbia registrato un client potrebbe far crescere l'audit a colpi di GET.
+    chiede = _che_cosa_chiede(request.query_params)
+    audit({"event": "oauth_authorize_richiesta", "client_id": params["client_id"],
+           "resource": chiede["resource"], "scope": chiede["scope"],
+           "scope_altri": chiede["scope_altri"], "scope_indirizzi": chiede["scope_indirizzi"]})
     return _consent_page(email, params)
 
 
@@ -692,7 +739,12 @@ def _grant_code(form: Any) -> Response:
         ttl=s.oauth_refresh_token_lifetime,
         extra={"jti": refresh_jti, "fam": pysecrets.token_urlsafe(12)},
     )
-    audit({"event": "oauth_access_issued", "sub": ctx["sub"], "client_id": client_id})
+    # con la stessa misura di /authorize: qui il client è riconosciuto e il codice è buono,
+    # quindi la riga non la può scrivere chi non si è autenticato
+    chiede = _che_cosa_chiede(form)
+    audit({"event": "oauth_access_issued", "sub": ctx["sub"], "client_id": client_id,
+           "resource": chiede["resource"], "scope": chiede["scope"],
+           "scope_altri": chiede["scope_altri"], "scope_indirizzi": chiede["scope_indirizzi"]})
     return JSONResponse({
         "access_token": access,
         "token_type": "Bearer",
@@ -761,7 +813,10 @@ def _grant_refresh(form: Any) -> Response:
     new_refresh = issue(typ="refresh", sub=sub, aud=client_id,
                         ttl=s.oauth_refresh_token_lifetime,
                         extra={"jti": new_jti, "fam": fam or pysecrets.token_urlsafe(12)})
-    audit({"event": "oauth_refresh_rotated", "sub": sub, "client_id": client_id})
+    chiede = _che_cosa_chiede(form)
+    audit({"event": "oauth_refresh_rotated", "sub": sub, "client_id": client_id,
+           "resource": chiede["resource"], "scope": chiede["scope"],
+           "scope_altri": chiede["scope_altri"], "scope_indirizzi": chiede["scope_indirizzi"]})
     return JSONResponse({
         "access_token": access,
         "token_type": "Bearer",
