@@ -119,7 +119,8 @@ Threat model dichiarato:
   non passa. `/admin/connettori` mostra il servizio di ognuno e come l'ha avuto. I connettori
   collegati prima della 0.98.44 si legano una volta, al primo avvio, al solo servizio che avevano
   chiamato fin lì (letto dal registro di audit); chi non ne aveva chiamato nessuno, o ne aveva
-  chiamati due, va ricollegato. Che cosa **non** è: il gettone non porta il servizio (il suo `aud`
+  chiamati due, va ricollegato: il suo rinnovo riceve `invalid_grant` e il client riparte dalla
+  pagina di consenso. Che cosa **non** è: il gettone non porta il servizio (il suo `aud`
   resta il `client_id`), e i server dietro il gateway continuano a non validarlo in proprio
 - Path namespacing via `GATEWAY_SECRET`: l'URL contiene un segreto rotabile (se compromesso, rota e cambi URL)
 - Bcrypt rounds=12 per password admin (file `secrets/admin_password_bcrypt.txt`)

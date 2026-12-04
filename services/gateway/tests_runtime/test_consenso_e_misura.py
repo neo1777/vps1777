@@ -46,7 +46,7 @@ def gateway(tmp_path, monkeypatch):
     eventi: list[dict] = []
     monkeypatch.setattr(oauth, "audit", eventi.append)
     monkeypatch.setattr(oauth, "_clients", {"c1": {"redirect_uris": ["https://claude.ai/cb"],
-                                                   "client_name": "prova"}})
+                                                   "client_name": "prova", "servizio": "archive"}})
     return eventi
 
 

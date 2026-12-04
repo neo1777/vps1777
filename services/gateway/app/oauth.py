@@ -494,34 +494,52 @@ def _lega_dalla_storia() -> dict[str, int] | None:
     lo mostra). È più severo con chi non ha storia, di proposito: una credenziale mai usata non
     deve poter scegliere.
 
-    Che cosa NON copre: se l'audit è stato potato e le chiamate di un connettore non ci sono
-    più, quel connettore va ricollegato. Sbaglia dal lato chiuso."""
+    Che cosa NON copre, se l'audit è stato potato. Un connettore le cui chiamate non ci sono
+    più va ricollegato: lì sbaglia dal lato chiuso. Ma un connettore che ha chiamato DUE servizi,
+    uno dei quali solo nella parte che non c'è più, risulta con una storia sola e viene legato a
+    quello rimasto: non è il lato chiuso. Lo si accetta perché quel servizio l'ha chiamato
+    davvero, e da lì in poi l'altro gli è negato."""
     if _legami_file().exists():
         return None
     storia = _storia_dei_client()
     if storia is None:
         return None
     servizi, adesso = set(_servizi()), int(time.time())
-    legati = fuori = 0
+    fuori = 0
+    nuovi: list[tuple[str, str]] = []
     for cid, c in _clients.items():
         if c.get("pendente") or servizio_del_client(cid):
             continue
         chiamati = storia.get(cid, set())
         if len(chiamati) == 1 and chiamati <= servizi:
             c.update(servizio=next(iter(chiamati)), legato_il=adesso, legato_come="storia")
-            legati += 1
+            nuovi.append((cid, c["servizio"]))
         else:
             fuori += 1
+    legati = len(nuovi)
     conto = {"legati": legati, "da_ricollegare": fuori}
     # anche se il disco non salva, in memoria i legami restano (e il prossimo avvio rifà il
     # conto dalla stessa storia): senza il file che dice «fatto», però, niente è dichiarato fatto
     if (not legati or _save_clients()) and _scrivi_stato(
             _legami_file(), {"fatta_il": adesso, **conto}, "oauth_clients_persist_error"):
+        # una riga per client: è la risposta a «perché questo connettore è legato all'archivio?»
+        for cid, servizio in nuovi:
+            audit({"event": "oauth_client_legato", "client_id": cid, "service": servizio,
+                   "come": "storia"})
         audit({"event": "oauth_legami_dalla_storia", "rows": legati, "dropped": fuori})
     return conto
 
 
-_lega_dalla_storia()
+def all_avvio() -> None:
+    """Ciò che questo modulo fa UNA volta quando il gateway parte: lo chiama `build_app`, in modo
+    esplicito. Non sta all'import: leggere tutto l'audit e scrivere due file ogni volta che
+    qualcosa importa il modulo (una prova, uno strumento) non è un effetto da import, e
+    un'eccezione non prevista lì fermerebbe il gateway prima che parta. Qui non lo ferma: se il
+    passaggio non riesce, i connettori senza servizio restano fuori e l'audit dice perché."""
+    try:
+        _lega_dalla_storia()
+    except Exception as exc:  # noqa: BLE001 — il gateway deve partire comunque, a porte chiuse
+        audit({"event": "oauth_legami_storia_illeggibile", "error": type(exc).__name__})
 
 
 _SPIEGA = {
@@ -985,6 +1003,15 @@ def _grant_refresh(form: Any) -> Response:
     except JWTError:
         return JSONResponse({"error": "invalid_grant"}, status_code=400)
     jti = claims.get("jti", "")
+    if not servizio_del_client(client_id):
+        # Un connettore rimasto senza servizio (collegato prima della tappa 1 e senza una storia
+        # con un servizio solo): i gettoni che rinnovasse il proxy li rifiuterebbe tutti, e per
+        # il client un 404 vuol dire «indirizzo sbagliato», non «riautorizza». `invalid_grant`
+        # invece lo fa ripartire dall'autorizzazione: il proprietario arriva alla pagina di
+        # consenso, sceglie il servizio, e allo scambio il connettore si lega. NON è un riuso:
+        # la famiglia non si revoca e l'allarme del gettone rubato non parte.
+        audit({"event": "oauth_refresh_senza_servizio", "client_id": client_id, "jti": jti})
+        return JSONResponse({"error": "invalid_grant", "reason": "service"}, status_code=400)
     if float(claims.get("iat") or 0) < _refresh_non_prima_di:
         audit({"event": "oauth_refresh_reuse", "client_id": client_id, "jti": jti,
                "reason": "prima_della_soglia"})

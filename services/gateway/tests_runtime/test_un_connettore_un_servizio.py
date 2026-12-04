@@ -244,6 +244,86 @@ def test_chi_ha_chiamato_un_servizio_solo_resta_collegato_a_quello_gli_altri_no(
     assert _chiama("uno", "nb1777")[0] is None and _chiama("mai", "archive")[0].status_code == 404
 
 
+def test_ogni_connettore_legato_dalla_storia_lascia_la_sua_riga(gw):
+    oauth._clients.update({"uno": {"redirect_uris": [CB]}, "tre": {"redirect_uris": [CB]}})
+    _storia(gw, ("uno", "nb1777"), ("tre", "archive"))
+    oauth._lega_dalla_storia()
+    righe = {(e["client_id"], e["service"], e["come"]) for e in gw.eventi if e["event"] == "oauth_client_legato"}
+    assert righe == {("uno", "nb1777", "storia"), ("tre", "archive", "storia")}
+
+
+def test_all_avvio_un_guasto_non_previsto_non_ferma_il_gateway_e_lo_dice(gw, monkeypatch):
+    def _rotto():
+        raise RuntimeError("non previsto")
+    monkeypatch.setattr(oauth, "_lega_dalla_storia", _rotto)
+    oauth.all_avvio()
+    assert gw.eventi == [{"event": "oauth_legami_storia_illeggibile", "error": "RuntimeError"}]
+
+
+def test_importare_il_modulo_non_fa_il_passaggio():
+    """Sta in `all_avvio`, chiamato da `build_app`: all'import non si legge l'audit e non si scrive."""
+    import ast
+    import pathlib
+    albero = ast.parse(pathlib.Path(oauth.__file__).read_text(encoding="utf-8"))
+    chiamate = [n.value.func.id for n in albero.body
+                if isinstance(n, ast.Expr) and isinstance(n.value, ast.Call)
+                and isinstance(n.value.func, ast.Name)]
+    assert "_lega_dalla_storia" not in chiamate and "all_avvio" not in chiamate
+    principale = pathlib.Path(oauth.__file__).with_name("__main__.py").read_text(encoding="utf-8")
+    assert "oauth.all_avvio()" in principale
+
+
+# ───── un connettore «da ricollegare» ─────
+
+def _rinnovo(client_id: str, jti: str = "j1"):
+    refresh = jwt_helpers.issue(typ="refresh", sub=PROPRIETARIO, aud=client_id, ttl=600,
+                                extra={"jti": jti, "fam": "famiglia-1"})
+    return oauth._grant_refresh({"grant_type": "refresh_token", "refresh_token": refresh,
+                                 "client_id": client_id})
+
+
+@pytest.fixture
+def rinnovi(gw, monkeypatch):
+    avvisi: list = []
+    monkeypatch.setattr(oauth, "_revoked_refresh", set())
+    monkeypatch.setattr(oauth, "_famiglie_revocate", set())
+    monkeypatch.setattr(oauth, "_refresh_non_prima_di", 0.0)
+    monkeypatch.setattr(oauth, "_save_revoked", lambda: True)
+    monkeypatch.setattr(oauth.notifiche, "accoda", lambda *a, **k: avvisi.append(a))
+    return avvisi
+
+
+def test_il_rinnovo_di_un_connettore_senza_servizio_chiede_di_riautorizzare_senza_allarme(gw, rinnovi):
+    for _ in range(2):                                   # anche ripresentato: non è un riuso
+        risposta = _rinnovo("nuovo")
+        assert risposta.status_code == 400
+        assert json.loads(risposta.body) == {"error": "invalid_grant", "reason": "service"}
+    assert oauth._revoked_refresh == set() and oauth._famiglie_revocate == set() and rinnovi == []
+    assert {e["event"] for e in gw.eventi} == {"oauth_refresh_senza_servizio"}
+    assert _rinnovo("di-archivio").status_code == 200    # chi è legato rinnova come prima
+
+
+def test_da_ricollegare_al_legame_passando_solo_dal_consenso(gw, rinnovi, monkeypatch):
+    """La strada intera di un connettore di prima rimasto fuori: il proxy lo nega, il rinnovo lo
+    rimanda all'autorizzazione, il proprietario sceglie il servizio, lo scambio lo lega."""
+    assert _chiama("nuovo", "nb1777")[0].status_code == 404
+    assert _rinnovo("nuovo").status_code == 400
+    risposta = _post(monkeypatch, servizio="nb1777")
+    assert risposta.status_code == 302 and "servizio" not in oauth._clients["nuovo"]
+    codice = risposta.headers["location"].split("code=")[1].split("&")[0]
+    scambio = oauth._grant_code({"grant_type": "authorization_code", "code": codice,
+                                 "client_id": "nuovo", "redirect_uri": CB, "code_verifier": VERIFIER})
+    assert scambio.status_code == 200
+    assert (oauth._clients["nuovo"]["servizio"], oauth._clients["nuovo"]["legato_come"]) == ("nb1777", "consenso")
+    gettoni = json.loads(scambio.body)
+    richiesta = SimpleNamespace(headers={"authorization": f"Bearer {gettoni['access_token']}"})
+    assert proxy._ammetti(richiesta, proxy.get_settings(), SEGRETO, "nb1777", "mcp")[0] is None
+    assert proxy._ammetti(richiesta, proxy.get_settings(), SEGRETO, "archive", "mcp")[0].status_code == 404
+    nuovo = oauth._grant_refresh({"grant_type": "refresh_token", "client_id": "nuovo",
+                                  "refresh_token": gettoni["refresh_token"]})
+    assert nuovo.status_code == 200
+
+
 def test_il_passaggio_si_fa_una_volta_sola(gw):
     oauth._clients["uno"] = {"redirect_uris": [CB]}
     _storia(gw)

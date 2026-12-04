@@ -13,8 +13,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   passa. `/admin/connettori` mostra per ogni connettore il servizio e come l'ha avuto.
   **Che cosa succede ai connettori già collegati:** al primo avvio ognuno viene legato, una
   volta sola, al servizio che ha chiamato fin lì (lo si legge dal registro di audit). Chi non ha
-  mai chiamato niente, o ha chiamato più servizi, resta senza servizio e va ricollegato dal
-  client: il pannello lo segnala. Se si torna alla versione precedente e si autorizza un
+  mai chiamato niente, o ha chiamato più servizi, resta senza servizio: il pannello lo segnala,
+  e al primo rinnovo del gettone il client viene rimandato alla pagina di consenso, dove si
+  sceglie il servizio (non scatta l'allarme del gettone riusato). Se si torna alla versione precedente e si autorizza un
   connettore da lì, al nuovo aggiornamento quel connettore va ricollegato.
   Lettura e scrittura restano insieme: la distinzione è un lavoro a parte.
 

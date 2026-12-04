@@ -175,6 +175,7 @@ def _reset(monkeypatch):
         "redirect_uris": ["https://claude.ai/cb"],
         "client_name": "Claude",
         "registered_at": 0,
+        "servizio": "archive",      # dalla tappa 1 del login: senza, il rinnovo si rifiuta
     }
     oauth._codes.clear()
     # la registrazione ora RIFIUTA (503) se il client non finisce su disco: qui il disco non c'è

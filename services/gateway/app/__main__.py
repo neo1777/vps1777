@@ -9,7 +9,7 @@ from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 
-from . import archive_indexer
+from . import archive_indexer, oauth
 from .asgi_security import (
     BODY_CAP_DEFAULT,
     BodyCapASGI,
@@ -44,6 +44,7 @@ class ScopedCORS:
 
 def build_app() -> Starlette:
     s = get_settings()
+    oauth.all_avvio()      # i connettori di prima della tappa 1 del login: legati una volta
     middleware = [
         Middleware(SecurityHeadersASGI, hsts=s.gateway_public_base.startswith("https://")),
         # Tetto sul body PRIMA che il body diventi un file (voce 92118d4e). Sta
