@@ -45,6 +45,7 @@ class _Settings:
 
 _SETTINGS = _SettingsHolder = _Settings()
 _CLAIMS: dict = {}
+_REGISTRATI: set[str] = set()        # i connettori che esistono ancora (stub di app.oauth)
 _ERRORE_VERIFY: Exception | None = None
 AUDIT: list[dict] = []
 
@@ -112,6 +113,9 @@ def _install_stubs():
     _submod("audit", audit=lambda ev: AUDIT.append(ev))
     _submod("jwt_helpers", JWTError=_JWTError, verify=_verify)
     _submod("settings", get_settings=lambda: _SETTINGS)
+    # il vero oauth.py porta con sé notifiche, limiti e stato su disco: qui basta la domanda
+    # che il proxy gli fa. La funzione VERA è provata in tests_runtime/test_revoca_subito.py.
+    _submod("oauth", client_registrato=lambda cid: bool(cid) and cid in _REGISTRATI)
 
     spec = importlib.util.spec_from_file_location("app.proxy", str(APP_DIR / "proxy.py"))
     proxy = importlib.util.module_from_spec(spec)
@@ -167,7 +171,9 @@ def _pulisci():
     global _CLAIMS, _ERRORE_VERIFY
     _SETTINGS.oauth_required = True
     _SETTINGS.oauth_allowed_emails = []
-    _CLAIMS = {"sub": "chiunque@example.invalid", "typ": "access"}
+    _CLAIMS = {"sub": "chiunque@example.invalid", "typ": "access", "aud": "client-vivo"}
+    _REGISTRATI.clear()
+    _REGISTRATI.add("client-vivo")
     _ERRORE_VERIFY = None
     AUDIT.clear()
     yield
@@ -296,6 +302,7 @@ def test_i_claims_escono_per_l_audit():
     proxata deve poter dire CHI (sub) e CON QUALE AGENTE (client_id = aud).
     Prima `_check_bearer` li verificava e li BUTTAVA."""
     _SETTINGS.oauth_allowed_emails = ["neo@example.invalid"]
+    _REGISTRATI.add("client-abc")
     _CLAIMS.update({"sub": "neo@example.invalid", "aud": "client-abc"})
     ok, _, claims = proxy._check_bearer(_Req("Bearer t"))
     assert ok and claims["sub"] == "neo@example.invalid" and claims["aud"] == "client-abc"
@@ -366,6 +373,7 @@ def test_il_bearer_si_ferma_al_gateway_e_l_audit_dice_chi():
     _SETTINGS.oauth_allowed_emails = ["neo@example.invalid"]
     _SETTINGS.effective_gateway_secret = "s3gr3t0"
     _SETTINGS.gateway_upstreams = {"archive": "archive-mcp:8002"}
+    _REGISTRATI.add("client-abc")
     _CLAIMS.update({"sub": "neo@example.invalid", "aud": "client-abc"})
     _FakeAsyncClient.catturate.clear()
     AUDIT.clear()
@@ -388,3 +396,36 @@ def test_il_bearer_si_ferma_al_gateway_e_l_audit_dice_chi():
     assert riga["sub"] == "neo@example.invalid"
     assert riga["client_id"] == "client-abc"
     assert riga["status"] == 200
+
+
+# ───────────── il connettore revocato (04/12/2026) ─────────────
+
+def test_il_gettone_di_un_connettore_revocato_non_passa_piu():
+    """La revoca dal pannello toglie il client. Fino alla 0.98.41 il gettone d'accesso già
+    emesso restava buono fino a 15 minuti: firma giusta, proprietario giusto, e nessuno
+    guardava se il connettore esisteva ancora."""
+    _SETTINGS.oauth_allowed_emails = ["neo@example.invalid"]
+    _CLAIMS["sub"] = "neo@example.invalid"
+    assert proxy._check_bearer(_Req("Bearer t"))[0] is True
+    _REGISTRATI.discard("client-vivo")                     # la revoca
+    assert proxy._check_bearer(_Req("Bearer t")) == (False, "client_revoked", None)
+
+
+@pytest.mark.parametrize("aud", [None, "", "mai-registrato", ["client-vivo"], 0])
+def test_un_gettone_senza_un_connettore_noto_non_passa(aud):
+    """`aud` assente, vuoto, sconosciuto o di un tipo strano: non è di nessun connettore."""
+    _SETTINGS.oauth_allowed_emails = ["neo@example.invalid"]
+    _CLAIMS["sub"] = "neo@example.invalid"
+    if aud is None:
+        _CLAIMS.pop("aud")
+    else:
+        _CLAIMS["aud"] = aud
+    assert proxy._check_bearer(_Req("Bearer t")) == (False, "client_revoked", None)
+
+
+def test_il_proprietario_si_guarda_prima_del_connettore():
+    """Un estraneo riceve `subject_not_allowed` anche se nomina un connettore revocato: il
+    motivo nell'audit deve dire la cosa più grave."""
+    _SETTINGS.oauth_allowed_emails = ["neo@example.invalid"]
+    _CLAIMS.update(sub="altro@example.invalid", aud="mai-registrato")
+    assert proxy._check_bearer(_Req("Bearer t"))[1] == "subject_not_allowed"
