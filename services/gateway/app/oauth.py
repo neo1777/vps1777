@@ -605,7 +605,12 @@ def elenco_connettori() -> list[dict[str, Any]]:
 def client_registrato(client_id: str) -> bool:
     """Il connettore esiste ancora? Lo chiede il proxy a ogni chiamata (04/12/2026): un gettone
     d'accesso porta in `aud` il client per cui è stato emesso, e se quel client è stato revocato
-    il gettone non vale più, anche se non è scaduto. Senza nome non è di nessuno."""
+    il gettone non vale più, anche se non è scaduto. Senza nome non è di nessuno.
+
+    ⚠️ Regge perché il gateway è UN processo solo: `_clients` in memoria è la stessa per chi
+    registra, per chi revoca e per chi controlla. Con più processi questo controllo diventa
+    sbagliato in silenzio (un client appena registrato in uno, rifiutato dall'altro): quel
+    giorno l'elenco va riletto dal file quando cambia, come fa `RevocationList` del pannello."""
     return bool(client_id) and client_id in _clients
 
 
