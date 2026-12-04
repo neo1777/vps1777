@@ -1003,15 +1003,6 @@ def _grant_refresh(form: Any) -> Response:
     except JWTError:
         return JSONResponse({"error": "invalid_grant"}, status_code=400)
     jti = claims.get("jti", "")
-    if not servizio_del_client(client_id):
-        # Un connettore rimasto senza servizio (collegato prima della tappa 1 e senza una storia
-        # con un servizio solo): i gettoni che rinnovasse il proxy li rifiuterebbe tutti, e per
-        # il client un 404 vuol dire «indirizzo sbagliato», non «riautorizza». `invalid_grant`
-        # invece lo fa ripartire dall'autorizzazione: il proprietario arriva alla pagina di
-        # consenso, sceglie il servizio, e allo scambio il connettore si lega. NON è un riuso:
-        # la famiglia non si revoca e l'allarme del gettone rubato non parte.
-        audit({"event": "oauth_refresh_senza_servizio", "client_id": client_id, "jti": jti})
-        return JSONResponse({"error": "invalid_grant", "reason": "service"}, status_code=400)
     if float(claims.get("iat") or 0) < _refresh_non_prima_di:
         audit({"event": "oauth_refresh_reuse", "client_id": client_id, "jti": jti,
                "reason": "prima_della_soglia"})
@@ -1040,6 +1031,17 @@ def _grant_refresh(form: Any) -> Response:
                          "che va ricollegato. Se non te lo aspetti, revocalo del tutto in "
                          "/admin/connettori.")
         return JSONResponse({"error": "invalid_grant", "reason": "revoked"}, status_code=400)
+    if not servizio_del_client(client_id):
+        # Un connettore rimasto senza servizio (collegato prima della tappa 1 e senza una storia
+        # con un servizio solo): i gettoni che rinnovasse il proxy li rifiuterebbe tutti, e per
+        # il client un 404 vuol dire «indirizzo sbagliato», non «riautorizza». `invalid_grant`
+        # invece lo fa ripartire dall'autorizzazione: il proprietario arriva alla pagina di
+        # consenso, sceglie il servizio, e allo scambio il connettore si lega. NON è un riuso:
+        # la famiglia non si revoca e l'allarme del gettone rubato non parte. Sta DOPO i
+        # controlli sul riuso, che fin qui leggono soltanto: un refresh già ruotato ripresentato
+        # resta un segnale di furto anche per un connettore senza servizio.
+        audit({"event": "oauth_refresh_senza_servizio", "client_id": client_id, "jti": jti})
+        return JSONResponse({"error": "invalid_grant", "reason": "service"}, status_code=400)
     sub = claims.get("sub", "")
     # ROTAZIONE: revoca (durevolmente) il refresh appena usato ed emettine uno
     # nuovo. Così un token rubato ha vita corta e il riuso si rileva.

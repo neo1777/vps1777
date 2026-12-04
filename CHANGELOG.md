@@ -4,6 +4,17 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- Gateway: una **risposta già aperta si ferma quando il connettore viene revocato**. Il permesso
+  si guardava solo all'ingresso della richiesta: una risposta in streaming aperta prima della
+  revoca continuava a passare finché l'upstream mandava dati. Ora il proxy riguarda il
+  connettore (c'è ancora? vale per questo servizio?) a ogni pezzo che passa, e se non vale più
+  chiude il flusso, con esito `revocato` nell'audit. La scadenza del gettone non si guarda a
+  flusso aperto: una chiamata partita con un gettone buono finisce.
+- Gateway, rinnovo: per un connettore senza servizio un gettone di rinnovo già usato e
+  ripresentato torna a essere trattato come riuso (la famiglia si chiude e arriva l'avviso). Nella
+  0.98.44 quel caso usciva col solo invito a riautorizzare.
+
 ## [0.98.44] — 2026-12-04
 
 ### Sicurezza
