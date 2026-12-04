@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.42] — 2026-12-04
+
 ### Sicurezza
 - Gateway: la **revoca di un connettore vale subito**. Dal pannello la revoca fermava i rinnovi,
   ma il gettone d'accesso già emesso restava buono fino alla scadenza (15 minuti): il pannello

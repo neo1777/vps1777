@@ -5270,7 +5270,7 @@ findings:
         `SECURITY.md` dicevano «l'accesso finisce entro 15 minuti». `low`: serve un gettone
         d'accesso già emesso per quel connettore, e la finestra è di 15 minuti; ma è proprio la
         finestra in cui si revoca, cioè quando si sospetta del connettore.
-    since: unreleased
+    since: v0.98.42
     why: >
       `revoca_client` toglie il client dall'elenco, e da lì il rinnovo è rifiutato. Il proxy però
       accettava un gettone d'accesso guardando firma, tipo, scadenza e proprietario, non se il
@@ -5310,7 +5310,7 @@ findings:
         Dalla ricognizione del login del 04/12/2026. `low`: serve già un cookie di sessione
         valido, e dura al massimo 8 ore; ma è il caso per cui la password si cambia (si sospetta
         che qualcuno sia entrato), e lì il cambio non aveva effetto su chi era già dentro.
-    since: unreleased
+    since: v0.98.42
     why: >
       Il cookie del pannello è un gettone firmato che dura 8 ore, revocabile uno per uno (logout)
       o tutti insieme solo ruotando la chiave di firma, che stacca anche tutti i connettori.
