@@ -106,7 +106,7 @@ Threat model dichiarato:
   redirect_uri https, loopback o schemi privati (RFC 8252), dice a quale host va il permesso e, se non è
   claude.ai, claude.com o il loopback, chiede una conferma in più; le registrazioni mai autorizzate scadono in 24 h (`H84`).
   A ogni autorizzazione arriva un avviso su Telegram con nome e destinazione, e `/admin/connettori` elenca i client e li
-  revoca: il rinnovo del token si rifiuta subito, l'accesso finisce entro la durata dell'access token (15 min)
+  revoca: da quel momento si rifiutano sia il rinnovo sia i gettoni d'accesso già emessi (`H109`; fino alla 0.98.41 questi restavano buoni fino a 15 minuti)
 - JWT con `typ` separati: access_token (15min), refresh_token (30gg), admin (8h), miniapp (1h)
 - Path namespacing via `GATEWAY_SECRET`: l'URL contiene un segreto rotabile (se compromesso, rota e cambi URL)
 - Bcrypt rounds=12 per password admin (file `secrets/admin_password_bcrypt.txt`)
@@ -497,7 +497,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 
 ## Residui noti — cosa NON è ancora chiuso
 
-> **Questo conteggio è verificato dalla CI.** I 108 rilievi vivono in
+> **Questo conteggio è verificato dalla CI.** I 109 rilievi vivono in
 > [`security/findings.yml`](security/findings.yml): ognuno con il suo stato e, se
 > chiuso, con l'**evidenza puntuale** nel codice.
 > [`security/check_findings.py`](security/check_findings.py) gira a ogni PR e
@@ -512,7 +512,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 > aperto» quando i chiusi erano 8 su 43. Un claim senza coordinata è
 > infalsificabile: marcisce in silenzio. Ora non può più.
 
-Il registro conta **108 voci** (2 critiche, 16 alte, 59 medie, 31 basse): 43 dalla
+Il registro conta **109 voci** (2 critiche, 16 alte, 59 medie, 32 basse): 43 dalla
 campagna originaria (`v0.19.1 → v0.33.0`, affrontate tutte), 7 (`H44`-`H50`) dal
 ciclo di audit con misure sul sistema vivo culminato nella `v0.40.3`, 4 che non
 vengono da una review ma da quello che è successo dopo (`H51` da un guasto in
@@ -588,11 +588,13 @@ E una (`H107`, 03/12) da una prova dal vivo dopo un rilascio: `get_session` e `g
 il nome di un archivio, cercavano la sessione anche negli archivi riservati.
 E una (`H108`, 03/12) dalla rilettura di quella cura prima del merge: anche le tre letture per
 uuid, senza un nome, leggevano dai riservati, e molti uuid si calcolano da fuori.
+E una (`H109`, 04/12) dalla ricognizione del login: un connettore revocato funzionava ancora
+fino alla scadenza del gettone d'accesso.
 Nessuna è aperta. Il conteggio, verificato contro il codice dal gate in CI:
 
 | | |
 |---|---|
-| **chiusi** | 93 |
+| **chiusi** | 94 |
 | **parziali** | 11 |
 | **accettati** | 4 |
 | **aperti** | 0 |

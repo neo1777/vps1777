@@ -1740,7 +1740,8 @@ async def connettori_revoca(request: Request) -> Response:
                                 status_code=303)
     if esito is False:
         return RedirectResponse("/admin/connettori?msg=Connettore+revocato+ma+NON+salvato+su+disco"
-                                "%3A+al+riavvio+tornerebbe.+Controlla+lo+spazio+e+riprova&kind=err",
+                                "%3A+al+riavvio+tornerebbe%2C+e+con+lui+i+suoi+gettoni+non+ancora+scaduti."
+                                "+Controlla+lo+spazio+e+riprova&kind=err",
                                 status_code=303)
     return RedirectResponse("/admin/connettori?msg=Connettore+non+trovato&kind=err",
                             status_code=303)

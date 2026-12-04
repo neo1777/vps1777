@@ -602,9 +602,23 @@ def elenco_connettori() -> list[dict[str, Any]]:
     return sorted(out, key=lambda x: x["registrato"], reverse=True)
 
 
+def client_registrato(client_id: str) -> bool:
+    """Il connettore esiste ancora? Lo chiede il proxy a ogni chiamata (04/12/2026): un gettone
+    d'accesso porta in `aud` il client per cui è stato emesso, e se quel client è stato revocato
+    il gettone non vale più, anche se non è scaduto. Senza nome non è di nessuno.
+
+    ⚠️ Regge perché il gateway è UN processo solo: `_clients` in memoria è la stessa per chi
+    registra, per chi revoca e per chi controlla. Con più processi questo controllo diventa
+    sbagliato in silenzio (un client appena registrato in uno, rifiutato dall'altro): quel
+    giorno l'elenco va riletto dal file quando cambia, come fa `RevocationList` del pannello."""
+    return bool(client_id) and client_id in _clients
+
+
 def revoca_client(client_id: str, by: str) -> bool | None:
-    """Toglie il client: da qui il refresh si rifiuta (`invalid_client`), e l'accesso
-    finisce quando scade l'ultimo access token (`OAUTH_ACCESS_TOKEN_LIFETIME`, 15 min).
+    """Toglie il client: da qui il refresh si rifiuta (`invalid_client`) e il proxy rifiuta
+    anche i gettoni d'accesso già emessi (`client_registrato`). Fino alla 0.98.41 quelli
+    restavano buoni fino alla scadenza (`OAUTH_ACCESS_TOKEN_LIFETIME`, 15 min): il pannello
+    diceva «revocato» di un connettore che lavorava ancora.
 
     None = non c'era · True = tolto e SALVATO · False = tolto dalla memoria ma non salvato su
     disco: al prossimo riavvio il connettore tornerebbe. Prima rispondeva True comunque (prova B,
