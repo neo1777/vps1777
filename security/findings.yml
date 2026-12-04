@@ -5359,7 +5359,7 @@ findings:
         pulita del repo pubblico) che ha confrontato README e SECURITY col codice. `low`: per
         ottenere un gettone serve comunque il sì del proprietario sulla pagina di consenso; ma la
         difesa di H84 contro un link di consenso preparato da altri contava su quella scadenza.
-    since: unreleased
+    since: v0.98.46
     why: >
       H84 dichiara che le registrazioni mai autorizzate scadono in 24 ore. Il codice le toglieva
       solo all'arrivo di una registrazione NUOVA (`_sfoltisci_pendenti`, chiamata da `/register`):
@@ -5400,7 +5400,7 @@ findings:
         Dallo stesso revisore esterno. `low`: l'audit non porta contenuti, ma porta chi ha
         chiamato quale strumento e da quale IP, e la tabella «che cosa conserviamo e fino a
         quando» di SECURITY prometteva 90 giorni.
-    since: unreleased
+    since: v0.98.46
     why: >
       La potatura per età stava dentro la potatura per dimensione, che parte solo quando il file
       supera i 5 MB. Un'installazione con poco traffico non ci arriva mai: le righe restavano

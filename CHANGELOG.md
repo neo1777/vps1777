@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.46] — 2026-12-04
+
 Un revisore esterno (un altro modello, lanciato a mano su una copia pulita del repo pubblico) ha
 confrontato README e SECURITY col codice: 46 affermazioni, 10 non sostenute per intero. Le ho
 verificate una per una e sono tutte vere. Qui le cure.
