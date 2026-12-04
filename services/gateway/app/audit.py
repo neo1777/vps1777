@@ -372,10 +372,11 @@ def audit(event: dict[str, Any]) -> None:
         size = path.stat().st_size
         adesso = time.time()
         per_eta = adesso >= _prossima_potatura_per_eta
-        if per_eta:
-            _prossima_potatura_per_eta = adesso + _ETA_OGNI_S
         if size > _next_prune_at or per_eta:
             _prune(path, s.audit_retention_days)
+            # solo a potatura RIUSCITA: se fallisce (qui sotto lo si scrive nel log) si riprova
+            # al prossimo evento, non fra ventiquattr'ore
+            _prossima_potatura_per_eta = adesso + _ETA_OGNI_S
             dopo = path.stat().st_size
             # mai oltre il tetto dichiarato: con un file già grande «dopo + metà» lo superava,
             # e l'audit poteva arrivare a una volta e mezza i 20 MB prima della potatura successiva

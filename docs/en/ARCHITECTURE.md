@@ -36,7 +36,7 @@
 | `backend` | bridge | ✅ true | all the services in `compose.yaml` (internal communication) and Portainer; not the `indice-notturno` job (no network), not the ingress proxies (only `ingress`), not the `backup` container |
 | `ingress` | bridge | ❌ false | **only** the ingress proxy (caddy/cloudflared) and, with its profile, the gateway |
 | `egress` | bridge | ❌ false | nb1777-mcp, bot — they go out to the Internet, **outside** of `ingress` |
-| `funnel` | bridge without masquerade | ❌ false | only with the Tailscale profile: the gateway. Ingress yes, egress no (H50) |
+| `funnel` | bridge without masquerade | ❌ false | only with the Tailscale profile: the gateway. Ingress yes, no outbound connections; external names still resolve (H50) |
 | `default` (implicit) | bridge | ❌ false | only the `backup` container (`ops.backup` profile): it needs egress for `apk add` at every start; no other service sits on it |
 
 In `compose.yaml` the gateway sits **only** on `backend` (H50): declaring `ingress` for it

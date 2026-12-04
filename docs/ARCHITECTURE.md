@@ -34,7 +34,7 @@
 | `backend` | bridge | ✅ true | tutti i servizi di `compose.yaml` (comunicazione interna) e Portainer; non il job `indice-notturno` (nessuna rete), non i proxy d'ingresso (solo `ingress`), non il container `backup` |
 | `ingress` | bridge | ❌ false | **solo** il proxy d'ingresso (caddy/cloudflared) e, col suo profilo, il gateway |
 | `egress` | bridge | ❌ false | nb1777-mcp, bot — escono su Internet, **fuori** da `ingress` |
-| `funnel` | bridge senza masquerade | ❌ false | solo col profilo Tailscale: il gateway. Ingresso sì, uscita no (H50) |
+| `funnel` | bridge senza masquerade | ❌ false | solo col profilo Tailscale: il gateway. Ingresso sì, connessioni verso fuori no; i nomi esterni si risolvono (H50) |
 | `default` (implicita) | bridge | ❌ false | solo il container `backup` (profilo `ops.backup`): gli serve l'uscita per `apk add` a ogni avvio; nessun altro servizio ci sta |
 
 In `compose.yaml` il gateway sta **solo** su `backend` (H50): dichiarargli `ingress` gli

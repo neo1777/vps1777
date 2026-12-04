@@ -9,7 +9,8 @@
 #     `internal`, e DA UNA RETE `internal` UNA PORTA NON SI PUBBLICA (Docker accetta `ports:` e
 #     non la applica, in silenzio). Fino alla 0.98.45 le due porte qui sotto non esistevano
 #     sull'host: l'ha visto il 04/12/2026 la prova tools/tests/test_porte_pubblicate_davvero.py,
-#     nata per un altro overlay. Il masquerade è spento come su `funnel`: si entra, non si esce.
+#     nata per un altro overlay. Il masquerade è spento come su `funnel`: si entra, e le connessioni verso fuori non tornano
+#     (i nomi esterni si risolvono lo stesso).
 #     (nb1777-mcp ha già `egress` nel file base.) Non riprovato con lo stack vero in locale.
 #
 # Uso (serve anche compose.build.yaml: compose.yaml è pull-only):

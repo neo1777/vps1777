@@ -106,7 +106,7 @@ Threat model dichiarato:
   redirect_uri https, loopback o schemi privati (RFC 8252), dice a quale host va il permesso e, se non è
   claude.ai, claude.com o il loopback, chiede una conferma in più; le registrazioni mai autorizzate scadono in 24 h: dopo, la pagina di consenso le rifiuta e le toglie (`H84`; fino alla 0.98.45 venivano tolte solo all'arrivo di una registrazione nuova, e nel frattempo restavano autorizzabili).
   A ogni autorizzazione viene messo in coda un avviso per Telegram con nome e destinazione (arriva se il bot è configurato e raggiungibile: la coda tiene 50 avvisi e ne scarta uno dopo 30 tentativi), e `/admin/connettori` elenca i client e li
-  revoca: da quel momento si rifiutano sia il rinnovo sia i gettoni d'accesso già emessi (`H109`; fino alla 0.98.41 questi restavano buoni fino a 15 minuti), e una risposta in streaming già aperta si chiude al primo dato che passa (fino alla 0.98.44 continuava). Si ferma ciò che torna al client: un'operazione che il servizio ha già cominciato (una scrittura, un caricamento) va avanti. La scadenza del gettone invece non interrompe una risposta già aperta, e un flusso aperto non ha una durata massima
+  revoca: da quel momento si rifiutano sia il rinnovo sia i gettoni d'accesso già emessi (`H109`; fino alla 0.98.41 questi restavano buoni fino a 15 minuti), una richiesta di cui il gateway sta ancora aspettando il corpo non parte più (fino alla 0.98.45 partiva), e una risposta in streaming già aperta si chiude al primo dato che passa (fino alla 0.98.44 continuava). Se il disco non salva la revoca, il pannello lo dice: vale finché il gateway resta acceso, e al riavvio il connettore tornerebbe. Si ferma ciò che torna al client: un'operazione che il servizio ha già cominciato (una scrittura, un caricamento) va avanti. La scadenza del gettone invece non interrompe una risposta già aperta, e un flusso aperto non ha una durata massima
 - JWT con `typ` separati: access_token (15min), refresh_token (30gg), admin (8h), miniapp (1h)
 - I permessi `mcp:read` e `mcp:write` sono **annunciati** nella discovery (alcuni client li vogliono
   vedere) ma non sono ciò che decide: non sono scritti nel gettone, e ciò che un client chiede
@@ -126,7 +126,8 @@ Threat model dichiarato:
   è un errore JSON-RPC, non un invito a riautorizzare. Che cosa **non** fa: `tools/list` non è
   filtrato (un connettore limitato vede anche gli strumenti che non può chiamare); il gateway
   guarda il nome dello strumento, non i suoi argomenti; non lega la sessione MCP al connettore
-  (la risposta di un client a una richiesta del server passa senza essere giudicata); e contro
+  (la risposta di un client a una richiesta del server passa senza essere giudicata), e non
+  giudica la query né le intestazioni della richiesta; e contro
   un connettore di sola lettura che tiene occupato il servizio con letture lunghe l'unica difesa
   è il tetto di richieste contemporanee per servizio; un servizio aggiunto da chi installa,
   di cui il gateway non ha elenchi, si concede solo per intero; i connettori collegati prima
@@ -138,7 +139,8 @@ Threat model dichiarato:
   non passa. `/admin/connettori` mostra il servizio di ognuno e come l'ha avuto. I connettori
   collegati prima della 0.98.44 si legano una volta, al primo avvio, al solo servizio che avevano
   chiamato fin lì (letto dal registro di audit); chi non ne aveva chiamato nessuno, o ne aveva
-  chiamati due, va ricollegato: il suo rinnovo riceve `invalid_grant` e il client riparte dalla
+  chiamati due, va ricollegato (se l'audit era stato potato, un connettore che ne aveva chiamati due
+  può risultare con uno solo, ed è legato a quello): il suo rinnovo riceve `invalid_grant` e il client riparte dalla
   pagina di consenso. Che cosa **non** è: il gettone non porta il servizio (il suo `aud`
   resta il `client_id`), e i server dietro il gateway continuano a non validarlo in proprio
 - Path namespacing via `GATEWAY_SECRET`: l'URL contiene un segreto rotabile (se compromesso, rota e cambi URL)

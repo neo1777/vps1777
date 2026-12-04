@@ -12,7 +12,10 @@
 #     ESATTAMENTE il motivo per cui non lo si espone mai a internet. Il gateway
 #     pubblico resta senza socket; Portainer è un tool admin separato e locale.
 #   • Sta su `backend` (internal: true) e su `gestione`, un ponte col masquerade spento:
-#     l'ingresso dal loopback funziona, l'uscita verso Internet no. Niente "phone home".
+#     l'ingresso dal loopback funziona e le connessioni verso Internet non tornano. NON è
+#     «nessuna uscita»: da un ponte non interno i nomi esterni si risolvono (misurato il
+#     04/12/2026: su `backend` la risoluzione fallisce, qui riesce) e un pacchetto a senso
+#     unico può uscire. Per chi tiene il socket di Docker non sposta niente.
 #     Perché due reti: UNA PORTA NON SI PUBBLICA DA UNA RETE `internal`. Docker accetta
 #     `ports:` e non la applica, in silenzio (misurato sul gateway il 27/07:
 #     compose.ingress.tailscale.yaml, «LA RETE `funnel`»). Fino alla 0.98.45 Portainer stava
@@ -20,7 +23,7 @@
 #     trovava niente. Era scritto qui come difetto aperto dal 12/10/2026 e in nessun altro
 #     posto; l'ha ritrovato un lettore esterno il 04/12/2026. Il meccanismo è stato misurato
 #     quel giorno con due contenitori minimi (solo rete interna: nessuna porta; col ponte
-#     senza masquerade: porta sul loopback e nessuna uscita). NON è stato provato con
+#     senza masquerade: porta sul loopback, connessioni verso fuori chiuse, nomi risolti). NON è stato provato con
 #     Portainer vero su una macchina: `tools/portainer-vivo.sh` lo guarda ogni giorno.
 #
 # ── Uso ────────────────────────────────────────────────────────────────────
@@ -78,7 +81,7 @@ networks:
   gestione:
     driver: bridge
     driver_opts:
-      # ingresso sì (DNAT dal loopback dell'host), uscita no (niente SNAT)
+      # ingresso sì (DNAT dal loopback dell'host), connessioni verso fuori no (niente SNAT)
       com.docker.network.bridge.enable_ip_masquerade: "false"
 
 volumes:

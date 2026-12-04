@@ -19,8 +19,8 @@ verificate una per una e sono tutte vere. Qui le cure.
 ### Corretto
 - **Portainer ora è raggiungibile dal tunnel SSH**, come la documentazione diceva. Stava solo
   sulla rete interna, da cui Docker non pubblica le porte (lo accetta e non lo fa, in silenzio):
-  la porta 9443 sul loopback non esisteva. Ora ha anche una rete ponte senza uscita verso
-  Internet. Il meccanismo è stato misurato con due contenitori minimi; non è stato riprovato con
+  la porta 9443 sul loopback non esisteva. Ora ha anche una rete ponte da cui le connessioni verso
+  Internet non tornano (i nomi esterni però si risolvono: misurato, e scritto dove serve). Il meccanismo è stato misurato con due contenitori minimi; non è stato riprovato con
   Portainer vero su una macchina.
 - Sviluppo in locale (`compose.dev.yaml`): per lo stesso motivo le porte di gateway e
   archive-mcp non venivano pubblicate. L'ha trovato la prova nuova scritta per Portainer.
@@ -30,6 +30,11 @@ verificate una per una e sono tutte vere. Qui le cure.
   variabili d'ambiente nei file compose del prodotto, ma il codice le accetta; `X-Forwarded-For`
   è fidato dagli indirizzi privati e dal loopback, non «solo dal proxy»; detto il ripiego in
   HTTP degli installatori quando l'ingresso Tailscale non parte.
+- Gateway: **un connettore revocato mentre il gateway aspetta il corpo di una richiesta non la
+  fa più partire**. Il permesso si guardava all'arrivo delle intestazioni; l'attesa del corpo può
+  durare due minuti, e la richiesta partiva verso il servizio a revoca già fatta. Ora si riguarda
+  dopo l'attesa. Trovato dal secondo revisore esterno, sul login: l'unico rilievo di quella
+  lettura, su sette promesse e nove piste.
 - SECURITY: l'avviso su Telegram per un connettore nuovo viene messo in coda e arriva se il bot
   è raggiungibile; l'audit ha una riga per strumento fino a 20 per richiesta.
 
