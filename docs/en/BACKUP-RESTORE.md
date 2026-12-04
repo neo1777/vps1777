@@ -313,6 +313,28 @@ the recipient does **not** re-encrypt them. Therefore:
 > (they are local, unencrypted snapshots for auto-rollback): the age key rotation
 > doesn't concern them.
 
+## Declared objectives: how much can be lost, how fast it comes back
+
+Declared on 04/12/2026. These are **objectives**, not a guarantee (the project is distributed
+without warranty, see the licence): they say which numbers vps1777 measures itself against.
+
+| | Objective | What it rests on | Measured |
+|---|---|---|---|
+| **Data that cannot be regenerated** (users, OAuth clients, audit, NotebookLM profile, secrets, descriptions and roles of the DBs: the *core* tier) | at most **24 hours** lost | the backup every night at 03:00 UTC, plus one at every `vps1777 update` | the nightly backup runs every night on the reference machine; `vps1777 check` warns at the first failure |
+| **Archive** (the conversation DBs: the *archive* tier) | at most **7 days** of what came in, **regenerable** | the copy every 7 days; what is missing is rebuilt by re-ingesting the bundles and exports | re-ingest of the whole archive ≈ 2 hours (29/08/2026) |
+| **Time to restart** | service up again within **24 hours** from when you have a machine and the key | the procedure below: clone, copy the two backups, two `restore.sh`, restart | 79 seconds from the start of the restore to a healthy service, **with minimal data** (acceptance run of 23/11/2026, `docs/COLLAUDO-VERGINE.md`). With real data it is **not measured yet**: the 24 hours are a generous estimate |
+
+They hold only under three conditions, all yours:
+
+- the backups are **also off the VPS** (`tools/backup-pull.sh`): if the machine is lost, the
+  backups that stayed only there are lost with it;
+- the **age private key** is in an offline copy you can find again: without it, the backups do
+  not open;
+- for the archive, you **keep the bundles and exports** it was built from: without them, the
+  days after the last weekly copy cannot be regenerated.
+
+The time to get a new machine is not counted.
+
 ## Disaster recovery
 
 Scenario: dead VPS, new machine, you want to restore.
