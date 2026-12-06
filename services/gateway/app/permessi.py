@@ -125,7 +125,10 @@ def nome_di_una_chiamata(servizio: str, nome: Any) -> str:
     """Il nome da scrivere nell'audit per una chiamata inoltrata. Di un servizio con gli elenchi
     è il nome vero o una parola fissa, come per i rifiuti. Di un upstream aggiunto da chi
     installa, di cui il gateway non sa gli strumenti, è il nome solo se ne ha la forma: una
-    frase o un a capo messi al posto del nome non entrano nel registro."""
+    frase o un a capo messi al posto del nome non entrano nel registro. Ciò che resta: per
+    quell'upstream un client autorizzato può ancora scrivere una stringa opaca di 80 caratteri
+    per chiamata (un esadecimale ha la forma di un nome). Non è un nome verificato; lo sarebbe
+    se il gateway imparasse i nomi dal `tools/list` che vede passare."""
     if servizio in STRUMENTI:
         return nome_per_l_audit(servizio, nome)
     return nome if isinstance(nome, str) and _FORMA_DI_UN_NOME.fullmatch(nome) else "sconosciuto"
