@@ -185,7 +185,12 @@ the auto-update and the other timers keep running on a dismantled installation:
 ```bash
 for u in /etc/systemd/system/vps1777-*; do sudo systemctl disable --now "$(basename "$u")"; done
 sudo rm -f /etc/systemd/system/vps1777-* /usr/local/bin/vps1777 && sudo systemctl daemon-reload
+sudo rm -f /var/lib/systemd/timers/stamp-vps1777-*    # the timers' stamps, three empty files
 ```
+
+The first command prints a long `systemctl` notice for every service unit ("static": they are
+neither enabled nor disabled, a timer starts them). That is normal and not an error: what
+matters is that timers and paths are off (`systemctl list-timers 'vps1777-*'` lists none).
 
 (`fail2ban` and `unattended-upgrades` stay: remove them like any other package.) Then:
 
@@ -197,3 +202,25 @@ sudo rm -f /etc/systemd/system/vps1777-* /usr/local/bin/vps1777 && sudo systemct
 docker compose down -v --remove-orphans               # -v deletes the volumes
 rm -rf secrets/                                       # deletes the secrets
 ```
+
+Those two commands do not remove everything. Four things stay (counted on 06/12/2026 after
+an uninstall on an empty Debian 13, Tailscale ingress):
+
+```bash
+# 1. The networks declared in the overlays: `--remove-orphans` removes orphan containers, not
+#    networks (with Tailscale, `vps1777_funnel` and `vps1777_default` stay). This removes them
+#    whichever ingress you chose, and does nothing if there are none.
+docker network ls -q --filter label=com.docker.compose.project=vps1777 | xargs -r docker network rm
+# 2. The images, ~2 GB. Careful: `prune -a` removes ALL images no container uses, not only
+#    the vps1777 ones.
+docker image prune -a
+# 3. The files written outside the repo, in clear text, when the output was not a terminal:
+#    the admin password (by setup.sh) and the gateway secret (by a rotation).
+rm -f ~/.config/vps1777/admin-password-*.txt ~/.config/vps1777/gateway-secret-*.txt
+```
+
+4. The repo folder: it still holds the `.env` (admin email, Telegram ID, public address) and
+   the `backups/` folder with the backup log. Delete it when you no longer need it.
+
+⚠️ If `~/.config/vps1777/` contains `age-key.txt`, **do not delete it with the rest**: it is
+the private key of your backups, and as long as you keep a backup it is the only way to read it.

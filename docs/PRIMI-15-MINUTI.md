@@ -28,6 +28,9 @@ dettaglio che ti nascondiamo per farti provare: è il pezzo che costa una VPS.
 ## Ti serve
 
 - **Linux** con **Docker Engine + Compose v2** (`docker compose version` deve rispondere).
+  `setup.sh` Docker non lo installa: se non c'è, la strada è quella ufficiale
+  (<https://docs.docker.com/engine/install/>), poi `sudo usermod -aG docker $USER` e **rientra
+  nella sessione**. Finché non rientri, `docker ps` risponde «permission denied».
 - **~2 GB** di disco per le immagini (misurato: `2.001GB` a stack in piedi; il download è
   meno, sono compresse) e una connessione: si scaricano 5 immagini da GHCR, più `alpine`
   da Docker Hub per il container del backup.
@@ -177,6 +180,11 @@ docker compose -f compose.yaml -f compose.ingress.tailscale.yaml -f compose.ops.
 > vuoi indietro anche quei ~2 GB. *(misurato: 0 container e 0 volumi rimasti — il 07/09
 > sullo stack, quando i container erano cinque; il 01/10 sul progetto di prova, con l'overlay)*
 > La cartella `vps1777/` la puoi cancellare — dentro ci sono i tuoi secret di prova.
+> Se la password admin l'ha generata il wizard e l'output non andava a un terminale, è
+> ancora in chiaro in `~/.config/vps1777/admin-password-*.txt`: cancella anche quel file.
+> Se alla fine hai dato la password di `sudo`, il wizard ha installato anche la CLI e i timer
+> di aggiornamento: per toglierli, i primi due comandi della
+> [Disinstallazione](INSTALL.md#disinstallazione).
 
 ---
 

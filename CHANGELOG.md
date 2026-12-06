@@ -4,6 +4,22 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Documentazione
+- **La «Disinstallazione» di `docs/INSTALL.md` ora nomina tutto ciò che resta.** Un lettore
+  esterno (un altro modello, lanciato a mano su una macchina vuota) ha installato vps1777
+  seguendo solo le due guide, e l'installazione è andata come scritto; poi l'ha smontato, e dopo
+  i comandi della guida restavano due reti Docker, ~2 GB di immagini, la cartella del repo col
+  `.env` e la password admin in chiaro in `~/.config/vps1777/`. Ora la sezione, in italiano e in
+  inglese, dice come togliere ognuna di queste cose, avverte di non cancellare la chiave dei
+  backup che sta nella stessa cartella, e spiega l'avviso che `systemctl` stampa per le unit di
+  servizio. Il comando per le reti è stato misurato su un progetto di prova; gli altri comandi
+  aggiunti non sono stati rieseguiti su una macchina.
+- `docs/PRIMI-15-MINUTI.md`: dice dove si prende Docker se non c'è e che dopo averlo installato
+  serve rientrare nella sessione; nello smontaggio nomina il file della password e il canale di
+  aggiornamento.
+- Una prova nuova lega la sezione al codice: una rete aggiunta a un overlay o un file nuovo
+  scritto in `~/.config/vps1777/` fanno rosso finché la disinstallazione non li nomina.
+
 ## [0.98.46] — 2026-12-04
 
 Un revisore esterno (un altro modello, lanciato a mano su una copia pulita del repo pubblico) ha

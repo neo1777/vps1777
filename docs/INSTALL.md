@@ -180,7 +180,12 @@ l'auto-update e gli altri timer continuano a girare su un'installazione smontata
 ```bash
 for u in /etc/systemd/system/vps1777-*; do sudo systemctl disable --now "$(basename "$u")"; done
 sudo rm -f /etc/systemd/system/vps1777-* /usr/local/bin/vps1777 && sudo systemctl daemon-reload
+sudo rm -f /var/lib/systemd/timers/stamp-vps1777-*    # i segnatempo dei timer, tre file vuoti
 ```
+
+Il primo comando stampa un avviso lungo di `systemctl` per ogni unit di servizio («static»: non
+si abilitano e non si disabilitano, le accende un timer). È normale e non è un errore: ciò che
+conta è che timer e path siano spenti (`systemctl list-timers 'vps1777-*'` non ne elenca più).
 
 (`fail2ban` e `unattended-upgrades` restano: si tolgono come qualunque pacchetto.) Poi:
 
@@ -192,3 +197,26 @@ sudo rm -f /etc/systemd/system/vps1777-* /usr/local/bin/vps1777 && sudo systemct
 docker compose down -v --remove-orphans               # -v cancella i volumi
 rm -rf secrets/                                       # cancella i secret
 ```
+
+Quei due comandi non tolgono tutto. Restano quattro cose (contate il 06/12/2026 dopo una
+disinstallazione su una Debian 13 vuota, ingresso Tailscale):
+
+```bash
+# 1. Le reti dichiarate negli overlay: `--remove-orphans` toglie i container orfani, non le
+#    reti (con Tailscale restano `vps1777_funnel` e `vps1777_default`). Questo le toglie
+#    qualunque ingresso tu abbia scelto, e non fa niente se non ce ne sono.
+docker network ls -q --filter label=com.docker.compose.project=vps1777 | xargs -r docker network rm
+# 2. Le immagini, ~2 GB. Attenzione: `prune -a` toglie TUTTE le immagini che nessun container
+#    usa, non solo quelle di vps1777.
+docker image prune -a
+# 3. I file scritti fuori dal repo quando l'output non andava a un terminale, in chiaro: la
+#    password admin (da setup.sh) e il segreto del gateway (da una rotazione).
+rm -f ~/.config/vps1777/admin-password-*.txt ~/.config/vps1777/gateway-secret-*.txt
+```
+
+4. La cartella del repo: dentro c'è ancora il `.env` (l'email admin, l'ID Telegram, l'indirizzo
+   pubblico) e la cartella `backups/` col registro del backup. Quando non ti serve più,
+   cancellala.
+
+⚠️ Se in `~/.config/vps1777/` c'è `age-key.txt`, **non cancellarla insieme al resto**: è la
+chiave privata dei backup, e finché conservi un backup è l'unico modo di leggerlo.

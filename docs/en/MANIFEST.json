@@ -23,8 +23,8 @@
     },
     "docs/en/INSTALL.md": {
       "sorgente": "docs/INSTALL.md",
-      "sorgente_sha256": "136ecda381bd1138750e44b213c160848c3f4877cd6d1c34dc331bf10bdca70b",
-      "traduzione_sha256": "90660e6002bf5addf5f52b110f946e478d0ebec953ad70b54809e2966d634600"
+      "sorgente_sha256": "5acd6d92c5977d9a9b364e570f3e1c90c6409653e53123e8f15336fdb1f1281e",
+      "traduzione_sha256": "aff15e8a629d8c45d872de97546477904e8d67d06ea778394ba2bff7c81ddfc7"
     },
     "docs/en/UPDATE.md": {
       "sorgente": "docs/UPDATE.md",
@@ -53,8 +53,8 @@
     },
     "docs/en/PRIMI-15-MINUTI.md": {
       "sorgente": "docs/PRIMI-15-MINUTI.md",
-      "sorgente_sha256": "0b9b04219b438fcfa58b6b88a172b08190fdeaa0942dda53362488e117c05627",
-      "traduzione_sha256": "9c9261583b9e4488ac1b37754ba38d7a589dfafd801d022642f1b2e00e0ef526"
+      "sorgente_sha256": "373da8ab3645542f7f0000dce69a7c92ce222e7f56a3ec8b2ca0c222b4bffea6",
+      "traduzione_sha256": "0167d55eb694de5e036d74ee22b81dd799456db5720b0ac86dc853d26cbb8bc3"
     }
   },
   "solo_italiano": {
