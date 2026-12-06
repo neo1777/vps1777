@@ -28,6 +28,9 @@ to get you to try: it is the piece that costs a VPS.
 ## You need
 
 - **Linux** with **Docker Engine + Compose v2** (`docker compose version` must answer).
+  `setup.sh` does not install Docker: if it is missing, take the official route
+  (<https://docs.docker.com/engine/install/>), then `sudo usermod -aG docker $USER` and **log
+  back in**. Until you do, `docker ps` answers "permission denied".
 - **~2 GB** of disk for the images (measured: `2.001GB` with the stack up; the download is
   less, they are compressed) and a connection: 5 images are pulled from GHCR, plus `alpine`
   from Docker Hub for the backup container.
@@ -178,6 +181,10 @@ docker compose -f compose.yaml -f compose.ingress.tailscale.yaml -f compose.ops.
 > you also want those ~2 GB back. *(measured: 0 containers and 0 volumes left — on 2026-09-07
 > on the stack, when the containers were five; on 2026-10-01 on the test project, with the overlay)*
 > You can delete the `vps1777/` folder — your trial secrets are in there.
+> If the wizard generated the admin password and its output was not a terminal, it is still
+> in clear text in `~/.config/vps1777/admin-password-*.txt`: delete that file too.
+> If you gave the `sudo` password at the end, the wizard also installed the CLI and the update
+> timers: to remove them, the first two commands of [Uninstalling](INSTALL.md#uninstalling).
 
 ---
 

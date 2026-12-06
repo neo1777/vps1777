@@ -38,6 +38,39 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   nuove del rollback fatto a metà e il caso della versione non scritta nel `.env` sono provati
   solo dalle prove automatiche, non su una macchina.
 
+- **Ripristino dopo un disastro: il gateway non poteva scrivere in `onboarding/`.** Seguendo la
+  guida su una macchina nuova (clone, restore, avvio) le cartelle di lavoro non esistevano,
+  Docker creava `onboarding/` come root e il gateway non ci poteva scrivere. Ora il restore
+  del livello core le crea come fanno i tre installatori, e la prova del ciclo lo controlla.
+  Misurato il 06/12/2026 su una macchina vera; la cura è provata dalla prova del ciclo, non
+  ancora rieseguita su una macchina.
+
+### Documentazione
+- `docs/BACKUP-RESTORE.md`, «Disaster recovery», italiano e inglese: che cosa quel ripristino
+  non rimette (la chiave pubblica dei backup, la CLI, le unit e i timer, `fail2ban`), perché
+  non va rilanciato `setup.sh` sull'albero ripristinato, e il limite noto di chi ripristina un
+  backup già dell'ultima versione. Tutto misurato su una macchina vera.
+- **La «Disinstallazione» di `docs/INSTALL.md` ora nomina tutto ciò che resta.** Un lettore
+  esterno (un altro modello, lanciato a mano su una macchina vuota) ha installato vps1777
+  seguendo solo le due guide, e l'installazione è andata come scritto; poi l'ha smontato, e dopo
+  i comandi della guida restavano due reti Docker, ~2 GB di immagini, la cartella del repo col
+  `.env` e la password admin in chiaro in `~/.config/vps1777/`. Ora la sezione, in italiano e in
+  inglese, dice come togliere ognuna di queste cose, avverte di non cancellare la chiave dei
+  backup che sta nella stessa cartella, e spiega l'avviso che `systemctl` stampa per le unit di
+  servizio. I comandi aggiunti sono stati eseguiti sulla stessa macchina dopo la prova: di
+  vps1777 è rimasta la cartella del repo e una `~/.config/vps1777/` vuota.
+- `docs/PRIMI-15-MINUTI.md`: dice dove si prende Docker se non c'è e che dopo averlo installato
+  serve rientrare nella sessione; nello smontaggio nomina il file della password e il canale di
+  aggiornamento.
+- README, «Stato», italiano e inglese: la frase «validato end-to-end» ora dice che cosa la
+  regge e quando. I collaudi datati sono fatti dalla riga di comando; l'installatore grafico da
+  Windows nativo è stato provato a giugno 2026, senza referto, ed è una prova da rifare. L'ha
+  notato un lettore esterno confrontando il README col referto del 23/11.
+- `docs/OPS.md`: Portainer sta anche sulla rete `gestione` (la pagina diceva ancora «solo
+  `backend`»); il tunnel SSH è stato provato su una macchina vera.
+- Una prova nuova lega la sezione al codice: una rete aggiunta a un overlay o un file nuovo
+  scritto in `~/.config/vps1777/` fanno rosso finché la disinstallazione non li nomina.
+
 ## [0.98.46] — 2026-12-04
 
 Un revisore esterno (un altro modello, lanciato a mano su una copia pulita del repo pubblico) ha

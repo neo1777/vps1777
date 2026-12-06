@@ -3,8 +3,8 @@
   "traduzioni": {
     "README.md": {
       "sorgente": "README.it.md",
-      "sorgente_sha256": "c15959c71b53e354618abb85d156c501d44cba022b0da2031cb6eee46fb4d379",
-      "traduzione_sha256": "110afa45bacefff6931609fa57f38c514fe604efa674972dcea0c5244474d6b6"
+      "sorgente_sha256": "980c125139c231297ba47c57cd8d135d3d646650b4bc1c12161409e3a5808f4e",
+      "traduzione_sha256": "a09032a781daec54042a3cdc59922830c8e2126a024d213401fcebe52120780c"
     },
     "CONTRIBUTING.md": {
       "sorgente": "CONTRIBUTING.it.md",
@@ -23,8 +23,8 @@
     },
     "docs/en/INSTALL.md": {
       "sorgente": "docs/INSTALL.md",
-      "sorgente_sha256": "136ecda381bd1138750e44b213c160848c3f4877cd6d1c34dc331bf10bdca70b",
-      "traduzione_sha256": "90660e6002bf5addf5f52b110f946e478d0ebec953ad70b54809e2966d634600"
+      "sorgente_sha256": "5acd6d92c5977d9a9b364e570f3e1c90c6409653e53123e8f15336fdb1f1281e",
+      "traduzione_sha256": "390f32a99a3482e08fcecd576feee5b7a13ee0bb5c40d35205593a276fcd8581"
     },
     "docs/en/UPDATE.md": {
       "sorgente": "docs/UPDATE.md",
@@ -33,8 +33,8 @@
     },
     "docs/en/BACKUP-RESTORE.md": {
       "sorgente": "docs/BACKUP-RESTORE.md",
-      "sorgente_sha256": "4f17302b59c09f403087533446e08133f9c1c805239d6e6bb63a15db1ff3b826",
-      "traduzione_sha256": "6f603a48c0e9f98bd720228a3facc326cef5c0abe2f503635ea6d2fed8477de7"
+      "sorgente_sha256": "ba35e318d1eb1173ee7c29189e74e742c8876f5461137dc17f929ce8883332a4",
+      "traduzione_sha256": "be5811815bce0a231dcf1b9da0bac916c7c59da83ac10adc2fb4ea83df2c3bb5"
     },
     "docs/en/CLI.md": {
       "sorgente": "docs/CLI.md",
@@ -53,8 +53,8 @@
     },
     "docs/en/PRIMI-15-MINUTI.md": {
       "sorgente": "docs/PRIMI-15-MINUTI.md",
-      "sorgente_sha256": "0b9b04219b438fcfa58b6b88a172b08190fdeaa0942dda53362488e117c05627",
-      "traduzione_sha256": "9c9261583b9e4488ac1b37754ba38d7a589dfafd801d022642f1b2e00e0ef526"
+      "sorgente_sha256": "373da8ab3645542f7f0000dce69a7c92ce222e7f56a3ec8b2ca0c222b4bffea6",
+      "traduzione_sha256": "0167d55eb694de5e036d74ee22b81dd799456db5720b0ac86dc853d26cbb8bc3"
     }
   },
   "solo_italiano": {

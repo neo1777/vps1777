@@ -318,10 +318,14 @@ themselves in any language.
 
 ## Status
 
-Pre-1.0: the core works and is **validated end-to-end on a real VPS** — cross-OS
-installer (including **native Windows**) → Docker + Tailscale Funnel HTTPS →
-reboot-survival → OAuth+MCP connector attached from claude.ai. News is tracked in the
-[CHANGELOG.md](CHANGELOG.md) (Italian — it's the project's engineering diary).
+Pre-1.0: the core works and is **validated end-to-end on a real VPS** — installation →
+Docker + Tailscale Funnel HTTPS → reboot-survival → OAuth+MCP connector attached from
+claude.ai. What backs that sentence, with dates: the clean-machine tests (Debian 12 on
+2026-08-27, Debian 13 on 2026-11-23, report in [docs/collaudi/](docs/collaudi/)) were run
+**from the command line**; the cross-OS graphical installer, **native Windows** included, was
+tested all the way through in June 2026, on the version of that time and without a report:
+it is a test to redo. News is tracked in the [CHANGELOG.md](CHANGELOG.md) (Italian — it's
+the project's engineering diary).
 
 ## License
 
