@@ -643,16 +643,16 @@ il codice applicava solo quando succedeva qualcos'altro.
 E una (`H113`, 06/12) da una lista di controlli sulla catena di fornitura arrivata da una
 ricerca esterna: due installatori mettono Tailscale sulla VPS con lo script del fornitore preso
 com'è al momento, eseguito da root.
-**Una è aperta, `H113`**: è nota, è scritta qui, e la cura (il repository apt firmato del
-fornitore) non è ancora fatta perché tocca tre installatori e va provata su una macchina vera.
-Il conteggio, verificato contro il codice dal gate in CI:
+È stata nel registro come aperta per un giorno; ora gli installatori usano il repository apt
+firmato del fornitore, con la chiave fissata (`tools/tailscale-installa.sh`).
+Nessuna è aperta. Il conteggio, verificato contro il codice dal gate in CI:
 
 | | |
 |---|---|
-| **chiusi** | 97 |
+| **chiusi** | 98 |
 | **parziali** | 11 |
 | **accettati** | 4 |
-| **aperti** | 1 |
+| **aperti** | 0 |
 
 I due **critici** — owner-gating fail-closed (`H1`) e verifica cosign obbligatoria
 (`H2`) — sono chiusi e verificati in produzione. Della fascia alta restano **parziali**

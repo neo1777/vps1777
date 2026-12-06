@@ -235,6 +235,14 @@ if ! ERR_SSH="$(SSH 'echo ok' 2>&1 >/dev/null)"; then
     die "Connessione fallita. Verifica IP/user/password e che la VPS sia up."
   fi
 fi
+# H113 — Tailscale si installa dal repository apt FIRMATO del fornitore, con la chiave fissata
+# (tools/tailscale-installa.sh), non più eseguendo da root lo script che il fornitore serve in
+# quel momento. Lo strumento viaggia sullo stdin dalla copia di CHI LANCIA il deploy: così è
+# quello di questa versione anche in `--apply` verso una macchina installata con una più vecchia.
+ts_installa_dal_repository() {
+  SSH "bash -s" < "$SCRIPT_DIR/tools/tailscale-installa.sh" \
+    || warn "installazione di Tailscale fallita (tools/tailscale-installa.sh): il Funnel non partirà"
+}
 # SC2016 dice «negli apici singoli non espande»: è ESATTAMENTE lo scopo.
 # `$PRETTY_NAME` e `$(uname -m)` devono valutarsi sulla VPS, non qui — se li
 # espandessimo in locale leggeremmo il sistema operativo di CHI LANCIA il deploy.
@@ -435,7 +443,7 @@ rm -f secrets/ts_authkey.txt"
   # 2. Tailscale SULL'HOST: install + up + serve + funnel (no sidecar container).
   if [ -n "$TS_KEY" ]; then
     log "Attivo Tailscale sull'host + Funnel..."
-    SSH "curl -fsSL -m 300 https://tailscale.com/install.sh | sh" >/dev/null 2>&1 || warn "install tailscale fallito"
+    ts_installa_dal_repository
     SSH "systemctl enable --now tailscaled" >/dev/null 2>&1 || true
     # authkey via STDIN → file temporaneo → --authkey=file: (mai in argv/ps)
     printf %s "$TS_KEY" | SSH "umask 077; f=\$(mktemp); cat > \"\$f\"; tailscale up --authkey=file:\"\$f\" --hostname='${TS_HOSTNAME:-vps1777}' --accept-dns=false --reset; r=\$?; rm -f \"\$f\"; exit \$r" >/dev/null 2>&1 || warn "tailscale up fallito"
@@ -1151,7 +1159,7 @@ SSH "sudo -u $OPERATOR_USER bash -lc 'cd $REMOTE_DIR && $COMPOSE_CMD ps'" || tru
 #    il gateway su 127.0.0.1:8080. Niente sidecar → niente containerboot/netns.
 if [ "$INGRESS" = "tailscale" ] && [ -n "$TS_AUTHKEY" ]; then
   log "Tailscale: installo sull'host + Funnel..."
-  SSH "curl -fsSL -m 300 https://tailscale.com/install.sh | sh" >/dev/null 2>&1 || warn "install tailscale fallito"
+  ts_installa_dal_repository
   SSH "systemctl enable --now tailscaled" >/dev/null 2>&1 || true
   # authkey via STDIN → file temporaneo → --authkey=file: (mai in argv/ps)
   printf %s "$TS_AUTHKEY" | SSH "umask 077; f=\$(mktemp); cat > \"\$f\"; tailscale up --authkey=file:\"\$f\" --hostname='${TS_HOSTNAME:-vps1777}' --accept-dns=false --reset; r=\$?; rm -f \"\$f\"; exit \$r" >/dev/null 2>&1 || warn "tailscale up fallito"

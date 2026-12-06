@@ -111,7 +111,7 @@ Prima prepara l'account come in [INGRESS.md](INGRESS.md) §1 (MagicDNS, HTTPS
 Certificates, `nodeAttr funnel` nell'ACL), poi sulla VPS:
 
 ```bash
-curl -fsSL https://tailscale.com/install.sh | sh
+sudo bash tools/tailscale-installa.sh     # dal repository apt firmato di Tailscale, con la chiave fissata
 sudo tailscale up --hostname=vps1777 --accept-dns=false   # o --authkey=file:<file con la tskey-auth-…>
 sudo tailscale serve reset && sudo tailscale funnel --bg --https=443 http://127.0.0.1:8080
 tailscale status --json | python3 -c 'import sys,json;print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))'

@@ -5,12 +5,17 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Sicurezza
-- **Una voce aperta nel registro, `H113`**: `deploy.sh` e `installer/engine.py` installano
-  Tailscale sulla VPS con lo script del fornitore scaricato ed eseguito al volo (`curl … | sh`,
-  da root). È l'unico pezzo dell'installazione non fissato. Non è curato in questa versione: la
-  cura prevista è il repository apt firmato del fornitore, e va provata su una macchina vera.
-  Entra nel registro adesso perché è noto: una cosa nota e non scritta è l'unico stato che il
-  registro non prevede. Il conteggio passa a 113 voci, 1 aperta.
+- **Tailscale si installa dal repository firmato del fornitore, con la chiave fissata**
+  (`H113`). `deploy.sh` e l'installatore grafico lo mettevano sulla VPS eseguendo da root lo
+  script che il fornitore serve in quel momento (`curl … | sh`): era l'unico pezzo
+  dell'installazione non fissato, e non era scritto da nessuna parte. Ora
+  `tools/tailscale-installa.sh` scarica la chiave dei pacchetti, la confronta con l'impronta
+  registrata (misurata da noi), aggiunge il repository apt con `signed-by` e installa il
+  pacchetto; una chiave diversa ferma tutto prima di aggiungere il repository. `setup.sh` e la
+  guida indicano lo stesso strumento. La voce è stata nel registro come aperta per un giorno.
+  Provato in un contenitore Debian contro il repository vero (installa la 1.106.4; con una
+  chiave diversa rifiuta). Resta: ci si fida della chiave registrata, e se il fornitore la
+  ruota l'installazione di Tailscale si ferma finché l'impronta non viene aggiornata.
 
 ## [0.98.48] — 2026-12-06
 

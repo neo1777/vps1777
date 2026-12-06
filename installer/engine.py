@@ -1258,7 +1258,11 @@ rm -f secrets/ts_authkey.txt
         key = p["ts_authkey"]
         hostname = (p.get("ts_hostname") or "vps1777").strip()
         yield "── Installo Tailscale sull'host…"
-        for line in self._stream("curl -fsSL --max-time 300 https://tailscale.com/install.sh | sh", "ts-install"):
+        # H113 — dal repository apt firmato, con la chiave fissata, non più eseguendo da root
+        # lo script che il fornitore serve in quel momento. Lo strumento viaggia sullo stdin
+        # dalla copia di chi lancia l'installatore.
+        strumento = (REPO / "tools" / "tailscale-installa.sh").read_text(encoding="utf-8")
+        for line in self._stream("bash -s", "ts-install", stdin_script=strumento):
             yield line
         self._run_capture("systemctl enable --now tailscaled 2>/dev/null || true")
         yield "── Login Tailscale (auth-key) + Funnel…"
