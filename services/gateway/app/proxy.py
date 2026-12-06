@@ -50,7 +50,8 @@ HOP_BY_HOP = {
 # esito. Prima `proxy_request` diceva solo servizio e status HTTP, scritto quando partono
 # gli header: un tool che moriva a metà, o un client che chiudeva prima (claude.ai a
 # circa 30 s), restava un 200. Gli ARGOMENTI non si registrano mai: possono essere
-# testo personale; il nome del tool no.
+# testo personale; il nome del tool no, ma lo sceglie il client: nel registro entra passando da
+# `permessi.nome_di_una_chiamata` (uno strumento vero del servizio, o la forma di un nome).
 _ERRORE_TOOL = b'"isError":true'
 
 
@@ -79,7 +80,8 @@ _TOOL_PER_RICHIESTA = 20
 def _audit_tool(service: str, tools: list[str], t0: float, esito: str, status: int | None) -> None:
     ms = int((time.monotonic() - t0) * 1000)
     for nome in tools[:_TOOL_PER_RICHIESTA]:
-        audit({"event": "proxy_tool", "service": service, "tool": nome,
+        audit({"event": "proxy_tool", "service": service,
+               "tool": permessi.nome_di_una_chiamata(service, nome),
                "ms": ms, "esito": esito, "status": status})
     if len(tools) > _TOOL_PER_RICHIESTA:
         audit({"event": "proxy_tool", "service": service,

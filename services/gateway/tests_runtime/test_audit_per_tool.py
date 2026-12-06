@@ -111,3 +111,36 @@ def test_tool_chiamati_regge_corpi_strani():
     lotto = json.dumps([{"method": "tools/call", "params": {"name": "a"}},
                         {"method": "ping"}, {"method": "tools/call", "params": "x"}]).encode()
     assert proxy.tool_chiamati(lotto) == ["a", "?"]
+
+
+# ── il nome nella riga è scelto dal client: nel registro entra solo se è un nome ───────────────
+def _righe_di(monkeypatch, servizio, nomi):
+    righe: list[dict] = []
+    monkeypatch.setattr(proxy, "audit", righe.append)
+    proxy._audit_tool(servizio, nomi, 0.0, "ok", 200)
+    return [r["tool"] for r in righe]
+
+
+def test_di_un_servizio_con_gli_elenchi_si_scrive_solo_uno_strumento_vero(monkeypatch):
+    """`archive` e `nb1777` hanno gli elenchi chiusi degli strumenti: un nome che non c'è è testo
+    del client, e nel registro diventa una parola fissa (come già per i rifiuti)."""
+    nomi = _righe_di(monkeypatch, "nb1777", ["notebook_query", "strumento_inventato", "?",
+                                             "x" * 80, "Notebook_Query"])
+    assert nomi == ["notebook_query", "sconosciuto", "sconosciuto", "sconosciuto", "sconosciuto"]
+    assert _righe_di(monkeypatch, "archive", ["search", "nb_delete"]) == ["search", "sconosciuto"]
+
+
+def test_di_un_servizio_senza_elenchi_si_scrive_solo_cio_che_ha_la_forma_di_un_nome(monkeypatch):
+    """Di un upstream aggiunto da chi installa il gateway non sa gli strumenti: tiene il nome se
+    ha la forma di un nome (lettere, cifre, `_ . - /`), e nient'altro. Una frase, un a capo, un
+    testo personale messo al posto del nome non entrano nel registro."""
+    nomi = _righe_di(monkeypatch, "di-terzi", [
+        "cerca_note", "ns/strumento.v2", "frase con spazi", "riga\nfinta", "caffè", "?", "",
+        "a" * 80, "<b>", "a" * 81])
+    assert nomi == ["cerca_note", "ns/strumento.v2", "sconosciuto", "sconosciuto", "sconosciuto",
+                    "sconosciuto", "sconosciuto", "a" * 80, "sconosciuto", "sconosciuto"]
+
+
+def test_la_riga_che_conta_gli_altri_resta_scritta_dal_gateway(monkeypatch):
+    nomi = _righe_di(monkeypatch, "nb1777", ["nb_list"] * 25)
+    assert nomi[:20] == ["nb_list"] * 20 and nomi[20] == "(altri 5 nella stessa richiesta)"

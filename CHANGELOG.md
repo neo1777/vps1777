@@ -4,6 +4,16 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- Gateway: nella riga d'audit di una chiamata a uno strumento (`proxy_tool`) il **nome non è
+  più testo libero del client**. Si scriveva com'era, troncato a 80 caratteri: una frase messa
+  al posto del nome finiva nel registro. Ora di `archive` e `nb1777` si scrive solo uno
+  strumento vero del servizio, di un upstream aggiunto da chi installa solo ciò che ha la forma
+  di un nome; il resto diventa `sconosciuto`. Per i rifiuti era già così dalla 0.98.45.
+- Dipendenze: `filelock` da 4.2.12 a 4.3.3 nei lock di `archive-mcp` e `nb1777-mcp` (dipendenza
+  indiretta). Il 06/12/2026 lo scanner ha cominciato a segnalare 26 avvisi sulla 4.2.12, tutti
+  corretti dalla 4.3.0.
+
 ### Corretto
 - **`vps1777 rollback --with-data` non funzionava dalla 0.98.13** (24/11/2026), e nessuna
   prova lo percorreva. `tools/restore.sh`, quando riceve una cartella di snapshot pre-update,
@@ -24,7 +34,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   versione nuova.
 - Le due cure sono state provate su una macchina vera il 06/12/2026 (0.98.45 → 0.98.46 e
   ritorno, tre giri): coi dati che tornano quelli dello snapshot, e, rimettendo apposta il
-  `restore.sh` di prima, con lo stack che torna su e il passo fallito detto per nome.
+  `restore.sh` di prima, con lo stack che torna su e il passo fallito detto per nome. Le parole
+  nuove del rollback fatto a metà e il caso della versione non scritta nel `.env` sono provati
+  solo dalle prove automatiche, non su una macchina.
 
 ## [0.98.46] — 2026-12-04
 

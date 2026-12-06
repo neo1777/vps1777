@@ -218,7 +218,12 @@ tutti i default. Ogni voce cita la versione in cui è entrata.
   tool, millisecondi, esito (`ok`, `errore_tool`, `timeout`, `interrotto` quando il client
   chiude prima della fine, `errore_stream` se si rompe lo stream dall'upstream, `502`) e status, scritta a fine stream. Degli argomenti
   **niente**: possono essere testo personale, e dal corpo JSON-RPC si legge solo
-  `params.name`. Compare in `/admin/audit`.
+  `params.name`. Anche il nome lo sceglie il client, quindi nel registro non entra com'è: di
+  `archive` e `nb1777` si scrive solo se è uno strumento vero del servizio, di un upstream
+  aggiunto da chi installa solo se ha la forma di un nome (lettere, cifre, `_ . - /`, fino a 80
+  caratteri); altrimenti la riga dice `sconosciuto`. Per quell'upstream non è un nome
+  verificato: un client autorizzato può ancora scriverci una stringa opaca con quella forma.
+  Compare in `/admin/audit`, che come la mini app neutralizza ciò che mostra.
 - **Il bearer si ferma al gateway** (`v0.45.0`, dal vaglio corso1777). Prima
   l'header `Authorization` del client attraversava il proxy fino al backend —
   che non lo legge, ma lo riceveva (token passthrough). Ora viene rimosso dopo
