@@ -4,6 +4,16 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- Gateway: nella riga d'audit di una chiamata a uno strumento (`proxy_tool`) il **nome non è
+  più testo libero del client**. Si scriveva com'era, troncato a 80 caratteri: una frase messa
+  al posto del nome finiva nel registro. Ora di `archive` e `nb1777` si scrive solo uno
+  strumento vero del servizio, di un upstream aggiunto da chi installa solo ciò che ha la forma
+  di un nome; il resto diventa `sconosciuto`. Per i rifiuti era già così dalla 0.98.45.
+- Dipendenze: `filelock` da 4.2.12 a 4.3.3 nei lock di `archive-mcp` e `nb1777-mcp` (dipendenza
+  indiretta). Il 06/12/2026 lo scanner ha cominciato a segnalare 26 avvisi sulla 4.2.12, tutti
+  corretti dalla 4.3.0.
+
 ### Corretto
 - **Ripristino dopo un disastro: il gateway non poteva scrivere in `onboarding/`.** Seguendo la
   guida su una macchina nuova (clone, restore, avvio) le cartelle di lavoro non esistevano,
@@ -17,18 +27,6 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   non rimette (la chiave pubblica dei backup, la CLI, le unit e i timer, `fail2ban`), perché
   non va rilanciato `setup.sh` sull'albero ripristinato, e il limite noto di chi ripristina un
   backup già dell'ultima versione. Tutto misurato su una macchina vera.
-
-### Sicurezza
-- Gateway: nella riga d'audit di una chiamata a uno strumento (`proxy_tool`) il **nome non è
-  più testo libero del client**. Si scriveva com'era, troncato a 80 caratteri: una frase messa
-  al posto del nome finiva nel registro. Ora di `archive` e `nb1777` si scrive solo uno
-  strumento vero del servizio, di un upstream aggiunto da chi installa solo ciò che ha la forma
-  di un nome; il resto diventa `sconosciuto`. Per i rifiuti era già così dalla 0.98.45.
-- Dipendenze: `filelock` da 4.2.12 a 4.3.3 nei lock di `archive-mcp` e `nb1777-mcp` (dipendenza
-  indiretta). Il 06/12/2026 lo scanner ha cominciato a segnalare 26 avvisi sulla 4.2.12, tutti
-  corretti dalla 4.3.0.
-
-### Documentazione
 - **La «Disinstallazione» di `docs/INSTALL.md` ora nomina tutto ciò che resta.** Un lettore
   esterno (un altro modello, lanciato a mano su una macchina vuota) ha installato vps1777
   seguendo solo le due guide, e l'installazione è andata come scritto; poi l'ha smontato, e dopo
