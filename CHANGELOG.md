@@ -4,6 +4,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- Dipendenze: `filelock` da 4.2.12 a 4.3.3 nei lock di `archive-mcp` e `nb1777-mcp` (dipendenza
+  indiretta). Il 06/12/2026 lo scanner ha cominciato a segnalare 26 avvisi sulla 4.2.12, tutti
+  corretti dalla 4.3.0.
+
 ### Documentazione
 - **La «Disinstallazione» di `docs/INSTALL.md` ora nomina tutto ciò che resta.** Un lettore
   esterno (un altro modello, lanciato a mano su una macchina vuota) ha installato vps1777
