@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.47] — 2026-12-06
+
 ### Sicurezza
 - Gateway: nella riga d'audit di una chiamata a uno strumento (`proxy_tool`) il **nome non è
   più testo libero del client**. Si scriveva com'era, troncato a 80 caratteri: una frase messa
