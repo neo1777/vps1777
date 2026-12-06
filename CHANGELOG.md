@@ -15,7 +15,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   guida indicano lo stesso strumento. Vale per le installazioni nuove: dove Tailscale c'è già
   non si tocca niente. La voce è stata nel registro come aperta prima della cura.
   Provato in un contenitore Debian contro il repository vero (installa la 1.106.4; con una
-  chiave diversa rifiuta). Resta: ci si fida della chiave registrata, e se il fornitore la
+  chiave diversa rifiuta). Se lo strumento si ferma, l'installatore grafico lo dice e non
+  prosegue col login: una prova nuova esercita questa fermata con la VPS finta
+  (`test_installer_tailscale_fermata.py`). Resta: ci si fida della chiave registrata, e se il fornitore la
   ruota l'installazione di Tailscale si ferma finché l'impronta non viene aggiornata.
 
 ## [0.98.48] — 2026-12-06
