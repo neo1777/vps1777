@@ -200,6 +200,13 @@ CHIAMATE_SUDO_NOTE = sorted([
     '"install", "-m", "755", str(bundle / "tools" / "vps1777.py"), INSTALLED_CLI',
     '"chown", "-hR", f"{os.getuid()}:{os.getgid()}", *[str(d) for d in runtime_dirs]',
     '"systemctl", verbo, "--now", TIMER_INDICE',
+    # 06/12/2026, `unit-installa`: tre espressioni nuove, nessun comando nuovo. Le regole che le
+    # permettono c'erano già (la CLI della cartella in /usr/local/bin, una unit resa in
+    # /etc/systemd/system, `enable --now` di unit vps1777-*): vedi le righe «prova sì» della tabella.
+    '"install", "-m", "755", str(sorgente), INSTALLED_CLI',
+    '"install", "-m", "644", str(tmp), str(UNIT_DIR / nome)',
+    '"systemctl", "enable", "--now", *accendi',
+    '"systemctl", "daemon-reload"',                      # la seconda: quella di unit-installa
 ])
 
 

@@ -399,6 +399,47 @@ python3 tools/canale-genera.py prova var/prova-canale
 vps1777 canale-verifica --chiave-pubblica var/prova-canale/chiave.pub var/prova-canale/scaduto.json   # esce 1
 ```
 
+## vps1777 unit-installa
+
+Il comando del **dopo un ripristino**. Su una macchina nuova, dopo clone, restore e avvio, non
+ci sono né la CLI in `/usr/local/bin` né le unit systemd (controllo degli aggiornamenti,
+auto-update, scadenze dei secret, coda dell'archivio, pulsante del pannello): questo comando le
+rimette. Non tocca lo stack, il `.env`, lo stato, le immagini, i dati. Quando la CLI installata
+non c'è si lancia dalla cartella del prodotto: `python3 tools/vps1777.py unit-installa`.
+
+**Ripara, non reimposta.** Installa le unit che mancano e accende solo quelle che ha installato
+adesso; una unit che c'era la aggiorna nel testo se è cambiato, ma la lascia accesa o spenta
+com'era (puoi averla spenta apposta). Una CLI già presente e diversa non la sostituisce.
+
+Si ferma **prima di toccare qualcosa** se:
+- le unit installate appartengono a **un'altra cartella** del prodotto (un secondo clone su una
+  macchina viva porterebbe su di sé i timer di quella): si passa solo con `--sposta-da-altro-repo`;
+- la CLI o le unit di questa cartella hanno **modifiche non committate** (finirebbero nel
+  sistema senza passare dalla catena che `update` verifica);
+- lo lanci da **root** senza `OPERATOR_USER` (le unit nascerebbero con `User=root`);
+- serve la password di `sudo` e **non c'è un terminale** a cui chiederla. Con un terminale la
+  chiede una volta.
+
+Se la cartella e lo stack sono a **versioni diverse** (un clone di oggi con un backup di ieri)
+lo dice, indica la strada pulita (`git checkout v<versione dello stack>` e rilanciare) e chiede
+conferma; `--yes` la salta.
+
+| Opzione | Che cosa fa |
+|---|---|
+| `--yes` | nessuna conferma se cartella e stack sono a versioni diverse |
+| `--accendi-tutte` | accende tutte le unit di base, anche quelle che c'erano già |
+| `--sostituisci-cli` | sostituisce una CLI già presente e diversa con quella di questa cartella |
+| `--sposta-da-altro-repo` | procede anche se le unit installate appartengono a un'altra cartella |
+
+Non rimette `fail2ban` e `unattended-upgrades` (li installa `setup.sh`) né la chiave pubblica
+dei backup: se manca lo ricorda. **Provato solo con sudo e systemd finti**: su una macchina vera
+non è ancora stato eseguito.
+
+```bash
+python3 tools/vps1777.py unit-installa      # dalla cartella del prodotto, dopo un ripristino
+vps1777 unit-installa                       # a CLI già installata: ripara ciò che manca
+```
+
 ## vps1777 memoria
 
 Gli **strati locali della memoria 1777** ([MEMORIA-1777.md](MEMORIA-1777.md)):

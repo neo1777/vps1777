@@ -410,6 +410,48 @@ python3 tools/canale-genera.py prova var/prova-canale
 vps1777 canale-verifica --chiave-pubblica var/prova-canale/chiave.pub var/prova-canale/scaduto.json   # exits 1
 ```
 
+## vps1777 unit-installa
+
+The **after a restore** command. On a new machine, after clone, restore and start, neither the
+CLI in `/usr/local/bin` nor the systemd units exist (update check, auto-update, secret expiry,
+archive queue, the panel button): this command puts them back. It does not touch the stack, the
+`.env`, the state, the images, the data. When the installed CLI is missing, run it from the
+product folder: `python3 tools/vps1777.py unit-installa`.
+
+**It repairs, it does not reset.** It installs the units that are missing and enables only the
+ones it has just installed; a unit that was there gets its text updated if it changed, but stays
+enabled or disabled as it was (you may have turned it off on purpose). A CLI that is already
+there and different is not replaced.
+
+It stops **before touching anything** if:
+- the installed units belong to **another folder** of the product (a second clone on a live
+  machine would take over that one's timers): only `--sposta-da-altro-repo` goes past this;
+- the CLI or the units of this folder have **uncommitted changes** (they would reach the system
+  without going through the chain that `update` verifies);
+- you run it as **root** without `OPERATOR_USER` (the units would be born with `User=root`);
+- the `sudo` password is needed and **there is no terminal** to ask on. With a terminal it asks
+  once.
+
+If the folder and the stack are at **different versions** (today's clone with yesterday's
+backup) it says so, points to the clean route (`git checkout v<stack version>` and run again)
+and asks for confirmation; `--yes` skips it.
+
+| Option | What it does |
+|---|---|
+| `--yes` | no confirmation when folder and stack are at different versions |
+| `--accendi-tutte` | enables all the base units, including those that were already there |
+| `--sostituisci-cli` | replaces a CLI already present and different with this folder's one |
+| `--sposta-da-altro-repo` | proceeds even if the installed units belong to another folder |
+
+It does not bring back `fail2ban` and `unattended-upgrades` (`setup.sh` installs them) nor the
+backup public key: if it is missing it reminds you. **Tested only with fake sudo and systemd**:
+it has not yet been run on a real machine.
+
+```bash
+python3 tools/vps1777.py unit-installa      # from the product folder, after a restore
+vps1777 unit-installa                       # with the CLI installed: repairs what is missing
+```
+
 ## vps1777 memoria
 
 The **local layers of the 1777 memory** ([MEMORIA-1777.md](MEMORIA-1777.md)):

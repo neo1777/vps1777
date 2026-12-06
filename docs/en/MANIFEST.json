@@ -33,13 +33,13 @@
     },
     "docs/en/BACKUP-RESTORE.md": {
       "sorgente": "docs/BACKUP-RESTORE.md",
-      "sorgente_sha256": "ba35e318d1eb1173ee7c29189e74e742c8876f5461137dc17f929ce8883332a4",
-      "traduzione_sha256": "be5811815bce0a231dcf1b9da0bac916c7c59da83ac10adc2fb4ea83df2c3bb5"
+      "sorgente_sha256": "66ad3dcecb0eb436e88f38f9cd9818e9a3ad8220c4fab1033ab1fadeada73e1c",
+      "traduzione_sha256": "6add979f4bbfdde3cc7a49077266182b04116a52ab713e46f6ce4a157f8b6ceb"
     },
     "docs/en/CLI.md": {
       "sorgente": "docs/CLI.md",
-      "sorgente_sha256": "3a55041057c5687e1079e1a167d01ae906567341bbd31086b796eb9338777d4c",
-      "traduzione_sha256": "837cb0d54cbeef459f22a6f32a2748adba85d0fbda73b39bad8658da7bc0537b"
+      "sorgente_sha256": "b672bba3f00a488141e51d10673a40325c6545cacaa7b373c023c668d135e8a4",
+      "traduzione_sha256": "c5d9ef1e78c9dd69bb591b71abbd5e4ae24fbf56ee89f777c7e3e824041f58d9"
     },
     "docs/en/MEMORIA-1777.md": {
       "sorgente": "docs/MEMORIA-1777.md",

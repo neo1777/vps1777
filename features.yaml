@@ -1842,6 +1842,14 @@ features:
     since: "0.98.13"
     verify: {cli_command: canale-verifica}
 
+  - id: cli.unit-installa
+    nome: "vps1777 unit-installa"
+    cosa: "Dopo un ripristino su una macchina nuova rimette la CLI in /usr/local/bin e le unit systemd. Ripara, non reimposta: una unit che c'era resta accesa o spenta com'era. Non tocca stack, .env, dati."
+    dove: ["cli:unit-installa", "tools/vps1777.py"]
+    status: active-default
+    since: unreleased
+    verify: {cli_command: unit-installa}
+
   - id: cli.archive-ingest
     nome: "vps1777 archive-ingest"
     cosa: "Indicizza un file nell'archivio. Due percorsi scelti dal tipo (#285):

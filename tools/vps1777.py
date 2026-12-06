@@ -20,6 +20,7 @@ Sottocomandi:
   campanello, avvisa-fallimento, secrets-status  avvisi e promemoria
   memoria    il blocco di memoria servito da nb1777 (stato | mostra | importa)
   canale-verifica   giudica un canale.json già sul disco: firma e scadenza, senza rete
+  unit-installa     dopo un ripristino su una macchina nuova: rimette CLI e unit systemd
 (l'elenco vero lo dà `vps1777 help`; un test lo confronta con questo)
 
 Design: docs/SELF_UPDATE_PLAN.md. Contratto migrazioni: migrations/README.md.
@@ -2384,15 +2385,12 @@ def install_systemd_units(repo: Path, *, enable: bool) -> None:
         sudo(["systemctl", "daemon-reload"])
     cartelle_coda_ingest(repo)
     if enable:
-        units = ["vps1777-check-update.timer", "vps1777-update.path",
-                 "vps1777-secrets-check.timer", INGEST_PATH]
         # auto-update SICURO: acceso solo se dichiarato in VPS1777_FEATURES (default sì).
         # Stato dichiarato AUTORITATIVO: se non è voluto, il timer va spento — una feature
         # tolta dallo stato non deve restare accesa da un install precedente (è il difetto
         # opposto della perdita silenziosa: una feature che resta accesa non richiesta).
-        auto = "autoupdate" in enabled_features(repo)
-        if auto:
-            units.append("vps1777-auto-update.timer")
+        units = unit_da_accendere(repo)
+        auto = AUTO_UPDATE_TIMER in units
         sudo(["systemctl", "enable", "--now", *units], check=False)
         if not auto:
             sudo(["systemctl", "disable", "--now",
@@ -2411,6 +2409,19 @@ def install_systemd_units(repo: Path, *, enable: bool) -> None:
 
 
 INGEST_PATH = "vps1777-ingest.path"
+AUTO_UPDATE_TIMER = "vps1777-auto-update.timer"
+UNIT_DIR = Path("/etc/systemd/system")
+
+
+def unit_da_accendere(repo: Path) -> list[str]:
+    """Le unit che un'installazione accende: le quattro di base, più il timer dell'auto-update
+    se `autoupdate` è dichiarato in VPS1777_FEATURES. Un posto solo, per l'installazione e per
+    `unit-installa`."""
+    units = ["vps1777-check-update.timer", "vps1777-update.path",
+             "vps1777-secrets-check.timer", INGEST_PATH]
+    if "autoupdate" in enabled_features(repo):
+        units.append(AUTO_UPDATE_TIMER)
+    return units
 
 
 def cartelle_coda_ingest(repo: Path) -> None:
@@ -5090,6 +5101,192 @@ def cmd_rollback(repo: Path, args) -> int:
     return 2
 
 
+# ─────────────────────────────── unit-installa: il «dopo un ripristino» ────────────────────
+# 06/12/2026. Dopo un ripristino su una macchina nuova (clone, restore, up) non ci sono né la
+# CLI in /usr/local/bin né le unit: tornavano solo se un `update` installava davvero una
+# versione, e anche allora tre restavano spente. Questo comando le rimette, e NIENT'ALTRO: non
+# tocca lo stack, il .env, lo stato, le immagini.
+#
+# Il disegno l'ha stretto Sagoma prima del codice, con una domanda sola: che cosa succede se lo
+# lancia chi NON è nel caso per cui è costruito? Tre risposte, tutte qui sotto:
+#   1. un SECONDO clone su una macchina viva porterebbe i timer di produzione su di sé: se le
+#      unit installate nominano un altro repo ci si ferma, e si passa solo con un'opzione dal
+#      nome esplicito;
+#   2. RIPARA, non reimposta: installa le unit che mancano e accende solo quelle che ha
+#      installato adesso. Una unit che c'era resta accesa o spenta com'era (un operatore può
+#      averla spenta apposta), e una CLI che c'era non si sostituisce da sé;
+#   3. ciò che si installa viene dall'albero di lavoro, fuori dalla catena che `update`
+#      verifica: se quei file hanno modifiche non committate si rifiuta, e se il repo e lo stack
+#      sono a versioni diverse lo si dice, con la strada pulita prima di quella sporca.
+
+def _unit_rese(repo: Path) -> dict[str, bytes]:
+    """Le unit del repo, già rese per questa installazione. `render_unit` rifiuta root (H55):
+    succede qui, prima di ogni scrittura."""
+    rese = {}
+    for unit in sorted((repo / "systemd").glob("vps1777-*")):
+        if unit.suffix in (".service", ".timer", ".path"):
+            rese[unit.name] = render_unit(unit.read_text(), repo).encode()
+    return rese
+
+
+def _unit_presenti() -> dict[str, bytes]:
+    presenti = {}
+    for f in sorted(UNIT_DIR.glob("vps1777-*")):
+        try:
+            presenti[f.name] = f.read_bytes()
+        except OSError:
+            presenti[f.name] = b""
+    return presenti
+
+
+def _repo_delle_unit(presenti: dict[str, bytes]) -> set[str]:
+    """I repo a cui puntano le unit installate (`Environment=VPS1777_HOME=…`)."""
+    trovati = set()
+    for testo in presenti.values():
+        for riga in testo.decode("utf-8", "replace").splitlines():
+            if riga.startswith("Environment=VPS1777_HOME="):
+                trovati.add(riga.split("=", 2)[2].strip())
+    return trovati
+
+
+def _albero_modificato(repo: Path) -> str | None:
+    """I file che questo comando installa hanno modifiche non committate? Torna l'elenco, o
+    None. Si guardano SOLO quelli (la CLI e le unit): dopo un ripristino i compose rimessi dal
+    backup risultano modificati, ed è normale. Senza git (un albero portato dagli installatori)
+    non si può sapere: lo dice chi chiama."""
+    if not (repo / ".git").exists():
+        return None
+    res = run(["git", "-C", str(repo), "status", "--porcelain", "--", "tools/vps1777.py", "systemd"],
+              check=False, capture=True)
+    return (res.stdout or "").strip() or None
+
+
+def _sudo_pronto() -> None:
+    """La CLI usa `sudo -n` ovunque. Qui c'è una persona su una macchina nuova, dove sudo
+    chiede la password: la si chiede UNA volta, e solo se c'è un terminale. Senza terminale e
+    senza NOPASSWD ci si ferma prima di toccare qualcosa.
+
+    La domanda a sudo è «posso lanciare QUESTO, senza password?» (`-l` non lo esegue), non
+    «posso lanciare qualunque cosa»: l'operatore di un'installazione fatta da deploy.sh ha solo
+    le regole ad argomenti vincolati di tools/sudoers-operatore.sh, e un `sudo -n true` a lui
+    direbbe di no anche se tutto ciò che serve qui gli è concesso."""
+    if run(["sudo", "-n", "-l", "systemctl", "daemon-reload"], check=False, capture=True).returncode == 0:
+        return
+    if not sys.stdin.isatty():
+        die("serve sudo, e qui non c'è un terminale a cui chiedere la password: rilancia il "
+            "comando da un terminale. Niente è stato toccato.")
+    if subprocess.run(["sudo", "-v"], check=False).returncode != 0:
+        die("sudo ha rifiutato: niente è stato toccato.")
+
+
+def _unit_installa_guarda(repo: Path, args, presenti: dict[str, bytes]) -> None:
+    """Tutto ciò che può fermare il comando, PRIMA di ogni scrittura."""
+    altrove = sorted(r for r in _repo_delle_unit(presenti) if Path(r).resolve() != repo.resolve())
+    if altrove and not args.sposta_da_altro_repo:
+        die("le unit di questa macchina appartengono a un'altra installazione: "
+            f"{', '.join(altrove)} (qui sei in {repo}).\n"
+            "  Installarle da qui porterebbe su QUESTA cartella i timer di quella (backup, "
+            "controllo degli aggiornamenti, auto-update) e la CLI. Niente è stato toccato.\n"
+            "  Se è davvero ciò che vuoi (l'altra cartella non esiste più): "
+            "--sposta-da-altro-repo")
+    sporco = _albero_modificato(repo)
+    if sporco:
+        die("i file che installerei hanno modifiche non committate:\n"
+            + "\n".join("    " + r for r in sporco.splitlines())
+            + "\n  Finirebbero in /usr/local/bin e nelle unit senza passare dalla catena che "
+            "`vps1777 update` verifica. Rimettili com'erano (git checkout -- tools/vps1777.py "
+            "systemd) e rilancia. Niente è stato toccato.")
+    if not (repo / ".git").exists():
+        warn("questa cartella non è un clone git: non posso controllare che la CLI e le unit "
+             "siano quelle pubblicate")
+    del_repo = norm_ver((repo / "VERSION").read_text().strip()) if (repo / "VERSION").is_file() else "?"
+    in_esercizio = norm_ver(current_version(repo))
+    if del_repo != in_esercizio:
+        warn(f"la cartella è alla v{del_repo}, lo stack dichiara la v{in_esercizio}: la CLI e le "
+             f"unit installate sarebbero quelle della v{del_repo}.\n"
+             f"  La strada pulita: git checkout v{in_esercizio} e rilanciare questo comando; "
+             "oppure proseguire e fare subito `vps1777 update`.")
+        if not args.yes:
+            ack = input(f"Installo la CLI e le unit della v{del_repo}? [s/N]: ").strip().lower()
+            if ack not in ("s", "si", "y", "yes"):
+                die("annullato: niente è stato toccato", voluta=True)
+
+
+def _unit_installa_scrivi(repo: Path, args, rese: dict[str, bytes],
+                          presenti: dict[str, bytes], fatto: list[str]) -> None:
+    """Le scritture. `fatto` si riempie man mano: se un sudo fallisce a metà (la sua cache è
+    scaduta), chi chiama sa dire che cosa è già stato fatto."""
+    sorgente = repo / "tools" / "vps1777.py"
+    cli = Path(INSTALLED_CLI)
+    manca = not cli.is_file()
+    diversa = not manca and cli.read_bytes() != sorgente.read_bytes()
+    if manca or (diversa and args.sostituisci_cli):
+        sudo(["install", "-m", "755", str(sorgente), INSTALLED_CLI])
+        fatto.append(f"CLI installata in {INSTALLED_CLI}" if manca else
+                     f"CLI in {INSTALLED_CLI} sostituita con quella di questa cartella")
+    elif diversa:
+        warn(f"in {INSTALLED_CLI} c'è già una CLI diversa da quella di questa cartella: la "
+             "lascio (per sostituirla: --sostituisci-cli)")
+    nuove: list[str] = []
+    cambiate: list[str] = []
+    for nome, testo in rese.items():
+        if presenti.get(nome) == testo:
+            continue
+        tmp = repo / "var" / f".{nome}.rendered"
+        tmp.parent.mkdir(mode=0o700, exist_ok=True)
+        tmp.write_bytes(testo)
+        try:
+            sudo(["install", "-m", "644", str(tmp), str(UNIT_DIR / nome)])
+        finally:
+            tmp.unlink(missing_ok=True)
+        (cambiate if nome in presenti else nuove).append(nome)
+        fatto.append(f"unit {nome} {'aggiornata' if nome in presenti else 'installata'}")
+    if nuove or cambiate:
+        sudo(["systemctl", "daemon-reload"])
+        fatto.append("systemd ricaricato")
+    cartelle_coda_ingest(repo)
+    volute = unit_da_accendere(repo)
+    accendi = volute if args.accendi_tutte else [u for u in volute if u in nuove]
+    if accendi:
+        sudo(["systemctl", "enable", "--now", *accendi])
+        fatto.append("accese: " + ", ".join(accendi))
+    lasciate = [u for u in volute if u not in accendi]
+    if lasciate:
+        log("c'erano già e restano accese o spente com'erano: " + ", ".join(lasciate)
+            + " (per accenderle tutte: --accendi-tutte)")
+
+
+def cmd_unit_installa(repo: Path, args) -> int:
+    """`vps1777 unit-installa`: rimette la CLI e le unit systemd dopo un ripristino su una
+    macchina nuova. Ripara, non reimposta: vedi il commento qui sopra."""
+    _lock = _lock_o_riprova_dopo(repo, "update/rollback già in corso (lock attivo)")   # tenuto finché il comando gira
+    rese = _unit_rese(repo)
+    if not rese:
+        die(f"in {repo / 'systemd'} non ci sono unit vps1777-*: non è la cartella del prodotto?")
+    presenti = _unit_presenti()
+    _unit_installa_guarda(repo, args, presenti)
+    _sudo_pronto()
+    fatto: list[str] = []
+    try:
+        _unit_installa_scrivi(repo, args, rese, presenti, fatto)
+    except subprocess.CalledProcessError as exc:
+        die("un comando con sudo è fallito a metà (" + " ".join(str(x) for x in exc.cmd[:4])
+            + " …): forse la password di sudo è scaduta.\n  Già fatto: "
+            + ("; ".join(fatto) if fatto else "niente")
+            + ".\n  Rilancia il comando: riprende da dove si è fermato.")
+    if fatto:
+        ok("; ".join(fatto))
+    else:
+        ok("CLI e unit erano già a posto: niente da fare")
+    if not (repo / "tools" / "age-recipients.txt").is_file() and "backup" in enabled_features(repo):
+        warn("manca tools/age-recipients.txt: il backup è dichiarato ma non armato, e `vps1777 "
+             "update` si fermerà al passo del backup. Rimetti la chiave pubblica "
+             "(docs/BACKUP-RESTORE.md)")
+    log("questo comando NON rimette fail2ban e unattended-upgrades: li installa setup.sh, "
+        "qui vanno rimessi a mano (docs/BACKUP-RESTORE.md, «Disaster recovery»)")
+    return 0
+
+
 def _status_dell_ultimo_check(repo: Path) -> dict:
     """Ciò che l'ultimo check ha scritto per la pagina (`update_status.json`); {} se il file
     manca o non è JSON."""
@@ -6860,6 +7057,17 @@ def build_parser() -> "argparse.ArgumentParser":
     p.add_argument("--with-data", action="store_true", help="ripristina anche i volumi dallo snapshot")
     p.add_argument("--yes", action="store_true")
 
+    p = sub.add_parser("unit-installa",
+                       help="dopo un ripristino su una macchina nuova: rimette la CLI in "
+                            "/usr/local/bin e le unit systemd (non tocca stack, .env, dati)")
+    p.add_argument("--yes", action="store_true", help="nessuna conferma se cartella e stack sono a versioni diverse")
+    p.add_argument("--accendi-tutte", action="store_true",
+                   help="accende tutte le unit di base, anche quelle che c'erano già (di norma restano com'erano)")
+    p.add_argument("--sostituisci-cli", action="store_true",
+                   help="sostituisce una CLI già presente e diversa con quella di questa cartella")
+    p.add_argument("--sposta-da-altro-repo", action="store_true",
+                   help="procede anche se le unit installate appartengono a un'altra cartella del prodotto")
+
     p = sub.add_parser("status", help="stato del canale update")
     p.add_argument("--json", action="store_true")
     p.add_argument("--probe", action="store_true", help="interroga anche i container")
@@ -6994,6 +7202,7 @@ def main() -> int:
                 "secrets-status": cmd_secrets_status,
                 "memoria": cmd_memoria, "help": cmd_help,
                 "canale-verifica": cmd_canale_verifica,
+                "unit-installa": cmd_unit_installa,
                 "avvisa-fallimento": cmd_avvisa_fallimento,
                 "campanello": cmd_campanello}
     try:
