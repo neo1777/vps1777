@@ -310,7 +310,7 @@ findings:
       - file: tools/sudoers-operatore.sh
         contains: ["Cmnd_Alias VPS1777_OPS", "visudo -cf", "gpasswd -d"]
       - file: tools/tests/test-sudoers-operatore.sh
-        contains: ["regole nuove: 32 righe su 32"]
+        contains: ["regole nuove: 34 righe su 34"]
     missing: >
       Dalla 0.98.8 (issue #283) le installazioni NUOVE stringono anche gli ARGOMENTI: passano
       solo gli usi che la CLI fa davvero (tools/sudoers-operatore.sh, provato su una macchina

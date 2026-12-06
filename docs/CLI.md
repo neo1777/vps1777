@@ -420,16 +420,23 @@ Si ferma **prima di toccare qualcosa** se:
 - serve la password di `sudo` e **non c'è un terminale** a cui chiederla. Con un terminale la
   chiede una volta.
 
-Se la cartella e lo stack sono a **versioni diverse** (un clone di oggi con un backup di ieri)
-lo dice, indica la strada pulita (`git checkout v<versione dello stack>` e rilanciare) e chiede
-conferma; `--yes` la salta.
+**Chiede conferma** (e `--yes` la salta) quando ciò che installerebbe può non essere ciò che un
+rilascio contiene: la cartella e lo stack sono a **versioni diverse** (un clone di oggi con un
+backup di ieri), la cartella **non è ferma su un rilascio** (la testa del repo può stare davanti
+all'ultimo), o **non è un clone git**. In tutti e tre i casi indica la strada pulita:
+`git checkout v<versione dello stack>` e rilanciare. Senza un terminale la domanda vale un no.
+In un clone git installa solo le unit che git traccia in `systemd/`.
+
+Se un `sudo` cade a metà (la sua password è scaduta) dice che cosa ha già fatto; **rilanciato,
+riprende**, e accende anche le unit che aveva installato nel giro caduto (se le ricorda in
+`var/unit-da-accendere.json`, che toglie quando ha finito).
 
 | Opzione | Che cosa fa |
 |---|---|
-| `--yes` | nessuna conferma se cartella e stack sono a versioni diverse |
+| `--yes` | nessuna conferma nei tre casi qui sopra |
 | `--accendi-tutte` | accende tutte le unit di base, anche quelle che c'erano già |
 | `--sostituisci-cli` | sostituisce una CLI già presente e diversa con quella di questa cartella |
-| `--sposta-da-altro-repo` | procede anche se le unit installate appartengono a un'altra cartella |
+| `--sposta-da-altro-repo` | procede anche se le unit installate appartengono a un'altra cartella, o non dicono a quale |
 
 Non rimette `fail2ban` e `unattended-upgrades` (li installa `setup.sh`) né la chiave pubblica
 dei backup: se manca lo ricorda. **Provato solo con sudo e systemd finti**: su una macchina vera

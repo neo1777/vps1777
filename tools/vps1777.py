@@ -5121,12 +5121,44 @@ def cmd_rollback(repo: Path, args) -> int:
 
 def _unit_rese(repo: Path) -> dict[str, bytes]:
     """Le unit del repo, già rese per questa installazione. `render_unit` rifiuta root (H55):
-    succede qui, prima di ogni scrittura."""
+    succede qui, prima di ogni scrittura.
+
+    In un clone git l'elenco è ciò che git TRACCIA in `systemd/`, non ciò che c'è nella
+    cartella: un `vps1777-*.service` lasciato lì e ignorato da git non compare in `git status`
+    e finirebbe installato come unit di sistema (rilettura di Sagoma)."""
+    cartella = repo / "systemd"
+    if (repo / ".git").exists():
+        res = run(["git", "-C", str(repo), "ls-files", "--", "systemd"], check=False, capture=True)
+        nomi = sorted(Path(r).name for r in (res.stdout or "").splitlines())
+    else:
+        nomi = sorted(f.name for f in cartella.glob("vps1777-*"))
     rese = {}
-    for unit in sorted((repo / "systemd").glob("vps1777-*")):
-        if unit.suffix in (".service", ".timer", ".path"):
-            rese[unit.name] = render_unit(unit.read_text(), repo).encode()
+    for nome in nomi:
+        unit = cartella / nome
+        if nome.startswith("vps1777-") and unit.suffix in (".service", ".timer", ".path") and unit.is_file():
+            rese[nome] = render_unit(unit.read_text(), repo).encode()
     return rese
+
+
+def _da_accendere_file(repo: Path) -> Path:
+    return repo / "var" / "unit-da-accendere.json"
+
+
+def _da_accendere_in_sospeso(repo: Path) -> list[str]:
+    """Le unit che un giro precedente di `unit-installa` ha installato e non è arrivato ad
+    accendere (un sudo caduto a metà). Senza questo file il rilancio le troverebbe «già
+    presenti» e non le accenderebbe: timer installati e spenti, e nessuno che lo dica."""
+    try:
+        dati = json.loads(_da_accendere_file(repo).read_text())
+    except (OSError, json.JSONDecodeError):
+        return []
+    return [u for u in dati if isinstance(u, str)] if isinstance(dati, list) else []
+
+
+def _git_testa_su_un_rilascio(repo: Path) -> bool:
+    res = run(["git", "-C", str(repo), "describe", "--exact-match", "--tags", "HEAD"],
+              check=False, capture=True)
+    return res.returncode == 0 and (res.stdout or "").strip().startswith("v")
 
 
 def _unit_presenti() -> dict[str, bytes]:
@@ -5181,7 +5213,12 @@ def _sudo_pronto() -> None:
 
 def _unit_installa_guarda(repo: Path, args, presenti: dict[str, bytes]) -> None:
     """Tutto ciò che può fermare il comando, PRIMA di ogni scrittura."""
-    altrove = sorted(r for r in _repo_delle_unit(presenti) if Path(r).resolve() != repo.resolve())
+    di_chi = _repo_delle_unit(presenti)
+    if presenti and not di_chi and not _da_accendere_in_sospeso(repo) and not args.sposta_da_altro_repo:
+        die("su questa macchina ci sono già unit vps1777-* ma nessuna dice a quale cartella "
+            f"appartiene (manca VPS1777_HOME): non so se sono di questa ({repo}). Niente è "
+            "stato toccato.\n  Se sono di un'installazione che non c'è più: --sposta-da-altro-repo")
+    altrove = sorted(r for r in di_chi if Path(r).resolve() != repo.resolve())
     if altrove and not args.sposta_da_altro_repo:
         die("le unit di questa macchina appartengono a un'altra installazione: "
             f"{', '.join(altrove)} (qui sei in {repo}).\n"
@@ -5196,20 +5233,39 @@ def _unit_installa_guarda(repo: Path, args, presenti: dict[str, bytes]) -> None:
             + "\n  Finirebbero in /usr/local/bin e nelle unit senza passare dalla catena che "
             "`vps1777 update` verifica. Rimettili com'erano (git checkout -- tools/vps1777.py "
             "systemd) e rilancia. Niente è stato toccato.")
-    if not (repo / ".git").exists():
-        warn("questa cartella non è un clone git: non posso controllare che la CLI e le unit "
-             "siano quelle pubblicate")
+    _unit_installa_dubbi(repo, args)
+
+
+def _unit_installa_dubbi(repo: Path, args) -> None:
+    """I casi che non fermano ma chiedono conferma, sempre prima di ogni scrittura."""
     del_repo = norm_ver((repo / "VERSION").read_text().strip()) if (repo / "VERSION").is_file() else "?"
     in_esercizio = norm_ver(current_version(repo))
+    # Tre modi in cui ciò che sto per installare può non essere ciò che un rilascio contiene.
+    # Nessuno ferma (chi è qui ha bisogno della CLI), ma ognuno si dice e chiede conferma.
+    dubbi = []
+    if not (repo / ".git").exists():
+        dubbi.append("questa cartella non è un clone git: non c'è niente che dica se la CLI e "
+                     "le unit sono quelle pubblicate")
+    elif not _git_testa_su_un_rilascio(repo):
+        dubbi.append("questa cartella non è ferma su un rilascio (la testa del repo può stare "
+                     "davanti all'ultimo): installeresti una CLI che nessun rilascio contiene")
     if del_repo != in_esercizio:
-        warn(f"la cartella è alla v{del_repo}, lo stack dichiara la v{in_esercizio}: la CLI e le "
-             f"unit installate sarebbero quelle della v{del_repo}.\n"
-             f"  La strada pulita: git checkout v{in_esercizio} e rilanciare questo comando; "
-             "oppure proseguire e fare subito `vps1777 update`.")
-        if not args.yes:
-            ack = input(f"Installo la CLI e le unit della v{del_repo}? [s/N]: ").strip().lower()
-            if ack not in ("s", "si", "y", "yes"):
-                die("annullato: niente è stato toccato", voluta=True)
+        dubbi.append(f"la cartella è alla v{del_repo}, lo stack dichiara la v{in_esercizio}: la "
+                     f"CLI e le unit installate sarebbero quelle della v{del_repo}")
+    if not dubbi:
+        return
+    for d in dubbi:
+        warn(d)
+    warn(f"La strada pulita: git checkout v{in_esercizio} e rilanciare questo comando; "
+         "oppure proseguire e fare subito `vps1777 update`.")
+    if args.yes:
+        return
+    try:
+        ack = input(f"Installo la CLI e le unit di questa cartella (v{del_repo})? [s/N]: ").strip().lower()
+    except EOFError:        # nessun terminale a cui chiedere: è un no
+        ack = ""
+    if ack not in ("s", "si", "y", "yes"):
+        die("annullato: niente è stato toccato", voluta=True)
 
 
 def _unit_installa_scrivi(repo: Path, args, rese: dict[str, bytes],
@@ -5229,6 +5285,16 @@ def _unit_installa_scrivi(repo: Path, args, rese: dict[str, bytes],
              "lascio (per sostituirla: --sostituisci-cli)")
     nuove: list[str] = []
     cambiate: list[str] = []
+    # Che cosa andrà acceso si scrive PRIMA della prima installazione e si toglie solo dopo
+    # l'accensione riuscita: se un sudo cade in mezzo (dopo le installazioni, su daemon-reload
+    # o su enable), al rilancio le unit sono «già presenti» e senza questa memoria nessuno le
+    # accenderebbe più (rilettura di Sagoma).
+    volute = unit_da_accendere(repo)
+    sospese = sorted(set(_da_accendere_in_sospeso(repo))
+                     | {u for u in volute if u in rese and u not in presenti})
+    if sospese:
+        _da_accendere_file(repo).parent.mkdir(mode=0o700, exist_ok=True)
+        _da_accendere_file(repo).write_text(json.dumps(sospese))
     for nome, testo in rese.items():
         if presenti.get(nome) == testo:
             continue
@@ -5245,11 +5311,11 @@ def _unit_installa_scrivi(repo: Path, args, rese: dict[str, bytes],
         sudo(["systemctl", "daemon-reload"])
         fatto.append("systemd ricaricato")
     cartelle_coda_ingest(repo)
-    volute = unit_da_accendere(repo)
-    accendi = volute if args.accendi_tutte else [u for u in volute if u in nuove]
+    accendi = volute if args.accendi_tutte else [u for u in volute if u in sospese]
     if accendi:
         sudo(["systemctl", "enable", "--now", *accendi])
         fatto.append("accese: " + ", ".join(accendi))
+    _da_accendere_file(repo).unlink(missing_ok=True)
     lasciate = [u for u in volute if u not in accendi]
     if lasciate:
         log("c'erano già e restano accese o spente com'erano: " + ", ".join(lasciate)
@@ -7060,7 +7126,8 @@ def build_parser() -> "argparse.ArgumentParser":
     p = sub.add_parser("unit-installa",
                        help="dopo un ripristino su una macchina nuova: rimette la CLI in "
                             "/usr/local/bin e le unit systemd (non tocca stack, .env, dati)")
-    p.add_argument("--yes", action="store_true", help="nessuna conferma se cartella e stack sono a versioni diverse")
+    p.add_argument("--yes", action="store_true",
+                   help="nessuna conferma se la cartella non è ferma su un rilascio, non è un clone git, o è a una versione diversa dallo stack")
     p.add_argument("--accendi-tutte", action="store_true",
                    help="accende tutte le unit di base, anche quelle che c'erano già (di norma restano com'erano)")
     p.add_argument("--sostituisci-cli", action="store_true",

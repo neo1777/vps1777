@@ -4,7 +4,7 @@
 # come operatore. Non tocca la macchina su cui gira.
 #
 # Che cosa deve reggere:
-#   1. con le regole installate: i 13 usi veri della CLI passano, i 19 abusi sono negati;
+#   1. con le regole installate: i 15 usi veri della CLI passano, i 19 abusi sono negati;
 #   2. con la regola di prima (i tre binari, qualunque argomento) la tabella diventa ROSSA: è il
 #      difetto, e prova che la tabella sa distinguere;
 #   3. --installa toglie l'operatore dal gruppo sudo; con l'operatore nel gruppo la tabella si
@@ -44,7 +44,7 @@ atteso() { # $1 = espressione attesa nell'uscita, $2 = che cosa prova
 atteso '^A nel gruppo sudo: 2$' "con l'operatore nel gruppo sudo la tabella si rifiuta di misurare (esce 2)"
 atteso '^SUDOERS_ARGOMENTI_OK$' "--installa valida e installa le regole"
 atteso '^B gruppi dopo: operatore$' "--installa toglie l'operatore dal gruppo sudo"
-atteso '^C regole nuove: 0 verdi=32 rosse=0$' "regole nuove: 32 righe su 32 (13 usi veri consentiti, 19 abusi negati)"
+atteso '^C regole nuove: 0 verdi=34 rosse=0$' "regole nuove: 34 righe su 34 (15 usi veri consentiti, 19 abusi negati)"
 atteso '^D regola di prima: 1 rosse=1[0-9]$' "con la regola di prima la tabella è rossa: sa distinguere"
 atteso '^E utente inesistente: 2$' "--installa rifiuta un utente che non esiste"
 [ "$ESITO" -eq 0 ] || printf '%s\n' "$OUT" | tail -30

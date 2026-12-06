@@ -432,16 +432,23 @@ It stops **before touching anything** if:
 - the `sudo` password is needed and **there is no terminal** to ask on. With a terminal it asks
   once.
 
-If the folder and the stack are at **different versions** (today's clone with yesterday's
-backup) it says so, points to the clean route (`git checkout v<stack version>` and run again)
-and asks for confirmation; `--yes` skips it.
+**It asks for confirmation** (and `--yes` skips it) when what it would install may not be what a
+release contains: the folder and the stack are at **different versions** (today's clone with
+yesterday's backup), the folder **is not sitting on a release** (the head of the repo can be
+ahead of the latest one), or it **is not a git clone**. In all three cases it points to the clean
+route: `git checkout v<stack version>` and run again. Without a terminal the question counts as
+a no. In a git clone it installs only the units git tracks in `systemd/`.
+
+If a `sudo` call fails halfway (its password expired) it says what it has already done; **run
+again, it resumes**, and also enables the units it had installed in the failed pass (it
+remembers them in `var/unit-da-accendere.json`, removed when it is done).
 
 | Option | What it does |
 |---|---|
-| `--yes` | no confirmation when folder and stack are at different versions |
+| `--yes` | no confirmation in the three cases above |
 | `--accendi-tutte` | enables all the base units, including those that were already there |
 | `--sostituisci-cli` | replaces a CLI already present and different with this folder's one |
-| `--sposta-da-altro-repo` | proceeds even if the installed units belong to another folder |
+| `--sposta-da-altro-repo` | proceeds even if the installed units belong to another folder, or do not say which |
 
 It does not bring back `fail2ban` and `unattended-upgrades` (`setup.sh` installs them) nor the
 backup public key: if it is missing it reminds you. **Tested only with fake sudo and systemd**:

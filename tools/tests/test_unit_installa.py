@@ -32,7 +32,7 @@ def v():
 
 
 class Banco:
-    def __init__(self, v, monkeypatch, tmp_path, *, git=False, versione="1.0.0", tag="1.0.0",
+    def __init__(self, v, monkeypatch, tmp_path, *, git=True, sul_rilascio=True, versione="1.0.0", tag="1.0.0",
                  sudo_senza_password=True, terminale=False, risposta="n", rotto_dopo=None):
         self.v, self.sudo_chiamati, self.domande = v, [], []
         self.repo = tmp_path / "repo"
@@ -46,9 +46,12 @@ class Banco:
         (self.repo / "onboarding").mkdir()
         self.env_prima = (self.repo / ".env").read_bytes()
         if git:
+            (self.repo / ".gitignore").write_text("var/\nignorata-*\n")
             for cmd in (["init", "-q"], ["add", "-A"],
                         ["-c", "user.name=p", "-c", "user.email=p@example.invalid", "commit", "-q", "-m", "x"]):
                 subprocess.run(["git", "-C", str(self.repo), *cmd], check=True)
+            if sul_rilascio:
+                subprocess.run(["git", "-C", str(self.repo), "tag", f"v{versione}"], check=True)
         self.unit = tmp_path / "etc"
         self.unit.mkdir()
         self.cli = tmp_path / "bin" / "vps1777"
@@ -95,6 +98,15 @@ class Banco:
     def niente_toccato(self):
         return not self.sudo_chiamati and not self.cli.exists() and not list(self.unit.iterdir())
 
+    def sudo_buono(self, monkeypatch):
+        """Da qui in poi sudo non cade più (il rilancio dopo una caduta a metà)."""
+        def sudo(cmd, **k):
+            self.sudo_chiamati.append(cmd)
+            if cmd[0] == "install":
+                shutil.copyfile(cmd[-2], cmd[-1])
+            return SimpleNamespace(returncode=0)
+        monkeypatch.setattr(self.v, "sudo", sudo)
+
 
 def test_su_una_macchina_nuova_rimette_la_cli_e_le_unit_e_le_accende(v, monkeypatch, tmp_path):
     b = Banco(v, monkeypatch, tmp_path)
@@ -118,6 +130,7 @@ def test_da_un_secondo_clone_su_una_macchina_viva_si_ferma(v, monkeypatch, tmp_p
     vero = tmp_path / "produzione"
     shutil.copytree(b.repo, vero)
     b.gia_installate(vero)
+    assert f"VPS1777_HOME={vero}" in (b.unit / "vps1777-update.service").read_text()
     prima = {f.name: f.read_bytes() for f in b.unit.iterdir()}
     with pytest.raises(SystemExit) as e:
         b.corri(yes=True)
@@ -164,7 +177,7 @@ def test_senza_autoupdate_dichiarato_quel_timer_non_si_accende(v, monkeypatch, t
 
 
 def test_un_albero_con_la_cli_o_le_unit_modificate_si_rifiuta(v, monkeypatch, tmp_path, capsys):
-    b = Banco(v, monkeypatch, tmp_path, git=True)
+    b = Banco(v, monkeypatch, tmp_path)
     (b.repo / "tools" / "vps1777.py").write_text("# toccata a mano\n")
     with pytest.raises(SystemExit):
         b.corri(yes=True)
@@ -182,7 +195,7 @@ def test_un_albero_con_la_cli_o_le_unit_modificate_si_rifiuta(v, monkeypatch, tm
 def test_i_compose_rimessi_dal_backup_non_fermano(v, monkeypatch, tmp_path):
     """Dopo un ripristino i compose del backup risultano modificati rispetto al clone: è il
     caso per cui il comando esiste, e non lo deve rifiutare."""
-    b = Banco(v, monkeypatch, tmp_path, git=True)
+    b = Banco(v, monkeypatch, tmp_path)
     (b.repo / "compose.yaml").write_text("services: {}\n# di una versione prima\n")
     assert b.corri() == 0 and b.cli.exists()
 
@@ -195,7 +208,7 @@ def test_cartella_e_stack_a_versioni_diverse_lo_dice_e_chiede(v, monkeypatch, tm
     detto = "".join(capsys.readouterr())          # gli avvisi vanno su stdout, il rifiuto su stderr
     # la strada pulita prima di quella sporca
     assert detto.index("git checkout v1.0.0") < detto.index("vps1777 update")
-    assert b.domande == ["Installo la CLI e le unit della v1.1.0? [s/N]: "]
+    assert b.domande == ["Installo la CLI e le unit di questa cartella (v1.1.0)? [s/N]: "]
     # con un sì, o con --yes, procede
     assert Banco(v, monkeypatch, tmp_path / "b", versione="1.1.0", tag="1.0.0", risposta="s").corri() == 0
     assert Banco(v, monkeypatch, tmp_path / "c", versione="1.1.0", tag="1.0.0").corri(yes=True) == 0
@@ -228,13 +241,87 @@ def test_un_sudo_che_fallisce_a_meta_dice_che_cosa_e_gia_fatto(v, monkeypatch, t
     err = capsys.readouterr().err
     assert "fallito a metà" in err and "Già fatto: CLI installata" in err and "Rilancia il comando" in err
     # rilanciato con sudo di nuovo buono, riprende e finisce: le unit già messe non si rifanno
-    b2_chiamati = len(b.sudo_chiamati)
-    monkeypatch.setattr(v, "sudo", lambda cmd, **k: (b.sudo_chiamati.append(cmd),
-                                                      cmd[0] == "install" and shutil.copyfile(cmd[-2], cmd[-1]),
-                                                      SimpleNamespace(returncode=0))[2])
+    gia = len(b.sudo_chiamati)
+    b.sudo_buono(monkeypatch)
     assert b.corri() == 0
-    rifatte = [c for c in b.sudo_chiamati[b2_chiamati:] if c[0] == "install"]
+    rifatte = [c for c in b.sudo_chiamati[gia:] if c[0] == "install"]
     assert len(rifatte) == len(v._unit_rese(b.repo)) - 2
+    # e TUTTE quelle di base vengono accese, anche le due installate nel giro caduto
+    assert sorted(b.accese()) == sorted(BASE)
+
+
+@pytest.mark.parametrize("caduta", ["daemon-reload", "enable"])
+def test_caduto_dopo_le_installazioni_il_rilancio_accende_lo_stesso(v, monkeypatch, tmp_path, capsys, caduta):
+    """Rilettura di Sagoma: se il primo giro installa tutto e cade su daemon-reload o su enable
+    (la cache di sudo scaduta), al secondo le unit sono «già presenti». Senza memoria di ciò che
+    andava acceso il comando direbbe «a posto» con i timer installati e spenti."""
+    b = Banco(v, monkeypatch, tmp_path)
+    quante = 1 + len(v._unit_rese(b.repo)) + (0 if caduta == "daemon-reload" else 1)
+    b2 = Banco(v, monkeypatch, tmp_path / "x", rotto_dopo=quante)
+    with pytest.raises(SystemExit):
+        b2.corri()
+    assert b2.accese() == [] and len(list(b2.unit.iterdir())) == len(v._unit_rese(b2.repo))
+    assert (b2.repo / "var" / "unit-da-accendere.json").is_file()
+    b2.sudo_buono(monkeypatch)
+    assert b2.corri() == 0
+    assert sorted(b2.accese()) == sorted(BASE)
+    assert "già a posto" not in "".join(capsys.readouterr())
+    # accese: la memoria si toglie, e un terzo giro non riaccende niente
+    assert not (b2.repo / "var" / "unit-da-accendere.json").exists()
+    b2.sudo_chiamati.clear()
+    assert b2.corri() == 0 and b2.accese() == []
+
+
+def test_una_unit_che_git_non_traccia_non_si_installa(v, monkeypatch, tmp_path):
+    """L'elenco viene da ciò che git traccia: un file lasciato in systemd/ e ignorato da git
+    non compare in `git status` e non deve diventare una unit di sistema."""
+    b = Banco(v, monkeypatch, tmp_path)
+    (b.repo / ".gitignore").write_text("var/\nignorata-*\nsystemd/vps1777-infilata.service\n")
+    subprocess.run(["git", "-C", str(b.repo), "-c", "user.name=p", "-c", "user.email=p@example.invalid",
+                    "commit", "-q", "-am", "ignora"], check=True)
+    subprocess.run(["git", "-C", str(b.repo), "tag", "-f", "v1.0.0"], check=True, capture_output=True)
+    (b.repo / "systemd" / "vps1777-infilata.service").write_text("[Service]\nExecStart=/bin/true\n")
+    assert b.corri() == 0
+    assert not (b.unit / "vps1777-infilata.service").exists() and (b.unit / "vps1777-update.service").exists()
+
+
+def test_senza_git_o_fuori_da_un_rilascio_chiede_prima(v, monkeypatch, tmp_path, capsys):
+    """Tre modi di installare ciò che nessun rilascio contiene: senza git, con la testa del repo
+    davanti all'ultimo rilascio, a versione diversa. Nessuno ferma, tutti chiedono."""
+    senza = Banco(v, monkeypatch, tmp_path / "a", git=False)
+    with pytest.raises(SystemExit):
+        senza.corri()
+    assert senza.niente_toccato() and "non è un clone git" in capsys.readouterr().out
+    davanti = Banco(v, monkeypatch, tmp_path / "b", sul_rilascio=False)
+    with pytest.raises(SystemExit):
+        davanti.corri()
+    assert davanti.niente_toccato()
+    detto = capsys.readouterr().out
+    assert "non è ferma su un rilascio" in detto and "git checkout v1.0.0" in detto
+    assert Banco(v, monkeypatch, tmp_path / "c", sul_rilascio=False).corri(yes=True) == 0
+    assert Banco(v, monkeypatch, tmp_path / "d", git=False, risposta="s").corri() == 0
+
+
+def test_senza_terminale_la_domanda_e_un_no_non_un_traceback(v, monkeypatch, tmp_path, capsys):
+    b = Banco(v, monkeypatch, tmp_path, versione="1.1.0", tag="1.0.0")
+
+    def nessuno(testo):
+        raise EOFError
+
+    monkeypatch.setattr(v, "input", nessuno, raising=False)
+    with pytest.raises(SystemExit) as e:
+        b.corri()
+    assert e.value.code == 1 and b.niente_toccato() and "annullato" in capsys.readouterr().err
+
+
+def test_unit_di_cui_non_si_sa_il_proprietario_fermano(v, monkeypatch, tmp_path, capsys):
+    """Unit vps1777-* già installate, nessuna con la riga VPS1777_HOME: non si sa di chi sono."""
+    b = Banco(v, monkeypatch, tmp_path)
+    (b.unit / "vps1777-update.path").write_text("[Path]\nPathExists=/x\n")
+    with pytest.raises(SystemExit):
+        b.corri(yes=True)
+    assert not b.sudo_chiamati and "non so se sono di questa" in capsys.readouterr().err
+    assert b.corri(yes=True, sposta_da_altro_repo=True) == 0
 
 
 def test_una_cli_gia_presente_e_diversa_non_si_sostituisce_da_se(v, monkeypatch, tmp_path, capsys):
