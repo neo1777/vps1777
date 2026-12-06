@@ -32,6 +32,9 @@ prova sì systemctl enable --now vps1777-check-update.timer vps1777-update.path 
 prova sì systemctl enable --now vps1777-check-update.timer vps1777-update.path vps1777-secrets-check.timer vps1777-ingest.path vps1777-auto-update.timer
 prova sì systemctl disable --now vps1777-auto-update.timer
 prova sì systemctl enable --now vps1777-ingest.path
+# unit-installa (06/12/2026): accende solo le unit che ha appena installato, anche una sola
+prova sì systemctl enable --now vps1777-secrets-check.timer
+prova sì systemctl enable --now vps1777-update.path vps1777-check-update.timer
 prova sì systemctl enable --now vps1777-indice-notturno.timer
 prova sì chown -hR "$IO" "$R/releases/v0.98.6"
 prova sì chown -hR "$IO" "$R/onboarding" "$R/var" "$R/backups" "$R/releases"

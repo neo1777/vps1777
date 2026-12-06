@@ -4,6 +4,28 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Aggiunto
+- **`vps1777 unit-installa`**: il comando del dopo un ripristino. Su una macchina nuova, dopo
+  clone, restore e avvio, rimette la CLI in `/usr/local/bin` e le unit systemd, che prima
+  tornavano solo se un `update` installava davvero una versione (e tre restavano spente). Non
+  tocca stack, `.env`, dati. Ripara e non reimposta: una unit che c'era resta accesa o spenta
+  com'era. Si ferma prima di toccare qualcosa se le unit installate appartengono a un'altra
+  cartella del prodotto, se la CLI o le unit della cartella hanno modifiche non committate, da
+  root, o senza un terminale a cui chiedere la password di sudo. **Provato solo con sudo e
+  systemd finti: su una macchina vera non è ancora stato eseguito.**
+- **`tools/collaudo-resti.sh`**: dopo una disinstallazione conta che cosa è rimasto di vps1777
+  sulla macchina (container, volumi e reti del progetto, immagini, unit systemd, CLI,
+  segnatempo dei timer, file coi segreti in chiaro) e dice con quale comando si toglie. Tre
+  esiti: niente, qualcosa, non ho potuto guardare. La chiave privata dei backup non la conta
+  come resto. Provato con una macchina finta e un progetto compose di prova; su una macchina
+  vera non ancora.
+
+### Documentazione
+- `docs/COLLAUDO-VERGINE.md`: un passo nuovo, «Il ritorno», con le tre strade che il collaudo
+  non percorreva (ritorno alla versione di prima coi dati, ripristino dopo un disastro su un
+  albero nuovo, disinstallazione col conto di ciò che resta), e l'esito delle prove del
+  06/12/2026.
+
 ## [0.98.47] — 2026-12-06
 
 ### Sicurezza

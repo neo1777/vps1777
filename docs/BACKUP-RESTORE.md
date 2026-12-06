@@ -364,13 +364,13 @@ i comandi qui sopra: dati e login tornano, il resto no):
    backup notturno non parte e `vps1777 update` si ferma al passo del backup. Rimettila dal PC
    (`grep 'public key'` sul file della chiave privata).
 2. **La CLI, le unit systemd e i timer** (controllo degli aggiornamenti, auto-update, scadenze
-   dei secret, coda dell'archivio, pulsante del pannello). La CLI si rimette con
-   `sudo install -m755 tools/vps1777.py /usr/local/bin/vps1777`; le unit le reinstalla il
-   primo `vps1777 update` **che installa davvero una versione** (se il backup era già
-   dell'ultima versione risponde «già aggiornato» e non le installa: per quel caso oggi non
-   c'è un comando, è un limite noto). Dopo l'update tre unit restano spente, perché l'update
-   lascia l'abilitazione com'è: `sudo systemctl enable --now vps1777-update.path
-   vps1777-check-update.timer vps1777-secrets-check.timer`.
+   dei secret, coda dell'archivio, pulsante del pannello). Dalla versione successiva alla
+   0.98.47 li rimette un comando, dalla cartella del prodotto:
+   `python3 tools/vps1777.py unit-installa` (vedi [CLI.md](CLI.md)). Con una versione più
+   vecchia: la CLI con `sudo install -m755 tools/vps1777.py /usr/local/bin/vps1777`, le unit
+   col primo `vps1777 update` che installa davvero una versione, e poi a mano le tre che
+   quell'update lascia spente (`sudo systemctl enable --now vps1777-update.path
+   vps1777-check-update.timer vps1777-secrets-check.timer`).
 3. **`fail2ban` e `unattended-upgrades`**: li installa `setup.sh`, qui vanno rimessi a mano.
 
 **Non rilanciare `./setup.sh` sull'albero ripristinato**: trova il `.env` e non lo rigenera,
@@ -378,10 +378,13 @@ ma riscrive `VPS1777_TAG` all'ultima versione: al prossimo avvio partono quelle 
 i dati ripristinati, senza backup e senza migrazioni. La strada per salire di versione è
 `vps1777 update`.
 
-Il clone è all'ultima versione, il backup può essere di una precedente: il restore del core
-rimette `.env` e `compose*.yaml` di allora in un albero di oggi. Lo stack parte (provato da
-0.98.45 dentro un clone 0.98.46), ma è uno stato di passaggio: fai `vps1777 update` appena hai
-rimesso la chiave pubblica. Dalla versione successiva alla 0.98.46 il restore del core crea
+Il clone è alla testa del repo, il backup può essere di una versione precedente: il restore del
+core rimetterebbe `.env` e `compose*.yaml` di allora in un albero di oggi. **Per non far nascere
+quello stato misto, porta il clone alla versione del backup PRIMA del restore**: la versione è
+scritta nel file `.meta` accanto al backup (`version: 0.98.45` → `git checkout v0.98.45`). Poi
+restore, avvio, `unit-installa`, e `vps1777 update` quando hai rimesso la chiave pubblica. Se
+non l'hai fatto lo stack parte lo stesso (provato da 0.98.45 dentro un clone 0.98.46), ma è uno
+stato di passaggio, e `unit-installa` te lo dice prima di installare. Dalla versione successiva alla 0.98.46 il restore del core crea
 anche le cartelle di lavoro (`onboarding/`, `var/`, `releases/`); con un `restore.sh` più
 vecchio creale tu **prima** di avviare lo stack (`mkdir -p onboarding var releases && chmod 700
 onboarding var`), o Docker crea `onboarding/` come root e il gateway non ci può scrivere.

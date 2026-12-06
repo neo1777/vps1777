@@ -23,8 +23,8 @@
     },
     "docs/en/INSTALL.md": {
       "sorgente": "docs/INSTALL.md",
-      "sorgente_sha256": "5acd6d92c5977d9a9b364e570f3e1c90c6409653e53123e8f15336fdb1f1281e",
-      "traduzione_sha256": "390f32a99a3482e08fcecd576feee5b7a13ee0bb5c40d35205593a276fcd8581"
+      "sorgente_sha256": "792c40c05ab009f009e095049de6e38b869c505e259bff21bce6e62bfd96df7c",
+      "traduzione_sha256": "30112bcb3e172cc286f5197f80670dad7db6c1f7c841c95fe03c6049387414c7"
     },
     "docs/en/UPDATE.md": {
       "sorgente": "docs/UPDATE.md",
@@ -33,13 +33,13 @@
     },
     "docs/en/BACKUP-RESTORE.md": {
       "sorgente": "docs/BACKUP-RESTORE.md",
-      "sorgente_sha256": "ba35e318d1eb1173ee7c29189e74e742c8876f5461137dc17f929ce8883332a4",
-      "traduzione_sha256": "be5811815bce0a231dcf1b9da0bac916c7c59da83ac10adc2fb4ea83df2c3bb5"
+      "sorgente_sha256": "66ad3dcecb0eb436e88f38f9cd9818e9a3ad8220c4fab1033ab1fadeada73e1c",
+      "traduzione_sha256": "6add979f4bbfdde3cc7a49077266182b04116a52ab713e46f6ce4a157f8b6ceb"
     },
     "docs/en/CLI.md": {
       "sorgente": "docs/CLI.md",
-      "sorgente_sha256": "3a55041057c5687e1079e1a167d01ae906567341bbd31086b796eb9338777d4c",
-      "traduzione_sha256": "837cb0d54cbeef459f22a6f32a2748adba85d0fbda73b39bad8658da7bc0537b"
+      "sorgente_sha256": "73bb10bffe6577fc43ea62f5d9755c79ce073a5d4354d5de79fa6633a4e72f1f",
+      "traduzione_sha256": "174c18e5713087a0b327fd5f554aa8a4aeb970d20755ab23b1c3d41cdef7440e"
     },
     "docs/en/MEMORIA-1777.md": {
       "sorgente": "docs/MEMORIA-1777.md",
