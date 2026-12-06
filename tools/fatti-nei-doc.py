@@ -165,11 +165,12 @@ FRASI = [
     Frase("REVIEW.md", r"(?P<rilievi>{N}) voci, \*\*(?P<rilievi_chiusi>{N}) chiuse\*\*, e le "
                        r"\*\*(?P<rilievi_non_chiusi>{N}) qui sotto non chiuse\*\* "
                        r"\((?P<rilievi_parziali>{N}) parziali, "
-                       r"(?P<rilievi_accettati>{N}) accettate\)"),
+                       r"(?P<rilievi_accettati>{N}) accettate, "
+                       r"(?P<rilievi_aperti>{N}) apert[ae]\)"),
     Frase("docs/ARCHITECTURE.md", r"(?P<rilievi>{N}) rilievi: (?P<rilievi_chiusi>{N}) chiusi, "
                                   r"(?P<rilievi_parziali>{N}) parziali, "
                                   r"(?P<rilievi_accettati>{N}) accettati, "
-                                  r"(?P<rilievi_aperti>{N}) aperti"),
+                                  r"(?P<rilievi_aperti>{N}) apert[oi]"),
     Frase("docs/en/ARCHITECTURE.md", r"(?P<rilievi>{N}) findings: (?P<rilievi_chiusi>{N}) closed, "
                                      r"(?P<rilievi_parziali>{N}) partial, "
                                      r"(?P<rilievi_accettati>{N}) accepted, "

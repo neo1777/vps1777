@@ -4,6 +4,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **Una voce aperta nel registro, `H113`**: `deploy.sh` e `installer/engine.py` installano
+  Tailscale sulla VPS con lo script del fornitore scaricato ed eseguito al volo (`curl … | sh`,
+  da root). È l'unico pezzo dell'installazione non fissato. Non è curato in questa versione: la
+  cura prevista è il repository apt firmato del fornitore, e va provata su una macchina vera.
+  Entra nel registro adesso perché è noto: una cosa nota e non scritta è l'unico stato che il
+  registro non prevede. Il conteggio passa a 113 voci, 1 aperta.
+
 ## [0.98.48] — 2026-12-06
 
 ### Aggiunto
