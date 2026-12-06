@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.48] — 2026-12-06
+
 ### Aggiunto
 - **`vps1777 unit-installa`**: il comando del dopo un ripristino. Su una macchina nuova, dopo
   clone, restore e avvio, rimette la CLI in `/usr/local/bin` e le unit systemd, che prima
