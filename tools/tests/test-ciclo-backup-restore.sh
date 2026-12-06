@@ -262,6 +262,31 @@ else
   sed 's/^/      /' "$TMP/restore-a2.log" | tail -12
 fi
 
+# ───── ③-bis IL CORE INTERO, come su una macchina nuova: le cartelle di lavoro ─────
+# «Disaster recovery» fa clone, restore, `up`. Le cartelle che gli installatori creano
+# (onboarding, var, releases) dopo un clone non esistono: al primo `up` Docker creava
+# `onboarding/` come root e il gateway non ci poteva scrivere (misurato il 06/12/2026 su una
+# macchina vera). Il restore del core le deve lasciare pronte, di chi lo lancia, a 700.
+rm -rf "$TMP/repo/onboarding" "$TMP/repo/var" "$TMP/repo/releases"
+if AGE_KEY="$TMP/chiave.txt" bash "$TMP/repo/tools/restore.sh" --yes "$ARCHIVIO" >"$TMP/restore-core2.log" 2>&1; then
+  ok "restore.sh (core, intero) esce 0"
+else
+  ko "restore.sh (core, intero) è fallito (rc $?)"; sed 's/^/      /' "$TMP/restore-core2.log" | tail -12
+fi
+_pronte=1
+for d in onboarding var backups releases; do
+  [ -d "$TMP/repo/$d" ] && [ "$(stat -c %U "$TMP/repo/$d")" = "$(id -un)" ] || _pronte=0
+done
+for d in onboarding var backups; do
+  [ "$(stat -c %a "$TMP/repo/$d" 2>/dev/null)" = "700" ] || _pronte=0
+done
+if [ "$_pronte" = 1 ]; then
+  ok "dopo il restore del core le cartelle di lavoro ci sono, sono di chi lo lancia, a 700"
+else
+  ko "dopo il restore del core mancano cartelle di lavoro (o non sono tue, o non sono a 700)"
+  stat -c '      %A %U %n' "$TMP/repo"/onboarding "$TMP/repo"/var "$TMP/repo"/releases 2>&1 || true
+fi
+
 # ───── ④ I DATI CI SONO ANCORA? il confronto è sui byte, non sui nomi ─────
 mkdir -p "$TMP/riletto"
 for v in "${VOLUMI[@]}"; do

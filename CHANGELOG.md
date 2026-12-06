@@ -4,6 +4,20 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- **Ripristino dopo un disastro: il gateway non poteva scrivere in `onboarding/`.** Seguendo la
+  guida su una macchina nuova (clone, restore, avvio) le cartelle di lavoro non esistevano,
+  Docker creava `onboarding/` come root e il gateway non ci poteva scrivere. Ora il restore
+  del livello core le crea come fanno i tre installatori, e la prova del ciclo lo controlla.
+  Misurato il 06/12/2026 su una macchina vera; la cura è provata dalla prova del ciclo, non
+  ancora rieseguita su una macchina.
+
+### Documentazione
+- `docs/BACKUP-RESTORE.md`, «Disaster recovery», italiano e inglese: che cosa quel ripristino
+  non rimette (la chiave pubblica dei backup, la CLI, le unit e i timer, `fail2ban`), perché
+  non va rilanciato `setup.sh` sull'albero ripristinato, e il limite noto di chi ripristina un
+  backup già dell'ultima versione. Tutto misurato su una macchina vera.
+
 ### Sicurezza
 - Dipendenze: `filelock` da 4.2.12 a 4.3.3 nei lock di `archive-mcp` e `nb1777-mcp` (dipendenza
   indiretta). Il 06/12/2026 lo scanner ha cominciato a segnalare 26 avvisi sulla 4.2.12, tutti

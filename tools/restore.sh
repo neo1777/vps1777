@@ -300,6 +300,19 @@ elif [ -z "$VOLUMES_ONLY" ]; then
   else
     warn "Secrets NON ripristinati: il backup non contiene una cartella secrets/"
   fi
+
+  # Le cartelle di lavoro, come le creano i tre installatori (setup.sh, deploy.sh, engine.py).
+  # Su una macchina nuova, dopo un clone, non esistono: al primo `up` Docker crea
+  # `onboarding/` come ROOT e il gateway (uid 1000) non ci può scrivere. Misurato il
+  # 06/12/2026 seguendo «Disaster recovery» alla lettera: «Permission denied», e un
+  # `setup.sh` rilanciato lì sopra moriva su `chmod`. Vanno create ORA, da chi lancia il restore.
+  mkdir -p onboarding var backups releases secrets
+  for _d in var secrets backups onboarding; do
+    chmod 700 "$_d" 2>/dev/null \
+      || warn "$_d/ non è tua (creata da Docker come root?): sudo chown \"$(id -un)\" \"$REPO_ROOT/$_d\" && chmod 700 \"$REPO_ROOT/$_d\" PRIMA di riavviare lo stack"
+  done
+  unset _d
+  ok "Cartelle di lavoro pronte (onboarding, var, backups, releases)"
 fi
 
 # ───── 4. restore volumi ─────
