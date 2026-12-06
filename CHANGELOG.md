@@ -12,8 +12,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   `.env` e la password admin in chiaro in `~/.config/vps1777/`. Ora la sezione, in italiano e in
   inglese, dice come togliere ognuna di queste cose, avverte di non cancellare la chiave dei
   backup che sta nella stessa cartella, e spiega l'avviso che `systemctl` stampa per le unit di
-  servizio. Il comando per le reti è stato misurato su un progetto di prova; gli altri comandi
-  aggiunti non sono stati rieseguiti su una macchina.
+  servizio. I comandi aggiunti sono stati eseguiti sulla stessa macchina dopo la prova: di
+  vps1777 è rimasta la cartella del repo e una `~/.config/vps1777/` vuota.
 - `docs/PRIMI-15-MINUTI.md`: dice dove si prende Docker se non c'è e che dopo averlo installato
   serve rientrare nella sessione; nello smontaggio nomina il file della password e il canale di
   aggiornamento.
