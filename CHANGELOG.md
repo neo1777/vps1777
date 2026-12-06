@@ -39,6 +39,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 - `docs/PRIMI-15-MINUTI.md`: dice dove si prende Docker se non c'è e che dopo averlo installato
   serve rientrare nella sessione; nello smontaggio nomina il file della password e il canale di
   aggiornamento.
+- README, «Stato», italiano e inglese: la frase «validato end-to-end» ora dice che cosa la
+  regge e quando. I collaudi datati sono fatti dalla riga di comando; l'installatore grafico da
+  Windows nativo è stato provato a giugno 2026, senza referto, ed è una prova da rifare. L'ha
+  notato un lettore esterno confrontando il README col referto del 23/11.
 - `docs/OPS.md`: Portainer sta anche sulla rete `gestione` (la pagina diceva ancora «solo
   `backend`»); il tunnel SSH è stato provato su una macchina vera.
 - Una prova nuova lega la sezione al codice: una rete aggiunta a un overlay o un file nuovo

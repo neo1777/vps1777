@@ -212,7 +212,7 @@ an uninstall on an empty Debian 13, Tailscale ingress):
 #    whichever ingress you chose, and does nothing if there are none.
 docker network ls -q --filter label=com.docker.compose.project=vps1777 | xargs -r docker network rm
 # 2. The images, ~2 GB. Careful: `prune -a` removes ALL images no container uses, not only
-#    the vps1777 ones.
+#    those of this product.
 docker image prune -a
 # 3. The files written outside the repo, in clear text, when the output was not a terminal:
 #    the admin password (by setup.sh) and the gateway secret (by a rotation).

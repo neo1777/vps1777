@@ -3,8 +3,8 @@
   "traduzioni": {
     "README.md": {
       "sorgente": "README.it.md",
-      "sorgente_sha256": "c15959c71b53e354618abb85d156c501d44cba022b0da2031cb6eee46fb4d379",
-      "traduzione_sha256": "110afa45bacefff6931609fa57f38c514fe604efa674972dcea0c5244474d6b6"
+      "sorgente_sha256": "980c125139c231297ba47c57cd8d135d3d646650b4bc1c12161409e3a5808f4e",
+      "traduzione_sha256": "a09032a781daec54042a3cdc59922830c8e2126a024d213401fcebe52120780c"
     },
     "CONTRIBUTING.md": {
       "sorgente": "CONTRIBUTING.it.md",
@@ -24,7 +24,7 @@
     "docs/en/INSTALL.md": {
       "sorgente": "docs/INSTALL.md",
       "sorgente_sha256": "5acd6d92c5977d9a9b364e570f3e1c90c6409653e53123e8f15336fdb1f1281e",
-      "traduzione_sha256": "aff15e8a629d8c45d872de97546477904e8d67d06ea778394ba2bff7c81ddfc7"
+      "traduzione_sha256": "390f32a99a3482e08fcecd576feee5b7a13ee0bb5c40d35205593a276fcd8581"
     },
     "docs/en/UPDATE.md": {
       "sorgente": "docs/UPDATE.md",

@@ -259,9 +259,9 @@ elif [ -z "$VOLUMES_ONLY" ]; then
   # `onboarding/` come ROOT e il gateway (uid 1000) non ci può scrivere. Misurato il
   # 06/12/2026 seguendo «Disaster recovery» alla lettera: «Permission denied», e un
   # `setup.sh` rilanciato lì sopra moriva su `chmod`. Si creano ORA, PRIMA dei segreti: così
-  # `permessi-servizi.sh`, più sotto, trova `onboarding/` e la sistema per chi non ha l'uid 1000.
+  # lo strumento dei permessi, più sotto, trova `onboarding/` e la sistema per chi non ha l'uid 1000.
   # Di chi devono essere: dell'operatore, cioè di chi lancia; se lancia root, del proprietario
-  # della cartella del prodotto (come ragiona permessi-servizi.sh). «Il chmod è riuscito» non
+  # della cartella del prodotto (come ragiona lo strumento dei permessi). «Il chmod è riuscito» non
   # basta: a root riesce sempre, e le cartelle nascerebbero di root con «pronte» stampato sopra
   # (rilettura di Sagoma). Si guarda il proprietario, e se una non è a posto la chiusura lo dice.
   _op="$(id -u)"
