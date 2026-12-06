@@ -17,6 +17,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 - `docs/PRIMI-15-MINUTI.md`: dice dove si prende Docker se non c'è e che dopo averlo installato
   serve rientrare nella sessione; nello smontaggio nomina il file della password e il canale di
   aggiornamento.
+- `docs/OPS.md`: Portainer sta anche sulla rete `gestione` (la pagina diceva ancora «solo
+  `backend`»); il tunnel SSH è stato provato su una macchina vera.
 - Una prova nuova lega la sezione al codice: una rete aggiunta a un overlay o un file nuovo
   scritto in `~/.config/vps1777/` fanno rosso finché la disinstallazione non li nomina.
 
