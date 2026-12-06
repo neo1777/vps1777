@@ -196,8 +196,8 @@ VALID_SEVERITY = {"critical", "high", "medium", "low"}
 # + 2 (H111 e H112 low, 04/12/2026) = 112: da un revisore esterno che ha confrontato README e
 # SECURITY col codice; due scadenze dichiarate (24 ore per le registrazioni mai autorizzate, 90
 # giorni per l'audit) che il codice applicava solo quando succedeva qualcos'altro.
-EXPECTED_TOTAL = 112
-EXPECTED_BY_SEVERITY = {"critical": 2, "high": 16, "medium": 59, "low": 35}
+EXPECTED_TOTAL = 113
+EXPECTED_BY_SEVERITY = {"critical": 2, "high": 16, "medium": 60, "low": 35}
 
 RED, GRN, YEL, DIM, OFF = "\033[31m", "\033[32m", "\033[33m", "\033[2m", "\033[0m"
 if not sys.stdout.isatty():
@@ -1044,12 +1044,15 @@ def _origini_della_prosa(md: str, findings: list[dict], errors: list[str],
     gruppo a quello accanto, correggendo i due numeri, torna e resta verde. Lo guarda chi
     rilegge la PR, come ogni frase che una macchina può contare ma non capire."""
     inizio = md.find("Il registro conta **")
-    fine = md.find("Nessuna è aperta", inizio)
+    # Il confine è la riga che introduce la tabella, non «Nessuna è aperta»: dal 06/12/2026 una
+    # voce aperta c'è (H113), e un confine che vale solo a registro tutto chiuso faceva tacere
+    # il controllo proprio il giorno in cui il registro diceva una cosa in più.
+    fine = md.find("Il conteggio, verificato contro il codice", inizio)
     m = re.search(r"(\d+)\s+dalla\s+campagna\s+originaria", md[inizio:fine]) if 0 <= inizio < fine else None
     if not m:
         fail(errors,
              "SECURITY.md: non trovo la scomposizione per origine (da «Il registro conta» a "
-             "«Nessuna è aperta», con «N dalla campagna originaria»).\n"
+             "«Il conteggio, verificato contro il codice», con «N dalla campagna originaria»).\n"
              "       Se l'hai riscritta, aggiorna anche questo controllo: un gate che non\n"
              "       trova più il suo bersaglio TACE.")
         return

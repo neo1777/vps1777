@@ -542,7 +542,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 
 ## Residui noti — cosa NON è ancora chiuso
 
-> **Questo conteggio è verificato dalla CI.** I 112 rilievi vivono in
+> **Questo conteggio è verificato dalla CI.** I 113 rilievi vivono in
 > [`security/findings.yml`](security/findings.yml): ognuno con il suo stato e, se
 > chiuso, con l'**evidenza puntuale** nel codice.
 > [`security/check_findings.py`](security/check_findings.py) gira a ogni PR e
@@ -557,7 +557,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 > aperto» quando i chiusi erano 8 su 43. Un claim senza coordinata è
 > infalsificabile: marcisce in silenzio. Ora non può più.
 
-Il registro conta **112 voci** (2 critiche, 16 alte, 59 medie, 35 basse): 43 dalla
+Il registro conta **113 voci** (2 critiche, 16 alte, 60 medie, 35 basse): 43 dalla
 campagna originaria (`v0.19.1 → v0.33.0`, affrontate tutte), 7 (`H44`-`H50`) dal
 ciclo di audit con misure sul sistema vivo culminato nella `v0.40.3`, 4 che non
 vengono da una review ma da quello che è successo dopo (`H51` da un guasto in
@@ -640,14 +640,19 @@ di password.
 E due (`H111` e `H112`, 04/12) da un revisore esterno che ha confrontato README e SECURITY col
 codice: due scadenze dichiarate (le registrazioni mai autorizzate, la conservazione dell'audit) che
 il codice applicava solo quando succedeva qualcos'altro.
-Nessuna è aperta. Il conteggio, verificato contro il codice dal gate in CI:
+E una (`H113`, 06/12) da una lista di controlli sulla catena di fornitura arrivata da una
+ricerca esterna: due installatori mettono Tailscale sulla VPS con lo script del fornitore preso
+com'è al momento, eseguito da root.
+**Una è aperta, `H113`**: è nota, è scritta qui, e la cura (il repository apt firmato del
+fornitore) non è ancora fatta perché tocca tre installatori e va provata su una macchina vera.
+Il conteggio, verificato contro il codice dal gate in CI:
 
 | | |
 |---|---|
 | **chiusi** | 97 |
 | **parziali** | 11 |
 | **accettati** | 4 |
-| **aperti** | 0 |
+| **aperti** | 1 |
 
 I due **critici** — owner-gating fail-closed (`H1`) e verifica cosign obbligatoria
 (`H2`) — sono chiusi e verificati in produzione. Della fascia alta restano **parziali**

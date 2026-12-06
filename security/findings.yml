@@ -5427,3 +5427,38 @@ findings:
         exit: 0
         quando: "2026-12-04"
 
+  - id: H113
+    severity: medium
+    title: "Due installatori mettono Tailscale sulla VPS con lo script del fornitore preso com'è al momento (`curl … | sh`, da root)"
+    status: open
+    si_sfrutta_oggi: "solo da chi controlla il dominio del fornitore o ne compromette lo script, e solo nel momento in cui qualcuno installa: lo script si scarica in HTTPS e si esegue una volta, all'installazione. Su una macchina già installata non c'è niente da sfruttare."
+    natura: decisione
+    missing: >
+      `deploy.sh` (due punti) e `installer/engine.py` installano Tailscale sulla VPS con
+      `curl -fsSL https://tailscale.com/install.sh | sh`, eseguito da root; `setup.sh` non lo
+      esegue ma lo stampa come comando da dare a mano. È l'unico pezzo dell'installazione che
+      non è fissato: le azioni dei workflow sono allo SHA, le immagini di terzi al digest,
+      `cosign` si scarica con l'impronta, il pacchetto del prodotto con `SHA256SUMS`. Fissare
+      l'impronta di quello script non regge (il fornitore lo cambia quando vuole, e ogni cambio
+      romperebbe l'installazione). La cura prevista è installare Tailscale dal repository apt
+      firmato del fornitore, con la chiave fissata. Tocca tre installatori e va provata su una
+      macchina vera prima del rilascio: non è ancora fatta.
+    scoperta:
+      quando: "2026-12-06"
+      come: lettura
+      nota: >
+        Da una lista di tre controlli sulla catena di fornitura (azioni fissate, il «secondo
+        oggetto» di ogni canale, il confine delle pull request da fork) arrivata da una
+        ricerca esterna sulla CI di altri progetti. Due erano a posto; questo no, e non era
+        scritto da nessuna parte. `medium`: è una scelta di fiducia in un fornitore, dichiarata
+        nello script pubblico, non una falla con un modo d'uso; ma gira da root.
+    since: unreleased
+    why: >
+      Lo script di installazione di un fornitore, scaricato ed eseguito al volo, è codice che
+      nessuno qui ha letto nella versione che gira: se il fornitore (o chi ne prende il posto
+      per un'ora) lo cambia, la macchina che si sta installando lo esegue da root.
+    evidence:
+      - file: deploy.sh
+        contains: ["https://tailscale.com/install.sh | sh"]
+      - file: installer/engine.py
+        contains: ["https://tailscale.com/install.sh | sh"]
