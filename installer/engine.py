@@ -1262,8 +1262,17 @@ rm -f secrets/ts_authkey.txt
         # lo script che il fornitore serve in quel momento. Lo strumento viaggia sullo stdin
         # dalla copia di chi lancia l'installatore.
         strumento = (REPO / "tools" / "tailscale-installa.sh").read_text(encoding="utf-8")
-        for line in self._stream("bash -s", "ts-install", stdin_script=strumento):
+        for line in self._stream('if [ "$(id -u)" = 0 ]; then bash -s; else sudo -n bash -s; fi',
+                                 "ts-install", stdin_script=strumento):
             yield line
+        # Se lo strumento si è fermato (uno dei motivi è voluto: la chiave dei pacchetti non è
+        # più quella registrata) lo si dice a chi guarda lo schermo e non si prosegue col login:
+        # prima il fallimento restava una riga fra le altre.
+        if not self._run_capture("command -v tailscale 2>/dev/null || true").strip():
+            yield "✗ TAILSCALE NON È STATO INSTALLATO (vedi le righe [tailscale] qui sopra)."
+            yield "  Senza, il Funnel non parte: il pannello risponderà solo su 127.0.0.1:8080 della VPS."
+            yield "  Se sopra c'è «NON è quella registrata», il fornitore ha cambiato la chiave dei pacchetti: serve una versione aggiornata dell'installatore."
+            return
         self._run_capture("systemctl enable --now tailscaled 2>/dev/null || true")
         yield "── Login Tailscale (auth-key) + Funnel…"
         # H7 — la key via FILE, mai in argv (dove `ps` la mostrerebbe a ogni utente

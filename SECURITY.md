@@ -643,7 +643,7 @@ il codice applicava solo quando succedeva qualcos'altro.
 E una (`H113`, 06/12) da una lista di controlli sulla catena di fornitura arrivata da una
 ricerca esterna: due installatori mettono Tailscale sulla VPS con lo script del fornitore preso
 com'è al momento, eseguito da root.
-È stata nel registro come aperta per un giorno; ora gli installatori usano il repository apt
+È stata nel registro come aperta prima della cura; ora gli installatori usano il repository apt
 firmato del fornitore, con la chiave fissata (`tools/tailscale-installa.sh`).
 Nessuna è aperta. Il conteggio, verificato contro il codice dal gate in CI:
 

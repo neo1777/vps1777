@@ -5437,6 +5437,8 @@ findings:
       firma: gli script del pacchetto girano da root, come per ogni pacchetto installato con
       apt. Se il fornitore ruota la chiave l'installazione di Tailscale si ferma finché
       l'impronta non viene aggiornata con un rilascio: è voluto. Solo Debian, Ubuntu e Raspbian.
+      Vale per le installazioni NUOVE: dove Tailscale c'è già lo strumento non tocca niente, e
+      le macchine installate finora con lo script di prima restano com'erano.
     scoperta:
       quando: "2026-12-06"
       come: lettura
@@ -5446,7 +5448,7 @@ findings:
         ricerca esterna sulla CI di altri progetti. Due erano a posto; questo no, e non era
         scritto da nessuna parte. `medium`: era una scelta di fiducia in un fornitore,
         dichiarata nello script pubblico, non una falla con un modo d'uso; ma girava da root.
-        È stata nel registro come `open` per un giorno, prima della cura.
+        È stata nel registro come `open` prima della cura.
     since: unreleased
     why: >
       Lo script di installazione di un fornitore, scaricato ed eseguito al volo, è codice che
@@ -5460,10 +5462,10 @@ findings:
           - 'if [ "$visto" != "$CHIAVE_SHA256" ]; then'
           - "deb [signed-by=%s] %s/%s %s main"
       - file: deploy.sh
-        contains: ['SSH "bash -s" < "$SCRIPT_DIR/tools/tailscale-installa.sh"']
+        contains: ['< "$SCRIPT_DIR/tools/tailscale-installa.sh"; then']
         not_contains: ["tailscale.com/install.sh"]
       - file: installer/engine.py
-        contains: ['self._stream("bash -s", "ts-install", stdin_script=strumento)']
+        contains: ['"ts-install", stdin_script=strumento):', "TAILSCALE NON È STATO INSTALLATO"]
         not_contains: ["tailscale.com/install.sh"]
       - file: setup.sh
         not_contains: ["tailscale.com/install.sh"]

@@ -12,7 +12,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   `tools/tailscale-installa.sh` scarica la chiave dei pacchetti, la confronta con l'impronta
   registrata (misurata da noi), aggiunge il repository apt con `signed-by` e installa il
   pacchetto; una chiave diversa ferma tutto prima di aggiungere il repository. `setup.sh` e la
-  guida indicano lo stesso strumento. La voce è stata nel registro come aperta per un giorno.
+  guida indicano lo stesso strumento. Vale per le installazioni nuove: dove Tailscale c'è già
+  non si tocca niente. La voce è stata nel registro come aperta prima della cura.
   Provato in un contenitore Debian contro il repository vero (installa la 1.106.4; con una
   chiave diversa rifiuta). Resta: ci si fida della chiave registrata, e se il fornitore la
   ruota l'installazione di Tailscale si ferma finché l'impronta non viene aggiornata.
