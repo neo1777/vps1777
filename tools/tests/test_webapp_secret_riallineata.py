@@ -47,7 +47,13 @@ def test_il_rollback_manuale_riallinea_la_chiave_prima_di_up() -> None:
     albero = ast.parse(sorgente)
     f = next(n for n in albero.body if isinstance(n, ast.FunctionDef) and n.name == "cmd_rollback")
     corpo = ast.get_source_segment(sorgente, f)
-    i_chiave = corpo.find("assicura_webapp_secret(")
+    # dal 06/12/2026 i passi a stack fermo stanno in una funzione loro, ognuno protetto:
+    # la chiave si riallinea lì, e cmd_rollback la chiama prima di `up -d`
+    passi = next(n for n in albero.body if isinstance(n, ast.FunctionDef)
+                 and n.name == "_rollback_passi_fra_down_e_up")
+    assert "assicura_webapp_secret(" in ast.get_source_segment(sorgente, passi), \
+        "i passi del rollback manuale non riallineano la chiave della Mini App"
+    i_chiave = corpo.find("_rollback_passi_fra_down_e_up(")
     i_up = [m.start() for m in re.finditer(r'"up", "-d"', corpo)]
-    assert i_chiave != -1, "cmd_rollback non riallinea la chiave della Mini App"
+    assert i_chiave != -1, "cmd_rollback non chiama i passi a stack fermo"
     assert i_up and i_chiave < i_up[-1], "la chiave va riallineata PRIMA di `up -d`"
