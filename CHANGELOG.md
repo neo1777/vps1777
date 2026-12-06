@@ -4,6 +4,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- Dipendenze: `filelock` da 4.2.12 a 4.3.3 nei lock di `archive-mcp` e `nb1777-mcp` (dipendenza
+  indiretta). Il 06/12/2026 lo scanner ha cominciato a segnalare 26 avvisi sulla 4.2.12, tutti
+  corretti dalla 4.3.0.
+
 ## [0.98.46] — 2026-12-04
 
 Un revisore esterno (un altro modello, lanciato a mano su una copia pulita del repo pubblico) ha
