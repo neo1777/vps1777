@@ -287,6 +287,20 @@ else
   stat -c '      %A %U %n' "$TMP/repo"/onboarding "$TMP/repo"/var "$TMP/repo"/releases 2>&1 || true
 fi
 
+# E se una cartella c'è già ma è di root (Docker l'ha creata a un `up` fatto prima del restore)?
+# Non si dice «pronte»: si dice quale, e che cosa fare prima di riavviare.
+rmdir "$TMP/repo/onboarding"
+docker run --rm -v "$TMP/repo:/r" --entrypoint sh busybox:latest -c 'mkdir /r/onboarding' >/dev/null
+AGE_KEY="$TMP/chiave.txt" bash "$TMP/repo/tools/restore.sh" --yes "$ARCHIVIO" >"$TMP/restore-core3.log" 2>&1 || true
+if grep -q "Cartelle di lavoro NON pronte: onboarding" "$TMP/restore-core3.log" \
+   && ! grep -q "Cartelle di lavoro pronte" "$TMP/restore-core3.log"; then
+  ok "una cartella di root non passa per «pronta»: il restore dice quale e come rimediare"
+else
+  ko "con onboarding/ di root il restore non lo dice (o dice «pronte»)"
+  grep -n "Cartelle" "$TMP/restore-core3.log" | sed 's/^/      /'
+fi
+docker run --rm -v "$TMP/repo:/r" --entrypoint sh busybox:latest -c 'rmdir /r/onboarding' >/dev/null
+
 # ───── ④ I DATI CI SONO ANCORA? il confronto è sui byte, non sui nomi ─────
 mkdir -p "$TMP/riletto"
 for v in "${VOLUMI[@]}"; do

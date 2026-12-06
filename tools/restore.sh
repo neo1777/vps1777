@@ -254,6 +254,34 @@ LIVELLO_BACKUP="$(sed -n 's/^tier: //p' "$TMP/MANIFEST.txt" 2>/dev/null | head -
 if [ -z "$VOLUMES_ONLY" ] && [ "$LIVELLO_BACKUP" = "archivio" ] && [ ! -d "$TMP/config" ] && [ ! -d "$TMP/secrets" ]; then
   log "Livello archivio: questo backup non contiene config né segreti (stanno nel backup core). Niente da ripristinare qui."
 elif [ -z "$VOLUMES_ONLY" ]; then
+  # Le cartelle di lavoro, come le creano i tre installatori (setup.sh, deploy.sh, engine.py).
+  # Su una macchina nuova, dopo un clone, non esistono: al primo `up` Docker crea
+  # `onboarding/` come ROOT e il gateway (uid 1000) non ci può scrivere. Misurato il
+  # 06/12/2026 seguendo «Disaster recovery» alla lettera: «Permission denied», e un
+  # `setup.sh` rilanciato lì sopra moriva su `chmod`. Si creano ORA, PRIMA dei segreti: così
+  # `permessi-servizi.sh`, più sotto, trova `onboarding/` e la sistema per chi non ha l'uid 1000.
+  # Di chi devono essere: dell'operatore, cioè di chi lancia; se lancia root, del proprietario
+  # della cartella del prodotto (come ragiona permessi-servizi.sh). «Il chmod è riuscito» non
+  # basta: a root riesce sempre, e le cartelle nascerebbero di root con «pronte» stampato sopra
+  # (rilettura di Sagoma). Si guarda il proprietario, e se una non è a posto la chiusura lo dice.
+  _op="$(id -u)"
+  [ "$_op" != 0 ] || _op="$(stat -c %u "$REPO_ROOT" 2>/dev/null || echo 0)"
+  mkdir -p onboarding var backups releases secrets
+  _non_pronte=""
+  for _d in onboarding var backups releases secrets; do
+    [ "$(id -u)" != 0 ] || chown "$_op" "$_d" 2>/dev/null || true
+    [ "$_d" = releases ] || chmod 700 "$_d" 2>/dev/null || true
+    [ "$(stat -c %u "$_d" 2>/dev/null)" = "$_op" ] || _non_pronte="$_non_pronte $_d"
+  done
+  if [ "$_op" = 0 ]; then
+    warn "Cartelle di lavoro di ROOT (restore lanciato da root in una cartella di root): i servizi girano come uid 1000 e non potranno scrivere in onboarding/. Rendi la cartella del prodotto di un utente normale PRIMA di riavviare lo stack."
+  elif [ -n "$_non_pronte" ]; then
+    warn "Cartelle di lavoro NON pronte:$_non_pronte (create da Docker come root?). PRIMA di riavviare lo stack: cd \"$REPO_ROOT\" && sudo chown $_op$_non_pronte && chmod 700$_non_pronte"
+  else
+    ok "Cartelle di lavoro pronte (onboarding, var, backups, releases)"
+  fi
+  unset _d _op _non_pronte
+
   log "Ripristino config..."
   # ⚠️ Prima diceva `ok "Config ripristinata"` INCONDIZIONATO dopo tre `cp` con
   #   `2>/dev/null || true`: ogni fallimento era silenziato E forzato a successo,
@@ -300,19 +328,6 @@ elif [ -z "$VOLUMES_ONLY" ]; then
   else
     warn "Secrets NON ripristinati: il backup non contiene una cartella secrets/"
   fi
-
-  # Le cartelle di lavoro, come le creano i tre installatori (setup.sh, deploy.sh, engine.py).
-  # Su una macchina nuova, dopo un clone, non esistono: al primo `up` Docker crea
-  # `onboarding/` come ROOT e il gateway (uid 1000) non ci può scrivere. Misurato il
-  # 06/12/2026 seguendo «Disaster recovery» alla lettera: «Permission denied», e un
-  # `setup.sh` rilanciato lì sopra moriva su `chmod`. Vanno create ORA, da chi lancia il restore.
-  mkdir -p onboarding var backups releases secrets
-  for _d in var secrets backups onboarding; do
-    chmod 700 "$_d" 2>/dev/null \
-      || warn "$_d/ non è tua (creata da Docker come root?): sudo chown \"$(id -un)\" \"$REPO_ROOT/$_d\" && chmod 700 \"$REPO_ROOT/$_d\" PRIMA di riavviare lo stack"
-  done
-  unset _d
-  ok "Cartelle di lavoro pronte (onboarding, var, backups, releases)"
 fi
 
 # ───── 4. restore volumi ─────
