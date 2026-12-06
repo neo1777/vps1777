@@ -205,6 +205,12 @@ quale snapshot rimetterà e di quando è. Se quello giusto non c'è (per esempio
 rollback già fatto) **si ferma senza toccare niente** ed elenca gli snapshot presenti; il
 ripristino di uno snapshot preciso è in [BACKUP-RESTORE.md](BACKUP-RESTORE.md).
 
+Se un passo del rollback fallisce (il ripristino dei dati, le unit) il comando **non si ferma
+a stack spento**: annota il passo, rialza lo stack alla versione di prima, registra quella
+come versione corrente ed esce **2** dicendo quali passi sono falliti. Se a fallire sono i
+dati, i volumi sono quelli di prima del comando: il ripristino si rifà a mano dallo snapshot
+(dalla 0.98.13 alla 0.98.46 questo passo falliva sempre: vedi il CHANGELOG).
+
 ## Migrazioni
 
 Se una release cambia lo schema dei dati, porta con sé una migrazione

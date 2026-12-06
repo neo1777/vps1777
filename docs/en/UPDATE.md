@@ -211,6 +211,13 @@ after a rollback already done) **it stops without touching anything** and lists 
 snapshots present; restoring a specific snapshot is in
 [BACKUP-RESTORE.md](BACKUP-RESTORE.md).
 
+If a step of the rollback fails (the data restore, the units) the command **does not stop
+with the stack down**: it notes the step, brings the stack back up at the previous version,
+records that as the current version and exits **2** naming the failed steps. If the data
+step is the one that failed, the volumes are as they were before the command: redo the
+restore by hand from the snapshot (from 0.98.13 to 0.98.46 this step always failed: see the
+CHANGELOG).
+
 ## Migrations
 
 If a release changes the data schema, it ships a migration

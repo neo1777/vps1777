@@ -321,3 +321,49 @@ def test_la_potatura_senza_anche_resta_quella_di_prima(monkeypatch, tmp_path):
     tenuto = b.snapshot("1.0.0", "1.1.0", 300)
     v.snapshot_prune(b.repo, keep=None)
     assert _nomi(b.repo) == {"1.0.0-005000", tenuto.name}
+
+
+# ── 06/12/2026: il primo `rollback --with-data` su una macchina vera ────────────────────────────
+# Il ripristino dei dati è fallito (restore.sh moriva su uno snapshot) e l'eccezione è salita
+# fino a `main`: stack GIÙ, il .env già alla versione di prima, state.json ancora a quella nuova.
+# Un secondo tentativo non era più possibile («snapshot da 1.0.0 a 1.0.0»). Il ritorno
+# automatico protegge ogni passo dal 21/11; quello manuale no.
+def _banco_col_passo_rotto(monkeypatch, tmp_path, passo: str):
+    import subprocess
+    b = Banco(monkeypatch, tmp_path)
+    b.snapshot("1.0.0", "1.1.0", 500)
+
+    def rotto(*a, **k):
+        b.eventi.append(passo + " (rotto)")
+        raise subprocess.CalledProcessError(2, ["bash", "tools/restore.sh"])
+
+    monkeypatch.setattr(v, passo, rotto)
+    return b
+
+
+@pytest.mark.parametrize("passo", ["snapshot_restore", "install_systemd_units",
+                                   "assicura_webapp_secret"])
+def test_un_passo_fallito_non_lascia_lo_stack_giu(monkeypatch, tmp_path, capsys, passo):
+    b = _banco_col_passo_rotto(monkeypatch, tmp_path, passo)
+    with pytest.raises(SystemExit) as e:
+        b.corri(with_data=True)
+    assert e.value.code == 2
+    # lo stack torna su e si guarda se è sano, DOPO il passo rotto
+    dopo = b.eventi[b.eventi.index(passo + " (rotto)"):]
+    assert "compose -d" in dopo and "health_gate" in dopo, b.eventi
+    # lo stato registrato segue ciò che gira: la versione di prima è quella corrente
+    assert (b.salvato["current"], b.salvato["previous"]) == ("1.0.0", "1.1.0")
+    # e non si dice «completato»: si dice quale passo è fallito e che lo stack è su
+    uscita = capsys.readouterr()
+    assert "completato" not in uscita.out
+    assert "passi falliti" in uscita.err and "lo stack è su" in uscita.err
+
+
+def test_se_falliscono_i_dati_lo_dice_per_nome_e_avvisa(monkeypatch, tmp_path, capsys):
+    b = _banco_col_passo_rotto(monkeypatch, tmp_path, "snapshot_restore")
+    with pytest.raises(SystemExit):
+        b.corri(with_data=True)
+    assert "restore dei dati dallo snapshot" in capsys.readouterr().err
+    assert "telegram" in b.eventi
+    assert b.salvato["history"][-1]["event"] == "manual_rollback"
+    assert b.salvato["history"][-1]["passi_falliti"] == ["restore dei dati dallo snapshot"]

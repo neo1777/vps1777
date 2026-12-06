@@ -293,6 +293,42 @@ else
   ko "controprova FALLITA: l'impronta non distingue i contenuti"
 fi
 
+# ───── ⑥ LO SNAPSHOT PRE-UPDATE: una CARTELLA di <volume>.tar, in chiaro ─────
+# È l'altro ingresso di restore.sh, quello di `vps1777 rollback --with-data` e del ritorno
+# automatico dopo una migrazione che ha toccato i dati. Dal 24/11/2026 (0.98.13) moriva in
+# silenzio subito dopo «Snapshot trovato»: una riga leggeva il MANIFEST.txt, che in una
+# cartella di snapshot non c'è, e con `set -euo pipefail` il `sed` fallito chiudeva lo
+# script, a stack già fermo. Nessuna prova percorreva questo ingresso: l'ha trovato il
+# 06/12/2026 il primo rollback coi dati fatto su una macchina vera. Qui lo si percorre
+# con gli stessi argomenti che usa la CLI.
+SNAP="$TMP/repo/backups/pre-update/0.0.1-prova"
+mkdir -p "$SNAP"
+for v in "${VOLUMI[0]}" "${VOLUMI[1]}"; do
+  docker run --rm -v "$v:/src:ro" -v "$SNAP:/dst" --entrypoint sh busybox:latest \
+    -c "tar -C /src -cf /dst/${v#vps1777_}.tar ." >/dev/null
+done
+# dopo lo snapshot i dati cambiano: un file in più, che il ripristino deve togliere
+docker run --rm -v "${VOLUMI[0]}:/dst" --entrypoint sh busybox:latest \
+  -c 'echo scritto-dopo > /dst/DOPO-LO-SNAPSHOT.txt' >/dev/null
+if bash "$TMP/repo/tools/restore.sh" --yes \
+     --volumes-only "${VOLUMI[0]#vps1777_},${VOLUMI[1]#vps1777_}" "$SNAP" >"$TMP/restore-snap.log" 2>&1; then
+  ok "restore.sh (cartella di snapshot) esce 0"
+else
+  ko "restore.sh (cartella di snapshot) è fallito (rc $?)"; sed 's/^/      /' "$TMP/restore-snap.log" | tail -12
+fi
+if grep -q "Volumi ripristinati: 2" "$TMP/restore-snap.log"; then
+  ok "lo snapshot ha ripristinato i due volumi"
+else
+  ko "lo snapshot non dice «Volumi ripristinati: 2»"
+fi
+DOPO="$(docker run --rm -v "${VOLUMI[0]}:/src:ro" --entrypoint sh busybox:latest \
+        -c 'ls -A /src | wc -l; [ -e /src/DOPO-LO-SNAPSHOT.txt ] && echo RIMASTO || echo TOLTO' | tr '\n' ' ')"
+case "$DOPO" in
+  0*)        ko "dopo lo snapshot il volume è vuoto" ;;
+  *TOLTO*)   ok "i dati sono quelli dello snapshot: il file scritto dopo non c'è più" ;;
+  *)         ko "il file scritto dopo lo snapshot c'è ancora: i dati non sono tornati indietro" ;;
+esac
+
 echo
 if [ "$ESITO" = 0 ]; then
   printf '%s✅ il ciclo backup → restore funziona end-to-end%s\n' "$VERDE" "$FINE"

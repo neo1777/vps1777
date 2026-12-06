@@ -4,6 +4,25 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- **`vps1777 rollback --with-data` non funzionava dalla 0.98.13** (24/11/2026), e nessuna
+  prova lo percorreva. `tools/restore.sh`, quando riceve una cartella di snapshot pre-update,
+  leggeva un `MANIFEST.txt` che lì non c'è: lo script si chiudeva in silenzio subito dopo
+  «Snapshot trovato», a stack fermo. Lo stesso passo serve al ritorno automatico dopo una
+  migrazione che ha toccato i dati: lì lo stack tornava su, ma coi dati non ripristinati.
+  L'ha trovato il 06/12/2026 il primo ritorno indietro coi dati fatto su una macchina vera.
+  Ora `restore.sh` legge il manifest solo se c'è, e la prova del ciclo backup e ripristino
+  percorre anche lo snapshot, con gli argomenti che usa la CLI.
+- **Un passo fallito del rollback manuale non lascia più lo stack spento.** L'errore saliva
+  fino in cima: stack giù, il `.env` già alla versione di prima e lo stato ancora a quella
+  nuova, tanto che un secondo tentativo non trovava più lo snapshot. Ora ogni passo fra lo
+  spegnimento e la riaccensione è protetto, come nel ritorno automatico dal 21/11: lo stack
+  viene rialzato comunque, lo stato registra la versione che gira, e il comando esce 2
+  dicendo quale passo è fallito (nello storico: `passi_falliti`).
+- Le due cure sono state provate su una macchina vera il 06/12/2026 (0.98.45 → 0.98.46 e
+  ritorno, tre giri): coi dati che tornano quelli dello snapshot, e, rimettendo apposta il
+  `restore.sh` di prima, con lo stack che torna su e il passo fallito detto per nome.
+
 ## [0.98.46] — 2026-12-04
 
 Un revisore esterno (un altro modello, lanciato a mano su una copia pulita del repo pubblico) ha
