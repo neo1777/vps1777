@@ -4959,6 +4959,7 @@ def _rollback_chiedi_conferma(args, cur: object, prev: object, snap: Path | None
                  f"(ciò che è stato scritto dopo va perso)")
         log(f"dati: tornano quelli dello snapshot {snap.name}, del {quando}")
     if not args.yes:
+        log("durante il rollback lo stack è spento: se lo interrompi a metà (Ctrl-C) resta giù")
         ack = input(f"Rollback {cur} → {prev}{extra}? [s/N]: ").strip().lower()
         if ack not in ("s", "si", "y", "yes"):
             die("annullato", voluta=True)
@@ -5013,6 +5014,28 @@ def _rollback_passi_fra_down_e_up(repo: Path, cur: str, prev: str, prev_img,
     return guasti
 
 
+def _rollback_a_meta(repo: Path, cur: str, prev: str, come: str, guasti: list[str],
+                     snap: Path | None, nel_env: bool) -> str:
+    """Le parole di un rollback manuale fatto a metà: che cosa è fallito e che cosa fare a mano.
+    Due casi hanno parole loro, perché il gesto d'istinto (rilanciare) lì fa danno."""
+    righe = [f"rollback a v{norm_ver(prev)} fatto a metà: {come}; passi falliti: "
+             f"{' | '.join(guasti)}"]
+    if not nel_env:
+        righe.append(
+            f"  ⚠ Il .env dice ancora v{norm_ver(cur)}: adesso gira la v{norm_ver(prev)}, ma al "
+            f"prossimo riavvio riparte la v{norm_ver(cur)}. Correggi VPS1777_TAG nel .env a mano "
+            f"(e i digest, se ci sono) prima di riavviare qualcosa.")
+    if snap is not None and any(g.startswith("restore dei dati") for g in guasti):
+        righe.append(
+            "  ⚠ I DATI non sono tornati allo snapshot, e possono essere parziali (il ripristino "
+            "svuota un volume prima di riempirlo): finché non li hai ripristinati non fidarti "
+            "del backup di stanotte. Lo snapshot è ancora lì. Per rimettere i soli dati, a "
+            f"stack fermo: bash tools/restore.sh --yes --volumes-only "
+            f"{','.join(SNAPSHOT_VOLUMES)} {snap} , poi riavvia col comando che stampa. "
+            f"NON rilanciare `rollback --with-data`: ora tornerebbe alla v{norm_ver(cur)}.")
+    return "\n".join(righe)
+
+
 def cmd_rollback(repo: Path, args) -> int:
     _lock = _lock_o_riprova_dopo(repo, "update/rollback già in corso (lock attivo)")   # tenuto finché il comando gira
     st = state_load(repo)
@@ -5040,18 +5063,23 @@ def cmd_rollback(repo: Path, args) -> int:
     if guasti:
         fatto["passi_falliti"] = [g.split(":", 1)[0] for g in guasti]
     st["history"].append(fatto)
-    st["current"] = prev
-    st["previous"] = cur
-    st["previous_images"] = cur_img
+    # Lo stato segue ciò che il .env dice DAVVERO: è il .env che leggono le unit, un riavvio
+    # della macchina, un `up` a mano. Se «versione nel .env» è fallito lo stack gira alla
+    # versione di prima solo finché nessuno lo rialza: scrivere `current = prev` sarebbe vero
+    # adesso e falso al prossimo riavvio (rilettura di Sagoma, 06/12/2026).
+    nel_env = norm_ver(current_version(repo)) == norm_ver(prev)
+    if nel_env:
+        st["current"] = prev
+        st["previous"] = cur
+        st["previous_images"] = cur_img
     state_save(repo, st)
     if guasti:
-        # Lo stack è tornato su (o ci ha provato) e lo stato dice la versione che gira: ma un
-        # passo saltato, i DATI soprattutto, non è un rollback riuscito, e va detto per nome.
+        # Lo stack è tornato su (o ci ha provato): ma un passo saltato, i DATI soprattutto, non
+        # è un rollback riuscito, e va detto per nome, con ciò che resta da fare a mano.
         come = "lo stack è su" if healthy else f"lo stack NON è healthy ({why})"
-        telegram_notify(repo, f"🆘 vps1777: rollback manuale a v{norm_ver(prev)} fatto a metà: "
-                              f"{come}; passi falliti: {' | '.join(guasti)}")
-        die(f"rollback a v{norm_ver(prev)} fatto a metà: {come}; passi falliti: "
-            f"{' | '.join(guasti)}", 2)
+        testo = _rollback_a_meta(repo, cur, prev, come, guasti, snap, nel_env)
+        telegram_notify(repo, "🆘 vps1777: " + testo)
+        die(testo, 2)
     if healthy:
         telegram_notify(repo, f"↩️ vps1777: rollback manuale a v{norm_ver(prev)} riuscito")
         ok(f"rollback a v{norm_ver(prev)} completato")

@@ -17,8 +17,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   fino in cima: stack giù, il `.env` già alla versione di prima e lo stato ancora a quella
   nuova, tanto che un secondo tentativo non trovava più lo snapshot. Ora ogni passo fra lo
   spegnimento e la riaccensione è protetto, come nel ritorno automatico dal 21/11: lo stack
-  viene rialzato comunque, lo stato registra la versione che gira, e il comando esce 2
-  dicendo quale passo è fallito (nello storico: `passi_falliti`).
+  viene rialzato comunque e il comando esce 2 dicendo quale passo è fallito (nello storico:
+  `passi_falliti`). Se sono falliti i dati stampa la riga esatta per ripristinarli da quello
+  snapshot e avverte di non rilanciare il rollback; se non si è scritta la versione nel `.env`
+  lo stato non viene scambiato e l'avviso dice che al prossimo riavvio ripartirebbe la
+  versione nuova.
 - Le due cure sono state provate su una macchina vera il 06/12/2026 (0.98.45 → 0.98.46 e
   ritorno, tre giri): coi dati che tornano quelli dello snapshot, e, rimettendo apposta il
   `restore.sh` di prima, con lo stack che torna su e il passo fallito detto per nome.

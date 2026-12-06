@@ -208,8 +208,13 @@ ripristino di uno snapshot preciso è in [BACKUP-RESTORE.md](BACKUP-RESTORE.md).
 Se un passo del rollback fallisce (il ripristino dei dati, le unit) il comando **non si ferma
 a stack spento**: annota il passo, rialza lo stack alla versione di prima, registra quella
 come versione corrente ed esce **2** dicendo quali passi sono falliti. Se a fallire sono i
-dati, i volumi sono quelli di prima del comando: il ripristino si rifà a mano dallo snapshot
-(dalla 0.98.13 alla 0.98.46 questo passo falliva sempre: vedi il CHANGELOG).
+dati, i volumi possono essere rimasti a metà (il ripristino svuota un volume prima di
+riempirlo): il comando stampa la riga esatta per rimetterli da quello snapshot, che resta dov'è,
+e avverte di **non** rilanciare `rollback --with-data` (a quel punto tornerebbe alla versione
+nuova). Se a fallire è la scrittura della versione nel `.env`, lo dice con parole sue: lo stack
+gira alla versione di prima ma al prossimo riavvio ripartirebbe quella nuova, e lo stato
+registrato resta quello che il `.env` dice davvero. (Dalla 0.98.13 alla 0.98.46 il passo dei
+dati falliva sempre: vedi il CHANGELOG.)
 
 ## Migrazioni
 

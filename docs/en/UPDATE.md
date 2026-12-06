@@ -214,9 +214,13 @@ snapshots present; restoring a specific snapshot is in
 If a step of the rollback fails (the data restore, the units) the command **does not stop
 with the stack down**: it notes the step, brings the stack back up at the previous version,
 records that as the current version and exits **2** naming the failed steps. If the data
-step is the one that failed, the volumes are as they were before the command: redo the
-restore by hand from the snapshot (from 0.98.13 to 0.98.46 this step always failed: see the
-CHANGELOG).
+step is the one that failed, the volumes may be left half-written (the restore empties a
+volume before filling it): the command prints the exact line to put them back from that
+snapshot, which stays where it is, and warns **not** to rerun `rollback --with-data` (at that
+point it would go back to the new version). If writing the version into `.env` is what failed,
+it says so in its own words: the stack runs the previous version but the next restart would
+bring up the new one, and the recorded state stays what `.env` really says. (From 0.98.13 to
+0.98.46 the data step always failed: see the CHANGELOG.)
 
 ## Migrations
 

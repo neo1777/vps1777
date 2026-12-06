@@ -41,7 +41,8 @@ class Banco:
 
         m(v, "_lock_o_riprova_dopo", reg("lock", object()))
         m(v, "state_load", lambda repo: copy.deepcopy(self.stato))
-        m(v, "current_version", lambda repo: "1.1.0")
+        self.nel_env = "1.1.0"          # ciò che il .env dice: lo cambia solo `versione_set`
+        m(v, "current_version", lambda repo: self.nel_env)
         m(v, "input", chiedi, raising=False)
         m(v, "capture_current_images", reg("capture", {"gateway": "sha256:adesso"}))
         def lancia(cmd, **k):
@@ -52,6 +53,7 @@ class Banco:
 
         def versione(*a, **k):
             self.eventi.append("versione_set")
+            self.nel_env = a[1]
             self.nel_repo_a_versione_set = (self.repo / "compose.yaml").exists()
 
         m(v, "run", lancia)
@@ -339,6 +341,32 @@ def _banco_col_passo_rotto(monkeypatch, tmp_path, passo: str):
 
     monkeypatch.setattr(v, passo, rotto)
     return b
+
+
+def test_se_il_env_non_si_scrive_lo_stato_non_dice_il_contrario(monkeypatch, tmp_path, capsys):
+    """Rilettura di Sagoma: lo stack sale con la versione passata a mano, ma tutto ciò che lo
+    rialza dopo (le unit, un riavvio) legge il .env e fa ripartire la versione NUOVA. Lo stato
+    segue ciò che il .env dice davvero, e l'allarme ha parole sue."""
+    b = _banco_col_passo_rotto(monkeypatch, tmp_path, "versione_set")
+    with pytest.raises(SystemExit) as e:
+        b.corri(with_data=True)
+    assert e.value.code == 2
+    assert b.salvato.get("current") != "1.0.0" and b.salvato["previous"] == "1.0.0"
+    assert b.salvato["history"][-1]["passi_falliti"] == ["versione nel .env"]
+    err = capsys.readouterr().err
+    assert "al prossimo riavvio riparte la v1.1.0" in err and "VPS1777_TAG" in err
+
+
+def test_se_falliscono_i_dati_dice_come_ripristinarli_da_quello_snapshot(monkeypatch, tmp_path, capsys):
+    b = _banco_col_passo_rotto(monkeypatch, tmp_path, "snapshot_restore")
+    with pytest.raises(SystemExit):
+        b.corri(with_data=True)
+    err = capsys.readouterr().err
+    snap = b.repo / "backups" / "pre-update" / "1.1.0-000500"
+    assert f"bash tools/restore.sh --yes --volumes-only {','.join(v.SNAPSHOT_VOLUMES)} {snap}" in err
+    assert "Lo snapshot è ancora lì" in err and "possono essere parziali" in err
+    # il gesto d'istinto farebbe il contrario: va detto
+    assert "NON rilanciare `rollback --with-data`" in err and "backup" in err
 
 
 @pytest.mark.parametrize("passo", ["snapshot_restore", "install_systemd_units",
