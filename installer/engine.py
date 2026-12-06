@@ -25,7 +25,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Iterator
+from typing import Generator, Iterator
 
 import paramiko
 
@@ -1249,14 +1249,9 @@ rm -f secrets/ts_authkey.txt
 '''
         self._run_capture(self._sudo(script))
 
-    def step_tailscale_host(self, p: dict, ingress: str) -> Iterator[str]:
-        """Tailscale SULL'HOST: install + up + serve + funnel + cert.
-        Niente container/sidecar → niente bug containerboot, niente netns."""
-        self.production = False
-        if ingress != "tailscale" or not p.get("ts_authkey"):
-            return
-        key = p["ts_authkey"]
-        hostname = (p.get("ts_hostname") or "vps1777").strip()
+    def _ts_installa_dal_repository(self) -> Generator[str, None, bool]:
+        """Installa Tailscale sulla VPS con lo strumento del repo (H113); True se alla fine
+        il comando `tailscale` c'è. Le righe per lo schermo escono via via."""
         yield "── Installo Tailscale sull'host…"
         # H113 — dal repository apt firmato, con la chiave fissata, non più eseguendo da root
         # lo script che il fornitore serve in quel momento. Lo strumento viaggia sullo stdin
@@ -1272,6 +1267,18 @@ rm -f secrets/ts_authkey.txt
             yield "✗ TAILSCALE NON È STATO INSTALLATO (vedi le righe [tailscale] qui sopra)."
             yield "  Senza, il Funnel non parte: il pannello risponderà solo su 127.0.0.1:8080 della VPS."
             yield "  Se sopra c'è «NON è quella registrata», il fornitore ha cambiato la chiave dei pacchetti: serve una versione aggiornata dell'installatore."
+            return False
+        return True
+
+    def step_tailscale_host(self, p: dict, ingress: str) -> Iterator[str]:
+        """Tailscale SULL'HOST: install + up + serve + funnel + cert.
+        Niente container/sidecar → niente bug containerboot, niente netns."""
+        self.production = False
+        if ingress != "tailscale" or not p.get("ts_authkey"):
+            return
+        key = p["ts_authkey"]
+        hostname = (p.get("ts_hostname") or "vps1777").strip()
+        if not (yield from self._ts_installa_dal_repository()):
             return
         self._run_capture("systemctl enable --now tailscaled 2>/dev/null || true")
         yield "── Login Tailscale (auth-key) + Funnel…"
