@@ -10,6 +10,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   al posto del nome finiva nel registro. Ora di `archive` e `nb1777` si scrive solo uno
   strumento vero del servizio, di un upstream aggiunto da chi installa solo ciò che ha la forma
   di un nome; il resto diventa `sconosciuto`. Per i rifiuti era già così dalla 0.98.45.
+- Dipendenze: `filelock` da 4.2.12 a 4.3.3 nei lock di `archive-mcp` e `nb1777-mcp` (dipendenza
+  indiretta). Il 06/12/2026 lo scanner ha cominciato a segnalare 26 avvisi sulla 4.2.12, tutti
+  corretti dalla 4.3.0.
 
 ## [0.98.46] — 2026-12-04
 
