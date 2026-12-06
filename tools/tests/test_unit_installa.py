@@ -346,3 +346,19 @@ def test_l_installazione_e_unit_installa_accendono_la_stessa_lista(v, tmp_path):
     import inspect
     assert "unit_da_accendere(repo)" in inspect.getsource(v.install_systemd_units)
     assert "unit_da_accendere(repo)" in inspect.getsource(v._unit_installa_scrivi)
+
+
+def test_la_memoria_ritoccata_a_mano_non_fa_accendere_altro(v, monkeypatch, tmp_path):
+    """`var/unit-da-accendere.json` lo scrive l'operatore, e decide che cosa un comando con sudo
+    accenderà: se ne tengono solo i nomi che il prodotto accenderebbe comunque (rilettura di
+    Sagoma). Un nome estraneo, o un file che non è un elenco, non accende niente."""
+    b = Banco(v, monkeypatch, tmp_path)
+    b.gia_installate()
+    (b.repo / "var").mkdir(exist_ok=True)
+    (b.repo / "var" / "unit-da-accendere.json").write_text(
+        '["ssh.socket", "vps1777-update.service", "vps1777-update.path", 7]')
+    assert b.corri() == 0
+    assert b.accese() == ["vps1777-update.path"]
+    (b.repo / "var" / "unit-da-accendere.json").write_text('{"non": "un elenco"}')
+    b.sudo_chiamati.clear()
+    assert b.corri() == 0 and b.accese() == []
