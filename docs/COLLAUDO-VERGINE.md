@@ -150,6 +150,34 @@ python3 tools/collaudo-quadratura.py <db> --sorgente N [--ingest-n N]
 check_term("C++")   →  collapsed: false     (sui DB vecchi era true)
 ```
 
+## 3b · Il ritorno — tre strade che si provano come l'andata
+
+Fino al 06/12/2026 questo runbook provava come si arriva (installare, aggiornare, ripristinare
+sullo stesso albero) e mai come si torna. Quel giorno, alla prima prova su una macchina vera,
+`vps1777 rollback --with-data` è risultato rotto da dodici giorni con tutte le prove verdi.
+Ogni strada che il prodotto offre per tornare va percorsa, con un dato-marcatore che dica se i
+dati sono quelli giusti.
+
+1. **Ritorno alla versione di prima, coi dati.** A backup armato: scrivi un marcatore
+   (`docker exec vps1777-gateway-1 sh -c 'echo prima > /var/lib/gateway/MARCATORE.txt'`),
+   `vps1777 update`, scrivi un secondo marcatore, poi `vps1777 rollback --with-data --yes`.
+   Atteso: exit 0, sei servizi sani alla versione di prima, il primo marcatore c'è e il secondo
+   no, `vps1777 status` con corrente e precedente scambiate.
+2. **Ripristino dopo un disastro, su un albero NUOVO.** Metti da parte i backup dei due livelli
+   e la chiave privata, smonta tutto (punto 3), poi segui «Disaster recovery» di
+   [BACKUP-RESTORE.md](BACKUP-RESTORE.md) **alla lettera** in una cartella nuova. Atteso: i
+   marcatori ci sono, il login funziona con la password di prima, `onboarding/` è tua e il
+   gateway ci scrive (`docker exec vps1777-gateway-1 touch /var/lib/onboarding/prova`). Poi
+   annota che cosa NON è tornato (CLI, unit, chiave pubblica): è l'elenco della guida, e se
+   differisce la guida va corretta.
+3. **Disinstallazione, e il conto di ciò che resta.** Segui «Disinstallazione» di
+   [INSTALL.md](INSTALL.md) per intero, poi, prima di cancellare la cartella del repo:
+   `bash tools/collaudo-resti.sh`. Atteso: exit 0. Se esce 1 dice che cosa resta e come si
+   toglie: o la guida non lo nomina (va corretta) o un passo è stato saltato. Un resto di un
+   tipo che lo script non conosce si trova con
+   `sudo find / -xdev -iname '*vps1777*' -not -path '/var/lib/docker/*' -not -path '/var/lib/containerd/*'`,
+   e va aggiunto allo script.
+
 ## 4 · Dopo il collaudo
 
 1. **Campione cieco del voice-tagging** (50 messaggi classificati a mano) — ora, non
@@ -278,3 +306,25 @@ Che cosa ha trovato, e che questo runbook ora chiede di guardare:
 
 **Resta**: l'installatore grafico su Debian 13, il bot in uso reale, NotebookLM, e la prova 9 sulla
 VPS di riferimento.
+
+## Esito delle prove del ritorno (06/12/2026) — parziali, senza referto
+
+Non è stato un collaudo completo (niente ingresso pubblico, niente riavvio: per quelli vale il
+referto del 23/11), quindi non ha un file in `docs/collaudi/`. Macchina a ore, **Debian 13**,
+utente normale, via a riga di comando; prima un lettore esterno ha installato da zero seguendo
+solo le guide, poi sulla stessa macchina si sono provate le strade del ritorno.
+
+Che cosa ha visto per la prima volta:
+- **l'installazione seguita da chi non sa niente**: riuscita come scritto (il wizard in 49
+  secondi contro i 47 della guida), con quattro rilievi, tutti nella disinstallazione;
+- **`rollback --with-data`**: rotto dalla 0.98.13. Curato nella 0.98.47 e riprovato sulla
+  stessa macchina: 85 secondi, i dati tornano quelli dello snapshot;
+- **il ripristino dopo un disastro su un albero nuovo**: dati e login tornano; `onboarding/`
+  nasceva di root (curato nella 0.98.47); CLI, unit e chiave pubblica dei backup non tornano
+  da soli (scritto nella guida);
+- **la disinstallazione**, due volte, coi comandi nuovi: non resta niente;
+- **Portainer dal tunnel SSH**: risponde; da fuori senza tunnel la connessione è rifiutata.
+
+Che cosa ha trovato, e che questo runbook ora chiede di guardare: il punto 3b, per intero.
+Non provato quel giorno: le cure della 0.98.47 alle cartelle di lavoro e al rollback «fatto a
+metà» (solo dalle prove automatiche), e `tools/collaudo-resti.sh`, nato dopo.

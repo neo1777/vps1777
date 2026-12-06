@@ -4,6 +4,20 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Aggiunto
+- **`tools/collaudo-resti.sh`**: dopo una disinstallazione conta che cosa è rimasto di vps1777
+  sulla macchina (container, volumi e reti del progetto, immagini, unit systemd, CLI,
+  segnatempo dei timer, file coi segreti in chiaro) e dice con quale comando si toglie. Tre
+  esiti: niente, qualcosa, non ho potuto guardare. La chiave privata dei backup non la conta
+  come resto. Provato con una macchina finta e un progetto compose di prova; su una macchina
+  vera non ancora.
+
+### Documentazione
+- `docs/COLLAUDO-VERGINE.md`: un passo nuovo, «Il ritorno», con le tre strade che il collaudo
+  non percorreva (ritorno alla versione di prima coi dati, ripristino dopo un disastro su un
+  albero nuovo, disinstallazione col conto di ciò che resta), e l'esito delle prove del
+  06/12/2026.
+
 ## [0.98.47] — 2026-12-06
 
 ### Sicurezza

@@ -222,5 +222,9 @@ rm -f ~/.config/vps1777/admin-password-*.txt ~/.config/vps1777/gateway-secret-*.
 4. The repo folder: it still holds the `.env` (admin email, Telegram ID, public address) and
    the `backups/` folder with the backup log. Delete it when you no longer need it.
 
+To check, before deleting the repo folder: `bash tools/collaudo-resti.sh` counts what is left
+(containers, volumes, networks, images, units, CLI, timer stamps, files with secrets) and exits
+0 only if nothing is left.
+
 ⚠️ If `~/.config/vps1777/` contains `age-key.txt`, **do not delete it with the rest**: it is
 the private key of your backups, and as long as you keep a backup it is the only way to read it.

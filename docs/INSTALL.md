@@ -218,5 +218,9 @@ rm -f ~/.config/vps1777/admin-password-*.txt ~/.config/vps1777/gateway-secret-*.
    pubblico) e la cartella `backups/` col registro del backup. Quando non ti serve più,
    cancellala.
 
+Per controllare, prima di cancellare la cartella del repo: `bash tools/collaudo-resti.sh` conta
+ciò che è rimasto (container, volumi, reti, immagini, unit, CLI, segnatempo, file coi segreti)
+ed esce 0 solo se non resta niente.
+
 ⚠️ Se in `~/.config/vps1777/` c'è `age-key.txt`, **non cancellarla insieme al resto**: è la
 chiave privata dei backup, e finché conservi un backup è l'unico modo di leggerlo.
