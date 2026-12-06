@@ -250,7 +250,13 @@ fi
 # Il backup del livello ARCHIVIO non porta config né segreti (stanno nel core): dirlo come un
 # fatto, non con due avvisi «NON ripristinati» che su un restore si leggono come un guasto
 # (collaudo su macchina vergine del 23/11/2026).
-LIVELLO_BACKUP="$(sed -n 's/^tier: //p' "$TMP/MANIFEST.txt" 2>/dev/null | head -1)"
+# Il MANIFEST c'è solo in un backup decifrato: una cartella di snapshot pre-update non ne ha.
+# Letto senza guardare, il `sed` falliva e con `set -euo pipefail` chiudeva lo script qui, in
+# silenzio e a stack fermo: dal 24/11 al 06/12/2026 nessuno snapshot si è potuto ripristinare.
+LIVELLO_BACKUP=""
+if [ -f "$TMP/MANIFEST.txt" ]; then
+  LIVELLO_BACKUP="$(sed -n 's/^tier: //p' "$TMP/MANIFEST.txt" | head -1)"
+fi
 if [ -z "$VOLUMES_ONLY" ] && [ "$LIVELLO_BACKUP" = "archivio" ] && [ ! -d "$TMP/config" ] && [ ! -d "$TMP/secrets" ]; then
   log "Livello archivio: questo backup non contiene config né segreti (stanno nel backup core). Niente da ripristinare qui."
 elif [ -z "$VOLUMES_ONLY" ]; then
