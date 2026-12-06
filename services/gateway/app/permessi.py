@@ -24,6 +24,7 @@ che ogni loro strumento stia in esattamente un posto, e che nessuno strumento co
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 LETTURA, DOMANDE, SCRITTURA = "lettura", "domande", "scrittura"
@@ -113,6 +114,21 @@ def nome_per_l_audit(servizio: str, nome: Any) -> str:
     suoi = STRUMENTI.get(servizio, {})
     veri = suoi.get(LETTURA, frozenset()) | suoi.get(DOMANDE, frozenset()) | suoi.get(SCRITTURA, frozenset())
     return nome if isinstance(nome, str) and nome in veri else "sconosciuto"
+
+
+# La forma di un nome di strumento: è ciò che resta, di un nome scelto dal client, quando il
+# gateway non ha un elenco con cui confrontarlo.
+_FORMA_DI_UN_NOME = re.compile(r"[A-Za-z0-9_./-]{1,80}")
+
+
+def nome_di_una_chiamata(servizio: str, nome: Any) -> str:
+    """Il nome da scrivere nell'audit per una chiamata inoltrata. Di un servizio con gli elenchi
+    è il nome vero o una parola fissa, come per i rifiuti. Di un upstream aggiunto da chi
+    installa, di cui il gateway non sa gli strumenti, è il nome solo se ne ha la forma: una
+    frase o un a capo messi al posto del nome non entrano nel registro."""
+    if servizio in STRUMENTI:
+        return nome_per_l_audit(servizio, nome)
+    return nome if isinstance(nome, str) and _FORMA_DI_UN_NOME.fullmatch(nome) else "sconosciuto"
 
 
 # I metodi del protocollo che un connettore limitato può mandare. `tools/call` è a parte: passa
