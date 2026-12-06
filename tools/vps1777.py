@@ -4959,6 +4959,7 @@ def _rollback_chiedi_conferma(args, cur: object, prev: object, snap: Path | None
                  f"(ciò che è stato scritto dopo va perso)")
         log(f"dati: tornano quelli dello snapshot {snap.name}, del {quando}")
     if not args.yes:
+        log("durante il rollback lo stack è spento: se lo interrompi a metà (Ctrl-C) resta giù")
         ack = input(f"Rollback {cur} → {prev}{extra}? [s/N]: ").strip().lower()
         if ack not in ("s", "si", "y", "yes"):
             die("annullato", voluta=True)
@@ -4982,6 +4983,59 @@ def _rollback_ripristina_i_file(repo: Path, cur: str, prev: str) -> None:
         warn("rollback-files assenti: ripristino solo il tag immagine")
 
 
+def _rollback_passi_fra_down_e_up(repo: Path, cur: str, prev: str, prev_img,
+                                  snap: Path | None) -> list[str]:
+    """I passi del rollback manuale a stack fermo, ognuno protetto: ciò che fallisce si annota
+    e si prosegue, così in fondo lo stack viene rialzato comunque. Torna i passi falliti.
+
+    06/12/2026, il primo `rollback --with-data` su una macchina vera: `restore.sh` è uscito ≠ 0
+    e l'eccezione è salita da qui fino a `main`. Lo stack è rimasto GIÙ, col .env già alla
+    versione di prima e state.json ancora a quella nuova, e un secondo tentativo non trovava
+    più lo snapshot («da 0.98.45 a 0.98.45»). Il rollback automatico protegge i suoi passi
+    dal 21/11; questo no."""
+    guasti: list[str] = []
+
+    def _passo(nome: str, fn) -> None:
+        try:
+            fn()
+        except (Exception, SystemExit) as exc:  # noqa: BLE001 — `die` dentro un passo incluso
+            guasti.append(f"{nome}: {str(exc)[:200] or type(exc).__name__}")
+            warn(f"rollback, passo «{nome}» fallito: {exc}")
+
+    _passo("file gestiti", lambda: _rollback_ripristina_i_file(repo, cur, prev))
+    _passo("versione nel .env", lambda: versione_set(repo, norm_ver(prev), prev_img))
+    if snap is not None:
+        _passo("restore dei dati dallo snapshot", lambda: snapshot_restore(repo, snap))
+    _passo("unit systemd", lambda: install_systemd_units(repo, enable=False))
+    # 27/09 (audit della doc): come l'update e l'auto-rollback. I secret non tornano indietro
+    # col rollback, ma se il token è cambiato dopo l'ultimo update la chiave derivata va
+    # riallineata qui, o la Mini App rifiuta tutto dopo `up`.
+    _passo("chiave della Mini App", lambda: assicura_webapp_secret(repo))
+    return guasti
+
+
+def _rollback_a_meta(repo: Path, cur: str, prev: str, come: str, guasti: list[str],
+                     snap: Path | None, nel_env: bool) -> str:
+    """Le parole di un rollback manuale fatto a metà: che cosa è fallito e che cosa fare a mano.
+    Due casi hanno parole loro, perché il gesto d'istinto (rilanciare) lì fa danno."""
+    righe = [f"rollback a v{norm_ver(prev)} fatto a metà: {come}; passi falliti: "
+             f"{' | '.join(guasti)}"]
+    if not nel_env:
+        righe.append(
+            f"  ⚠ Il .env dice ancora v{norm_ver(cur)}: adesso gira la v{norm_ver(prev)}, ma al "
+            f"prossimo riavvio riparte la v{norm_ver(cur)}. Correggi VPS1777_TAG nel .env a mano "
+            f"(e i digest, se ci sono) prima di riavviare qualcosa.")
+    if snap is not None and any(g.startswith("restore dei dati") for g in guasti):
+        righe.append(
+            "  ⚠ I DATI non sono tornati allo snapshot, e possono essere parziali (il ripristino "
+            "svuota un volume prima di riempirlo): finché non li hai ripristinati non fidarti "
+            "del backup di stanotte. Lo snapshot è ancora lì. Per rimettere i soli dati, a "
+            f"stack fermo: bash tools/restore.sh --yes --volumes-only "
+            f"{','.join(SNAPSHOT_VOLUMES)} {snap} , poi riavvia col comando che stampa. "
+            f"NON rilanciare `rollback --with-data`: ora tornerebbe alla v{norm_ver(cur)}.")
+    return "\n".join(righe)
+
+
 def cmd_rollback(repo: Path, args) -> int:
     _lock = _lock_o_riprova_dopo(repo, "update/rollback già in corso (lock attivo)")   # tenuto finché il comando gira
     st = state_load(repo)
@@ -5000,24 +5054,32 @@ def cmd_rollback(repo: Path, args) -> int:
     cur_img = capture_current_images(repo, cur)
     env = versione_env(norm_ver(prev), prev_img)
     run([*compose_cmd(repo), "down"], check=False, env=env)
-    _rollback_ripristina_i_file(repo, cur, prev)
-    versione_set(repo, norm_ver(prev), prev_img)
-    if snap is not None:
-        snapshot_restore(repo, snap)
-    install_systemd_units(repo, enable=False)
-    # 27/09 (audit della doc): come l'update e l'auto-rollback. I secret non tornano indietro
-    # col rollback, ma se il token è cambiato dopo l'ultimo update la chiave derivata va
-    # riallineata qui, o la Mini App rifiuta tutto dopo `up`.
-    assicura_webapp_secret(repo)
+    guasti = _rollback_passi_fra_down_e_up(repo, cur, prev, prev_img, snap)
     permessi_servizi(repo)
     run([*compose_cmd(repo), "up", "-d"], check=False, env=env)
     healthy, why = health_gate(repo, env=env)
-    st["history"].append({"event": "manual_rollback", "from": cur, "to": prev,
-                          "at": now_iso(), "with_data": bool(args.with_data)})
-    st["current"] = prev
-    st["previous"] = cur
-    st["previous_images"] = cur_img
+    fatto = {"event": "manual_rollback", "from": cur, "to": prev,
+             "at": now_iso(), "with_data": bool(args.with_data)}
+    if guasti:
+        fatto["passi_falliti"] = [g.split(":", 1)[0] for g in guasti]
+    st["history"].append(fatto)
+    # Lo stato segue ciò che il .env dice DAVVERO: è il .env che leggono le unit, un riavvio
+    # della macchina, un `up` a mano. Se «versione nel .env» è fallito lo stack gira alla
+    # versione di prima solo finché nessuno lo rialza: scrivere `current = prev` sarebbe vero
+    # adesso e falso al prossimo riavvio (rilettura di Sagoma, 06/12/2026).
+    nel_env = norm_ver(current_version(repo)) == norm_ver(prev)
+    if nel_env:
+        st["current"] = prev
+        st["previous"] = cur
+        st["previous_images"] = cur_img
     state_save(repo, st)
+    if guasti:
+        # Lo stack è tornato su (o ci ha provato): ma un passo saltato, i DATI soprattutto, non
+        # è un rollback riuscito, e va detto per nome, con ciò che resta da fare a mano.
+        come = "lo stack è su" if healthy else f"lo stack NON è healthy ({why})"
+        testo = _rollback_a_meta(repo, cur, prev, come, guasti, snap, nel_env)
+        telegram_notify(repo, "🆘 vps1777: " + testo)
+        die(testo, 2)
     if healthy:
         telegram_notify(repo, f"↩️ vps1777: rollback manuale a v{norm_ver(prev)} riuscito")
         ok(f"rollback a v{norm_ver(prev)} completato")
