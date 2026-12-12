@@ -12,6 +12,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   Entra nel registro adesso perché è noto: una cosa nota e non scritta è l'unico stato che il
   registro non prevede. Il conteggio passa a 113 voci, 1 aperta.
 
+### Modificato
+- Dipendenze: `notebooklm-mcp-cli` 0.16.9 → 0.16.10 in tutti i punti dove la versione è scritta (pin,
+  lock, messaggi, documenti): a monte sono solo correzioni, fra cui l'accesso con Chrome che non resta
+  più appeso all'avvio. `pydantic-settings` 2.16.3 → 2.16.4 nei quattro servizi (lettura dei segreti più
+  stretta), `authlib` 1.9.10 → 1.9.11 in gateway e nb1777-mcp, `bcrypt` 5.0.0 → 5.1.0 nel gateway. La
+  proposta automatica (#750) portava la versione di `notebooklm-mcp-cli` nel solo pin, e la prova che
+  confronta il pin coi messaggi faceva rosso: è il suo mestiere.
+
 ## [0.98.48] — 2026-12-06
 
 ### Aggiunto
