@@ -41,3 +41,21 @@ def test_un_hash_della_famiglia_2a_si_verifica(monkeypatch: pytest.MonkeyPatch) 
     _con_hash(monkeypatch, HASH_PUBBLICO_2A)
     assert security.verify_admin_password("U*U") is True
     assert security.verify_admin_password("U*V") is False
+
+
+# I tre rami che `verify_admin_password` dichiara («fail-safe»): mai un'eccezione, sempre False.
+@pytest.mark.parametrize("valore", ["", None, "non-un-hash", "$2b$12$troppo-corto", "$2b$zz$" + "a" * 53])
+def test_un_hash_mancante_o_malformato_da_false_senza_eccezione(monkeypatch: pytest.MonkeyPatch, valore) -> None:
+    _con_hash(monkeypatch, valore)
+    assert security.verify_admin_password(PAROLA) is False
+
+
+def test_una_parola_oltre_72_byte_non_entra_e_non_solleva(monkeypatch: pytest.MonkeyPatch) -> None:
+    """bcrypt guarda solo i primi 72 byte, e fra versioni maggiori ha cambiato che cosa fa oltre
+    (troncava in silenzio; dalla 5 rifiuta). Qui il comportamento è DICHIARATO: una parola più
+    lunga di 72 byte non si verifica, nemmeno se i primi 72 sono quelli giusti, e non esce
+    un'eccezione. Che cosa facciano `setup.sh` e `rotate-secret.sh` con una parola così lunga questa
+    prova non lo guarda."""
+    _con_hash(monkeypatch, HASH_DELLA_5_0_0)
+    assert security.verify_admin_password(PAROLA + "x" * 80) is False
+    assert security.verify_admin_password("è" * 37) is False  # 74 byte in UTF-8, 37 caratteri
