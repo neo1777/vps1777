@@ -20,6 +20,18 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   (`test_installer_tailscale_fermata.py`). Resta: ci si fida della chiave registrata, e se il fornitore la
   ruota l'installazione di Tailscale si ferma finché l'impronta non viene aggiornata.
 
+### Modificato
+- Dipendenze: `notebooklm-mcp-cli` 0.16.9 → 0.16.10 in tutti i punti dove la versione è scritta (pin,
+  lock, messaggi, documenti): a monte sono solo correzioni, fra cui l'accesso con Chrome che non resta
+  più appeso all'avvio. `pydantic-settings` 2.16.3 → 2.16.4 nei quattro servizi (lettura dei segreti più
+  stretta), `authlib` 1.9.10 → 1.9.11 in gateway e nb1777-mcp, `bcrypt` 5.0.0 → 5.1.0 nel gateway. La
+  proposta automatica (#750) portava la versione di `notebooklm-mcp-cli` nel solo pin, e la prova che
+  confronta il pin coi messaggi faceva rosso: è il suo mestiere.
+- Prova nuova: un hash della password del pannello scritto da una versione precedente di `bcrypt`
+  (e uno della famiglia `$2a$`) si verifica ancora con la versione installata. Le altre prove creano
+  e verificano gli hash con la stessa versione, quindi un aggiornamento che non leggesse più quelli
+  vecchi le lasciava verdi.
+
 ## [0.98.48] — 2026-12-06
 
 ### Aggiunto
