@@ -5449,7 +5449,7 @@ findings:
         scritto da nessuna parte. `medium`: era una scelta di fiducia in un fornitore,
         dichiarata nello script pubblico, non una falla con un modo d'uso; ma girava da root.
         È stata nel registro come `open` prima della cura.
-    since: unreleased
+    since: v0.98.49
     why: >
       Lo script di installazione di un fornitore, scaricato ed eseguito al volo, è codice che
       nessuno qui ha letto nella versione che gira: se il fornitore (o chi ne prende il posto

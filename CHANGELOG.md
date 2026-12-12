@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.49] — 2026-12-12
+
 ### Sicurezza
 - **Tailscale si installa dal repository firmato del fornitore, con la chiave fissata**
   (`H113`). `deploy.sh` e l'installatore grafico lo mettevano sulla VPS eseguendo da root lo
