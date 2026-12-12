@@ -21,7 +21,7 @@
 # /run/secrets/cf_api_token col segnaposto {file.…} (ingress/Caddyfile.dns01).
 
 # ─────────────────────────────────────────── builder
-FROM caddy:2.11-builder-alpine@sha256:86e132d1d6db8850352b2dbc15f82a4cb25363ac305ee41e11405873e5931f37 AS build
+FROM caddy:2.11-builder-alpine@sha256:eb9c50343f779a125fd9d5fc3fbafcde2bafb6d61454af0bdad174f3a4eb6ae6 AS build
 # 03/12/2026 (issue #717): Caddy 2.11.9 porta nel binario moduli Go che hanno una CVE con
 # correzione già uscita (golang.org/x/net 0.60.0, OpenTelemetry 1.46.0 e sdk/log 0.22.0), e la base
 # `2.11` è in pari col suo digest: aspettare il prossimo Caddy lascerebbe l'avviso aperto. ALZATI
@@ -41,7 +41,7 @@ FROM caddy:2.11-builder-alpine@sha256:86e132d1d6db8850352b2dbc15f82a4cb25363ac30
 # OpenTelemetry restano alla versione della base) e un certificato vero.
 # La riga qui sotto lega l'elenco alla base con cui è stato verificato: gira senza docker
 # (test_caddy_dns01.py) e avvisa al cambio di digest, prima della build.
-# replace-verificati-con: sha256:86e132d1d6db8850352b2dbc15f82a4cb25363ac305ee41e11405873e5931f37
+# replace-verificati-con: sha256:eb9c50343f779a125fd9d5fc3fbafcde2bafb6d61454af0bdad174f3a4eb6ae6
 COPY --from=caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 /usr/bin/caddy /tmp/caddy-base
 # pipefail: nelle letture `go version -m … | awk` un `go` che fallisce deve fermare la build,
 # non dare ad awk un elenco vuoto.
