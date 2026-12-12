@@ -11,6 +11,7 @@ MCP streamable-http che usa chunked transfer + SSE).
 """
 from __future__ import annotations
 
+import re
 import asyncio
 import json
 import logging
@@ -295,6 +296,36 @@ def _giudica(request: Request, body: bytes | None, service: str, livello: str,
     return JSONResponse(risposta, status_code=200), None
 
 
+# ───── che cosa del percorso si può scrivere nell'audit ─────
+#
+# Con un segreto sbagliato, o prima di averlo guardato, TUTTO il percorso è testo di chi chiama:
+# può contenere il segreto del gateway messo al posto sbagliato (un client che collega un
+# connettore chiede `/.well-known/oauth-protected-resource/<segreto>/<servizio>/mcp`, e quella
+# richiesta arriva qui col segreto nel percorso), il gettone di un link, un bearer incollato
+# per errore. Fino al 13/12/2026 l'audit scriveva `service` e `path` com'erano: il segreto del
+# gateway è finito in chiaro nel registro a ogni collegamento. Ora si scrive la FORMA: basta a
+# capire che cosa è arrivato, e non porta niente di ciò che chi chiama ha scelto.
+_PRIMI_PEZZI_NOTI = frozenset({".well-known"})
+
+
+def _forma_del_servizio(s: Any, service: str) -> str:
+    """Il nome se è un servizio vero o una parola di un elenco chiuso; altrimenti quanto è lungo."""
+    if service in s.gateway_upstreams or service in _PRIMI_PEZZI_NOTI:
+        return service
+    return f"<altro, {len(service)} caratteri>"
+
+
+def _forma_del_percorso(sub_path: str) -> str:
+    return f"<{len([p for p in sub_path.split('/') if p])} pezzi, {len(sub_path)} caratteri>"
+
+
+def _motivo_del_rifiuto(err: str) -> str:
+    """I nostri motivi sono parole fisse, minuscole con il trattino basso. Il resto è il testo
+    della libreria che verifica i gettoni, che può riportare un pezzo del gettone: di quello
+    nell'audit va solo che il gettone non è valido."""
+    return err if re.fullmatch(r"[a-z_]{1,40}", err or "") else "gettone_non_valido"
+
+
 def _ammetti(request: Request, s: Any, secret: str, service: str,
              sub_path: str) -> tuple[Response | None, str, dict | None]:
     """I controlli prima dell'inoltro, nell'ordine in cui devono stare: percorso interno,
@@ -314,19 +345,25 @@ def _ammetti(request: Request, s: Any, secret: str, service: str,
     # Idem una barra in testa (`//internal/…`): nessun percorso vero ne ha.
     interno = sub_path == "internal" or sub_path.startswith("internal/")
     if interno or sub_path.startswith("/") or _segmenti_a_punti(sub_path):
-        audit({"event": "proxy_internal_blocked", "service": service, "path": sub_path})
+        audit({"event": "proxy_internal_blocked", "service": _forma_del_servizio(s, service),
+               "path": _forma_del_percorso(sub_path)})
         return JSONResponse({"error": "not_found"}, status_code=404), "", None
 
     # 1. Secret check (constant-time)
     expected = s.effective_gateway_secret
     if not expected or not _constant_eq(secret, expected):
-        audit({"event": "proxy_secret_mismatch", "service": service, "path": sub_path})
+        # qui `secret` è il primo pezzo del percorso e NON è il segreto: può essere una parola
+        # nota (`.well-known`) e allora dirla aiuta a capire chi sta chiamando
+        audit({"event": "proxy_secret_mismatch",
+               "service": (secret if secret in _PRIMI_PEZZI_NOTI
+                           else _forma_del_servizio(s, service)),
+               "path": _forma_del_percorso(f"{service}/{sub_path}" if sub_path else service)})
         return JSONResponse({"error": "not_found"}, status_code=404), "", None
 
     # 2. Service registry
     upstream = s.gateway_upstreams.get(service)
     if not upstream:
-        audit({"event": "proxy_unknown_service", "service": service})
+        audit({"event": "proxy_unknown_service", "service": _forma_del_servizio(s, service)})
         return JSONResponse(
             {"error": "unknown_service", "available": sorted(s.gateway_upstreams)},
             status_code=404,
@@ -335,7 +372,8 @@ def _ammetti(request: Request, s: Any, secret: str, service: str,
     # 3. Bearer
     ok, err, claims = _check_bearer(request)
     if not ok:
-        audit({"event": "proxy_auth_fail", "service": service, "reason": err})
+        audit({"event": "proxy_auth_fail", "service": service,
+               "reason": _motivo_del_rifiuto(err)})
         return JSONResponse(
             {"error": "unauthorized", "reason": err},
             status_code=401,

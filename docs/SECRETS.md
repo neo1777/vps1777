@@ -43,6 +43,11 @@ docker compose restart gateway nb1777-mcp nb1777-bot   # < 2s downtime
 # I tuoi URL connector cambiano: rigenerali da claude.ai
 ```
 
+Un motivo in più per ruotarlo, se hai installato prima della versione che cura `H114`: fino ad
+allora il segreto è finito in chiaro nel registro di audit a ogni collegamento di un connettore.
+L'aggiornamento ripulisce il registro, non i backup e gli snapshot fatti prima (dettagli nel
+`CHANGELOG.md` e in `security/findings.yml`, voce `H114`).
+
 Più semplice: `./tools/rotate-secret.sh gateway_secret` fa tutto questo. Davanti a un
 terminale stampa il segreto nuovo e le due URL dei connettori; se l'output va altrove (un
 agente, una pipe, un log) li scrive in `~/.config/vps1777/gateway-secret-<data>.txt` (600) e

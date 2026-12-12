@@ -89,6 +89,11 @@ async def carica(request: Request) -> Response:
         dati = r.json()
     except ValueError:
         dati = {"error": "risposta_illeggibile"}
-    audit({"event": "link_carica", "name": str(dati.get("nome") or nome), "status": r.status_code,
+    # Il nome che si annota è quello RIPULITO che il servizio restituisce quando accetta. Su un
+    # rifiuto la risposta non lo porta e resterebbe il testo di chi chiama (chiunque, e può
+    # essere il gettone scritto dopo la barra): di quello va solo quanto è lungo.
+    annotato = str(dati.get("nome")) if isinstance(dati, dict) and dati.get("nome") \
+        else f"<{len(nome)} caratteri>"
+    audit({"event": "link_carica", "name": annotato, "status": r.status_code,
            "ip": ip, "esito": "ok" if r.status_code == 200 else "rifiutato"})
     return JSONResponse(dati, status_code=r.status_code, headers=_INTESTAZIONI)

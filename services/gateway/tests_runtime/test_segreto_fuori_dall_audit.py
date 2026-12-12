@@ -118,7 +118,9 @@ def test_register_con_il_segreto_nei_campi_non_lo_lascia_nell_audit(banco):
 
 @pytest.mark.parametrize("percorso", [
     f"/x/{GETTONE}/mcp", f"/{GETTONE}/y", f"/x/y/{GETTONE}", f"/scarica/{GETTONE}",
-    f"/carica/{GETTONE}/", f"/{SEGRETO}/{GETTONE}/mcp"])
+    f"/carica/{GETTONE}/", f"/{SEGRETO}/{GETTONE}/mcp",
+    f"/x/y/internal/{GETTONE}", f"/{SEGRETO}/archive/internal/{GETTONE}",
+    f"/x/y/a/../{GETTONE}"])
 def test_nemmeno_un_segreto_che_il_gateway_non_conosce_resta_nell_audit(banco, percorso):
     """La redazione generale toglie i segreti NOTI. Il testo di chi chiama non deve entrare
     affatto: un gettone qualunque messo in un percorso rifiutato non si ritrova nel registro."""
@@ -134,3 +136,126 @@ def test_il_rifiuto_resta_annotato_con_la_forma_del_percorso(banco):
     cliente.get(f"/.well-known/oauth-protected-resource/{SEGRETO}/archive/mcp")
     scritto = _scritto(registro)
     assert '"event": "proxy_secret_mismatch"' in scritto and ".well-known" in scritto
+
+
+# ── le rotte prese dalla tabella dell'applicazione, non da un elenco scritto a mano ──────────
+
+def _percorsi_dalla_tabella() -> list[tuple[str, str]]:
+    """Per OGNI rotta dichiarata: il suo percorso con il segreto al posto di ogni parametro, e in
+    più con un pezzo in coda e una barra finale, mandato con TUTTI i metodi (anche quelli che
+    la rotta non ammette: è così che una richiesta cade nel catch-all del proxy)."""
+    import re as _re
+
+    from app.routes import routes
+    casi = []
+    for rotta in routes:
+        pieno = _re.sub(r"\{[^}]+\}", SEGRETO, rotta.path)
+        for percorso in {pieno, pieno.rstrip("/") + "/" + SEGRETO, pieno.rstrip("/") + "/"}:
+            for metodo in ("get", "post", "put", "delete", "patch"):
+                casi.append((metodo, percorso))
+    return casi
+
+
+def test_nessuna_rotta_dell_applicazione_lascia_il_segreto_nell_audit(banco):
+    cliente, registro = banco
+    casi = _percorsi_dalla_tabella()
+    assert len(casi) > 300                      # la tabella si è letta davvero
+    colpevoli = []
+    for metodo, percorso in casi:
+        getattr(cliente, metodo)(percorso)
+        if SEGRETO in _scritto(registro):
+            colpevoli.append(f"{metodo.upper()} {percorso.replace(SEGRETO, '<segreto>')}")
+            registro.unlink()
+    assert colpevoli == []
+
+
+def test_la_tabella_ha_ancora_il_catch_all_del_proxy_per_ultimo():
+    """Se un giorno il catch-all cambia forma, la prova qui sopra va riletta: lo dice questa."""
+    from app.routes import routes
+    assert routes[-1].path == "/{secret}/{service}/{path:path}"
+
+
+# ── i tre fratelli ───────────────────────────────────────────────────────────────────────────
+
+def test_un_client_id_sconosciuto_al_rinnovo_si_annota_per_lunghezza(banco):
+    cliente, registro = banco
+    cliente.post("/token", data={"grant_type": "refresh_token", "client_id": GETTONE,
+                                 "refresh_token": "x"})
+    scritto = _scritto(registro)
+    assert GETTONE not in scritto and f"<sconosciuto, {len(GETTONE)} caratteri>" in scritto
+
+
+def test_il_motivo_di_un_gettone_rifiutato_non_porta_il_testo_della_libreria(banco):
+    from app import proxy
+    assert proxy._motivo_del_rifiuto("missing_bearer") == "missing_bearer"
+    for testo in ["Unsupported critical extension: " + GETTONE, "Not enough segments",
+                  "", "x" * 41, "Signature verification failed"]:
+        assert proxy._motivo_del_rifiuto(testo) == "gettone_non_valido"
+    cliente, registro = banco
+    risposta = cliente.get(f"/{SEGRETO}/archive/mcp",
+                           headers={"authorization": f"Bearer {GETTONE}.{GETTONE}.{GETTONE}"})
+    assert risposta.status_code == 401
+    scritto = _scritto(registro)
+    assert GETTONE not in scritto and '"event": "proxy_auth_fail"' in scritto
+
+
+def test_se_la_libreria_riporta_un_pezzo_del_gettone_l_audit_non_lo_scrive(banco, monkeypatch):
+    """Il testo dell'errore di chi verifica i gettoni può citare un'intestazione del gettone
+    prima di averne verificato la firma. Alla risposta torna (è il gettone di chi chiama);
+    nell'audit no."""
+    from app import proxy
+    monkeypatch.setattr(proxy, "_check_bearer",
+                        lambda _r: (False, "Unsupported critical extension: " + GETTONE, None))
+    cliente, registro = banco
+    assert cliente.get(f"/{SEGRETO}/archive/mcp").status_code == 401
+    scritto = _scritto(registro)
+    assert GETTONE not in scritto and "gettone_non_valido" in scritto
+
+
+def test_un_servizio_vero_si_annota_col_suo_nome_uno_inventato_per_lunghezza():
+    from types import SimpleNamespace
+
+    from app import proxy
+    s = SimpleNamespace(gateway_upstreams={"archive": "x"})
+    assert proxy._forma_del_servizio(s, "archive") == "archive"
+    assert proxy._forma_del_servizio(s, ".well-known") == ".well-known"
+    assert proxy._forma_del_servizio(s, GETTONE) == f"<altro, {len(GETTONE)} caratteri>"
+    assert proxy._forma_del_percorso("a/b/c") == "<3 pezzi, 5 caratteri>"
+    assert proxy._forma_del_percorso("") == "<0 pezzi, 0 caratteri>"
+
+
+# ── l'avvio ──────────────────────────────────────────────────────────────────────────────────
+
+def test_all_avvio_la_ripulitura_gira_prima_di_chi_legge_e_scrive_il_registro(banco, monkeypatch):
+    from app import __main__ as avvio
+    from app import oauth
+    ordine: list[str] = []
+    monkeypatch.setattr(avvio.audit_mod, "ripulisci_dai_segreti", lambda: ordine.append("pulizia") or 0)
+    monkeypatch.setattr(oauth, "all_avvio", lambda: ordine.append("storia"))
+    avvio.build_app()
+    assert ordine == ["pulizia", "storia"]
+
+
+def test_con_le_impostazioni_vere_la_lista_dei_segreti_non_e_vuota(banco):
+    from app import logredact
+    valori, corti = logredact.segreti_da_redigere(settings_mod.get_settings())
+    assert SEGRETO in valori and "s" * 48 in valori and corti == []
+    audit_mod.audit({"event": "x"})
+    assert audit_mod.audit_health()["redazione"]["accesa"] is True
+    assert audit_mod.audit_health()["redazione"]["segreti"] >= 2
+
+
+def test_il_registro_gia_sporco_si_ripulisce_all_avvio_vero(banco, monkeypatch):
+    import json as _json
+
+    from app import __main__ as avvio
+    from app import oauth
+    _cliente, registro = banco
+    registro.write_text(_json.dumps({"ts": "2026-10-03T10:00:00+00:00",
+                                     "event": "proxy_secret_mismatch",
+                                     "service": "oauth-protected-resource",
+                                     "path": f"{SEGRETO}/archive/mcp"}) + "\n", encoding="utf-8")
+    monkeypatch.setattr(oauth, "all_avvio", lambda: None)
+    avvio.build_app()
+    scritto = _scritto(registro)
+    assert SEGRETO not in scritto and '"event": "audit_segreto_tolto"' in scritto

@@ -4,6 +4,33 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **Il segreto del gateway non finisce più nel registro di audit** (`H114`). Un client che collega
+  un connettore chiede il documento di scoperta sotto il percorso del connettore
+  (`/.well-known/oauth-protected-resource/<segreto>/<servizio>/mcp`); quella richiesta cadeva nel
+  proxy col segreto al posto del percorso, e il rifiuto veniva annotato col percorso com'era: il
+  segreto, in chiaro, in un file che finisce nei backup. Valeva per ogni richiesta col segreto
+  fuori posto. Ora, in tre strati: nei rifiuti del proxy, nel rinnovo con un client sconosciuto
+  e nei link rifiutati l'audit riceve la forma di ciò che arriva (quanti pezzi, quanto è lungo),
+  non il testo scelto da chi chiama; nel punto dove ogni evento si scrive, i segreti che il
+  gateway conosce (segreto del gateway, segreto di archive-mcp, chiave di firma, token del bot,
+  chiave della Mini App) si sostituiscono con `***`, con la stessa funzione del filtro dei
+  registri, che ora li conosce tutti e cinque; e le righe già scritte si ripuliscono.
+  **Per chi ha già installato:** al primo avvio dopo l'aggiornamento il gateway rilegge il
+  registro e toglie il segreto dalle righe che lo contengono; lo dice con l'evento
+  `audit_segreto_tolto` (in `/admin/audit`) e con una riga nei registri del contenitore. **Che
+  cosa resta:** i backup e gli snapshot pre-update fatti prima dell'aggiornamento contengono le
+  righe com'erano (gli snapshot sono in chiaro sul disco della VPS, e si cancellano da sé dopo
+  due versioni); un segreto già ruotato in passato resta nelle righe vecchie fino alla potatura
+  per età. **Quando conviene ruotare:** se qualcun altro può aver letto il disco della VPS o un
+  backup, o se usi il gateway con `OAUTH_REQUIRED=false`, dove il segreto è l'unica chiave:
+  `./tools/rotate-secret.sh gateway_secret` (cambia gli indirizzi dei connettori, che vanno
+  ricollegati). Con OAuth acceso, che è il default, il segreto da solo non apre niente.
+  Sulla VPS di riferimento: otto righe fra il 03/10 e il 22/11/2026. Provato con le rotte e
+  l'audit veri: la prova che manda il segreto in ogni posto di ogni rotta dell'applicazione era
+  rossa sul codice di prima; venti mutazioni della cura, tutte viste. In `audit_health` c'è lo
+  stato della redazione (quanti segreti toglie, quali sono troppo corti per essere tolti).
+
 ### Documentazione
 - `docs/COLLAUDO-VERGINE.md`: le prove del 12/12/2026 fatte dopo il rilascio della 0.98.49 su due
   macchine vere: l'installatore grafico, il ripristino su una macchina diversa da quella del

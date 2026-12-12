@@ -10,6 +10,7 @@ from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 
 from . import archive_indexer, oauth
+from . import audit as audit_mod
 from .asgi_security import (
     BODY_CAP_DEFAULT,
     BodyCapASGI,
@@ -44,6 +45,9 @@ class ScopedCORS:
 
 def build_app() -> Starlette:
     s = get_settings()
+    # PRIMA di qualunque scrittura e di chi legge il registro: toglie dalle righe già scritte
+    # i segreti che fino al 13/12/2026 ci finivano (vedi `audit.ripulisci_dai_segreti`).
+    audit_mod.ripulisci_dai_segreti()
     oauth.all_avvio()      # i connettori di prima della tappa 1 del login: legati una volta
     middleware = [
         Middleware(SecurityHeadersASGI, hsts=s.gateway_public_base.startswith("https://")),
@@ -85,7 +89,9 @@ def main() -> None:
     # reda i segreti dagli access-log PRIMA di qualunque richiesta: il
     # gateway_secret vive nel path del proxy MCP → non deve finire in chiaro.
     from .logredact import install as _install_redact
-    _install_redact([s.effective_gateway_secret])
+    from .logredact import segreti_da_redigere
+    _da_togliere, _corti = segreti_da_redigere(s)
+    _install_redact(_da_togliere)
 
     log = logging.getLogger("gateway")
     log.info("vps1777-gateway starting")
@@ -95,6 +101,9 @@ def main() -> None:
     # per chi legge l'avvio conta solo se c'è
     log.info("oauth_required=%s admin_email=%s", s.oauth_required,
              "(set)" if s.admin_email else "(none)")
+    if _corti:
+        log.warning("segreti troppo corti per essere tolti dai registri e dall'audit: %s",
+                    ", ".join(_corti))
     if not s.effective_gateway_secret:
         log.warning("GATEWAY_SECRET is EMPTY — proxy will reject all requests with 404")
     if not s.effective_signing_secret:

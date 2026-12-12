@@ -59,8 +59,10 @@ async def scarica(request: Request) -> Response:
             motivo = "link non valido"
         stato = upstream.status_code if upstream.status_code in (403, 404) else 502
         await pila.aclose()
-        audit({"event": "link_scarica", "name": nome, "status": stato, "ip": ip,
-               "esito": "rifiutato"})
+        # rifiutato: il nome è testo di chi chiama (chiunque, senza gettone valido), e
+        # nell'audit va solo quanto è lungo
+        audit({"event": "link_scarica", "name": f"<{len(nome)} caratteri>", "status": stato,
+               "ip": ip, "esito": "rifiutato"})
         return PlainTextResponse(motivo, status_code=stato, headers=_INTESTAZIONI)
     audit({"event": "link_scarica", "name": nome, "status": 200, "ip": ip, "esito": "ok"})
 

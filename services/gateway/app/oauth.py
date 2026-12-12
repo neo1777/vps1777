@@ -1067,7 +1067,10 @@ def _grant_refresh(form: Any) -> Response:
     client_id = str(form.get("client_id", ""))
     if client_id not in _clients:
         # revocato da /admin/connettori: il refresh muore qui, e con lui il connettore
-        audit({"event": "oauth_refresh_revoked_client", "client_id": client_id})
+        # `/token` è anonimo e questo `client_id` non è fra i nostri: è testo di chi chiama
+        # (può essere un refresh token messo nel campo sbagliato). Nell'audit va quanto è lungo.
+        audit({"event": "oauth_refresh_revoked_client",
+               "client_id": f"<sconosciuto, {len(client_id)} caratteri>"})
         return JSONResponse({"error": "invalid_client"}, status_code=400)
     try:
         claims = verify(rt, expected_typ="refresh", expected_aud=client_id)
