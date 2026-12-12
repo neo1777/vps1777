@@ -381,6 +381,13 @@ the commands above: data and login come back, the rest does not):
    vps1777-secrets-check.timer`).
 3. **`fail2ban` and `unattended-upgrades`**: `setup.sh` installs them, here you put them back
    by hand.
+4. **The public ingress, if the machine is a different one.** Tailscale lives on the host, not in
+   the backup: on a different machine you install and join it again
+   (`sudo bash tools/tailscale-installa.sh`, then the commands in [INGRESS.md](../INGRESS.md), in Italian). The
+   restored `.env` carries the old `PUBLIC_BASE`: if the node name changes, update it, and as long
+   as the old machine is up that address still answers from there. Tested on 12/12/2026 by
+   restoring one machine's backup onto a second one: six healthy services 102 seconds after the
+   clone, with minimal data.
 
 **Do not rerun `./setup.sh` on the restored tree**: it finds the `.env` and does not
 regenerate it, but it rewrites `VPS1777_TAG` to the latest version: at the next start those
