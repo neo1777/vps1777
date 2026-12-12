@@ -4,6 +4,13 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Documentazione
+- `docs/COLLAUDO-VERGINE.md`: le prove del 12/12/2026 fatte dopo il rilascio della 0.98.49 su due
+  macchine vere: l'installatore grafico, il ripristino su una macchina diversa da quella del
+  backup, l'aggiornamento dalla 0.98.48, e dal vivo la pagina di consenso, un connettore di sola
+  lettura, la revoca e il cambio della password. Con l'elenco dei difetti trovati e non ancora
+  curati.
+
 ## [0.98.49] — 2026-12-12
 
 ### Sicurezza

@@ -355,7 +355,30 @@ Che cosa ha visto per la prima volta su una macchina vera:
   rimettere i soli dati con «NON rilanciare»; eseguita quella riga con lo script buono, i dati
   tornano quelli dello snapshot.
 
-Non provato nemmeno oggi: l'installatore grafico (`installer/engine.py` chiama lo stesso
-strumento, ma è stato provato solo con una VPS finta), il ripristino su una macchina diversa da
-quella del backup, dati veri (marcatori e archivio vuoto), Ubuntu e Raspbian per lo strumento di
-Tailscale.
+Nello stesso giorno, dopo il rilascio della cura (0.98.49), con una **seconda macchina a ore**
+uguale alla prima:
+- **l'installatore grafico** dal PC, ingresso Tailscale con una chiave monouso: 4 minuti e 8
+  secondi, Tailscale dal repository firmato, Funnel acceso, chiave azzerata nel `.env`, riavvio
+  superato, `tools/collaudo-da-fuori.sh` 4 su 4;
+- **il ripristino su una macchina diversa da quella del backup**: backup core e archivio fatti
+  sulla prima, portati sulla seconda; clone alla versione del backup, due restore, avvio: sei
+  servizi sani a 102 secondi dal clone, i marcatori nei volumi del gateway e dell'archivio,
+  `unit-installa`, e un backup nuovo riuscito dopo aver rimesso la chiave pubblica. Verificato da
+  dentro la macchina: Tailscale non sta nel backup, e il `PUBLIC_BASE` ripristinato indica ancora
+  l'indirizzo della macchina di prima;
+- **l'aggiornamento 0.98.48 → 0.98.49** sulla prima macchina, prima che sulla VPS di riferimento:
+  due minuti, sei servizi sani, dati intatti, collaudo da fuori 4 su 4;
+- **dal vivo, con un connettore vero**: la pagina di consenso, un connettore di sola lettura (uno
+  strumento di scrittura viene rifiutato dal gateway), la revoca da `/admin/connettori`, il cambio
+  della password admin con `tools/rotate-secret.sh` (la sessione aperta si chiude, la password di
+  prima è rifiutata), `deploy.sh --apply` dopo un salvataggio dal pannello.
+
+Che cosa hanno trovato queste prove, non ancora curato: dopo `deploy.sh` con ingresso Tailscale
+il pannello dice del Funnel «non applicabile» fino al controllo del giorno dopo (con
+l'installatore grafico no); `deploy.sh --apply` riavvia senza gli overlay opzionali e prende il
+nome del nodo Tailscale dal PC invece che dal `.env` della VPS; la pagina di consenso mostra i
+permessi di tutti i servizi anche quando il connettore punta a uno solo; nel pannello il gestore
+delle password del browser compila due campi che non sono credenziali.
+
+Non provato nemmeno oggi: dati veri (marcatori e archivio vuoto), Ubuntu e Raspbian per lo
+strumento di Tailscale, l'installatore grafico lanciato da Windows.

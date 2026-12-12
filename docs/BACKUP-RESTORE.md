@@ -372,6 +372,12 @@ i comandi qui sopra: dati e login tornano, il resto no):
    quell'update lascia spente (`sudo systemctl enable --now vps1777-update.path
    vps1777-check-update.timer vps1777-secrets-check.timer`).
 3. **`fail2ban` e `unattended-upgrades`**: li installa `setup.sh`, qui vanno rimessi a mano.
+4. **L'ingresso pubblico, se la macchina è un'altra.** Tailscale sta sull'host e non nel backup:
+   su una macchina diversa va installato e collegato di nuovo (`sudo bash tools/tailscale-installa.sh`,
+   poi i comandi di [INGRESS.md](INGRESS.md)). Il `.env` ripristinato porta il `PUBLIC_BASE` di
+   prima: se il nome del nodo cambia va aggiornato, e finché la macchina di prima è accesa quell'indirizzo
+   risponde ancora da lì. Provato il 12/12/2026 ripristinando su una seconda macchina il backup
+   di un'altra: sei servizi sani a 102 secondi dal clone, con dati minimi.
 
 **Non rilanciare `./setup.sh` sull'albero ripristinato**: trova il `.env` e non lo rigenera,
 ma riscrive `VPS1777_TAG` all'ultima versione: al prossimo avvio partono quelle immagini sopra
