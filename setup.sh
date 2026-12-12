@@ -782,7 +782,7 @@ case "$INGRESS_PROFILE" in
       warn "  il pannello risponde solo su 127.0.0.1:8080 di questa macchina."
       log "  Prepara l'account (docs/INGRESS.md §1: MagicDNS, HTTPS Certificates, nodeAttr funnel"
       log "  nell'ACL), poi su questa macchina:"
-      log "    curl -fsSL https://tailscale.com/install.sh | sh"
+      log "    sudo bash tools/tailscale-installa.sh     # dal repository firmato, con la chiave fissata"
       log "    sudo tailscale up --hostname=vps1777 --accept-dns=false"
       log "    sudo tailscale serve reset && sudo tailscale funnel --bg --https=443 http://127.0.0.1:8080"
       log "    tailscale status --json | python3 -c 'import sys,json;print(json.load(sys.stdin)[\"Self\"][\"DNSName\"].rstrip(\".\"))'"

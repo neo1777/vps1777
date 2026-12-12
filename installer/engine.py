@@ -25,7 +25,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Iterator
+from typing import Generator, Iterator
 
 import paramiko
 
@@ -1249,6 +1249,27 @@ rm -f secrets/ts_authkey.txt
 '''
         self._run_capture(self._sudo(script))
 
+    def _ts_installa_dal_repository(self) -> Generator[str, None, bool]:
+        """Installa Tailscale sulla VPS con lo strumento del repo (H113); True se alla fine
+        il comando `tailscale` c'è. Le righe per lo schermo escono via via."""
+        yield "── Installo Tailscale sull'host…"
+        # H113 — dal repository apt firmato, con la chiave fissata, non più eseguendo da root
+        # lo script che il fornitore serve in quel momento. Lo strumento viaggia sullo stdin
+        # dalla copia di chi lancia l'installatore.
+        strumento = (REPO / "tools" / "tailscale-installa.sh").read_text(encoding="utf-8")
+        for line in self._stream('if [ "$(id -u)" = 0 ]; then bash -s; else sudo -n bash -s; fi',
+                                 "ts-install", stdin_script=strumento):
+            yield line
+        # Se lo strumento si è fermato (uno dei motivi è voluto: la chiave dei pacchetti non è
+        # più quella registrata) lo si dice a chi guarda lo schermo e non si prosegue col login:
+        # prima il fallimento restava una riga fra le altre.
+        if not self._run_capture("command -v tailscale 2>/dev/null || true").strip():
+            yield "✗ TAILSCALE NON È STATO INSTALLATO (vedi le righe [tailscale] qui sopra)."
+            yield "  Senza, il Funnel non parte: il pannello risponderà solo su 127.0.0.1:8080 della VPS."
+            yield "  Se sopra c'è «NON è quella registrata», il fornitore ha cambiato la chiave dei pacchetti: serve una versione aggiornata dell'installatore."
+            return False
+        return True
+
     def step_tailscale_host(self, p: dict, ingress: str) -> Iterator[str]:
         """Tailscale SULL'HOST: install + up + serve + funnel + cert.
         Niente container/sidecar → niente bug containerboot, niente netns."""
@@ -1257,9 +1278,8 @@ rm -f secrets/ts_authkey.txt
             return
         key = p["ts_authkey"]
         hostname = (p.get("ts_hostname") or "vps1777").strip()
-        yield "── Installo Tailscale sull'host…"
-        for line in self._stream("curl -fsSL --max-time 300 https://tailscale.com/install.sh | sh", "ts-install"):
-            yield line
+        if not (yield from self._ts_installa_dal_repository()):
+            return
         self._run_capture("systemctl enable --now tailscaled 2>/dev/null || true")
         yield "── Login Tailscale (auth-key) + Funnel…"
         # H7 — la key via FILE, mai in argv (dove `ps` la mostrerebbe a ogni utente

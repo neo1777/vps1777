@@ -13,8 +13,8 @@
     },
     "docs/en/ARCHITECTURE.md": {
       "sorgente": "docs/ARCHITECTURE.md",
-      "sorgente_sha256": "c660e946f7dc9a3c24651bdabe06ff53ece971d93b3d11bc9b04b6494e880b11",
-      "traduzione_sha256": "32c130d899294aad5da3ac56edb5d1f13b3b2e667d9420bfd6da1d0f3fa1b0c6"
+      "sorgente_sha256": "a6d2118731f94815e0c4f4d40baa8d53110131b2fc013aa8f596bb3a4c715bee",
+      "traduzione_sha256": "9474791d7b2a6d973026769b68518bdc455f2a1a8998238e09d1d43d7fd3f7ad"
     },
     "docs/en/ARCHIVE.md": {
       "sorgente": "docs/ARCHIVE.md",
@@ -23,8 +23,8 @@
     },
     "docs/en/INSTALL.md": {
       "sorgente": "docs/INSTALL.md",
-      "sorgente_sha256": "c8d03d19cdd80bbb29c72ccbe0d19a7ef2610334676ba70cb446c9d94e58d4e8",
-      "traduzione_sha256": "768b58daf1d73c2f476a86798ecac7971013711b0f88f7efea312a96365c142a"
+      "sorgente_sha256": "9d6902574206e753c74a331620cda9b2687a2951ffff94d8c479dc86cb0ee607",
+      "traduzione_sha256": "953fa44ee1536de5ec9ab30d546f7b5d3a921c12259b4e5b66ea8860b6a59a55"
     },
     "docs/en/UPDATE.md": {
       "sorgente": "docs/UPDATE.md",

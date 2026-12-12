@@ -5429,20 +5429,16 @@ findings:
 
   - id: H113
     severity: medium
-    title: "Due installatori mettono Tailscale sulla VPS con lo script del fornitore preso com'è al momento (`curl … | sh`, da root)"
-    status: open
-    si_sfrutta_oggi: "solo da chi controlla il dominio del fornitore o ne compromette lo script, e solo nel momento in cui qualcuno installa: lo script si scarica in HTTPS e si esegue una volta, all'installazione. Su una macchina già installata non c'è niente da sfruttare."
+    title: "Due installatori mettevano Tailscale sulla VPS con lo script del fornitore preso com'era al momento (`curl … | sh`, da root)"
+    status: closed
     natura: decisione
-    missing: >
-      `deploy.sh` (due punti) e `installer/engine.py` installano Tailscale sulla VPS con
-      `curl -fsSL https://tailscale.com/install.sh | sh`, eseguito da root; `setup.sh` non lo
-      esegue ma lo stampa come comando da dare a mano. È l'unico pezzo dell'installazione che
-      non è fissato: le azioni dei workflow sono allo SHA, le immagini di terzi al digest,
-      `cosign` si scarica con l'impronta, il pacchetto del prodotto con `SHA256SUMS`. Fissare
-      l'impronta di quello script non regge (il fornitore lo cambia quando vuole, e ogni cambio
-      romperebbe l'installazione). La cura prevista è installare Tailscale dal repository apt
-      firmato del fornitore, con la chiave fissata. Tocca tre installatori e va provata su una
-      macchina vera prima del rilascio: non è ancora fatta.
+    residuo: >
+      Ci si fida della chiave dei pacchetti di Tailscale registrata il 06/12/2026 e di ciò che
+      firma: gli script del pacchetto girano da root, come per ogni pacchetto installato con
+      apt. Se il fornitore ruota la chiave l'installazione di Tailscale si ferma finché
+      l'impronta non viene aggiornata con un rilascio: è voluto. Solo Debian, Ubuntu e Raspbian.
+      Vale per le installazioni NUOVE: dove Tailscale c'è già lo strumento non tocca niente, e
+      le macchine installate finora con lo script di prima restano com'erano.
     scoperta:
       quando: "2026-12-06"
       come: lettura
@@ -5450,15 +5446,44 @@ findings:
         Da una lista di tre controlli sulla catena di fornitura (azioni fissate, il «secondo
         oggetto» di ogni canale, il confine delle pull request da fork) arrivata da una
         ricerca esterna sulla CI di altri progetti. Due erano a posto; questo no, e non era
-        scritto da nessuna parte. `medium`: è una scelta di fiducia in un fornitore, dichiarata
-        nello script pubblico, non una falla con un modo d'uso; ma gira da root.
+        scritto da nessuna parte. `medium`: era una scelta di fiducia in un fornitore,
+        dichiarata nello script pubblico, non una falla con un modo d'uso; ma girava da root.
+        È stata nel registro come `open` prima della cura.
     since: unreleased
     why: >
       Lo script di installazione di un fornitore, scaricato ed eseguito al volo, è codice che
       nessuno qui ha letto nella versione che gira: se il fornitore (o chi ne prende il posto
-      per un'ora) lo cambia, la macchina che si sta installando lo esegue da root.
+      per un'ora) lo cambia, la macchina che si sta installando lo esegue da root. Era l'unico
+      pezzo dell'installazione non fissato.
     evidence:
+      - file: tools/tailscale-installa.sh
+        contains:
+          - 'CHIAVE_SHA256="3e03dacf222698c60b8e2f990b809ca1b3e104de127767864284e6c228f1fb39"'
+          - 'if [ "$visto" != "$CHIAVE_SHA256" ]; then'
+          - "deb [signed-by=%s] %s/%s %s main"
       - file: deploy.sh
-        contains: ["https://tailscale.com/install.sh | sh"]
+        contains: ['< "$SCRIPT_DIR/tools/tailscale-installa.sh"; then']
+        not_contains: ["tailscale.com/install.sh"]
       - file: installer/engine.py
-        contains: ["https://tailscale.com/install.sh | sh"]
+        contains: ['"ts-install", stdin_script=strumento):', "TAILSCALE NON È STATO INSTALLATO"]
+        not_contains: ["tailscale.com/install.sh"]
+      - file: setup.sh
+        not_contains: ["tailscale.com/install.sh"]
+      - file: tools/tests/test-tailscale-installa.sh
+        contains:
+          - "una chiave diversa da quella registrata ferma tutto prima di aggiungere il repository"
+          - "con la chiave registrata installa dal repository firmato"
+    fix: >
+      `tools/tailscale-installa.sh`: scarica la chiave dei pacchetti del fornitore, la confronta
+      con l'impronta registrata nello strumento (misurata da noi, uguale per ogni
+      distribuzione), aggiunge il repository apt con `signed-by` e installa il pacchetto, di cui
+      apt verifica la firma. `deploy.sh` e l'installatore grafico lo mandano sullo stdin dalla
+      copia di chi installa; `setup.sh` e la guida lo indicano al posto dello script del
+      fornitore. Una chiave diversa da quella registrata ferma tutto prima di aggiungere il
+      repository.
+    prova:
+      - comando: "bash tools/tests/test-tailscale-installa.sh"
+        dove: "PC, in un contenitore Debian contro il repository vero del fornitore"
+        output: "A esito: 0 · comando: si · firmata: 1 (tailscale 1.106.4); C esito: 1 · lista: no · portachiavi: no · comando: no"
+        exit: 0
+        quando: "2026-12-06"
