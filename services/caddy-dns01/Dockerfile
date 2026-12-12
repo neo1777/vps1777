@@ -21,7 +21,7 @@
 # /run/secrets/cf_api_token col segnaposto {file.…} (ingress/Caddyfile.dns01).
 
 # ─────────────────────────────────────────── builder
-FROM caddy:2.11-builder-alpine@sha256:86e132d1d6db8850352b2dbc15f82a4cb25363ac305ee41e11405873e5931f37 AS build
+FROM caddy:2.11-builder-alpine@sha256:eb9c50343f779a125fd9d5fc3fbafcde2bafb6d61454af0bdad174f3a4eb6ae6 AS build
 # 03/12/2026 (issue #717): Caddy 2.11.9 porta nel binario moduli Go che hanno una CVE con
 # correzione già uscita (golang.org/x/net 0.60.0, OpenTelemetry 1.46.0 e sdk/log 0.22.0), e la base
 # `2.11` è in pari col suo digest: aspettare il prossimo Caddy lascerebbe l'avviso aperto. ALZATI
