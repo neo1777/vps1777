@@ -328,3 +328,34 @@ Che cosa ha visto per la prima volta:
 Che cosa ha trovato, e che questo runbook ora chiede di guardare: il punto 3b, per intero.
 Non provato quel giorno: le cure della 0.98.47 alle cartelle di lavoro e al rollback «fatto a
 metà» (solo dalle prove automatiche), e `tools/collaudo-resti.sh`, nato dopo.
+
+## Esito delle prove del 12/12/2026 — la cura di `H113` e ciò che il 06/12 era rimasto fuori
+
+Nemmeno questo è un collaudo completo con referto: sono prove mirate, sulla stessa macchina a
+ore (**Debian 13**, 2 vCPU, 4 GB), prima a mano con la 0.98.48 e poi, ripulita la macchina, con
+l'installatore `deploy.sh` preso dal ramo della cura.
+
+Che cosa ha visto per la prima volta su una macchina vera:
+- **`tools/tailscale-installa.sh`** con l'invocazione esatta degli installatori: chiave dei
+  pacchetti con l'impronta registrata, repository con `signed-by`, Tailscale 1.106.5 installato;
+  al secondo giro «c'è già» e non tocca niente, da root e da un utente con sudo; nessun file
+  temporaneo lasciato;
+- **`deploy.sh` intero** dal PC, ingresso Tailscale con una chiave monouso: Tailscale dal
+  repository firmato, Funnel acceso e confermato dal PC, chiave azzerata nel `.env`, riavvio
+  superato, `tools/collaudo-da-fuori.sh` 4 su 4;
+- **`tools/collaudo-resti.sh`** dopo una disinstallazione fatta coi comandi della guida: esce 1
+  con un resto lasciato apposta (i segnatempo dei timer) e 0 dopo la pulizia intera;
+- **le cartelle di lavoro nel ripristino dopo un disastro** (clone nuovo portato alla versione
+  del backup, due restore): «Cartelle di lavoro pronte», `onboarding/` dell'utente, il gateway ci
+  scrive; i marcatori tornano nei volumi del gateway e dell'archivio;
+- **`unit-installa`**: rimette CLI, unit e timer; rilanciato non riaccende ciò che era stato
+  spento; da una seconda cartella si ferma dicendo a chi appartengono le unit;
+- **il rollback «fatto a metà»** (0.98.48 → 0.98.47 con un `restore.sh` rotto apposta fra i file
+  del ritorno): exit 2, sei servizi sani alla versione di prima, stato coerente, e la riga per
+  rimettere i soli dati con «NON rilanciare»; eseguita quella riga con lo script buono, i dati
+  tornano quelli dello snapshot.
+
+Non provato nemmeno oggi: l'installatore grafico (`installer/engine.py` chiama lo stesso
+strumento, ma è stato provato solo con una VPS finta), il ripristino su una macchina diversa da
+quella del backup, dati veri (marcatori e archivio vuoto), Ubuntu e Raspbian per lo strumento di
+Tailscale.
