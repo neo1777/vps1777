@@ -19,6 +19,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   stretta), `authlib` 1.9.10 → 1.9.11 in gateway e nb1777-mcp, `bcrypt` 5.0.0 → 5.1.0 nel gateway. La
   proposta automatica (#750) portava la versione di `notebooklm-mcp-cli` nel solo pin, e la prova che
   confronta il pin coi messaggi faceva rosso: è il suo mestiere.
+- Prova nuova: un hash della password del pannello scritto da una versione precedente di `bcrypt`
+  (e uno della famiglia `$2a$`) si verifica ancora con la versione installata. Le altre prove creano
+  e verificano gli hash con la stessa versione, quindi un aggiornamento che non leggesse più quelli
+  vecchi le lasciava verdi.
 
 ## [0.98.48] — 2026-12-06
 
