@@ -29,8 +29,8 @@ def _wire(monkeypatch, tmp_path: Path, **extra) -> Path:
     monkeypatch.setattr(audit, "_last_error", "")
     monkeypatch.setattr(audit, "_next_prune_at", audit._PRUNE_SIZE)
     monkeypatch.setattr(audit, "_prossima_potatura_per_eta", float("inf"))
-    monkeypatch.setattr(audit, "_redazione", {"segreti": 0, "troppo_corti": [], "errore": "",
-                                              "avvisato": False})
+    monkeypatch.setattr(audit, "_redazione", {"segreti": 0, "troppo_corti": [], "mancanti": [],
+                                              "errore": "", "avvisato": False})
     return log_path
 
 
@@ -156,6 +156,8 @@ def test_la_variante_codificata_per_indirizzo_si_toglie_come_quella_letterale(mo
     audit.audit({"event": "x", "error": f"GET /bot{BOT}/send e /bot{BOT.replace(':', '%3A')}/send"})
     testo = log_path.read_text(encoding="utf-8")
     assert BOT not in testo and BOT.replace(":", "%3A") not in testo and testo.count("***") == 2
+    audit.audit({"event": "x", "error": f"minuscolo: /bot{BOT.replace(':', '%3a')}/send"})
+    assert BOT.replace(":", "%3a") not in log_path.read_text(encoding="utf-8")
 
 
 def test_la_forma_di_un_gettone_firmato_si_toglie_e_il_testo_normale_resta() -> None:
@@ -171,9 +173,32 @@ def test_i_cinque_segreti_noti_entrano_nella_lista_e_l_hash_della_password_no() 
         effective_gateway_secret="g" * 32, effective_archive_desc_secret="a" * 32,
         effective_signing_secret="f" * 48, effective_bot_token=BOT,
         effective_webapp_secret="w" * 32, effective_pwd_hash="$2b$12$" + "h" * 53)
-    valori, corti = logredact.segreti_da_redigere(imp)
-    assert set(valori) == {"g" * 32, "a" * 32, "f" * 48, BOT, BOT.replace(":", "%3A"), "w" * 32}
-    assert corti == []
+    valori, corti, mancanti = logredact.segreti_da_redigere(imp)
+    assert set(valori) == {"g" * 32, "a" * 32, "f" * 48, "w" * 32,
+                           BOT, BOT.replace(":", "%3A"), BOT.replace(":", "%3a")}
+    assert corti == [] and mancanti == []
+
+
+def test_un_segreto_che_le_impostazioni_non_espongono_non_sparisce_in_silenzio(monkeypatch, tmp_path, caplog) -> None:
+    """Una proprietà rinominata, o un refuso nell'elenco dei nomi, farebbe uscire quel segreto
+    dalla lista: deve vedersi nei registri e nello stato."""
+    _wire(monkeypatch, tmp_path, effective_gateway_secret=SEGRETO)
+    with caplog.at_level(logging.WARNING, logger="gateway.audit"):
+        audit.audit({"event": "x"})
+    mancanti = audit.audit_health()["redazione"]["mancanti"]
+    assert "effective_signing_secret" in mancanti and "effective_gateway_secret" not in mancanti
+    assert "non espongono" in caplog.text and "effective_signing_secret" in caplog.text
+
+
+def test_una_proprieta_che_solleva_conta_come_mancante_non_ferma_niente() -> None:
+    class Rotte:
+        effective_gateway_secret = "g" * 32
+
+        @property
+        def effective_signing_secret(self):
+            raise RuntimeError("file illeggibile (finto)")
+    valori, _corti, mancanti = logredact.segreti_da_redigere(Rotte())
+    assert valori == ["g" * 32] and "effective_signing_secret" in mancanti
 
 
 def test_un_segreto_troppo_corto_resta_fuori_e_si_dice(monkeypatch, tmp_path, caplog) -> None:
@@ -185,8 +210,9 @@ def test_un_segreto_troppo_corto_resta_fuori_e_si_dice(monkeypatch, tmp_path, ca
     assert json.loads(log_path.read_text(encoding="utf-8").splitlines()[0])["path"] == \
         "un percorso corto"
     assert caplog.text.count("troppo corti") == 1 and "effective_gateway_secret" in caplog.text
-    assert audit.audit_health()["redazione"] == {
-        "accesa": True, "segreti": 1, "troppo_corti": ["effective_gateway_secret"]}
+    stato = audit.audit_health()["redazione"]
+    assert (stato["accesa"], stato["segreti"], stato["troppo_corti"]) == (
+        True, 1, ["effective_gateway_secret"])
 
 
 def test_se_la_lista_non_si_legge_l_evento_si_scrive_ma_si_vede(monkeypatch, tmp_path, caplog) -> None:

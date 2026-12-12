@@ -5503,8 +5503,10 @@ findings:
       cambia gli indirizzi dei connettori. La redazione generale conosce cinque segreti e tre
       forme (`?t=`, `/carica/<gettone>`, un JWT): un segreto che non è fra quelli non lo
       riconosce, ed è per questo che la difesa che conta è non scrivere il testo di chi chiama.
-      Restano com'erano i campi che scrive il proprietario autenticato (nomi di file e di
-      database). I registri di logging del gateway non sono stati riletti con lo stesso metodo.
+      La variante codificata per URL di un segreto si toglie nelle due scritture (`%3A` e
+      `%3a`), non in altre. Le CHIAVI di un dizionario annidato non passano dalla redazione
+      (i valori sì). Restano com'erano i campi che scrive il proprietario autenticato (nomi di
+      file e di database). I registri di logging del gateway non sono stati riletti con lo stesso metodo.
     scoperta:
       quando: "2026-12-12"
       come: lettura
@@ -5514,8 +5516,8 @@ findings:
         `/.well-known/oauth-protected-resource/<segreto>/<servizio>/mcp`. Quella rotta non
         esiste: la richiesta cade nel catch-all del proxy col segreto al posto del percorso, e
         il rifiuto veniva annotato col percorso com'era. Provato con l'audit vero e un segreto
-        finto; sulla VPS di riferimento, contando senza stampare i valori, otto righe fra il
-        03/10 e il 22/11/2026, quattro col segreto corrente. `medium`: il registro lo legge
+        finto, e visto su un'installazione vera (otto righe in sette settimane, contate senza
+        stampare i valori). `medium`: il registro lo legge
         solo il proprietario (pannello, Mini App) e sta nei backup cifrati; il segreto è lo
         spazio dei nomi dell'indirizzo e da solo non apre niente SE OAuth è acceso, che è il
         default e ciò che `compose.yaml` imposta. Con `OAUTH_REQUIRED=false` (non documentato
@@ -5565,6 +5567,6 @@ findings:
         quando: "2026-12-13"
       - comando: "uvx pytest@9.2.0 -q services/gateway/tests/test_audit_segreto.py services/gateway/tests/test_audit_ripulitura.py"
         dove: "PC"
-        output: "29 passed; venti mutazioni della cura su una copia, tutte viste dalle prove"
+        output: "31 passed; venticinque mutazioni della cura su una copia, tutte viste dalle prove"
         exit: 0
         quando: "2026-12-13"

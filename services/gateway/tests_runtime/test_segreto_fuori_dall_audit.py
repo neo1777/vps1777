@@ -187,9 +187,14 @@ def test_un_client_id_sconosciuto_al_rinnovo_si_annota_per_lunghezza(banco):
 
 def test_il_motivo_di_un_gettone_rifiutato_non_porta_il_testo_della_libreria(banco):
     from app import proxy
-    assert proxy._motivo_del_rifiuto("missing_bearer") == "missing_bearer"
-    for testo in ["Unsupported critical extension: " + GETTONE, "Not enough segments",
-                  "", "x" * 41, "Signature verification failed"]:
+    for nostro in ["missing_bearer", "owner_not_configured", "subject_not_allowed",
+                   "client_revoked"]:
+        assert proxy._motivo_del_rifiuto(nostro) == nostro
+    assert proxy._motivo_del_rifiuto("Signature has expired") == "gettone_scaduto"
+    # l'elenco è CHIUSO: un testo che somiglia ai nostri motivi non passa perché ci somiglia
+    for testo in ["Unsupported critical extension: " + GETTONE, "Not enough segments", "",
+                  "x" * 41, "Signature verification failed", "somiglia_a_un_motivo_nostro",
+                  "abcdefghijklmnopqrstuvwxyz"]:
         assert proxy._motivo_del_rifiuto(testo) == "gettone_non_valido"
     cliente, registro = banco
     risposta = cliente.get(f"/{SEGRETO}/archive/mcp",
@@ -238,8 +243,13 @@ def test_all_avvio_la_ripulitura_gira_prima_di_chi_legge_e_scrive_il_registro(ba
 
 def test_con_le_impostazioni_vere_la_lista_dei_segreti_non_e_vuota(banco):
     from app import logredact
-    valori, corti = logredact.segreti_da_redigere(settings_mod.get_settings())
+    valori, corti, mancanti = logredact.segreti_da_redigere(settings_mod.get_settings())
     assert SEGRETO in valori and "s" * 48 in valori and corti == []
+    # con le impostazioni VERE ogni nome dell'elenco deve esistere: se una proprietà viene
+    # rinominata, il segreto non deve uscire dalla lista senza che questa prova diventi rossa
+    assert mancanti == []
+    for nome in logredact.SEGRETI_NOTI:
+        assert isinstance(getattr(settings_mod.Settings, nome, None), property), nome
     audit_mod.audit({"event": "x"})
     assert audit_mod.audit_health()["redazione"]["accesa"] is True
     assert audit_mod.audit_health()["redazione"]["segreti"] >= 2

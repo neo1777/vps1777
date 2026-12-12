@@ -104,3 +104,13 @@ def test_su_un_caricamento_riuscito_si_annota_il_nome_ripulito_dal_servizio(monk
     chiama, _, audit = _banco(monkeypatch)
     chiama("POST", "/carica/abc?nome=quello-di-chi-carica.pdf", corpo=b"x")
     assert audit[0]["name"] == "doc.pdf" and audit[0]["esito"] == "ok"
+
+
+def test_un_rifiuto_che_rimanda_indietro_il_nome_non_lo_fa_entrare_nell_audit(monkeypatch):
+    """Il nome si annota solo quando il servizio ACCETTA. Se un giorno il servizio a valle
+    rimandasse il nome anche dentro un rifiuto, sarebbe di nuovo il testo di chi chiama."""
+    nome = "gettone-finto-" + "abcdefghijklmnop"
+    chiama, _, audit = _banco(monkeypatch, risposta=(403, {"error": "link_non_valido",
+                                                         "reason": "non vale", "nome": nome}))
+    chiama("POST", f"/carica/abc?nome={nome}", corpo=b"x")
+    assert audit[0]["name"] == f"<{len(nome)} caratteri>" and nome not in str(audit)

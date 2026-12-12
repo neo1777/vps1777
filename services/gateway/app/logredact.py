@@ -43,8 +43,13 @@ SEGRETI_NOTI = ("effective_gateway_secret", "effective_archive_desc_secret",
                 "effective_signing_secret", "effective_bot_token", "effective_webapp_secret")
 
 
-def segreti_da_redigere(impostazioni: object) -> tuple[list[str], list[str]]:
-    """(valori da togliere, nomi dei segreti troppo corti per essere tolti).
+def segreti_da_redigere(impostazioni: object) -> tuple[list[str], list[str], list[str]]:
+    """(valori da togliere, nomi dei segreti troppo corti per essere tolti, nomi che le
+    impostazioni NON hanno).
+
+    Il terzo elenco esiste perché una proprietà rinominata, o un refuso in `SEGRETI_NOTI`,
+    farebbe uscire quel segreto dalla lista senza che nessuno lo veda: con le impostazioni vere
+    deve essere vuoto (lo controlla una prova), e chi chiama lo mostra.
 
     Per ogni segreto entra anche la variante codificata per URL, quando è diversa: il token
     del bot ha i due punti, e dentro un indirizzo arriva come `%3A`. Una proprietà che manca o
@@ -52,21 +57,28 @@ def segreti_da_redigere(impostazioni: object) -> tuple[list[str], list[str]]:
     from urllib.parse import quote
     valori: list[str] = []
     corti: list[str] = []
+    mancanti: list[str] = []
     for nome in SEGRETI_NOTI:
         try:
-            v = getattr(impostazioni, nome, "")
-        except Exception:  # noqa: BLE001 — una proprietà che non si legge non ferma chi scrive
-            v = ""
+            v = getattr(impostazioni, nome)
+        except Exception:  # noqa: BLE001 — manca, o non si legge: non ferma chi scrive, e si dice
+            mancanti.append(nome)
+            continue
         if not isinstance(v, str) or not v:
             continue
         if len(v) < LUNGHEZZA_MINIMA:
             corti.append(nome)
             continue
         valori.append(v)
+        # dentro un indirizzo il segreto arriva codificato, e le cifre esadecimali possono
+        # essere maiuscole (`%3A`) o minuscole (`%3a`): si tolgono tutte e due le scritture
         codificato = quote(v, safe="")
         if codificato != v:
             valori.append(codificato)
-    return valori, corti
+            minuscolo = re.sub(r"%[0-9A-F]{2}", lambda m: m.group(0).lower(), codificato)
+            if minuscolo != codificato:
+                valori.append(minuscolo)
+    return valori, corti, mancanti
 
 
 def redigi(testo: str, segreti: list[str] | tuple[str, ...]) -> str:

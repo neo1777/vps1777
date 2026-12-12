@@ -17,7 +17,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   chiave della Mini App) si sostituiscono con `***`, con la stessa funzione del filtro dei
   registri, che ora li conosce tutti e cinque; e le righe già scritte si ripuliscono.
   **Per chi ha già installato:** al primo avvio dopo l'aggiornamento il gateway rilegge il
-  registro e toglie il segreto dalle righe che lo contengono; lo dice con l'evento
+  registro e ripulisce le righe che contengono un segreto di oggi o la forma di un gettone; lo
+  dice con l'evento
   `audit_segreto_tolto` (in `/admin/audit`) e con una riga nei registri del contenitore. **Che
   cosa resta:** i backup e gli snapshot pre-update fatti prima dell'aggiornamento contengono le
   righe com'erano (gli snapshot sono in chiaro sul disco della VPS, e si cancellano da sé dopo
@@ -26,9 +27,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   backup, o se usi il gateway con `OAUTH_REQUIRED=false`, dove il segreto è l'unica chiave:
   `./tools/rotate-secret.sh gateway_secret` (cambia gli indirizzi dei connettori, che vanno
   ricollegati). Con OAuth acceso, che è il default, il segreto da solo non apre niente.
-  Sulla VPS di riferimento: otto righe fra il 03/10 e il 22/11/2026. Provato con le rotte e
+  Visto su un'installazione vera: otto righe in sette settimane. Provato con le rotte e
   l'audit veri: la prova che manda il segreto in ogni posto di ogni rotta dell'applicazione era
-  rossa sul codice di prima; venti mutazioni della cura, tutte viste. In `audit_health` c'è lo
+  rossa sul codice di prima; venticinque mutazioni della cura, tutte viste. In `audit_health` c'è lo
   stato della redazione (quanti segreti toglie, quali sono troppo corti per essere tolti).
 
 ### Documentazione

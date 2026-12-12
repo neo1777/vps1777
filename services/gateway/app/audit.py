@@ -52,7 +52,8 @@ def _logredact() -> Any:
 
 # Lo stato della seconda difesa, per chi guarda la salute dell'audit: quanti segreti sta
 # togliendo, quali sono troppo corti per essere tolti, e se la lista non si è potuta leggere.
-_redazione: dict[str, Any] = {"segreti": 0, "troppo_corti": [], "errore": "", "avvisato": False}
+_redazione: dict[str, Any] = {"segreti": 0, "troppo_corti": [], "mancanti": [], "errore": "",
+                              "avvisato": False}
 
 
 def _segreti() -> list[str]:
@@ -60,17 +61,21 @@ def _segreti() -> list[str]:
     scrive lo stesso (l'audit non ferma mai una risposta), ma NON in silenzio: un avviso nei
     registri la prima volta, e lo stato in `audit_health`."""
     try:
-        valori, corti = _logredact().segreti_da_redigere(_settings())
+        valori, corti, mancanti = _logredact().segreti_da_redigere(_settings())
         errore = ""
     except Exception as exc:  # noqa: BLE001
-        valori, corti, errore = [], [], f"{type(exc).__name__}"
-    cambiato = (corti != _redazione["troppo_corti"] or errore != _redazione["errore"])
-    _redazione.update(segreti=len(valori), troppo_corti=corti, errore=errore)
-    if (errore or corti) and (cambiato or not _redazione["avvisato"]):
+        valori, corti, mancanti, errore = [], [], [], f"{type(exc).__name__}"
+    cambiato = (corti != _redazione["troppo_corti"] or mancanti != _redazione["mancanti"]
+                or errore != _redazione["errore"])
+    _redazione.update(segreti=len(valori), troppo_corti=corti, mancanti=mancanti, errore=errore)
+    if (errore or corti or mancanti) and (cambiato or not _redazione["avvisato"]):
         _redazione["avvisato"] = True
         if errore:
             log.warning("audit: la lista dei segreti da togliere non si legge (%s): "
                         "gli eventi si scrivono SENZA redazione", errore)
+        if mancanti:
+            log.warning("audit: segreti che le impostazioni non espongono, quindi NON tolti "
+                        "da ciò che si scrive: %s", ", ".join(mancanti))
         if corti:
             log.warning("audit: segreti troppo corti per essere tolti da ciò che si scrive "
                         "(meno di %d caratteri): %s", _logredact().LUNGHEZZA_MINIMA,
@@ -156,9 +161,13 @@ def audit_health() -> dict[str, Any]:
         "last_error": _last_error,
         "last_failure_ts": _last_failure_ts,
         "healthy": _write_failures == 0,
-        # la seconda difesa contro i segreti nel registro: accesa se la lista si legge
+        # La seconda difesa contro i segreti nel registro. `accesa` dice solo che la lista si
+        # legge: con `segreti` a 0 non toglie niente (nessun segreto configurato), e chi la
+        # mostra NON deve farne una spunta verde. `mancanti` deve essere vuoto: un nome lì è un
+        # segreto che la lista non trova più nelle impostazioni.
         "redazione": {"accesa": not _redazione["errore"], "segreti": _redazione["segreti"],
-                      "troppo_corti": list(_redazione["troppo_corti"])},
+                      "troppo_corti": list(_redazione["troppo_corti"]),
+                      "mancanti": list(_redazione["mancanti"])},
     }
 
 
@@ -449,8 +458,9 @@ def audit(event: dict[str, Any]) -> None:
 
 
 def ripulisci_dai_segreti() -> int:
-    """Toglie dalle righe GIÀ scritte i segreti che il gateway conosce oggi. Torna quante righe
-    ha cambiato. Si chiama all'avvio, prima di qualunque scrittura.
+    """Ripulisce le righe GIÀ scritte: toglie i segreti che il gateway conosce oggi e le forme
+    che la regola riconosce (`?t=`, `/carica/<gettone>`, un JWT). Torna quante righe ha
+    cambiato. Si chiama all'avvio, prima di qualunque scrittura.
 
     Perché esiste (13/12/2026): fino a questa versione il proxy annotava i rifiuti col percorso
     com'era, e il segreto del gateway è finito in chiaro nel registro. Smettere di scriverlo non
@@ -459,7 +469,9 @@ def ripulisci_dai_segreti() -> int:
     Come: ogni riga si legge come JSON e passa dalla STESSA regola di chi scrive (`_senza_segreti`),
     così si trova anche un segreto che JSON ha scritto con una sequenza di escape; una riga che
     non si legge si tratta come testo. Il file si riscrive solo se qualcosa è cambiato, su un
-    file accanto, con gli stessi permessi, e si sostituisce in un colpo. È idempotente.
+    file accanto (creato già stretto, 600, e poi coi permessi dell'originale), e si sostituisce
+    in un colpo. È idempotente. Se il file viene riscritto, una riga con byte che non sono
+    UTF-8 esce coi caratteri sostitutivi anche se non conteneva segreti: lo fa già la potatura.
 
     Che cosa NON fa: non trova un segreto già ruotato (non lo conosce più), e non tocca le copie
     del registro finite nei backup e negli snapshot. Non solleva mai: se fallisce lo dice nei
@@ -471,9 +483,13 @@ def ripulisci_dai_segreti() -> int:
             return 0
         red = _logredact().redigi
         cambiate = 0
+        import os
         tmp = path.with_suffix(path.suffix + ".pulito")
+        # nasce 600: fra la scrittura e il cambio dei permessi il registro ripulito (indirizzi,
+        # nomi) non deve essere leggibile secondo l'umask
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with path.open("r", encoding="utf-8", errors="replace") as src, \
-                tmp.open("w", encoding="utf-8") as dst:
+                os.fdopen(fd, "w", encoding="utf-8") as dst:
             for raw in src:
                 riga = raw.rstrip("\n")
                 try:
@@ -498,7 +514,6 @@ def ripulisci_dai_segreti() -> int:
         if not cambiate:
             tmp.unlink()
             return 0
-        import os
         import shutil
         shutil.copymode(path, tmp)
         try:
@@ -507,7 +522,8 @@ def ripulisci_dai_segreti() -> int:
         except OSError:
             pass                               # non siamo root: il file è già nostro
         tmp.replace(path)
-        log.warning("audit: tolto un segreto da %d righe già scritte del registro", cambiate)
+        log.warning("audit: ripulite %d righe già scritte del registro (segreti noti e forme "
+                    "di gettoni)", cambiate)
         return cambiate
     except Exception as exc:  # noqa: BLE001 — la ripulitura non deve mai fermare l'avvio
         log.warning("audit: la ripulitura dai segreti NON è riuscita (%s): le righe già "

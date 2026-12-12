@@ -11,7 +11,6 @@ MCP streamable-http che usa chunked transfer + SSE).
 """
 from __future__ import annotations
 
-import re
 import asyncio
 import json
 import logging
@@ -319,11 +318,21 @@ def _forma_del_percorso(sub_path: str) -> str:
     return f"<{len([p for p in sub_path.split('/') if p])} pezzi, {len(sub_path)} caratteri>"
 
 
+# I motivi di rifiuto che `_check_bearer` scrive di suo: un elenco CHIUSO, non una forma.
+_MOTIVI_NOSTRI = frozenset({"missing_bearer", "owner_not_configured", "subject_not_allowed",
+                            "client_revoked"})
+# Dei testi della libreria che verifica i gettoni se ne riconosce uno, frase fissa e senza
+# niente del gettone dentro, perché distinguere «scaduto» da «non valido» serve a chi indaga.
+_MOTIVI_DELLA_LIBRERIA = {"Signature has expired": "gettone_scaduto"}
+
+
 def _motivo_del_rifiuto(err: str) -> str:
-    """I nostri motivi sono parole fisse, minuscole con il trattino basso. Il resto è il testo
-    della libreria che verifica i gettoni, che può riportare un pezzo del gettone: di quello
-    nell'audit va solo che il gettone non è valido."""
-    return err if re.fullmatch(r"[a-z_]{1,40}", err or "") else "gettone_non_valido"
+    """Nell'audit va un motivo nostro, o una di due parole. Il testo della libreria che
+    verifica i gettoni può riportare un pezzo del gettone prima di averne verificato la firma:
+    alla risposta torna (è il gettone di chi chiama), nell'audit no."""
+    if err in _MOTIVI_NOSTRI:
+        return err
+    return _MOTIVI_DELLA_LIBRERIA.get(err, "gettone_non_valido")
 
 
 def _ammetti(request: Request, s: Any, secret: str, service: str,

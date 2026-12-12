@@ -90,7 +90,7 @@ def main() -> None:
     # gateway_secret vive nel path del proxy MCP → non deve finire in chiaro.
     from .logredact import install as _install_redact
     from .logredact import segreti_da_redigere
-    _da_togliere, _corti = segreti_da_redigere(s)
+    _da_togliere, _corti, _mancanti = segreti_da_redigere(s)
     _install_redact(_da_togliere)
 
     log = logging.getLogger("gateway")
@@ -104,6 +104,9 @@ def main() -> None:
     if _corti:
         log.warning("segreti troppo corti per essere tolti dai registri e dall'audit: %s",
                     ", ".join(_corti))
+    if _mancanti:
+        log.warning("segreti che le impostazioni non espongono, quindi NON tolti dai registri "
+                    "e dall'audit: %s", ", ".join(_mancanti))
     if not s.effective_gateway_secret:
         log.warning("GATEWAY_SECRET is EMPTY — proxy will reject all requests with 404")
     if not s.effective_signing_secret:
