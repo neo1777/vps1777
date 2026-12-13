@@ -4,6 +4,23 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- **I file provvisori del registro di audit nascono chiusi.** La potatura per età e il taglio per
+  dimensione riscrivono il registro in un file provvisorio e poi lo rinominano: quel file nasceva
+  coi permessi dell'umask, e dopo la rinomina l'audit restava con quei permessi invece dei suoi.
+  Ora i tre punti in cui l'audit si riscrive (potatura, taglio, ripulitura dai segreti) usano la
+  stessa apertura: il provvisorio nasce a 600 e prende permessi e proprietario dell'audit prima
+  di sostituirlo. Nel prodotto com'è installato il registro sta in una cartella del solo
+  gateway: la cura toglie la dipendenza dall'umask.
+- Una prova lega il motivo `gettone_scaduto` dell'audit alla frase che la libreria dei gettoni
+  installata dice davvero: se un aggiornamento la cambia, la prova cade invece di far finire in
+  silenzio i gettoni scaduti fra i «non validi».
+
+### Documentazione
+- **Dopo la cura di `H114` (0.98.50): lo snapshot che l'aggiornamento stesso fa prima di partire
+  contiene ancora le righe del registro com'erano**, perché è preso prima della ripulitura. È in
+  chiaro sul disco della VPS e si cancella da sé dopo due versioni. Chi ha un motivo per ruotare
+  il segreto del gateway (vedi la voce della 0.98.50) lo tenga presente: detto in `docs/SECRETS.md`.
 ### Aggiunto
 - **Il brief della campagna alla cieca di dicembre 2026** (`security/campagne/2026-12-brief.md`):
   che cosa si misura (quanti guasti di sicurezza piantati di nascosto trova una revisione fatta
