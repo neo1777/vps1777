@@ -1572,6 +1572,18 @@ pollProgress();
 
 # ───── /admin/audit ─────
 
+def _avviso_potatura(health: dict[str, Any]) -> str:
+    """La riga di `/admin/audit` che dice che il registro non viene più potato. Il testo
+    dell'errore viene dal sistema (può portare un percorso): passa da `html.escape`."""
+    potatura = health.get("potatura") or {}
+    if not potatura.get("volte"):
+        return ""
+    return ('<div class="kicker" style="color:var(--err)">⚠ il registro non viene potato da '
+            f'{html.escape(str(potatura.get("fallita_dal", "")))} ({int(potatura["volte"])} '
+            f'tentativi falliti): sta crescendo. Motivo: {html.escape(str(potatura.get("errore", "")))}'
+            "</div>")
+
+
 async def audit_view(request: Request) -> Response:
     email, redirect = await _require_admin(request)
     if redirect:
@@ -1608,6 +1620,7 @@ async def audit_view(request: Request) -> Response:
             f'{health["write_failures"]} scritture fallite — gli eventi che vedi '
             f'potrebbero essere incompleti</div>'
         )
+    health_html += _avviso_potatura(health)
     # e la LETTURA: righe rotte saltate, o un file che c'è ma non si legge
     if lettura["illeggibile"]:
         health_html += (f'<div class="kicker" style="color:var(--err)">⚠ il registro non si legge: '

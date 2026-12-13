@@ -1120,7 +1120,10 @@ def test_funnel_non_applicabile_solo_se_NESSUN_indirizzo_pubblico_e_dichiarato()
     """
     orig_nome, orig_env = v.nome_pubblico_funnel, v.env_read
     v.nome_pubblico_funnel = lambda: ""
-    v.env_read = lambda repo: {}                  # nessun PUBLIC_BASE: davvero niente
+    # nessun PUBLIC_BASE e un profilo il cui proxy non è fra i servizi: davvero niente.
+    # (Dal 13/12/2026 il profilo va detto: senza la riga vale Tailscale, che PUBBLICA, e lì
+    # «niente indirizzo» non è «non applicabile»: test_sonda_non_sorvegliata.py.)
+    v.env_read = lambda repo: {"INGRESS_PROFILE": "ingress.caddy"}
     try:
         raggiungibile, perche = v.funnel_ok(Path("/non/serve"))
         assert raggiungibile is True
@@ -1169,7 +1172,8 @@ def test_un_public_base_malformato_non_diventa_un_bersaglio():
     v.nome_pubblico_funnel = lambda: ""
     try:
         for valore in ("", "   ", "esempio.invalid", "ftp://esempio.invalid"):
-            v.env_read = lambda repo, _v=valore: {"PUBLIC_BASE": _v}
+            v.env_read = lambda repo, _v=valore: {"PUBLIC_BASE": _v,
+                                                  "INGRESS_PROFILE": "ingress.caddy"}
             raggiungibile, perche = v.funnel_ok(Path("/non/serve"))
             assert raggiungibile is True and "non applicabile" in perche, valore
     finally:
@@ -1884,7 +1888,7 @@ def test_un_proxy_che_pubblica_SENZA_public_base_non_e_non_applicabile():
     detto = []
     orig = (v.nome_pubblico_funnel, v.env_read, v.compose_ps, v.warn)
     v.nome_pubblico_funnel = lambda: ""
-    v.env_read = lambda repo: {"PUBLIC_BASE": ""}
+    v.env_read = lambda repo: {"PUBLIC_BASE": "", "INGRESS_PROFILE": "ingress.cloudflared"}
     v.warn = lambda m: detto.append(m)
     try:
         v.compose_ps = lambda repo, all_states=False: [{"Service": "gateway"},
