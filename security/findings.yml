@@ -5570,3 +5570,76 @@ findings:
         output: "31 passed; venticinque mutazioni della cura su una copia, tutte viste dalle prove"
         exit: 0
         quando: "2026-12-13"
+  - id: H115
+    severity: low
+    title: "Il filtro che toglie i segreti dai registri del gateway non guardava la traccia di un'eccezione; e un gettone di caricamento con un «a capo» finiva nel testo di un errore scritto nei registri"
+    status: closed
+    natura: comportamento
+    residuo: >
+      Il filtro regge con un formattatore che rispetta `exc_text`, come quello standard che il
+      gateway usa: l'eccezione resta nel record, e un formattatore che ricostruisce la traccia
+      da lì la rimetterebbe in chiaro. Il filtro è agganciato ai gestori del registro radice
+      che esistono all'avvio: un gestore aggiunto dopo non lo porta. La redazione toglie i
+      segreti che conosce e le forme che conosce: il testo di un'eccezione può portare altro
+      (un'intestazione di un altro servizio, per esempio), e per questo la difesa che conta
+      resta non scrivere il testo di chi chiama. Le sette chiamate che scrivono il testo di
+      un errore della libreria HTTP sono state provate con cinque forme di richiesta, non con
+      tutte quelle possibili. Le intestazioni che il proxy inoltra al servizio non sono state
+      provate con un «a capo» dentro: che il lettore delle richieste in ingresso non lo lasci
+      passare è un ragionamento, non una misura. Ciò che è già nei registri del contenitore
+      resta finché Docker non li ruota.
+    scoperta:
+      quando: "2026-12-13"
+      come: lettura
+      nota: >
+        Rileggendo le chiamate di logging del gateway col metodo usato per l'audit in `H114`
+        (da dove viene ogni valore scritto): 35 chiamate, sette delle quali scrivono il testo
+        di un errore della libreria HTTP. Guardando il filtro: riscriveva il messaggio, e la
+        traccia la aggiunge dopo chi formatta la riga. Misurato con un registro di prova e un
+        segreto finto: tolto dal messaggio, in chiaro nella traccia. Non abbiamo trovato un
+        punto del gateway in cui oggi un'eccezione non gestita porta nel testo l'indirizzo
+        della richiesta, e non l'abbiamo cercato a fondo. Misurato anche che cosa la libreria
+        HTTP mette nel testo di un errore: per un'intestazione con un «a capo», il valore
+        dell'intestazione. Un solo punto del gateway manda in un'intestazione un valore scelto
+        da chi chiama: il gettone di `/carica/<gettone>`. `low`: per far scrivere un gettone
+        nei registri bisogna già averlo, i registri del contenitore li legge chi è già
+        sull'host, e il gettone vale quindici minuti.
+    since: unreleased
+    why: >
+      Una riga di registro non è solo il messaggio: il filtro prometteva i segreti fuori dai
+      registri e ne guardava una parte. E il rifiuto di un gettone malformato arrivava dalla
+      libreria HTTP, che nel dire perché rifiuta ripete il valore.
+    evidence:
+      - file: services/gateway/app/logredact.py
+        contains:
+          - "def _traccia(self, record: logging.LogRecord) -> None:"
+          - "record.exc_text = redigi(record.exc_text, self._secrets)"
+          - "record.stack_info = redigi(record.stack_info, self._secrets)"
+      - file: services/gateway/app/carica.py
+        contains:
+          - '_FORMA_DEL_GETTONE = re.compile(r"[A-Za-z0-9_-]{1,128}")'
+          - "if not _FORMA_DEL_GETTONE.fullmatch(gettone):"
+      - file: services/gateway/tests/test_logredact_traccia.py
+        contains:
+          - "def test_il_segreto_nel_testo_di_un_eccezione_non_esce_nella_traccia(registro):"
+          - "def test_una_traccia_che_non_si_riesce_a_formattare_non_esce_in_chiaro(registro, monkeypatch):"
+      - file: services/gateway/tests_runtime/test_carica_nome_e_gettone.py
+        contains:
+          - "def test_un_gettone_con_un_a_capo_non_parte_e_non_si_scrive(monkeypatch, caplog):"
+    fix: >
+      Il filtro formatta la traccia, la ripulisce con la stessa regola del messaggio e la
+      lascia scritta nel record; lo stesso per la pila chiesta con `stack_info`; una traccia
+      che non si riesce a formattare non esce. Un gettone di caricamento che non ha la forma
+      di un gettone (lettere, cifre, `-`, `_`, al più 128 caratteri) è rifiutato dal gateway
+      con 403 senza chiamare il servizio, e il rifiuto si annota nell'audit senza il valore.
+    prova:
+      - comando: "uvx pytest@9.2.0 -q services/gateway/tests/test_logredact_traccia.py"
+        dove: "PC"
+        output: "7 passed; sul codice di prima 6 erano rosse; otto mutazioni della cura su una copia, sette viste e una equivalente"
+        exit: 0
+        quando: "2026-12-13"
+      - comando: "uv run --locked --python 3.12 --directory services/gateway --with pytest==9.2.0 pytest -q tests_runtime/test_carica_nome_e_gettone.py"
+        dove: "PC, con le rotte vere del gateway"
+        output: "8 passed; sul codice di prima 2 erano rosse; sette mutazioni su una copia, sei viste e una equivalente"
+        exit: 0
+        quando: "2026-12-13"
