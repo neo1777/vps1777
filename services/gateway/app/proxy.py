@@ -326,13 +326,13 @@ _MOTIVI_NOSTRI = frozenset({"missing_bearer", "owner_not_configured", "subject_n
 _MOTIVI_DELLA_LIBRERIA = {"Signature has expired": "gettone_scaduto"}
 
 
-def _motivo_del_rifiuto(err: str) -> str:
+def _motivo_del_rifiuto(err: str | None) -> str:
     """Nell'audit va un motivo nostro, o una di due parole. Il testo della libreria che
     verifica i gettoni può riportare un pezzo del gettone prima di averne verificato la firma:
     alla risposta torna (è il gettone di chi chiama), nell'audit no."""
     if err in _MOTIVI_NOSTRI:
-        return err
-    return _MOTIVI_DELLA_LIBRERIA.get(err, "gettone_non_valido")
+        return str(err)
+    return _MOTIVI_DELLA_LIBRERIA.get(err or "", "gettone_non_valido")
 
 
 def _ammetti(request: Request, s: Any, secret: str, service: str,
