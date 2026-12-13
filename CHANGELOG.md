@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.51] — 2026-12-13
+
 ### Corretto
 - **Una potatura del registro di audit che fallisce si vede nel pannello.** Se il registro non si
   riesce a potare (un file provvisorio che non si toglie, il disco pieno), ogni evento riprova e
