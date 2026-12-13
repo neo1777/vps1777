@@ -268,11 +268,23 @@ def test_la_chiave_gia_usata_esce_da_pending_e_il_resto_resta(tmp_path):
     f.write_text(json.dumps({"tailscale_authkey": "tskey-auth-finta", "telegram_owner_id": "123",
                              "submitted_at": "2026-12-13T10:00:00+00:00"}), encoding="utf-8")
     f.chmod(0o600)
+    resto = f.with_name("pending.json.tmp")            # rimasto da un'interruzione, e largo
+    resto.write_text("{rotto", encoding="utf-8")
+    resto.chmod(0o644)
     r = vps.lancia("apply_scorda_la_chiave; echo FATTO")
     assert "FATTO" in r.stdout and "AVVISO" not in r.stdout
+    assert not resto.exists(), "il provvisorio si rinomina sopra: non resta niente accanto"
     assert json.loads(f.read_text()) == {"telegram_owner_id": "123",
                                          "submitted_at": "2026-12-13T10:00:00+00:00"}
     assert stat.S_IMODE(f.stat().st_mode) == 0o600
+
+
+def test_pending_si_riscrive_con_un_provvisorio_e_una_rinomina_non_sul_posto():
+    """Scrivere sul posto tronca prima il file: un'interruzione lì perderebbe i valori non
+    ancora applicati. Stessa forma di `set_kv` per il .env."""
+    corpo = _funzione("apply_scorda_la_chiave")
+    assert "os.replace(t, p)" in corpo and "os.O_EXCL, 0o600" in corpo
+    assert "open(p, 'w')" not in corpo
 
 
 def test_se_pending_non_si_riscrive_lo_si_dice_e_non_ci_si_ferma(tmp_path):

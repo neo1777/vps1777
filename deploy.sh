@@ -400,9 +400,11 @@ apply_come_riavviare() {
 # Dopo un `tailscale up` riuscito la chiave è spesa (è monouso): si toglie da pending.json.
 # Senza, un secondo `--apply` (la prima cosa che si fa quando il riavvio fallisce) rifarebbe
 # `tailscale up` con una chiave già usata, e l'errore di Tailscale coprirebbe il guasto vero.
-# Il file si riscrive al suo posto (stesso proprietario, stessi permessi). Non ferma niente.
+# Tutto o niente: si scrive un provvisorio che nasce a 600 e lo si rinomina sopra, come fa
+# `set_kv` per il .env. Scrivere sul posto troncherebbe prima il file, e un'interruzione in
+# quel momento perderebbe i valori non ancora applicati. Non ferma niente.
 apply_scorda_la_chiave() {
-  SSH "sudo -u $OPERATOR_USER python3 -c \"import json; p='$PENDING'; d=json.load(open(p)); d.pop('tailscale_authkey', None); json.dump(d, open(p, 'w'), indent=2)\"" 2>/dev/null \
+  SSH "sudo -u $OPERATOR_USER python3 -c \"import json, os; p='$PENDING'; t=p+'.tmp'; d=json.load(open(p)); d.pop('tailscale_authkey', None); os.path.lexists(t) and os.unlink(t); f=os.fdopen(os.open(t, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w'); json.dump(d, f, indent=2); f.close(); os.replace(t, p)\"" 2>/dev/null \
     || warn "non sono riuscito a togliere la chiave Tailscale (già usata) da pending.json: se rilanci --apply, svuota prima quel campo dal pannello."
 }
 
