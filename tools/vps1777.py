@@ -2850,7 +2850,19 @@ def funnel_ok(repo: Path, tentativi: int = 2) -> tuple[bool, str]:
             warn(f"sorveglianza esterna CIECA su «{proxy}»: pubblica su Internet ma "
                  f"PUBLIC_BASE non è nel .env, quindi non so a quale indirizzo guardare. "
                  f"Mettilo in .env perché questo profilo abbia una sonda dall'esterno.")
-            return True, f"NON SORVEGLIATO: «{proxy}» pubblica ma manca PUBLIC_BASE"
+            return True, f"{NON_SORVEGLIATO}: «{proxy}» pubblica ma manca PUBLIC_BASE"
+        if ingress_profile(repo) == "ingress.tailscale":
+            # Tailscale sta sull'host, non fra i contenitori: il ramo qui sopra non lo vede. Ma
+            # è un ingresso che PUBBLICA. Senza un nome pubblico né PUBLIC_BASE non è «niente da
+            # sondare»: è «non ancora configurato» (il primo check di `deploy.sh` gira prima che
+            # Tailscale sia installato, 12/12/2026) oppure «si è scollegato». Fino a oggi usciva
+            # «non applicabile: questo ingresso non pubblica su Internet», falso, e il pannello
+            # lo mostrava col pallino verde fino al controllo del giorno dopo.
+            warn("sorveglianza esterna CIECA sull'ingresso Tailscale: non c'è un nome pubblico "
+                 "(Tailscale non è ancora collegato, o si è scollegato) e PUBLIC_BASE non è nel "
+                 ".env, quindi non so a quale indirizzo guardare.")
+            return True, (f"{NON_SORVEGLIATO}: l'ingresso Tailscale pubblica ma non ha ancora "
+                          "un indirizzo (Tailscale non collegato, e manca PUBLIC_BASE)")
         return True, "non applicabile: questo ingresso non pubblica su Internet"
     ultimo = ""
     for n in range(tentativi):
@@ -2867,6 +2879,12 @@ def funnel_ok(repo: Path, tentativi: int = 2) -> tuple[bool, str]:
         if n + 1 < tentativi:
             time.sleep(3)
     return False, ultimo or f"{via} non risponde"
+
+
+# Come comincia il dettaglio quando la sonda dovrebbe guardare e non sa dove. Non è un guasto
+# (`ok` resta vero: niente allarme, niente rollback) e non è un «tutto bene»: nel file per il
+# pannello diventa `sorvegliato: false`, e il pannello lo mostra come avviso, non col verde.
+NON_SORVEGLIATO = "NON SORVEGLIATO"
 
 
 def _sorveglia_raggiungibilita(repo: Path, st: dict, notifica: bool) -> None:
@@ -2905,6 +2923,7 @@ def _sorveglia_raggiungibilita(repo: Path, st: dict, notifica: bool) -> None:
     # Telemetria: non può far cadere il check (H55).
     _scrivi_telemetria(repo, "raggiungibilita.json", json.dumps({
         "ok": bool(raggiungibile), "dettaglio": perche, "checked_at": now_iso(),
+        "sorvegliato": not str(perche).startswith(NON_SORVEGLIATO),
     }, indent=2) + "\n")
     caduta_da = str(st.get("irraggiungibile_da") or "")
     if not raggiungibile:

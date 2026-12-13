@@ -4,6 +4,22 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- **Il pannello non mostra più il verde quando la sorveglianza esterna non c'è.** Dopo
+  `deploy.sh` con ingresso Tailscale, `/admin/setup` diceva del Funnel «non applicabile: questo
+  ingresso non pubblica su Internet», col pallino verde, fino al controllo del giorno dopo
+  (visto su una macchina di prova il 12/12/2026): il primo controllo gira prima che Tailscale
+  sia installato, e la sonda non distingueva «niente da sondare» da «dovrei sondare e non so
+  dove». Ora per l'ingresso Tailscale senza un nome pubblico né `PUBLIC_BASE` la sonda dice
+  «NON SORVEGLIATO», come già faceva per i proxy in contenitore senza indirizzo; il file che il
+  pannello legge porta un campo in più (`sorvegliato`), e il pannello lo mostra come avviso,
+  non col verde. Non è un allarme: non manda notifiche e non ferma un aggiornamento. **Che cosa
+  resta:** subito dopo `deploy.sh` l'avviso c'è finché non gira il controllo successivo (il
+  rilancio del controllo a fine installazione arriva con la cura di `deploy.sh --apply`).
+- **Installatore grafico, due testi.** La pagina diceva di riaprire «127.0.0.1:8777» anche
+  quando la porta era un'altra (`VPS1777_INSTALLER_PORT`): ora scrive l'indirizzo da cui è
+  servita. A installazione finita il riquadro restava intitolato «Installazione in corso…».
+
 ### Aggiunto
 - **Il brief della campagna alla cieca di dicembre 2026** (`security/campagne/2026-12-brief.md`):
   che cosa si misura (quanti guasti di sicurezza piantati di nascosto trova una revisione fatta
