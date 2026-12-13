@@ -22,6 +22,15 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   gettone che non ha la forma di un gettone è rifiutato con 403 prima di partire, e il rifiuto
   si annota nell'audit senza il valore.
 
+### Corretto
+- **Una potatura dell'audit che fallisce non si ritenta più a ogni evento.** Potare vuol dire
+  leggere il registro intero. Finché la potatura falliva (un file provvisorio che non si
+  toglie, il disco pieno) la si ritentava a ogni riga scritta: ogni richiesta al gateway pagava
+  una lettura completa di un file che intanto cresceva, e i registri del contenitore prendevano
+  una riga d'avviso per evento. Ora fra due tentativi falliti passa almeno un minuto; il conto
+  dei tentativi in `/admin/audit` conta i tentativi, non gli eventi. Alla prima potatura
+  riuscita l'attesa si toglie. Gli eventi continuano a essere scritti come prima.
+
 ## [0.98.51] — 2026-12-13
 
 ### Corretto
