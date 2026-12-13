@@ -318,10 +318,12 @@ forma_valida() {   # <valore> <regex> → vero se vuoto o se l'intera stringa ha
 RE_FEATURES='^[a-z0-9,-]*$'
 
 # <CHIAVE> → il valore di quella riga nel .env della VPS (l'ultima, senza commento in coda e
-# senza spazi), o vuoto. Il valore finirà in un comando: chi lo usa ne controlla la FORMA.
+# senza spazi in testa e in coda), o vuoto. Gli spazi IN MEZZO restano: «mio nodo» non deve
+# diventare «mionodo», un nome che nessuno ha scritto; così cade sulla forma, e chi usa il
+# valore lo dice. Il valore finirà in un comando: chi lo usa ne controlla la FORMA.
 env_remoto() {
   SSH "sudo -u $OPERATOR_USER sed -n 's/^$1=//p' $REMOTE_DIR/.env 2>/dev/null | tail -1" 2>/dev/null \
-    | sed 's/[[:blank:]]#.*$//' | tr -d '[:blank:]\r'
+    | sed 's/[[:blank:]]#.*$//; s/^[[:blank:]]*//; s/[[:blank:]]*$//' | tr -d '\r'
 }
 
 # Il nome del nodo Tailscale. Fino al 13/12/2026 `--apply` usava `${TS_HOSTNAME:-vps1777}`, cioè
@@ -358,33 +360,57 @@ apply_nome_del_nodo() {
 # Che `up` ci sia si capisce dall'aiuto della CLI, un segnale che vuol dire solo quello. MAI dal
 # codice d'uscita di `up`: un `up` che c'è e fallisce non deve far scattare il ripiego, che
 # nasconderebbe il guasto vero rilanciando senza overlay.
+# E nell'aiuto si chiedono DUE cose insieme, che solo un sottocomando vero produce: «up»
+# nell'elenco fra graffe della riga d'uso ({…,up,…}), e la sua riga nell'elenco dei comandi.
+# La seconda da sola non basta: argparse manda a capo le descrizioni lunghe, e una riga di
+# continuazione può cominciare con «up» («… docker compose» / «up -d …»); su una CLI vecchia quel
+# falso sì manderebbe `vps1777 up` a chi non lo conosce, dopo aver già scritto la configurazione.
 apply_come_riavviare() {
-  local aiuto features
+  local aiuto features perche
   aiuto="$(SSH "sudo -u $OPERATOR_USER bash -lc 'vps1777 help 2>/dev/null'" 2>/dev/null || true)"
-  if printf '%s\n' "$aiuto" | grep -qE '^[[:space:]]+up([[:space:]]|$)'; then
+  if printf '%s\n' "$aiuto" | grep -qE '[{,]up[,}]' \
+     && printf '%s\n' "$aiuto" | grep -qE '^[[:space:]]+up([[:space:]]|$)'; then
     APPLY_RIAVVIO=up
     return 0
   fi
-  # la riga assente vale i default della CLI, che comprendono backup
+  # Un aiuto del tutto vuoto non dice «la CLI è vecchia»: la CLI può non esserci, o è la
+  # connessione a non aver risposto. Ci si comporta allo stesso modo, ma si dice la cosa vera.
+  if [ -n "$aiuto" ]; then
+    perche="La CLI sulla VPS è più vecchia di questo deploy.sh (non ha \`vps1777 up\`)"
+  else
+    perche="Non sono riuscito a leggere l'aiuto della CLI sulla VPS (la CLI non c'è, o la connessione non ha risposto)"
+  fi
+  # la riga assente vale i default della CLI, che comprendono backup; la riga presente e vuota
+  # vale «nessuna feature», come la legge la CLI (`enabled_features`). Gli spazi fra le voci si
+  # tolgono come fa la CLI.
   if SSH "sudo -u $OPERATOR_USER grep -q '^VPS1777_FEATURES=' $REMOTE_DIR/.env" 2>/dev/null; then
-    features="$(env_remoto VPS1777_FEATURES || true)"
+    features="$(env_remoto VPS1777_FEATURES | tr -d '[:blank:]' || true)"
   else
     features="backup,autoupdate"
   fi
   [[ "$features" =~ $RE_FEATURES ]] || die "VPS1777_FEATURES nel .env della VPS non valido: solo lettere minuscole, cifre, trattini e virgole. Correggilo lì, poi rilancia --apply."
   case ",$features," in
     *,backup,*|*,portainer,*|*,caddy-dns01,*)
-      die "La CLI sulla VPS è più vecchia di questo deploy.sh (non ha \`vps1777 up\`) e l'installazione dichiara overlay opzionali (VPS1777_FEATURES=$features). Riavviare col comando di prima li lascerebbe fuori; con caddy-dns01 ricreerebbe Caddy senza la sua configurazione. Non ho scritto niente. Aggiorna prima la VPS (ssh, poi: sudo -iu $OPERATOR_USER vps1777 update) e rilancia ./deploy.sh --apply." ;;
+      die "$perche e l'installazione dichiara overlay opzionali (VPS1777_FEATURES=$features). Riavviare col comando di prima li lascerebbe fuori; con caddy-dns01 ricreerebbe Caddy senza la sua configurazione. Non ho scritto niente. Aggiorna prima la VPS (ssh, poi: sudo -iu $OPERATOR_USER vps1777 update) e rilancia ./deploy.sh --apply." ;;
   esac
-  warn "La CLI sulla VPS è più vecchia di questo deploy.sh (non ha \`vps1777 up\`): riavvierò col comando di prima. Questa installazione non dichiara overlay opzionali, quindi il risultato è lo stesso. Aggiornala appena puoi: sudo -iu $OPERATOR_USER vps1777 update."
+  warn "$perche: riavvierò col comando di prima. Questa installazione non dichiara overlay opzionali, quindi il risultato è lo stesso. Aggiornala appena puoi: sudo -iu $OPERATOR_USER vps1777 update."
   APPLY_RIAVVIO=ripiego
+}
+
+# Dopo un `tailscale up` riuscito la chiave è spesa (è monouso): si toglie da pending.json.
+# Senza, un secondo `--apply` (la prima cosa che si fa quando il riavvio fallisce) rifarebbe
+# `tailscale up` con una chiave già usata, e l'errore di Tailscale coprirebbe il guasto vero.
+# Il file si riscrive al suo posto (stesso proprietario, stessi permessi). Non ferma niente.
+apply_scorda_la_chiave() {
+  SSH "sudo -u $OPERATOR_USER python3 -c \"import json; p='$PENDING'; d=json.load(open(p)); d.pop('tailscale_authkey', None); json.dump(d, open(p, 'w'), indent=2)\"" 2>/dev/null \
+    || warn "non sono riuscito a togliere la chiave Tailscale (già usata) da pending.json: se rilanci --apply, svuota prima quel campo dal pannello."
 }
 
 # Il riavvio, secondo APPLY_RIAVVIO. Se fallisce si muore qui, col motivo: niente ripiego.
 apply_riavvia() {
   if [ "$APPLY_RIAVVIO" = up ]; then
     SSHT "sudo -u $OPERATOR_USER bash -lc 'cd ~/vps1777 && vps1777 up'" \
-      || die "riavvio fallito: \`vps1777 up\` sulla VPS è uscito con un errore. NON riprovo col comando senza overlay: nasconderebbe il guasto. La configurazione è già scritta (.env e secrets); guarda sulla VPS: sudo -iu $OPERATOR_USER vps1777 status --probe"
+      || die "riavvio fallito: \`vps1777 up\` sulla VPS è uscito con un errore. NON riprovo col comando senza overlay: nasconderebbe il guasto. La configurazione è già scritta (.env e secrets): NON rilanciare --apply. Guarda sulla VPS il motivo (sudo -iu $OPERATOR_USER vps1777 status --probe) e, sistemato, riavvia lì: sudo -iu $OPERATOR_USER vps1777 up"
   else
     SSHT "sudo -u $OPERATOR_USER bash -lc 'cd ~/vps1777 && bash tools/permessi-servizi.sh . && $COMPOSE_CMD up -d'" || die "restart fallito"
   fi
@@ -572,6 +598,7 @@ rm -f secrets/ts_authkey.txt"
       fi
       [ -z "$PUB" ] && PUB="$TS_URL"
       ts_wipe_authkey   # up riuscito: la key monouso non serve più (H15)
+      apply_scorda_la_chiave
     else
       warn "URL Tailscale non pronto — controlla key/prerequisiti (MagicDNS+HTTPS+nodeAttr funnel)."
     fi

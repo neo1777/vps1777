@@ -98,3 +98,15 @@ def test_il_comando_e_nell_elenco_e_nell_aiuto(capsys):
     # deve cominciare col nome, rientrato, come le altre
     aiuto = v.build_parser().format_help()
     assert any(r.split()[:1] == ["up"] for r in aiuto.splitlines())
+
+
+def test_una_riga_delle_feature_presente_e_vuota_vale_nessuna_feature(monkeypatch):
+    """`deploy.sh --apply`, davanti a una CLI senza `up`, tratta la riga VUOTA come «nessun
+    overlay» e la riga ASSENTE come i default (che hanno backup). Vale solo finché la CLI le
+    legge allo stesso modo: questa prova lo tiene fermo."""
+    monkeypatch.setattr(v, "env_read", lambda repo: {"VPS1777_FEATURES": ""})
+    assert v.enabled_features(REPO) == set()
+    monkeypatch.setattr(v, "env_read", lambda repo: {})
+    assert "backup" in v.enabled_features(REPO)
+    monkeypatch.setattr(v, "env_read", lambda repo: {"VPS1777_FEATURES": "autoupdate, backup"})
+    assert v.enabled_features(REPO) == {"autoupdate", "backup"}
