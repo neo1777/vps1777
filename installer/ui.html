@@ -198,7 +198,7 @@ input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(21
 
   <!-- console -->
   <section id="console-sec" style="display:none">
-    <div class="sec-head"><h2>Installazione in corso…</h2></div>
+    <div class="sec-head"><h2 id="titolo-corso">Installazione in corso…</h2></div>
     <div class="progress-box" id="progress-box">
       <span class="spinner" id="spinner"></span>
       <span class="badge" id="badge" style="display:none">✅</span>
@@ -209,7 +209,7 @@ input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(21
       <div class="ctimer" id="timer">0s</div>
     </div>
     <div class="console show" id="console"></div>
-    <div class="hint" id="patience" style="margin-top:10px">L'installazione richiede alcuni minuti (download delle immagini + reboot di prova). Lo spinner gira finché lavora — l'output può apparire a blocchi. <strong>Puoi aggiornare o chiudere la pagina senza interrompere</strong>: il deploy gira sul server locale e, riaprendo <code>127.0.0.1:8777</code>, la console si riaggancia da sola.</div>
+    <div class="hint" id="patience" style="margin-top:10px">L'installazione richiede alcuni minuti (download delle immagini + reboot di prova). Lo spinner gira finché lavora — l'output può apparire a blocchi. <strong>Puoi aggiornare o chiudere la pagina senza interrompere</strong>: il deploy gira sul server locale e, riaprendo <code id="dove-riaprire">questa pagina</code>, la console si riaggancia da sola.</div>
   </section>
 
   <!-- result -->
@@ -250,6 +250,8 @@ let vpsOk = false;
 let botOk = false;
 
 async function init(){
+  // l'indirizzo vero di questa pagina: la porta si può cambiare (VPS1777_INSTALLER_PORT)
+  $('dove-riaprire').textContent = location.host;
   try{
     const r = await fetch('/api/env'); const e = await r.json();
     if(e.errore){ $('env-warn').textContent = '⚠ il motore dell\'installer non si è caricato: ' + e.errore; }
@@ -443,6 +445,7 @@ function finishDeploy(code){
   stopTimer();
   $('spinner').style.display='none';
   $('patience').style.display='none';
+  $('titolo-corso').textContent = code!==0 ? 'Installazione interrotta' : 'Installazione completata';
   if(code!==0){
     $('cur-step').textContent='✗ Installazione interrotta';
     $('cur-detail').textContent='exit '+code+' — controlla i log sopra';

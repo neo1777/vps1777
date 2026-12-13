@@ -125,6 +125,11 @@ def _sonda_dell_host(s) -> tuple[str, str] | None:
     if ore is None or ore > admin_core.CHECK_STALE_H:
         return ("warn", f"ultima sonda dall'host: {quando or 'senza data'} — stantia "
                         f"(oltre {admin_core.CHECK_STALE_H}h): il timer vps1777-check-update non gira?")
+    # «Non sorvegliato» ha `ok` vero (non è un guasto) ma non è un verde: la sonda dovrebbe
+    # guardare e non sa dove. Il campo lo scrive la CLI; la frase copre un file scritto da una
+    # CLI di prima del campo.
+    if st.get("ok") and (st.get("sorvegliato") is False or dettaglio.startswith("NON SORVEGLIATO")):
+        return ("warn", f"{dettaglio} — sonda dall'host di {ore}h fa ({quando})")
     if st.get("ok"):
         return ("ok", f"{dettaglio or 'risponde da Internet'} — sonda dall'host di {ore}h fa ({quando})")
     return ("off", f"NON risponde da Internet: {dettaglio} — sonda dall'host di {ore}h fa ({quando})")

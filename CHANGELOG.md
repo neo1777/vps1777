@@ -11,6 +11,26 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   senza che nessuno lo sapesse. Ora `/admin/audit` dice da quando non viene potato, quanti
   tentativi sono falliti e perché; il segno si toglie alla prima potatura riuscita. Gli eventi
   continuano a essere scritti: è una voce a parte dalle scritture fallite.
+- **Il pannello non mostra più il verde quando la sorveglianza esterna non c'è.** Dopo
+  `deploy.sh` con ingresso Tailscale, `/admin/setup` diceva del Funnel «non applicabile: questo
+  ingresso non pubblica su Internet», col pallino verde, fino al controllo del giorno dopo
+  (visto su una macchina di prova il 12/12/2026): il primo controllo gira prima che Tailscale
+  sia installato, e la sonda non distingueva «niente da sondare» da «dovrei sondare e non so
+  dove». Ora per l'ingresso Tailscale senza un nome pubblico né `PUBLIC_BASE` la sonda dice
+  «NON SORVEGLIATO», come già faceva per i proxy in contenitore senza indirizzo; il file che il
+  pannello legge porta un campo in più (`sorvegliato`), e il pannello lo mostra come avviso,
+  non col verde. Un ingresso mai configurato resta un avviso nel pannello. Ma se un controllo
+  precedente aveva un indirizzo sorvegliato e ora non c'è più (Tailscale si è scollegato,
+  l'indirizzo è sparito dal `.env`), parte **un messaggio su Telegram, una volta**, e un altro
+  quando la sorveglianza torna: il pannello sta dietro quell'ingresso e non potrebbe dirlo. Non è
+  una caduta dichiarata e non ferma un aggiornamento: non si sa se il servizio sia giù, si sa che
+  nessuno lo guarda più da fuori. **Che cosa
+  resta:** subito dopo `deploy.sh` l'avviso c'è finché non gira il controllo successivo (il
+  rilancio del controllo a fine installazione arriva con la cura di `deploy.sh --apply`).
+- **Installatore grafico, due testi.** La pagina diceva di riaprire «127.0.0.1:8777» anche
+  quando la porta era un'altra (`VPS1777_INSTALLER_PORT`): ora scrive l'indirizzo da cui è
+  servita. A installazione finita il riquadro restava intitolato «Installazione in corso…».
+
 - **I file provvisori del registro di audit nascono chiusi.** La potatura per età e il taglio per
   dimensione riscrivono il registro in un file provvisorio e poi lo rinominano: quel file nasceva
   coi permessi dell'umask, e dopo la rinomina l'audit restava con quei permessi invece dei suoi.
