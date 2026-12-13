@@ -5,6 +5,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Corretto
+- **Una potatura del registro di audit che fallisce si vede nel pannello.** Se il registro non si
+  riesce a potare (un file provvisorio che non si toglie, il disco pieno), ogni evento riprova e
+  fallisce: finora restava solo una riga nei registri del contenitore, e il registro cresceva
+  senza che nessuno lo sapesse. Ora `/admin/audit` dice da quando non viene potato, quanti
+  tentativi sono falliti e perché; il segno si toglie alla prima potatura riuscita. Gli eventi
+  continuano a essere scritti: è una voce a parte dalle scritture fallite.
 - **Il pannello non mostra più il verde quando la sorveglianza esterna non c'è.** Dopo
   `deploy.sh` con ingresso Tailscale, `/admin/setup` diceva del Funnel «non applicabile: questo
   ingresso non pubblica su Internet», col pallino verde, fino al controllo del giorno dopo

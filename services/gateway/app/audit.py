@@ -146,6 +146,10 @@ MAX_READ_LIMIT = 1000  # tetto su `limit`: nessun chiamante può farsi dare tutt
 # Salute del writer — un audit che smette di scrivere deve poterlo DIRE.
 _write_failures = 0
 _last_error = ""
+# La potatura che fallisce: da quando, quante volte, perché. Non è una scrittura fallita (gli
+# eventi si scrivono lo stesso) ma è un registro che non viene più potato, e che cresce: va
+# detto a chi guarda il pannello, non solo ai registri del contenitore. Si azzera quando riesce.
+_potatura: dict[str, Any] = {"fallita_dal": "", "volte": 0, "errore": ""}
 _last_failure_ts = ""
 
 
@@ -168,6 +172,9 @@ def audit_health() -> dict[str, Any]:
         "redazione": {"accesa": not _redazione["errore"], "segreti": _redazione["segreti"],
                       "troppo_corti": list(_redazione["troppo_corti"]),
                       "mancanti": list(_redazione["mancanti"])},
+        # `volte` > 0: il registro non viene potato da `fallita_dal` (né per età né per
+        # dimensione) e sta crescendo. A ogni evento si riprova.
+        "potatura": dict(_potatura),
     }
 
 
@@ -489,8 +496,15 @@ def audit(event: dict[str, Any]) -> None:
             # mai oltre il tetto dichiarato: con un file già grande «dopo + metà» lo superava,
             # e l'audit poteva arrivare a una volta e mezza i 20 MB prima della potatura successiva
             _next_prune_at = min(_MAX_BYTES, max(_PRUNE_SIZE, dopo + max(_PRUNE_GROWTH, dopo // 2)))
+            _potatura.update(fallita_dal="", volte=0, errore="")
     except (OSError, ValueError, TypeError) as exc:
         log.warning("audit: potatura fallita: %s", exc)
+        # Fino al 13/12/2026 restava solo questa riga nei registri del contenitore: una
+        # potatura che fallisce a ogni evento era un registro che cresce in silenzio.
+        _potatura.update(
+            fallita_dal=_potatura["fallita_dal"]
+            or datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            volte=_potatura["volte"] + 1, errore=f"{type(exc).__name__}: {exc}"[:300])
 
 
 def ripulisci_dai_segreti() -> int:
