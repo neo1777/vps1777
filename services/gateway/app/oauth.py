@@ -899,6 +899,16 @@ async def authorize(request: Request) -> Response:
     return _consent_page(email, params, proposto=proposto)
 
 
+async def _modulo_o_niente(request: Request) -> Any:
+    """Il modulo di un POST senza sessione. I parametri del consenso al POST stanno lì, non nella
+    query: il ritorno dal login si ricostruisce da lì (stesso elenco chiuso), così il giro
+    riprende dalla pagina invece di perdersi. Un modulo illeggibile vale come vuoto."""
+    try:
+        return await request.form()
+    except Exception:  # noqa: BLE001 — il parser dei form solleva tipi suoi; qui conta solo che non c'è niente da riportare
+        return {}
+
+
 async def _authorize_decide(request: Request) -> Response:
     """POST della consent page: emette il code su Autorizza, access_denied su Rifiuta."""
     from .admin import _verify_csrf, verify_admin_cookie  # import qui: evita circular
@@ -907,14 +917,7 @@ async def _authorize_decide(request: Request) -> Response:
     # ri-verificalo, o si emetterebbe un code senza sessione valida.
     email = verify_admin_cookie(request)
     if not email:
-        # I parametri del consenso al POST stanno nel modulo, non nella query: il ritorno si
-        # ricostruisce da lì (stesso elenco chiuso), così dopo il login il giro riprende dalla
-        # pagina invece di perdersi. Un modulo illeggibile vale come vuoto.
-        try:
-            modulo: Any = await request.form()
-        except Exception:  # noqa: BLE001 — il parser dei form solleva tipi suoi; qui conta solo che non c'è niente da riportare
-            modulo = {}
-        return _verso_il_login(modulo)
+        return _verso_il_login(await _modulo_o_niente(request))
 
     form = await request.form()
 
