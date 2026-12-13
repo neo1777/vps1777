@@ -19,6 +19,13 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   **Un limite del rifiuto:** `TELEGRAM_OWNER_ID` accetta da 1 a 20 cifre, quindi una password
   fatta di sole cifre passerebbe. Un errore di scrittura non mette più il suo testo
   nell'indirizzo del rimando: va nell'audit (`onboarding_pending_write_err`).
+### Aggiunto
+- **Il brief della campagna alla cieca di dicembre 2026** (`security/campagne/2026-12-brief.md`):
+  che cosa si misura (quanti guasti di sicurezza piantati di nascosto trova una revisione fatta
+  leggendo il codice, e quante delle sue segnalazioni sulla copia pulita sono vere), su quale
+  perimetro, con quali ruoli, e che cosa conta. Entra nel repo prima che la ricerca cominci, con
+  l'impronta dell'elenco dei guasti: il metro non si sceglie dopo aver visto i risultati.
+  L'elenco, il resoconto e una prova per ogni guasto entreranno alla chiusura.
 
 ## [0.98.50] — 2026-12-13
 
