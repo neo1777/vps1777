@@ -24,8 +24,10 @@ from __future__ import annotations
 import html
 import os
 import json
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import quote_plus
 
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
@@ -184,6 +186,33 @@ def _read_pending() -> dict:
     return data
 
 
+# La FORMA di ciò che il modulo accetta, campo per campo: le stesse espressioni con cui
+# `deploy.sh --apply` giudica questi valori prima di usarli (RE_TS_KEY, RE_TG_TOKEN, RE_NUMERO,
+# RE_URL_HTTPS; una prova le tiene uguali). Qui servono a un'altra cosa: il gestore delle
+# password di un browser può compilare da sé un campo con la password dell'admin (visto il
+# 12/12/2026 su una macchina di prova), e senza questo controllo un «Salva» la scriverebbe in
+# chiaro in pending.json. Si confronta l'INTERA stringa (`fullmatch`).
+_FORME = {
+    "tailscale_authkey": r"tskey-[A-Za-z0-9-]+",
+    "telegram_bot_token": r"[0-9]{5,}:[A-Za-z0-9_-]{30,}",
+    "telegram_owner_id": r"[0-9]{1,20}",
+    "public_base": r"https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?",
+}
+# Come si chiama il campo sulla pagina e che cosa ci si aspetta: è ciò che il rifiuto dice.
+# Il valore rifiutato non si ripete MAI, né nel messaggio né nell'audit: può essere una password.
+_ATTESO = {
+    "tailscale_authkey": "Tailscale auth-key (comincia per tskey-)",
+    "telegram_bot_token": "TELEGRAM_BOT_TOKEN (numero, due punti, gettone)",
+    "telegram_owner_id": "TELEGRAM_OWNER_ID (solo cifre)",
+    "public_base": "PUBLIC_BASE (un indirizzo https://, senza query)",
+}
+
+
+def _senza_forma(valori: dict[str, str]) -> list[str]:
+    """I campi compilati con qualcosa che non ha la loro forma, nell'ordine della pagina."""
+    return [k for k in _FORME if k in valori and not re.fullmatch(_FORME[k], valori[k])]
+
+
 async def setup_view(request: Request) -> Response:
     email, redirect = await _require_admin(request)
     if redirect:
@@ -197,10 +226,21 @@ async def setup_view(request: Request) -> Response:
         # zero (niente merge su segreti vecchi) invece di prolungarne la vita.
         existing = _read_pending()
         pp = _pending_path()
-        for key in ("tailscale_authkey", "telegram_bot_token", "telegram_owner_id", "public_base"):
+        for key in _FORME:
             val = str(form.get(key, "")).strip()
             if val:
                 pending[key] = val
+        # Tutto o niente: se un campo non ha la sua forma non si salva nemmeno il resto, così
+        # «salvato» vuol dire che è entrato ogni campo compilato.
+        rifiutati = _senza_forma(pending)
+        if rifiutati:
+            audit({"event": "onboarding_pending_rifiutato", "by": email, "fields": rifiutati})
+            messaggio = ("Niente è stato salvato. Non hanno la forma attesa: "
+                         + "; ".join(_ATTESO[k] for k in rifiutati)
+                         + ". Se non li hai scritti tu, li ha compilati il gestore delle "
+                           "password del browser: svuotali e riprova.")
+            return RedirectResponse(f"/admin/setup?msg={quote_plus(messaggio)}&kind=err",
+                                    status_code=303)
         merged = {**existing, **pending}
         merged["submitted_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
         # Tutto o niente, e mai leggibile da altri: il temporaneo NASCE a 0600 (con `write_text`
@@ -265,7 +305,7 @@ async def setup_view(request: Request) -> Response:
       (Generate auth key, Reusable off). Serve a esporre il gateway su HTTPS pubblico.</p>
     <div class="row stack">
       <label>Tailscale auth-key</label>
-      <input type="password" name="tailscale_authkey" placeholder="tskey-auth-...">
+      <input type="password" name="tailscale_authkey" placeholder="tskey-auth-..." autocomplete="new-password" spellcheck="false">
     </div>
   </section>
 
@@ -275,11 +315,11 @@ async def setup_view(request: Request) -> Response:
       (/newbot o Revoke). Owner ID da <a href="https://t.me/userinfobot" target="_blank">@userinfobot</a>.</p>
     <div class="row stack">
       <label>TELEGRAM_BOT_TOKEN</label>
-      <input type="password" name="telegram_bot_token" placeholder="123456:AAF...">
+      <input type="password" name="telegram_bot_token" placeholder="123456:AAF..." autocomplete="new-password" spellcheck="false">
     </div>
     <div class="row stack">
       <label>TELEGRAM_OWNER_ID</label>
-      <input type="text" name="telegram_owner_id" placeholder="123456789">
+      <input type="text" name="telegram_owner_id" placeholder="123456789" autocomplete="off" inputmode="numeric">
     </div>
   </section>
 
@@ -289,7 +329,7 @@ async def setup_view(request: Request) -> Response:
       Compila solo se usi Caddy/Cloudflared con un dominio tuo.</p>
     <div class="row stack">
       <label>PUBLIC_BASE</label>
-      <input type="text" name="public_base" placeholder="https://vps.tuosito.com">
+      <input type="text" name="public_base" placeholder="https://vps.tuosito.com" autocomplete="off" spellcheck="false">
     </div>
     <div class="toolbar">
       <button type="submit" class="primary">Salva configurazione</button>

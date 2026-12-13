@@ -4,6 +4,19 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- **`/admin/setup` non salva un valore che non ha la forma del campo.** Su una macchina di prova
+  il gestore delle password del browser ha compilato da sé «Tailscale auth-key» con la password
+  dell'admin e «TELEGRAM_OWNER_ID» con l'email (12/12/2026): un «Salva» distratto avrebbe scritto
+  la password in chiaro in `onboarding/pending.json`, dove resta fino a `deploy.sh --apply`. Ora
+  i quattro campi dicono al browser che non sono credenziali (`autocomplete`), e il gateway
+  rifiuta ciò che non ha la forma attesa, con le stesse forme che `deploy.sh` controlla prima di
+  usare quei valori (una prova le tiene uguali). Se un campo è sbagliato non si salva niente, e
+  ciò che era già in attesa resta com'era. Il messaggio dice quale campo e che forma ci si
+  aspetta; il valore rifiutato non compare né nel messaggio né nell'audit (evento
+  `onboarding_pending_rifiutato`, coi soli nomi dei campi). **Che cosa non è provato:** che gli
+  attributi bastino a fermare ogni gestore di password; per questo il controllo vero è il rifiuto.
+
 ## [0.98.50] — 2026-12-13
 
 ### Sicurezza
