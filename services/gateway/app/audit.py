@@ -112,6 +112,14 @@ _next_prune_at = _PRUNE_SIZE
 _ETA_OGNI_S = 24 * 3600.0
 _prossima_potatura_per_eta = 0.0
 
+# Fra due tentativi di potatura FALLITI passa almeno questo. Una potatura legge il registro
+# intero: finché falliva (il provvisorio che non si toglie, il disco pieno) la si ritentava a
+# OGNI evento, cioè ogni richiesta pagava una lettura completa di un file che intanto cresce.
+# È lo stesso amplificatore che `_PRUNE_GROWTH` toglie quando la potatura riesce. Un minuto:
+# un guasto passeggero si cura da solo presto, e uno che dura costa una lettura al minuto.
+_RIPROVA_POTATURA_OGNI_S = 60.0
+_riprova_potatura_dopo = 0.0
+
 # ── tetto di DIMENSIONE e freno agli eventi anonimi (giro di revisione del 21/11/2026) ──
 # La potatura toglieva solo le righe più vecchie della retention: dentro i 90 giorni il file
 # cresceva senza limite, e ogni richiesta anonima con un segreto sbagliato ne scriveva una riga
@@ -173,7 +181,8 @@ def audit_health() -> dict[str, Any]:
                       "troppo_corti": list(_redazione["troppo_corti"]),
                       "mancanti": list(_redazione["mancanti"])},
         # `volte` > 0: il registro non viene potato da `fallita_dal` (né per età né per
-        # dimensione) e sta crescendo. A ogni evento si riprova.
+        # dimensione) e sta crescendo. Si riprova, non più di una volta ogni
+        # `_RIPROVA_POTATURA_OGNI_S` secondi: `volte` conta i tentativi, non gli eventi.
         "potatura": dict(_potatura),
     }
 
@@ -442,8 +451,7 @@ def _redigi(event: dict[str, Any]) -> dict[str, Any]:
 
 def audit(event: dict[str, Any]) -> None:
     """Append evento al log JSONL. Non solleva mai eccezioni — ma non è più MUTO."""
-    global _write_failures, _last_error, _last_failure_ts, _next_prune_at
-    global _prossima_potatura_per_eta
+    global _write_failures, _last_error, _last_failure_ts
 
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     try:
@@ -481,24 +489,34 @@ def audit(event: dict[str, Any]) -> None:
         except OSError as exc:
             log.warning("audit: record di ripristino non scritto: %s", exc)
 
-    # potatura opportunistica: solo quando il file è grande (raro) e solo se è
-    # ricresciuto dall'ultima volta (vedi _PRUNE_GROWTH).
+    _pota_se_serve(path, s.audit_retention_days)
+
+
+def _pota_se_serve(path: Path, retention_days: int) -> None:
+    """Potatura opportunistica, dopo una scrittura riuscita: solo quando il file è grande (raro)
+    e ricresciuto dall'ultima volta (vedi `_PRUNE_GROWTH`), oppure una volta al giorno per l'età.
+    Se fallisce lo dice (`audit_health`) e aspetta `_RIPROVA_POTATURA_OGNI_S` prima di riprovare."""
+    global _next_prune_at, _prossima_potatura_per_eta, _riprova_potatura_dopo
+    adesso = time.time()
+    if adesso < _riprova_potatura_dopo:
+        return          # l'ultimo tentativo è fallito da poco: non si rilegge il registro ora
     try:
         size = path.stat().st_size
-        adesso = time.time()
         per_eta = adesso >= _prossima_potatura_per_eta
         if size > _next_prune_at or per_eta:
-            _prune(path, s.audit_retention_days)
+            _prune(path, retention_days)
             # solo a potatura RIUSCITA: se fallisce (qui sotto lo si scrive nel log) si riprova
-            # al prossimo evento, non fra ventiquattr'ore
+            # dopo l'intervallo breve, non fra ventiquattr'ore
             _prossima_potatura_per_eta = adesso + _ETA_OGNI_S
             dopo = path.stat().st_size
             # mai oltre il tetto dichiarato: con un file già grande «dopo + metà» lo superava,
             # e l'audit poteva arrivare a una volta e mezza i 20 MB prima della potatura successiva
             _next_prune_at = min(_MAX_BYTES, max(_PRUNE_SIZE, dopo + max(_PRUNE_GROWTH, dopo // 2)))
             _potatura.update(fallita_dal="", volte=0, errore="")
+            _riprova_potatura_dopo = 0.0
     except (OSError, ValueError, TypeError) as exc:
         log.warning("audit: potatura fallita: %s", exc)
+        _riprova_potatura_dopo = adesso + _RIPROVA_POTATURA_OGNI_S
         # Fino al 13/12/2026 restava solo questa riga nei registri del contenitore: una
         # potatura che fallisce a ogni evento era un registro che cresce in silenzio.
         _potatura.update(
