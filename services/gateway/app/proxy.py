@@ -593,6 +593,38 @@ class _Flusso:
             await self.chiudi()
 
 
+async def scoperta_del_servizio(request: Request) -> Response:
+    """Il documento di scoperta di UN connettore (RFC 9728): chi collega un connettore
+    all'indirizzo `<radice>/<segreto>/<servizio>/mcp` lo chiede a
+    `/.well-known/oauth-protected-resource/<segreto>/<servizio>/mcp`, prima di quello della radice.
+
+    Fino al 13/12/2026 questa richiesta cadeva nel catch-all e riceveva un 404: il client
+    ripiegava sul documento della radice, mandava `resource` uguale alla radice, e la pagina di
+    consenso, non sapendo per quale servizio, offriva i permessi di tutti.
+
+    Risponde solo a chi l'indirizzo lo ha già: segreto giusto E servizio vero, guardati sempre
+    tutti e due (un'uscita anticipata sul servizio direbbe che il segreto non è stato letto).
+    In ogni altro caso la risposta la dà `_ammetti` con gli argomenti che il catch-all avrebbe
+    ricevuto: è il rifiuto di prima, lo stesso corpo e la stessa riga di audit, non una copia.
+    Come indizio sul segreto non aggiunge niente al proxy, che al segreto giusto risponde già
+    in un altro modo (401 invece di 404). Il corpo ripete l'indirizzo che chi chiama ha appena
+    scritto: per questo non si conserva (`no-store`)."""
+    s = get_settings()
+    path_params: dict[str, str] = request.path_params  # type: ignore[assignment]
+    secret, service = path_params.get("secret", ""), path_params.get("service", "")
+    base = (s.gateway_public_base or "").rstrip("/")
+    expected = s.effective_gateway_secret or ""
+    giusto = _constant_eq(secret, expected) and bool(expected)
+    vero = service in s.gateway_upstreams
+    if not (giusto and vero and base):
+        negato, _, _ = _ammetti(request, s, ".well-known", "oauth-protected-resource",
+                                f"{secret}/{service}/{permessi.PERCORSO_MCP}")
+        return negato or JSONResponse({"error": "not_found"}, status_code=404)
+    return JSONResponse({"resource": f"{base}/{secret}/{service}/{permessi.PERCORSO_MCP}",
+                         "authorization_servers": [base]},
+                        headers={"cache-control": "no-store"})
+
+
 def _constant_eq(a: str, b: str) -> bool:
     """Confronta due stringhe in tempo costante, con la primitiva della libreria standard: la
     versione fatta in casa usciva subito se le lunghezze erano diverse, e così la lunghezza del

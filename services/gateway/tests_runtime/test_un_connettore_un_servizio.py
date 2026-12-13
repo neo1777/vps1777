@@ -180,20 +180,31 @@ def _post(monkeypatch, **campi):
     return asyncio.run(oauth.authorize(richiesta))
 
 
+def _valori(testo: str) -> list[str]:
+    return [riga.split('value="')[1].split('"')[0]
+            for riga in testo.split('type="radio" name="concessione"')[1:]]
+
+
 def test_la_pagina_offre_una_riga_per_concessione_e_non_ne_segna_nessuna(gw):
     """Niente di già segnato (scelta del proprietario, 04/12/2026): né il permesso più largo né
-    il più stretto devono passare per distrazione. Ciò che il client nomina si dice a parole."""
+    il più stretto devono passare per distrazione. Senza un servizio nominato le righe sono
+    tutte; con un servizio nominato solo le sue (12/12/2026; il resto in
+    test_consenso_per_servizio.py)."""
+    testo = oauth._consent_page(PROPRIETARIO, {**_params(), "client_name": "n"}
+                                ).body.decode("utf-8")
+    assert _valori(testo) == ["archive:lettura", "archive:scrittura",
+                              "nb1777:lettura", "nb1777:domande", "nb1777:scrittura"]
+    assert testo.count(" required>") == 5 and "checked" not in testo
+    assert "le tue conversazioni archiviate" in testo and "consumano la tua quota" in testo
+
     proposto = oauth._servizio_proposto({"resource": f"{BASE}/{SEGRETO}/nb1777/mcp"})
     assert proposto == "nb1777"
     testo = oauth._consent_page(PROPRIETARIO, {**_params(), "client_name": "n"},
                                 proposto=proposto).body.decode("utf-8")
-    valori = [riga.split('value="')[1].split('"')[0]
-              for riga in testo.split('type="radio" name="concessione"')[1:]]
-    assert valori == ["archive:lettura", "archive:scrittura",
-                      "nb1777:lettura", "nb1777:domande", "nb1777:scrittura"]
-    assert testo.count(" required>") == 5 and "checked" not in testo
-    assert "nomina il servizio «nb1777»" in testo
-    assert "le tue conversazioni archiviate" in testo and "consumano la tua quota" in testo
+    assert _valori(testo) == ["nb1777:lettura", "nb1777:domande", "nb1777:scrittura"]
+    assert testo.count(" required>") == 3 and "checked" not in testo
+    assert "punta al servizio «nb1777»" in testo
+    assert "consumano la tua quota" in testo and "le tue conversazioni archiviate" not in testo
     assert SEGRETO not in testo
 
 

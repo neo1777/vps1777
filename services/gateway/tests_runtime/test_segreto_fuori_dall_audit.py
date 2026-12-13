@@ -133,9 +133,19 @@ def test_il_rifiuto_resta_annotato_con_la_forma_del_percorso(banco):
     """Togliere il testo non deve togliere il fatto: il rifiuto si vede ancora, con quanto basta
     per capire che cosa è arrivato."""
     cliente, registro = banco
-    cliente.get(f"/.well-known/oauth-protected-resource/{SEGRETO}/archive/mcp")
+    # dal 13/12/2026 il documento di un connettore vero esiste (segreto giusto, servizio vero):
+    # il rifiuto resta per tutti gli altri, qui un servizio che non c'è
+    cliente.get(f"/.well-known/oauth-protected-resource/{SEGRETO}/inventato/mcp")
     scritto = _scritto(registro)
     assert '"event": "proxy_secret_mismatch"' in scritto and ".well-known" in scritto
+    assert SEGRETO not in scritto
+
+
+def test_il_documento_di_un_connettore_vero_non_lascia_il_segreto_nell_audit(banco):
+    cliente, registro = banco
+    r = cliente.get(f"/.well-known/oauth-protected-resource/{SEGRETO}/archive/mcp")
+    assert r.status_code == 200
+    assert SEGRETO not in _scritto(registro)
 
 
 # ── le rotte prese dalla tabella dell'applicazione, non da un elenco scritto a mano ──────────
