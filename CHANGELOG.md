@@ -5,14 +5,22 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Sicurezza
-- **Il filtro dei registri del gateway toglie i segreti anche dalla traccia di un'eccezione.**
-  Il filtro riscriveva il messaggio di ogni riga; la traccia di un'eccezione la aggiunge dopo
-  chi formatta la riga, e usciva com'era. Un'eccezione non gestita il cui testo portasse
-  l'indirizzo della richiesta avrebbe lasciato nei registri del contenitore il segreto del
-  gateway (sta nel percorso) o il gettone di un link firmato. Non abbiamo trovato un punto del
-  gateway in cui oggi succede: è la stessa regola applicata a tutta la riga, come il bot fa
-  già col suo token. Ora la traccia, e la pila chiesta con `stack_info`, passano dalla stessa
-  redazione del messaggio; una traccia che non si riesce a formattare non esce.
+- **Il filtro dei registri del gateway toglie i segreti anche dalla traccia di un'eccezione
+  (`H115`).** Il filtro riscriveva il messaggio di ogni riga; la traccia di un'eccezione la
+  aggiunge dopo chi formatta la riga, e usciva com'era. Un'eccezione non gestita il cui testo
+  portasse l'indirizzo della richiesta avrebbe lasciato nei registri del contenitore il segreto
+  del gateway (sta nel percorso) o il gettone di un link firmato. Non abbiamo trovato un punto
+  del gateway in cui oggi un'eccezione non gestita lo fa, e non l'abbiamo cercato a fondo: è la
+  stessa regola applicata a tutta la riga, come il bot fa già col suo token. Ora la traccia, e
+  la pila chiesta con `stack_info`, passano dalla stessa redazione del messaggio; una traccia
+  che non si riesce a formattare non esce.
+- **Un gettone di caricamento malformato non finisce più nei registri (`H115`).** Il gettone
+  di `/carica/<gettone>` va al servizio dei notebook in un'intestazione. Con un «a capo»
+  dentro, la libreria HTTP rifiuta l'intestazione e nel testo dell'errore ripete il valore; il
+  gateway scriveva quel testo nei registri, e un gettone buono seguito da `%0A` ci restava,
+  ancora valido. Per farlo bisogna già avere il gettone, che vale quindici minuti. Ora un
+  gettone che non ha la forma di un gettone è rifiutato con 403 prima di partire, e il rifiuto
+  si annota nell'audit senza il valore.
 
 ## [0.98.51] — 2026-12-13
 

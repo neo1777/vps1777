@@ -106,7 +106,12 @@ class RedactSecrets(logging.Filter):
     uscivano com'erano: il testo di un'eccezione non gestita che portava l'indirizzo della
     richiesta lasciava nei registri il segreto del gateway o un gettone. Ora la traccia si
     formatta QUI, si ripulisce e resta scritta nel record (`exc_text`): il formattatore usa
-    quel testo, non riformatta dall'eccezione."""
+    quel testo, non riformatta dall'eccezione.
+
+    Limite: regge con un formattatore che rispetta `exc_text`, come quello standard che il
+    gateway usa. L'eccezione resta nel record (`exc_info`): un formattatore che ricostruisce
+    la traccia da lì per conto suo (certi formattatori a JSON lo fanno) la rimetterebbe in
+    chiaro. Chi cambia formattatore deve rifare questa prova con quello."""
 
     def __init__(self, secrets: list[str]) -> None:
         super().__init__()

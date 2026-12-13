@@ -9,6 +9,7 @@ file con un tetto, lo aggiunge come fonte e lo cancella. Il gateway non verifica
 from __future__ import annotations
 
 import logging
+import re
 import secrets
 import time
 from urllib.parse import unquote
@@ -55,6 +56,15 @@ fetch(location.pathname+'?nome='+encodeURIComponent(f.name),{method:'PUT',body:f
 </script></main></body></html>"""
 
 
+# Il gettone lo conia nb1777-mcp con `secrets.token_urlsafe`: lettere, cifre, `-` e `_`. Va a
+# nb1777-mcp in un'intestazione, e un valore che un'intestazione non può portare (un «a capo»)
+# fa sollevare alla libreria HTTP un errore che ha il VALORE nel testo: il gateway lo scriveva
+# nei registri, e `/carica/<gettone buono>%0A` ci lasciava un gettone ancora valido (misurato il
+# 13/12/2026). Un gettone senza questa forma non è un gettone: si rifiuta qui, senza chiamare.
+_FORMA_DEL_GETTONE = re.compile(r"[A-Za-z0-9_-]{1,128}")
+_MOTIVO_FORMA = ("il link di caricamento non vale: chiedine uno nuovo con source_upload_link")
+
+
 def _ip(request: Request) -> str:
     if request.client and request.client.host:
         return request.client.host
@@ -73,6 +83,11 @@ async def carica(request: Request) -> Response:
     if not _LIMITE.allow(ip, time.time()):
         return JSONResponse({"error": "rate_limited", "reason": "troppe richieste: riprova fra "
                              "qualche minuto"}, status_code=429, headers=_INTESTAZIONI)
+    if not _FORMA_DEL_GETTONE.fullmatch(gettone):
+        audit({"event": "link_carica", "name": "<gettone senza la forma di un gettone>",
+               "status": 403, "ip": ip, "esito": "rifiutato"})
+        return JSONResponse({"error": "link_non_valido", "reason": _MOTIVO_FORMA},
+                            status_code=403, headers=_INTESTAZIONI)
     # il nome lo sceglie chi carica: 255 caratteri bastano a qualunque file vero
     # dal percorso (`curl -T file '<url>/'` ce lo mette da sé), dalla query (la pagina), dall'intestazione
     nome = unquote(request.path_params.get("nome") or request.query_params.get("nome")
