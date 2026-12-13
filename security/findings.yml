@@ -5524,7 +5524,7 @@ findings:
         come configurazione sostenuta) il segreto è l'unica chiave, e la gravità è più alta.
         La voce entra nel registro insieme alla cura: pubblicata prima, avrebbe detto dove sta
         un segreto in chiaro sulle macchine di chi ha installato, senza un rimedio.
-    since: unreleased
+    since: v0.98.50
     why: >
       L'audit aveva un elenco chiuso di chiavi e scriveva i valori com'erano. Sei chiamate
       raggiungibili da chiunque ci mettevano testo scelto da chi fa la richiesta: il servizio e
