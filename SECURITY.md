@@ -143,7 +143,7 @@ Threat model dichiarato:
   può risultare con uno solo, ed è legato a quello): il suo rinnovo riceve `invalid_grant` e il client riparte dalla
   pagina di consenso. Che cosa **non** è: il gettone non porta il servizio (il suo `aud`
   resta il `client_id`), e i server dietro il gateway continuano a non validarlo in proprio
-- **La pagina di consenso offre il solo servizio nominato** (dalla versione che segue la 0.98.50).
+- **La pagina di consenso offre il solo servizio nominato** (dalla versione che segue la 0.98.51).
   Ogni connettore ha il suo documento di scoperta
   (`/.well-known/oauth-protected-resource/<segreto>/<servizio>/mcp`, RFC 9728), che risponde solo
   a chi manda il segreto giusto e un servizio vero; ogni altro caso riceve lo stesso 404 che
