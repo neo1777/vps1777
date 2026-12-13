@@ -4,6 +4,16 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **Il filtro dei registri del gateway toglie i segreti anche dalla traccia di un'eccezione.**
+  Il filtro riscriveva il messaggio di ogni riga; la traccia di un'eccezione la aggiunge dopo
+  chi formatta la riga, e usciva com'era. Un'eccezione non gestita il cui testo portasse
+  l'indirizzo della richiesta avrebbe lasciato nei registri del contenitore il segreto del
+  gateway (sta nel percorso) o il gettone di un link firmato. Non abbiamo trovato un punto del
+  gateway in cui oggi succede: è la stessa regola applicata a tutta la riga, come il bot fa
+  già col suo token. Ora la traccia, e la pila chiesta con `stack_info`, passano dalla stessa
+  redazione del messaggio; una traccia che non si riesce a formattare non esce.
+
 ## [0.98.51] — 2026-12-13
 
 ### Corretto
