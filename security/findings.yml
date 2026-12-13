@@ -5604,7 +5604,7 @@ findings:
         da chi chiama: il gettone di `/carica/<gettone>`. `low`: per far scrivere un gettone
         nei registri bisogna già averlo, i registri del contenitore li legge chi è già
         sull'host, e il gettone vale quindici minuti.
-    since: unreleased
+    since: v0.98.52
     why: >
       Una riga di registro non è solo il messaggio: il filtro prometteva i segreti fuori dai
       registri e ne guardava una parte. E il rifiuto di un gettone malformato arrivava dalla

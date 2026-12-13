@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.52] — 2026-12-13
+
 ### Sicurezza
 - **Il filtro dei registri del gateway toglie i segreti anche dalla traccia di un'eccezione
   (`H115`).** Il filtro riscriveva il messaggio di ogni riga; la traccia di un'eccezione la
