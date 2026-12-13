@@ -608,7 +608,8 @@ async def scoperta_del_servizio(request: Request) -> Response:
     ricevuto: è il rifiuto di prima, lo stesso corpo e la stessa riga di audit, non una copia.
     Come indizio sul segreto non aggiunge niente al proxy, che al segreto giusto risponde già
     in un altro modo (401 invece di 404). Il corpo ripete l'indirizzo che chi chiama ha appena
-    scritto: per questo non si conserva (`no-store`)."""
+    scritto: per questo non si conserva (`no-store`). Il 401 del proxy resta senza
+    `resource_metadata`: chi non ha il segreto non riceve indicazioni su dove cercarlo."""
     s = get_settings()
     path_params: dict[str, str] = request.path_params  # type: ignore[assignment]
     secret, service = path_params.get("secret", ""), path_params.get("service", "")
@@ -620,6 +621,10 @@ async def scoperta_del_servizio(request: Request) -> Response:
         negato, _, _ = _ammetti(request, s, ".well-known", "oauth-protected-resource",
                                 f"{secret}/{service}/{permessi.PERCORSO_MCP}")
         return negato or JSONResponse({"error": "not_found"}, status_code=404)
+    # Chi arriva qui ha il segreto e non ha (ancora) un gettone: è l'unica traccia di quel
+    # passaggio, e dice quando un client ha fatto la scoperta per percorso. Un anonimo non la
+    # può far crescere. Va il solo nome del servizio, che è uno dell'elenco.
+    audit({"event": "proxy_scoperta_servizio", "service": service})
     return JSONResponse({"resource": f"{base}/{secret}/{service}/{permessi.PERCORSO_MCP}",
                          "authorization_servers": [base]},
                         headers={"cache-control": "no-store"})

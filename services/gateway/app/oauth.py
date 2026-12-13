@@ -728,6 +728,16 @@ def _verso_il_login(params: Any) -> Response:
     return RedirectResponse(f"/admin/login?next={quote(ritorno, safe='')}", status_code=303)
 
 
+def _nomina_un_altro(client_id: str, proposto: str) -> bool:
+    """Il connettore è già legato a un servizio e la richiesta ne nomina un ALTRO. Non c'è niente
+    da autorizzare: la scheda non si sposta, e un client che nomina un servizio al consenso lo
+    rinomina allo scambio (RFC 8707), dove riceverebbe `invalid_target`. Offrire «Autorizza»
+    porterebbe il proprietario in un vicolo cieco: tutto a posto sulla pagina, e un connettore
+    che non si collega mai (rilievo di chi ha riletto il codice, 13/12/2026)."""
+    legato = servizio_del_client(client_id)
+    return bool(legato) and bool(proposto) and proposto != legato
+
+
 def _concessioni() -> list[tuple[str, str]]:
     """Tutte le coppie (servizio, livello) che si possono concedere, nell'ordine della pagina."""
     return [(s, liv) for s in _servizi() for liv in permessi.livelli_di(s)]
@@ -746,15 +756,18 @@ def _scelta_servizio(client_id: str, proposto: str) -> str:
     connettore, col suo indirizzo. Se non ne nomina nessuno, tutte, un gruppo per servizio: i
     servizi dietro il gateway sono quanti ne dice la configurazione, non due."""
     servizio, permesso = servizio_del_client(client_id), permesso_del_client(client_id)
-    altrove = (f'<p class="nota">L\'applicazione nomina il servizio «{html.escape(proposto)}», ma '
-               f"questo connettore è già legato al servizio «{html.escape(servizio)}» e resta lì: "
-               "per un altro servizio si collega un altro connettore.</p>"
-               if servizio and proposto and proposto != servizio else "")
+    altrove = (f'<div class="flash err">La richiesta è per il servizio «{html.escape(proposto)}», '
+               f"ma questo connettore è già legato al servizio «{html.escape(servizio)}», e un "
+               "connettore vale per un servizio solo. Qui non c'è niente da autorizzare: per "
+               f"«{html.escape(proposto)}» collega un connettore nuovo, col suo indirizzo.</div>"
+               if _nomina_un_altro(client_id, proposto) else "")
     if servizio and permesso:
         return (f'<input type="hidden" name="concessione" value="{html.escape(servizio)}:'
                 f'{html.escape(permesso)}"><div class="row stack"><label>che cosa concedi</label>'
                 f'<input type="text" value="{html.escape(_concedi(servizio, permesso))}" '
                 f"readonly></div>{altrove}")
+    if altrove:                 # legato a metà e nomina un altro: nessuna riga da scegliere
+        return altrove
     solo = servizio or proposto
     coppie = [(s, liv) for s, liv in _concessioni() if not solo or s == solo]
     if not coppie:
@@ -823,7 +836,8 @@ def _consent_page(email: str, p: dict[str, str], manca_conferma: bool = False,
     {f'<div class="flash err">{html.escape(errore)}</div>' if errore else ""}
     {_scelta_servizio(p["client_id"], proposto)}
     <div class="toolbar">
-      <button type="submit" name="decision" value="allow" class="primary">Autorizza</button>
+      {"" if _nomina_un_altro(p["client_id"], proposto) else
+       '<button type="submit" name="decision" value="allow" class="primary">Autorizza</button>'}
       <button type="submit" name="decision" value="deny">Rifiuta</button>
     </div>
   </section>
@@ -893,7 +907,14 @@ async def _authorize_decide(request: Request) -> Response:
     # ri-verificalo, o si emetterebbe un code senza sessione valida.
     email = verify_admin_cookie(request)
     if not email:
-        return _verso_il_login(request.query_params)
+        # I parametri del consenso al POST stanno nel modulo, non nella query: il ritorno si
+        # ricostruisce da lì (stesso elenco chiuso), così dopo il login il giro riprende dalla
+        # pagina invece di perdersi. Un modulo illeggibile vale come vuoto.
+        try:
+            modulo: Any = await request.form()
+        except Exception:  # noqa: BLE001 — il parser dei form solleva tipi suoi; qui conta solo che non c'è niente da riportare
+            modulo = {}
+        return _verso_il_login(modulo)
 
     form = await request.form()
 
@@ -935,6 +956,14 @@ async def _authorize_decide(request: Request) -> Response:
         return _consent_page(email, params, manca_conferma=True,
                              proposto=_servizio_proposto(form))
 
+    # Legato a un servizio e la richiesta ne nomina un altro: la pagina non offre «Autorizza», e
+    # un POST scritto a mano riceve la stessa pagina (vedi `_nomina_un_altro`).
+    proposto = _servizio_proposto(form)
+    if _nomina_un_altro(params["client_id"], proposto):
+        audit({"event": "oauth_consent_servizio", "client_id": params["client_id"], "sub": email,
+               "reason": "altro_servizio"})
+        return _consent_page(email, params, proposto=proposto)
+
     # Per quale servizio e con quale permesso: si ricontrolla qui contro l'elenco vero (il modulo
     # lo sceglie il browser, e un POST si scrive anche a mano) e contro il legame che il client
     # ha già.
@@ -946,7 +975,6 @@ async def _authorize_decide(request: Request) -> Response:
     # È un controllo di COERENZA fra la pagina mostrata e ciò che torna, non una difesa: questo
     # POST lo manda solo il proprietario, con la sua sessione, e il campo lo può cambiare lui.
     # Ciò che difende resta la scheda del client più il proxy.
-    proposto = _servizio_proposto(form)
     fuori = bool(proposto) and not legato and servizio != proposto
     if not valida or altro or fuori:
         audit({"event": "oauth_consent_servizio", "client_id": params["client_id"], "sub": email,
@@ -1075,7 +1103,11 @@ def _altro_servizio(form: Any, client_id: str, servizio: str) -> bool:
     la scheda del client, e lo fa rispettare il proxy): qui si rifiuta una richiesta che si
     contraddice, non si concede niente a una che torna. Chi chiama, a questo punto, ha già
     presentato un codice con la sua prova o un refresh valido: la riga di audit non la può
-    scrivere un anonimo."""
+    scrivere un anonimo.
+
+    Che cosa costa il rifiuto, nei due casi: allo scambio il codice è già consumato (si toglie
+    per primo, come per ogni altro errore dello scambio), e il client riparte dal consenso; al
+    rinnovo il controllo sta PRIMA della rotazione, e il refresh resta buono."""
     chiesto = _servizio_in_resource(form)
     if not chiesto or chiesto == servizio:
         return False

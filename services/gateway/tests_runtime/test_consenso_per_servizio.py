@@ -89,7 +89,11 @@ def test_il_documento_per_percorso_nomina_il_connettore_di_ogni_servizio(banco, 
     assert r.status_code == 200
     assert r.json() == {"resource": _connettore(servizio), "authorization_servers": [BASE]}
     assert r.headers["cache-control"] == "no-store"
-    assert SEGRETO not in _scritto(banco.registro)
+    # chi ha il segreto e guarda senza gettone lascia una riga, col solo nome del servizio
+    (riga,) = [json.loads(x) for x in _scritto(banco.registro).splitlines()]
+    assert (riga["event"], riga["service"]) == ("proxy_scoperta_servizio", servizio)
+    # né il segreto né il segno di una redazione: nella riga il segreto non deve nemmeno entrare
+    assert SEGRETO not in _scritto(banco.registro) and "***" not in _scritto(banco.registro)
 
 
 def _confrontabile(r) -> tuple:
@@ -184,13 +188,29 @@ def test_verso_il_login_un_servizio_inventato_non_viaggia(banco):
     assert "servizio_nominato" not in unquote(dove) and SEGRETO not in unquote(unquote(dove))
 
 
-def test_anche_il_post_senza_sessione_non_porta_la_query_al_login(banco):
+def test_il_post_senza_sessione_riporta_al_consenso_coi_campi_del_modulo(banco):
+    """La sessione può scadere fra la pagina e il clic. Al POST i parametri stanno nel modulo:
+    il ritorno si ricostruisce da lì, con lo stesso elenco chiuso, e la query non viaggia."""
+    modulo = {k: v for k, v in _richiesta_di_consenso().items() if k not in ("resource", "scope")}
     r = banco.cliente.post("/authorize", params={"resource": _connettore("archive"),
                                                  "scope": _connettore("archive")},
-                           data={"decision": "allow"})
+                           data={**modulo, "servizio_nominato": "nb1777", "decision": "allow",
+                                 "concessione": "nb1777:lettura", "csrf": "x",
+                                 "altro": _connettore("archive")})
     assert r.status_code == 303
-    assert SEGRETO not in unquote(unquote(r.headers["location"]))
+    dove = r.headers["location"]
+    assert SEGRETO not in unquote(unquote(dove))
+    ritorno = parse_qs(urlsplit(dove).query)["next"][0]
+    assert dict(parse_qsl(urlsplit(ritorno).query, keep_blank_values=True)) == {
+        **modulo, "servizio_nominato": "nb1777"}
     assert SEGRETO not in _scritto(banco.registro)
+
+
+def test_un_post_senza_sessione_e_senza_modulo_torna_ad_authorize_nudo(banco):
+    r = banco.cliente.post("/authorize", params={"resource": _connettore("archive")},
+                           content=b"\xff\xfe", headers={"content-type": "text/plain"})
+    assert r.status_code == 303
+    assert r.headers["location"] == "/admin/login?next=%2Fauthorize"
 
 
 # ═════ coi moduli: la pagina, il POST, lo scambio e il rinnovo ═════
@@ -311,27 +331,59 @@ def test_al_token_conta_solo_resource(gw):
     assert oauth._servizio_in_resource({"resource": _connettore("nb1777")}) == "nb1777"
 
 
-def test_un_client_gia_legato_resta_dov_e_e_la_pagina_lo_dice(gw):
+AUTORIZZA = 'name="decision" value="allow"'
+
+
+def test_un_client_gia_legato_che_nomina_un_altro_servizio_non_ha_niente_da_autorizzare(gw):
+    """Un connettore vale per un servizio solo. Se la pagina offrisse «Autorizza», il
+    proprietario autorizzerebbe, vedrebbe tutto a posto, e allo scambio il client (che ripete
+    lo stesso `resource`) riceverebbe `invalid_target`: un connettore che non si collega mai."""
     testo = _get("di-archivio", resource=_connettore("nb1777")).body.decode("utf-8")
-    assert 'type="radio"' not in testo
-    assert 'name="concessione" value="archive:scrittura"' in testo
+    assert 'type="radio"' not in testo and AUTORIZZA not in testo
+    assert 'name="decision" value="deny"' in testo
     assert "già legato al servizio «archive»" in testo and "punta al servizio" not in testo
-    stesso = _get("di-archivio", resource=_connettore("archive")).body.decode("utf-8")
-    assert "già legato" not in stesso
+    assert "collega un connettore nuovo" in testo
 
     r = _post("di-archivio", concessione="archive:scrittura", servizio_nominato="nb1777")
+    assert r.status_code == 200 and oauth._codes == {}
+    assert AUTORIZZA not in r.body.decode("utf-8")
+    assert [(e["event"], e.get("reason")) for e in gw.eventi] == [
+        ("oauth_authorize_richiesta", None), ("oauth_consent_servizio", "altro_servizio")]
+
+    rifiuto = _post("di-archivio", decision="deny", servizio_nominato="nb1777")
+    assert rifiuto.status_code == 302 and "error=access_denied" in rifiuto.headers["location"]
+
+
+def test_un_client_gia_legato_che_nomina_il_suo_servizio_autorizza_come_prima(gw):
+    testo = _get("di-archivio", resource=_connettore("archive")).body.decode("utf-8")
+    assert "già legato" not in testo and AUTORIZZA in testo
+    assert 'name="concessione" value="archive:scrittura"' in testo
+    r = _post("di-archivio", concessione="archive:scrittura", servizio_nominato="archive")
     assert r.status_code == 302 and "code=" in r.headers["location"]
+    # e la catena intera regge: lo scambio con lo stesso resource dà i gettoni
+    (codice,) = oauth._codes
+    scambio = oauth._grant_code({"grant_type": "authorization_code", "code": codice,
+                                 "client_id": "di-archivio", "redirect_uri": CB,
+                                 "code_verifier": VERIFIER, "resource": _connettore("archive")})
+    assert scambio.status_code == 200
 
 
 def test_un_client_col_servizio_ma_senza_permesso_sceglie_solo_fra_le_righe_del_suo(gw):
     """Il solo caso in cui una scheda legata si completa (un connettore autorizzato tornando a
     una versione di prima dei permessi): il servizio resta il suo, anche se ne nomina un altro."""
     oauth._clients["a-meta"] = {"redirect_uris": [CB], "client_name": "m", "servizio": "archive"}
-    testo = _get("a-meta", resource=_connettore("nb1777")).body.decode("utf-8")
-    assert _righe(testo) == ["archive:lettura", "archive:scrittura"]
-    assert "già legato al servizio «archive»" in testo and "punta al servizio" not in testo
+    testo = _get("a-meta", resource=_connettore("archive")).body.decode("utf-8")
+    assert _righe(testo) == ["archive:lettura", "archive:scrittura"] and AUTORIZZA in testo
+    senza = _get("a-meta").body.decode("utf-8")
+    assert _righe(senza) == ["archive:lettura", "archive:scrittura"]
+    # se nomina un altro servizio: nessuna riga e niente da autorizzare, come per chi è legato
+    altro = _get("a-meta", resource=_connettore("nb1777")).body.decode("utf-8")
+    assert _righe(altro) == [] and AUTORIZZA not in altro
+    assert "già legato al servizio «archive»" in altro
+    r = _post("a-meta", concessione="archive:lettura", servizio_nominato="nb1777")
+    assert r.status_code == 200 and oauth._codes == {}
     assert _post("a-meta", concessione="archive:lettura",
-                 servizio_nominato="nb1777").status_code == 302
+                 servizio_nominato="archive").status_code == 302
 
 
 def test_al_post_una_riga_di_un_altro_servizio_si_rifiuta_e_la_pagina_resta_stretta(gw):
