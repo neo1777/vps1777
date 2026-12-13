@@ -195,6 +195,22 @@ optional image the stack does not use (`caddy-dns01` with the feature off) shows
 vps1777 version
 ```
 
+## vps1777 up
+
+Restarts the stack **as it is**, with the compose overlays of the features declared in
+`VPS1777_FEATURES` (backup, portainer, caddy-dns01): the same files and profiles that
+`update` and `rollback` use. It downloads no images (`--pull never`: if one is missing it
+fails and says so) and does not change version. It takes the same lock as `update`: if an
+update is running it exits 75. The exit code is compose's.
+
+What it is for: it is the restart that `deploy.sh --apply` performs after a save from the
+`/admin/setup` panel. By hand, use it after changing a `.env` line that the containers read
+at startup.
+
+```
+vps1777 up
+```
+
 ## vps1777 migrate
 
 The data-migration runner (`migrations/` folder): it lists or applies the

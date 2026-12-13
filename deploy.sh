@@ -312,6 +312,84 @@ forma_valida() {   # <valore> <regex> → vero se vuoto o se l'intera stringa ha
   [[ "$1" =~ $2 ]]
 }
 
+# ─────────────────────────────────────────── `--apply`: ciò che si legge dalla VPS, e il riavvio
+# Le tre funzioni qui sotto stanno FUORI dal ramo `--apply` perché le prove le fanno girare da
+# sole, con una VPS finta (tools/tests/test_apply_riavvio_e_nome_del_nodo.py).
+RE_FEATURES='^[a-z0-9,-]*$'
+
+# <CHIAVE> → il valore di quella riga nel .env della VPS (l'ultima, senza commento in coda e
+# senza spazi), o vuoto. Il valore finirà in un comando: chi lo usa ne controlla la FORMA.
+env_remoto() {
+  SSH "sudo -u $OPERATOR_USER sed -n 's/^$1=//p' $REMOTE_DIR/.env 2>/dev/null | tail -1" 2>/dev/null \
+    | sed 's/[[:blank:]]#.*$//' | tr -d '[:blank:]\r'
+}
+
+# Il nome del nodo Tailscale. Fino al 13/12/2026 `--apply` usava `${TS_HOSTNAME:-vps1777}`, cioè
+# l'ambiente del PC o il default, e NON il nome scritto nel .env della VPS dall'installazione:
+# chi aveva installato con un altro nome e poi salvava una chiave dal pannello si ritrovava il
+# nodo rinominato e l'indirizzo pubblico cambiato. Ora: l'ambiente del PC vince solo se è
+# impostato; altrimenti vale il nome della VPS; `vps1777` solo se non c'è né l'uno né l'altro.
+# Se i due nomi differiscono lo si dice PRIMA di rinominare. Lascia il risultato in TS_HOSTNAME.
+apply_nome_del_nodo() {
+  local dal_pc="${TS_HOSTNAME:-}" dalla_vps
+  dalla_vps="$(env_remoto TS_HOSTNAME || true)"
+  forma_valida "$dal_pc" "$RE_NOME_HOST" || die "TS_HOSTNAME non valido: solo lettere, cifre e trattini"
+  forma_valida "$dalla_vps" "$RE_NOME_HOST" || die "TS_HOSTNAME nel .env della VPS non valido: solo lettere, cifre e trattini. Correggilo lì, poi rilancia --apply."
+  if [ -n "$dal_pc" ]; then
+    if [ -n "$dalla_vps" ] && [ "$dal_pc" != "$dalla_vps" ]; then
+      warn "Il nodo Tailscale passa da «$dalla_vps» (il nome nel .env della VPS) a «$dal_pc» (TS_HOSTNAME di questo PC): cambia anche l'indirizzo pubblico."
+    fi
+    TS_HOSTNAME="$dal_pc"
+  else
+    TS_HOSTNAME="${dalla_vps:-vps1777}"
+  fi
+}
+
+# COME riavviare, deciso PRIMA di scrivere qualunque cosa. Lascia APPLY_RIAVVIO=up|ripiego.
+#   · La CLI sulla VPS ha `vps1777 up`: si usa quello. Riavvia con gli overlay delle feature
+#     dichiarate, per la stessa strada di update e rollback: `--apply` non ha una copia sua
+#     della regola «quali overlay per quali feature» (ce ne sono già quattro, tenute uguali da
+#     tools/tests/test_overlay_stessi_in_quattro_posti.py).
+#   · Non ce l'ha (una VPS installata con una versione di prima): il comando di prima, che
+#     compone «compose.yaml + ingresso» e basta, è innocuo SOLO se l'installazione non dichiara
+#     overlay opzionali. Se ne dichiara ci si FERMA: lascerebbe fuori dal modello il contenitore
+#     dei backup, e con caddy-dns01 ricreerebbe Caddy senza la sua configurazione. Un messaggio
+#     che lo annuncia non lo renderebbe meno rotto.
+# Che `up` ci sia si capisce dall'aiuto della CLI, un segnale che vuol dire solo quello. MAI dal
+# codice d'uscita di `up`: un `up` che c'è e fallisce non deve far scattare il ripiego, che
+# nasconderebbe il guasto vero rilanciando senza overlay.
+apply_come_riavviare() {
+  local aiuto features
+  aiuto="$(SSH "sudo -u $OPERATOR_USER bash -lc 'vps1777 help 2>/dev/null'" 2>/dev/null || true)"
+  if printf '%s\n' "$aiuto" | grep -qE '^[[:space:]]+up([[:space:]]|$)'; then
+    APPLY_RIAVVIO=up
+    return 0
+  fi
+  # la riga assente vale i default della CLI, che comprendono backup
+  if SSH "sudo -u $OPERATOR_USER grep -q '^VPS1777_FEATURES=' $REMOTE_DIR/.env" 2>/dev/null; then
+    features="$(env_remoto VPS1777_FEATURES || true)"
+  else
+    features="backup,autoupdate"
+  fi
+  [[ "$features" =~ $RE_FEATURES ]] || die "VPS1777_FEATURES nel .env della VPS non valido: solo lettere minuscole, cifre, trattini e virgole. Correggilo lì, poi rilancia --apply."
+  case ",$features," in
+    *,backup,*|*,portainer,*|*,caddy-dns01,*)
+      die "La CLI sulla VPS è più vecchia di questo deploy.sh (non ha \`vps1777 up\`) e l'installazione dichiara overlay opzionali (VPS1777_FEATURES=$features). Riavviare col comando di prima li lascerebbe fuori; con caddy-dns01 ricreerebbe Caddy senza la sua configurazione. Non ho scritto niente. Aggiorna prima la VPS (ssh, poi: sudo -iu $OPERATOR_USER vps1777 update) e rilancia ./deploy.sh --apply." ;;
+  esac
+  warn "La CLI sulla VPS è più vecchia di questo deploy.sh (non ha \`vps1777 up\`): riavvierò col comando di prima. Questa installazione non dichiara overlay opzionali, quindi il risultato è lo stesso. Aggiornala appena puoi: sudo -iu $OPERATOR_USER vps1777 update."
+  APPLY_RIAVVIO=ripiego
+}
+
+# Il riavvio, secondo APPLY_RIAVVIO. Se fallisce si muore qui, col motivo: niente ripiego.
+apply_riavvia() {
+  if [ "$APPLY_RIAVVIO" = up ]; then
+    SSHT "sudo -u $OPERATOR_USER bash -lc 'cd ~/vps1777 && vps1777 up'" \
+      || die "riavvio fallito: \`vps1777 up\` sulla VPS è uscito con un errore. NON riprovo col comando senza overlay: nasconderebbe il guasto. La configurazione è già scritta (.env e secrets); guarda sulla VPS: sudo -iu $OPERATOR_USER vps1777 status --probe"
+  else
+    SSHT "sudo -u $OPERATOR_USER bash -lc 'cd ~/vps1777 && bash tools/permessi-servizi.sh . && $COMPOSE_CMD up -d'" || die "restart fallito"
+  fi
+}
+
 # set_kv remoto: scrive una riga di .env senza passare il valore all'argv di un comando esterno
 # (dove `ps` lo mostrerebbe), e in modo ATOMICO: prima un file provvisorio a 600, poi la
 # rinomina. Con `> .env` diretto un'interruzione a metà lasciava un .env troncato.
@@ -378,11 +456,15 @@ if [ "$APPLY_MODE" = "1" ]; then
   INGRESS_PROFILE="$(SSH "sudo -u $OPERATOR_USER grep ^INGRESS_PROFILE= $REMOTE_DIR/.env 2>/dev/null | cut -d= -f2" || echo "ingress.tailscale")"
   [ -z "$INGRESS_PROFILE" ] && INGRESS_PROFILE="ingress.tailscale"
   INGRESS="${INGRESS_PROFILE#ingress.}"
+  # il comando di ripiego, per una VPS la cui CLI non ha ancora `vps1777 up` (vedi
+  # `apply_come_riavviare`): senza overlay opzionali, com'era fino al 13/12/2026
   COMPOSE_CMD="docker compose -f compose.yaml -f compose.ingress.${INGRESS}.yaml --profile ${INGRESS_PROFILE}"
 
   step "APPLY — leggo la config dal pannello /admin/setup"
   log "Leggo $PENDING ..."
   SSH "test -f $PENDING" 2>/dev/null || die "Nessuna config trovata in $PENDING. Apri il pannello /admin/setup, compila e Salva, poi rilancia --apply."
+  # PRIMA di scrivere: se il riavvio giusto non si può fare, non si lascia una configurazione a metà
+  apply_come_riavviare
 
   get() { SSH "python3 -c \"import json;print(json.load(open('$PENDING')).get('$1',''))\" 2>/dev/null"; }
   TS_KEY="$(get tailscale_authkey)"
@@ -401,8 +483,7 @@ if [ "$APPLY_MODE" = "1" ]; then
   forma_valida "$TG_TOKEN" "$RE_TG_TOKEN"  || vfail "telegram_bot_token (atteso <id>:<token>)"
   forma_valida "$TG_OWNER" "$RE_NUMERO"    || vfail "telegram_owner_id (atteso numerico)"
   forma_valida "$PUB"      "$RE_URL_HTTPS" || vfail "public_base (attesa URL https://… senza spazi né apici)"
-  TS_HOSTNAME="${TS_HOSTNAME:-vps1777}"
-  forma_valida "$TS_HOSTNAME" "$RE_NOME_HOST" || die "TS_HOSTNAME non valido: solo lettere, cifre e trattini"
+  apply_nome_del_nodo
 
   ok "Config letta e validata (ts_key:$([ -n "$TS_KEY" ] && echo sì || echo no), bot:$([ -n "$TG_TOKEN" ] && echo sì || echo no), owner:$([ -n "$TG_OWNER" ] && echo sì || echo no))"
 
@@ -531,8 +612,11 @@ rm -f secrets/ts_authkey.txt"
   # 4. Restart servizi. Per tailscale il gateway resta su 127.0.0.1:8080
   #    (GATEWAY_BIND) SE il Funnel ha risposto; altrimenti il punto 3-bis l'ha aperta.
   log "Riavvio i servizi..."
-  SSHT "sudo -u $OPERATOR_USER bash -lc 'cd ~/vps1777 && bash tools/permessi-servizi.sh . && $COMPOSE_CMD up -d'" || die "restart fallito"
+  apply_riavvia
   ok "Servizi riavviati"
+  # La sonda dall'host, ADESSO che l'indirizzo c'è: senza, il pannello resta fino al controllo
+  # di domani con ciò che la sonda aveva visto prima (visto su una macchina di prova, 12/12/2026).
+  SSH "sudo -u $OPERATOR_USER bash -lc 'cd ~/vps1777 && /usr/local/bin/vps1777 check || true'" >/dev/null 2>&1 || true
 
   # 5. Cancella pending.json (contiene valori sensibili)
   SSH "sudo -u $OPERATOR_USER rm -f $PENDING" && ok "pending.json rimosso"
@@ -1290,6 +1374,12 @@ else
   REBOOT_TEST="NON ESEGUITO (reboot rifiutato)"
   log "Reboot saltato. Test auto-start non eseguito."
 fi
+
+# La sonda dall'host, di nuovo, ADESSO che l'ingresso è configurato e la macchina è ripartita:
+# il primo `vps1777 check` (passo del canale di aggiornamento) gira prima che Tailscale sia
+# installato e che PUBLIC_BASE esista, e ciò che scrive resterebbe nel pannello fino al
+# controllo di domani (visto su una macchina di prova, 12/12/2026).
+SSH "sudo -u $OPERATOR_USER bash -lc 'cd ~/vps1777 && /usr/local/bin/vps1777 check || true'" >/dev/null 2>&1 || true
 
 # ═══════════════════════════════════════════ 8. RIEPILOGO
 step "8/8 — Fatto"

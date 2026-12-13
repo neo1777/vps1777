@@ -11,6 +11,8 @@ Sottocomandi:
   update     aggiorna: backup → pull+verify → migrazioni → health-gate → esito
              (auto-rollback oltre il punto di non ritorno)
   rollback   torna alla versione precedente (--with-data per i volumi)
+  up         riavvia lo stack che c'è con gli overlay delle feature dichiarate
+             (non scarica, non cambia versione)
   status     stato corrente (--json, --probe)
   version    versioni: tag deployato + VPS1777_VERSION dei container
   migrate    runner migrazioni (--pending | --run)
@@ -5103,6 +5105,31 @@ def _rollback_a_meta(repo: Path, cur: str, prev: str, come: str, guasti: list[st
     return "\n".join(righe)
 
 
+def cmd_up(repo: Path, _args) -> int:
+    """Riavvia lo stack che c'è, con gli overlay delle feature dichiarate nel `.env`.
+
+    Perché esiste (13/12/2026): `deploy.sh --apply`, dopo un salvataggio dal pannello, riavviava
+    componendo a mano «compose.yaml + ingresso». Il contenitore dei backup restava fuori dal
+    modello (orfano), e con `caddy-dns01` Caddy sarebbe stato ricreato senza il suo overlay.
+    La regola «quali overlay per quali feature» sta già in quattro posti: qui non se ne
+    aggiunge una quinta, si fa passare il riavvio da `compose_cmd`, la strada di update e
+    rollback.
+
+    Che cosa NON fa: non scarica (`--pull never`: se un'immagine manca, fallisce e lo dice,
+    invece di prenderne una) e non cambia versione (tag e digest sono quelli del `.env`; lo
+    stato del canale non si tocca). Il codice d'uscita di compose torna a chi chiama: un
+    riavvio fallito non deve poter essere letto come riuscito."""
+    _lock = _lock_o_riprova_dopo(repo, "update o rollback in corso (lock attivo): riprova quando ha finito")   # tenuto finché il comando gira
+    permessi_servizi(repo)
+    res = run([*compose_cmd(repo), "up", "-d", "--pull", "never"], check=False)
+    if res.returncode != 0:
+        warn(f"riavvio fallito: compose è uscito con {res.returncode}. Lo stack è com'era o a "
+             "metà: guarda `vps1777 status --probe`.")
+        return int(res.returncode)
+    ok("stack riavviato con gli overlay delle feature dichiarate")
+    return 0
+
+
 def cmd_rollback(repo: Path, args) -> int:
     _lock = _lock_o_riprova_dopo(repo, "update/rollback già in corso (lock attivo)")   # tenuto finché il comando gira
     st = state_load(repo)
@@ -7197,6 +7224,9 @@ def build_parser() -> "argparse.ArgumentParser":
 
     sub.add_parser("version", help="versioni deployate (tag + container)")
 
+    sub.add_parser("up", help="riavvia lo stack che c'è con gli overlay delle feature "
+                              "dichiarate (non scarica, non cambia versione)")
+
     p = sub.add_parser("migrate", help="runner migrazioni")
     p.add_argument("--pending", action="store_true", help="elenca le pendenti")
     p.add_argument("--run", action="store_true", help="applica le pendenti")
@@ -7314,7 +7344,7 @@ def main() -> int:
     arma_redazione(repo)
 
     handlers = {"check": cmd_check_in_fila, "update": cmd_update, "rollback": cmd_rollback,
-                "status": cmd_status, "version": cmd_version,
+                "status": cmd_status, "version": cmd_version, "up": cmd_up,
                 "migrate": cmd_migrate, "bootstrap": cmd_bootstrap,
                 "archive-ingest": cmd_archive_ingest,
                 "archive-retag": cmd_archive_retag,
