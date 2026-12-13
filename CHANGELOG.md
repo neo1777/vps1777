@@ -5,6 +5,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Corretto
+- **Una potatura del registro di audit che fallisce si vede nel pannello.** Se il registro non si
+  riesce a potare (un file provvisorio che non si toglie, il disco pieno), ogni evento riprova e
+  fallisce: finora restava solo una riga nei registri del contenitore, e il registro cresceva
+  senza che nessuno lo sapesse. Ora `/admin/audit` dice da quando non viene potato, quanti
+  tentativi sono falliti e perché; il segno si toglie alla prima potatura riuscita. Gli eventi
+  continuano a essere scritti: è una voce a parte dalle scritture fallite.
 - **I file provvisori del registro di audit nascono chiusi.** La potatura per età e il taglio per
   dimensione riscrivono il registro in un file provvisorio e poi lo rinominano: quel file nasceva
   coi permessi dell'umask, e dopo la rinomina l'audit restava con quei permessi invece dei suoi.
