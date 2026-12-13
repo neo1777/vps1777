@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.50] — 2026-12-13
+
 ### Sicurezza
 - **Il segreto del gateway non finisce più nel registro di audit** (`H114`). Un client che collega
   un connettore chiede il documento di scoperta sotto il percorso del connettore
