@@ -99,3 +99,15 @@ def test_la_rotta_sta_prima_del_proxy():
     from app.routes import routes
     percorsi = [r.path for r in routes]
     assert percorsi.index("/scarica/{name}") < percorsi.index("/{secret}/{service}")
+
+
+def test_su_un_rifiuto_il_nome_chiesto_non_entra_nell_audit(monkeypatch):
+    """13/12/2026: la rotta è pubblica e il nome è testo di chi chiama. Di un nome rifiutato
+    nell'audit va solo la lunghezza; di uno accettato insieme al gettone resta il nome."""
+    nome = "gettone-finto-" + "abcdefghijklmnop"
+    _c, audit, _ = _prepara(monkeypatch, _Upstream(403, b'{"reason": "link scaduto"}'))
+    asyncio.run(scarica.scarica(_richiesta(nome)))
+    assert audit[0]["name"] == f"<{len(nome)} caratteri>" and nome not in str(audit)
+    _c, audit, _ = _prepara(monkeypatch, _Upstream(200))
+    asyncio.run(scarica.scarica(_richiesta("audio.mp3")))
+    assert audit[0]["name"] == "audio.mp3" and audit[0]["esito"] == "ok"

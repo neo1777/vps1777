@@ -39,6 +39,61 @@ def _settings() -> Any:
     from .settings import get_settings
     return get_settings()
 
+
+def _logredact() -> Any:
+    """La regola di redazione è UNA, in `logredact`: qui la si prende, senza copiarla. Doppia
+    strada d'import perché questo modulo si prova anche da solo, fuori dal pacchetto `app`."""
+    try:
+        from . import logredact
+    except ImportError:
+        import logredact  # type: ignore[no-redef]
+    return logredact
+
+
+# Lo stato della seconda difesa, per chi guarda la salute dell'audit: quanti segreti sta
+# togliendo, quali sono troppo corti per essere tolti, e se la lista non si è potuta leggere.
+_redazione: dict[str, Any] = {"segreti": 0, "troppo_corti": [], "mancanti": [], "errore": "",
+                              "avvisato": False}
+
+
+def _segreti() -> list[str]:
+    """I valori da togliere da ciò che si scrive. Se la lista non si può leggere l'evento si
+    scrive lo stesso (l'audit non ferma mai una risposta), ma NON in silenzio: un avviso nei
+    registri la prima volta, e lo stato in `audit_health`."""
+    try:
+        valori, corti, mancanti = _logredact().segreti_da_redigere(_settings())
+        errore = ""
+    except Exception as exc:  # noqa: BLE001
+        valori, corti, mancanti, errore = [], [], [], f"{type(exc).__name__}"
+    cambiato = (corti != _redazione["troppo_corti"] or mancanti != _redazione["mancanti"]
+                or errore != _redazione["errore"])
+    _redazione.update(segreti=len(valori), troppo_corti=corti, mancanti=mancanti, errore=errore)
+    if (errore or corti or mancanti) and (cambiato or not _redazione["avvisato"]):
+        _redazione["avvisato"] = True
+        if errore:
+            log.warning("audit: la lista dei segreti da togliere non si legge (%s): "
+                        "gli eventi si scrivono SENZA redazione", errore)
+        if mancanti:
+            log.warning("audit: segreti che le impostazioni non espongono, quindi NON tolti "
+                        "da ciò che si scrive: %s", ", ".join(mancanti))
+        if corti:
+            log.warning("audit: segreti troppo corti per essere tolti da ciò che si scrive "
+                        "(meno di %d caratteri): %s", _logredact().LUNGHEZZA_MINIMA,
+                        ", ".join(corti))
+    return valori
+
+
+def _senza_segreti(valore: Any, segreti: list[str]) -> Any:
+    """Il valore senza i segreti, scendendo dentro liste e dizionari. I tipi che non sono testo
+    restano com'erano."""
+    if isinstance(valore, str):
+        return _logredact().redigi(valore, segreti)
+    if isinstance(valore, dict):
+        return {k: _senza_segreti(v, segreti) for k, v in valore.items()}
+    if isinstance(valore, (list, tuple)):
+        return [_senza_segreti(v, segreti) for v in valore]
+    return valore
+
 # sopra questa dimensione il log viene POTATO (righe oltre la retention). Il
 # controllo è su st_size (economico) → la potatura è rara, non a ogni scrittura.
 _PRUNE_SIZE = 5 * 1024 * 1024  # 5 MB
@@ -106,6 +161,13 @@ def audit_health() -> dict[str, Any]:
         "last_error": _last_error,
         "last_failure_ts": _last_failure_ts,
         "healthy": _write_failures == 0,
+        # La seconda difesa contro i segreti nel registro. `accesa` dice solo che la lista si
+        # legge: con `segreti` a 0 non toglie niente (nessun segreto configurato), e chi la
+        # mostra NON deve farne una spunta verde. `mancanti` deve essere vuoto: un nome lì è un
+        # segreto che la lista non trova più nelle impostazioni.
+        "redazione": {"accesa": not _redazione["errore"], "segreti": _redazione["segreti"],
+                      "troppo_corti": list(_redazione["troppo_corti"]),
+                      "mancanti": list(_redazione["mancanti"])},
     }
 
 
@@ -313,12 +375,21 @@ def _redigi(event: dict[str, Any]) -> dict[str, Any]:
 
     Tenere la chiave e togliere il valore è deliberato: un campo sparito è invisibile a chi
     legge il log, un campo `<non dichiarata>` dice che qualcuno ha provato a scrivere lì.
+
+    Dal 13/12/2026 anche i VALORI delle chiavi note passano da una regola: i segreti che il
+    gateway conosce si sostituiscono con `***` (la stessa funzione del filtro dei registri).
+    È la SECONDA difesa: la prima è che chi chiama `audit()` non ci metta il testo scelto da
+    chi fa la richiesta, ma la sua forma.
     """
     out: dict[str, Any] = {}
+    segreti = _segreti()
     for k, v in event.items():
         if k not in _CHIAVI_NOTE:
             out[k] = "<valore non scritto: chiave non dichiarata>"
             continue
+        # PRIMA si tolgono i segreti, POI si taglia: al contrario, un segreto a cavallo del
+        # taglio resterebbe scritto a metà.
+        v = _senza_segreti(v, segreti)
         if isinstance(v, str) and len(v) > _MAX_VALORE:
             out[k] = v[:_MAX_VALORE] + f"…(+{len(v) - _MAX_VALORE} caratteri troncati)"
         else:
@@ -342,7 +413,7 @@ def audit(event: dict[str, Any]) -> None:
         record = {"ts": now, **_redigi(event)}
         with path.open("a", encoding="utf-8") as fh:
             if isinstance(freno, dict):
-                fh.write(json.dumps({"ts": now, **freno}, ensure_ascii=False) + "\n")
+                fh.write(json.dumps({"ts": now, **_redigi(freno)}, ensure_ascii=False) + "\n")
             fh.write(json.dumps(record, ensure_ascii=False) + "\n")
     except Exception as exc:  # noqa: BLE001 — mai bloccare la response per un audit fail
         _write_failures += 1
@@ -361,8 +432,8 @@ def audit(event: dict[str, Any]) -> None:
         try:
             with path.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(
-                    {"ts": now, "event": "audit_write_recovered",
-                     "dropped": dropped, "last_error": err},
+                    {"ts": now, **_redigi({"event": "audit_write_recovered",
+                                           "dropped": dropped, "last_error": err})},
                     ensure_ascii=False) + "\n")
         except OSError as exc:
             log.warning("audit: record di ripristino non scritto: %s", exc)
@@ -384,6 +455,84 @@ def audit(event: dict[str, Any]) -> None:
             _next_prune_at = min(_MAX_BYTES, max(_PRUNE_SIZE, dopo + max(_PRUNE_GROWTH, dopo // 2)))
     except (OSError, ValueError, TypeError) as exc:
         log.warning("audit: potatura fallita: %s", exc)
+
+
+def ripulisci_dai_segreti() -> int:
+    """Ripulisce le righe GIÀ scritte: toglie i segreti che il gateway conosce oggi e le forme
+    che la regola riconosce (`?t=`, `/carica/<gettone>`, un JWT). Torna quante righe ha
+    cambiato. Si chiama all'avvio, prima di qualunque scrittura.
+
+    Perché esiste (13/12/2026): fino a questa versione il proxy annotava i rifiuti col percorso
+    com'era, e il segreto del gateway è finito in chiaro nel registro. Smettere di scriverlo non
+    toglie ciò che c'è già.
+
+    Come: ogni riga si legge come JSON e passa dalla STESSA regola di chi scrive (`_senza_segreti`),
+    così si trova anche un segreto che JSON ha scritto con una sequenza di escape; una riga che
+    non si legge si tratta come testo. Il file si riscrive solo se qualcosa è cambiato, su un
+    file accanto (creato già stretto, 600, e poi coi permessi dell'originale), e si sostituisce
+    in un colpo. È idempotente. Se il file viene riscritto, una riga con byte che non sono
+    UTF-8 esce coi caratteri sostitutivi anche se non conteneva segreti: lo fa già la potatura.
+
+    Che cosa NON fa: non trova un segreto già ruotato (non lo conosce più), e non tocca le copie
+    del registro finite nei backup e negli snapshot. Non solleva mai: se fallisce lo dice nei
+    registri e l'avvio prosegue."""
+    try:
+        path = Path(_settings().audit_log_path)
+        segreti = _segreti()
+        if not segreti or not path.is_file():
+            return 0
+        red = _logredact().redigi
+        cambiate = 0
+        import os
+        tmp = path.with_suffix(path.suffix + ".pulito")
+        # nasce 600: fra la scrittura e il cambio dei permessi il registro ripulito (indirizzi,
+        # nomi) non deve essere leggibile secondo l'umask
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with path.open("r", encoding="utf-8", errors="replace") as src, \
+                os.fdopen(fd, "w", encoding="utf-8") as dst:
+            for raw in src:
+                riga = raw.rstrip("\n")
+                try:
+                    evento = json.loads(riga)
+                except (json.JSONDecodeError, RecursionError):
+                    evento = None
+                if isinstance(evento, dict):
+                    pulito = _senza_segreti(evento, segreti)
+                    diversa = pulito != evento
+                    # una riga pulita resta byte per byte com'era
+                    nuova = json.dumps(pulito, ensure_ascii=False) if diversa else riga
+                else:
+                    nuova = red(riga, segreti)
+                    diversa = nuova != riga
+                cambiate += 1 if diversa else 0
+                dst.write(nuova + "\n")
+            if cambiate:
+                ora = datetime.now(timezone.utc).isoformat(timespec="seconds")
+                dst.write(json.dumps({"ts": ora, "event": "audit_segreto_tolto",
+                                      "rows": cambiate}, ensure_ascii=False) + "\n")
+            _su_disco(dst)
+        if not cambiate:
+            tmp.unlink()
+            return 0
+        import shutil
+        shutil.copymode(path, tmp)
+        try:
+            st = path.stat()
+            os.chown(tmp, st.st_uid, st.st_gid)
+        except OSError:
+            pass                               # non siamo root: il file è già nostro
+        tmp.replace(path)
+        log.warning("audit: ripulite %d righe già scritte del registro (segreti noti e forme "
+                    "di gettoni)", cambiate)
+        return cambiate
+    except Exception as exc:  # noqa: BLE001 — la ripulitura non deve mai fermare l'avvio
+        log.warning("audit: la ripulitura dai segreti NON è riuscita (%s): le righe già "
+                    "scritte restano com'erano", type(exc).__name__)
+        try:
+            tmp.unlink()                       # type: ignore[possibly-undefined]
+        except Exception:  # noqa: BLE001
+            pass
+        return 0
 
 
 def _tail_lines(path: Path, limit: int) -> list[str]:

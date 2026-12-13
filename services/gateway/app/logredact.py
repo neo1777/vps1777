@@ -25,6 +25,74 @@ _FORME = (
     (re.compile(r"""(/carica/)[^\s/?"'<>)]+"""), r"\1***"),
 )
 
+# Un JWT (bearer, refresh, cookie firmato) nasce a ogni richiesta: nessuna lista lo conosce, ma
+# la forma sì — tre pezzi base64url separati da punti, il primo che comincia per `eyJ` (è
+# `{"` in base64). Non è la difesa che conta (quella è non scrivere il testo di chi chiama):
+# è un aiuto a costo quasi nullo per quando un gettone finisce dentro un messaggio d'errore.
+_JWT = re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")
+
+# Sotto questa lunghezza un valore NON entra nella lista dei segreti da togliere: un segreto
+# corto (configurazione sbagliata) trasformerebbe in asterischi ogni testo che lo contiene per
+# caso. Chi costruisce la lista lo dice a voce alta: un segreto così corto è già un problema.
+LUNGHEZZA_MINIMA = 12
+
+# I segreti che il gateway conosce e che chi chiama potrebbe scrivere in una richiesta. Sono i
+# NOMI delle proprietà delle impostazioni. Non c'è l'hash della password: non è un valore che
+# chi chiama può mettere in una richiesta senza conoscerlo già.
+SEGRETI_NOTI = ("effective_gateway_secret", "effective_archive_desc_secret",
+                "effective_signing_secret", "effective_bot_token", "effective_webapp_secret")
+
+
+def segreti_da_redigere(impostazioni: object) -> tuple[list[str], list[str], list[str]]:
+    """(valori da togliere, nomi dei segreti troppo corti per essere tolti, nomi che le
+    impostazioni NON hanno).
+
+    Il terzo elenco esiste perché una proprietà rinominata, o un refuso in `SEGRETI_NOTI`,
+    farebbe uscire quel segreto dalla lista senza che nessuno lo veda: con le impostazioni vere
+    deve essere vuoto (lo controlla una prova), e chi chiama lo mostra.
+
+    Per ogni segreto entra anche la variante codificata per URL, quando è diversa: il token
+    del bot ha i due punti, e dentro un indirizzo arriva come `%3A`. Una proprietà che manca o
+    che solleva (impostazioni parziali, come nelle prove) vale come segreto non configurato."""
+    from urllib.parse import quote
+    valori: list[str] = []
+    corti: list[str] = []
+    mancanti: list[str] = []
+    for nome in SEGRETI_NOTI:
+        try:
+            v = getattr(impostazioni, nome)
+        except Exception:  # noqa: BLE001 — manca, o non si legge: non ferma chi scrive, e si dice
+            mancanti.append(nome)
+            continue
+        if not isinstance(v, str) or not v:
+            continue
+        if len(v) < LUNGHEZZA_MINIMA:
+            corti.append(nome)
+            continue
+        valori.append(v)
+        # dentro un indirizzo il segreto arriva codificato, e le cifre esadecimali possono
+        # essere maiuscole (`%3A`) o minuscole (`%3a`): si tolgono tutte e due le scritture
+        codificato = quote(v, safe="")
+        if codificato != v:
+            valori.append(codificato)
+            minuscolo = re.sub(r"%[0-9A-F]{2}", lambda m: m.group(0).lower(), codificato)
+            if minuscolo != codificato:
+                valori.append(minuscolo)
+    return valori, corti, mancanti
+
+
+def redigi(testo: str, segreti: list[str] | tuple[str, ...]) -> str:
+    """Il testo senza i segreti: UNA regola, usata dal filtro dei registri e dall'audit.
+
+    Toglie i segreti della lista (i più lunghi prima: se uno è prefisso di un altro, il più
+    lungo va sostituito per primo) e poi le forme di cui si conosce il posto ma non il valore."""
+    for sec in sorted({s for s in segreti if s}, key=len, reverse=True):
+        if sec in testo:
+            testo = testo.replace(sec, "***")
+    for forma, con in _FORME:
+        testo = forma.sub(con, testo)
+    return _JWT.sub("***", testo)
+
 
 class RedactSecrets(logging.Filter):
     """Sostituisce le stringhe-segreto con `***` nel testo formattato del record.
@@ -41,12 +109,7 @@ class RedactSecrets(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         msg = record.getMessage()
-        red = msg
-        for sec in self._secrets:
-            if sec in red:
-                red = red.replace(sec, "***")
-        for forma, con in _FORME:
-            red = forma.sub(con, red)
+        red = redigi(msg, self._secrets)
         if red != msg:
             record.msg = red
             record.args = ()

@@ -5487,3 +5487,86 @@ findings:
         output: "A esito: 0 · comando: si · firmata: 1 (tailscale 1.106.4); C esito: 1 · lista: no · portachiavi: no · comando: no"
         exit: 0
         quando: "2026-12-06"
+
+  - id: H114
+    severity: medium
+    title: "Il segreto del gateway finiva in chiaro nel registro di audit quando arrivava in un percorso fuori dal suo posto: succedeva a ogni collegamento di un connettore"
+    status: closed
+    natura: comportamento
+    residuo: >
+      La cura smette di scriverlo e ripulisce all'avvio le righe che contengono i segreti di
+      OGGI. Non può togliere: le copie del registro finite nei backup e negli snapshot
+      pre-update fatti prima dell'aggiornamento (gli snapshot sono in chiaro sul disco della
+      VPS); un segreto già ruotato, che il gateway non conosce più e che resta nelle righe
+      vecchie finché la potatura per età non le toglie (90 giorni di default). L'unico rimedio
+      completo è ruotare il segreto del gateway (`tools/rotate-secret.sh gateway_secret`), che
+      cambia gli indirizzi dei connettori. La redazione generale conosce cinque segreti e tre
+      forme (`?t=`, `/carica/<gettone>`, un JWT): un segreto che non è fra quelli non lo
+      riconosce, ed è per questo che la difesa che conta è non scrivere il testo di chi chiama.
+      La variante codificata per URL di un segreto si toglie nelle due scritture (`%3A` e
+      `%3a`), non in altre. Le CHIAVI di un dizionario annidato non passano dalla redazione
+      (i valori sì). Restano com'erano i campi che scrive il proprietario autenticato (nomi di
+      file e di database). I registri di logging del gateway non sono stati riletti con lo stesso metodo.
+    scoperta:
+      quando: "2026-12-12"
+      come: lettura
+      nota: >
+        Leggendo il proxy per un'altra cura, dopo aver visto nei registri di una macchina di
+        prova che un client, collegando un connettore, chiede
+        `/.well-known/oauth-protected-resource/<segreto>/<servizio>/mcp`. Quella rotta non
+        esiste: la richiesta cade nel catch-all del proxy col segreto al posto del percorso, e
+        il rifiuto veniva annotato col percorso com'era. Provato con l'audit vero e un segreto
+        finto, e visto su un'installazione vera (otto righe in sette settimane, contate senza
+        stampare i valori). `medium`: il registro lo legge
+        solo il proprietario (pannello, Mini App) e sta nei backup cifrati; il segreto è lo
+        spazio dei nomi dell'indirizzo e da solo non apre niente SE OAuth è acceso, che è il
+        default e ciò che `compose.yaml` imposta. Con `OAUTH_REQUIRED=false` (non documentato
+        come configurazione sostenuta) il segreto è l'unica chiave, e la gravità è più alta.
+        La voce entra nel registro insieme alla cura: pubblicata prima, avrebbe detto dove sta
+        un segreto in chiaro sulle macchine di chi ha installato, senza un rimedio.
+    since: unreleased
+    why: >
+      L'audit aveva un elenco chiuso di chiavi e scriveva i valori com'erano. Sei chiamate
+      raggiungibili da chiunque ci mettevano testo scelto da chi fa la richiesta: il servizio e
+      il percorso nei rifiuti del proxy, il `client_id` sconosciuto di un rinnovo, il nome di
+      un link rifiutato. In quel testo può esserci il segreto del gateway fuori posto, il
+      gettone di un link, un gettone di accesso messo nel campo sbagliato. Il filtro che toglie
+      i segreti dai registri di logging non passava dall'audit, che è scritto a parte.
+    evidence:
+      - file: services/gateway/app/proxy.py
+        contains:
+          - '"path": _forma_del_percorso(f"{service}/{sub_path}" if sub_path else service)})'
+          - '"reason": _motivo_del_rifiuto(err)})'
+        not_contains: ['"service": service, "path": sub_path})']
+      - file: services/gateway/app/audit.py
+        contains:
+          - "v = _senza_segreti(v, segreti)"
+          - "def ripulisci_dai_segreti() -> int:"
+      - file: services/gateway/app/logredact.py
+        contains: ["def redigi(testo: str, segreti: list[str] | tuple[str, ...]) -> str:"]
+      - file: services/gateway/app/__main__.py
+        contains: ["audit_mod.ripulisci_dai_segreti()"]
+      - file: services/gateway/tests_runtime/test_segreto_fuori_dall_audit.py
+        contains:
+          - "def test_nessuna_rotta_dell_applicazione_lascia_il_segreto_nell_audit(banco):"
+          - "def test_nemmeno_un_segreto_che_il_gateway_non_conosce_resta_nell_audit(banco, percorso):"
+    fix: >
+      Tre strati. Alla fonte: nei rifiuti del proxy, nel rinnovo con un client sconosciuto e
+      nei link rifiutati l'audit riceve la FORMA di ciò che è arrivato (quanti pezzi, quanto è
+      lungo, il nome solo se sta in un elenco chiuso), non il testo. Nel punto dove ogni evento
+      si scrive: i segreti che il gateway conosce si sostituiscono con `***` in ogni valore,
+      anche dentro liste e dizionari, prima del taglio a 500 caratteri, con la stessa funzione
+      che usa il filtro dei registri (una regola, un posto). Sulle righe già scritte:
+      all'avvio, prima di ogni scrittura, il registro si rilegge e le righe che contengono un
+      segreto di oggi si riscrivono, con un evento che dice quante.
+    prova:
+      - comando: "uv run --locked --python 3.12 --directory services/gateway --with pytest==9.2.0 pytest -q tests_runtime/test_segreto_fuori_dall_audit.py"
+        dove: "PC, con le rotte e l'audit veri del gateway e un segreto finto"
+        output: "48 passed; sul codice di prima 18 delle prime 36 erano rosse, fra cui la richiesta di scoperta di un connettore"
+        exit: 0
+        quando: "2026-12-13"
+      - comando: "uvx pytest@9.2.0 -q services/gateway/tests/test_audit_segreto.py services/gateway/tests/test_audit_ripulitura.py"
+        dove: "PC"
+        output: "31 passed; venticinque mutazioni della cura su una copia, tutte viste dalle prove"
+        exit: 0
+        quando: "2026-12-13"
