@@ -146,6 +146,10 @@ MAX_READ_LIMIT = 1000  # tetto su `limit`: nessun chiamante può farsi dare tutt
 # Salute del writer — un audit che smette di scrivere deve poterlo DIRE.
 _write_failures = 0
 _last_error = ""
+# La potatura che fallisce: da quando, quante volte, perché. Non è una scrittura fallita (gli
+# eventi si scrivono lo stesso) ma è un registro che non viene più potato, e che cresce: va
+# detto a chi guarda il pannello, non solo ai registri del contenitore. Si azzera quando riesce.
+_potatura: dict[str, Any] = {"fallita_dal": "", "volte": 0, "errore": ""}
 _last_failure_ts = ""
 
 
@@ -168,6 +172,9 @@ def audit_health() -> dict[str, Any]:
         "redazione": {"accesa": not _redazione["errore"], "segreti": _redazione["segreti"],
                       "troppo_corti": list(_redazione["troppo_corti"]),
                       "mancanti": list(_redazione["mancanti"])},
+        # `volte` > 0: il registro non viene potato da `fallita_dal` (né per età né per
+        # dimensione) e sta crescendo. A ogni evento si riprova.
+        "potatura": dict(_potatura),
     }
 
 
@@ -189,7 +196,7 @@ def _prune(path: Path, retention_days: int) -> None:
     cutoff = (datetime.now(timezone.utc) - timedelta(days=retention_days)).isoformat()
     tmp = path.with_suffix(path.suffix + ".tmp")
     with path.open("r", encoding="utf-8", errors="replace") as src, \
-            tmp.open("w", encoding="utf-8") as dst:
+            _apri_chiuso(tmp, "w") as dst:
         for raw in src:
             line = raw.strip()
             if not line:
@@ -207,7 +214,43 @@ def _prune(path: Path, retention_days: int) -> None:
                                   "reason": "righe illeggibili"}, ensure_ascii=False) + "\n")
         _su_disco(dst)
     _taglia_alla_coda(tmp)
-    tmp.replace(path)  # atomico: un lettore concorrente vede il vecchio o il nuovo
+    _al_posto_di(tmp, path)  # atomico: un lettore concorrente vede il vecchio o il nuovo
+
+
+def _apri_chiuso(tmp: Path, modo: str) -> Any:
+    """Apre in scrittura un file provvisorio che NASCE a 600. L'audit si riscrive in tre punti
+    (potatura per età, taglio per dimensione, ripulitura dai segreti) passando da un provvisorio:
+    con un `open` nudo quel file aveva i permessi dell'umask per tutto il tempo della scrittura,
+    e dentro c'è il registro intero (indirizzi, email, nomi dei connettori).
+
+    Il file si CREA, sempre: i permessi di `os.open` valgono solo per un file che nasce. Un
+    provvisorio rimasto da un'interruzione (magari scritto dalla versione di prima, con
+    l'umask) verrebbe riusato coi permessi che aveva; e un collegamento con quel nome
+    porterebbe la scrittura altrove. Quindi il resto si toglie (`unlink` toglie il
+    collegamento, non ciò a cui punta) e l'apertura è esclusiva: se nel frattempo qualcuno
+    rimette un file con quel nome, si solleva invece di scriverci dentro."""
+    try:
+        tmp.unlink()
+    except FileNotFoundError:
+        pass
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    return os.fdopen(fd, modo) if "b" in modo else os.fdopen(fd, modo, encoding="utf-8")
+
+
+def _al_posto_di(tmp: Path, path: Path) -> None:
+    """Mette il provvisorio al posto di `path` coi permessi e il proprietario che `path` aveva:
+    senza, dopo una potatura l'audit restava coi permessi del provvisorio. La rinomina è
+    atomica: chi legge vede il vecchio o il nuovo."""
+    import shutil
+    # prima il proprietario, poi i permessi: al contrario, per un attimo il provvisorio avrebbe
+    # i permessi dell'audit (per esempio la lettura al gruppo) col gruppo di chi scrive
+    try:
+        st = path.stat()
+        os.chown(tmp, st.st_uid, st.st_gid)
+    except OSError:
+        pass                               # non siamo root: il file è già nostro
+    shutil.copymode(path, tmp)
+    tmp.replace(path)
 
 
 def _su_disco(fh: Any) -> None:
@@ -228,7 +271,7 @@ def _taglia_alla_coda(f: Path) -> None:
     da = dim - int(_MAX_BYTES * _TIENI_DOPO_TAGLIO)
     corto = f.with_suffix(f.suffix + ".coda")
     tolte = 0
-    with f.open("rb") as src, corto.open("wb") as dst:
+    with f.open("rb") as src, _apri_chiuso(corto, "wb") as dst:
         for raw in src:
             if src.tell() <= da:
                 tolte += 1
@@ -241,7 +284,7 @@ def _taglia_alla_coda(f: Path) -> None:
                 tolte = None
             dst.write(raw)
         _su_disco(dst)
-    corto.replace(f)
+    _al_posto_di(corto, f)
 
 
 def _da_sopprimere(evento: Any, ora: str) -> dict[str, Any] | bool:
@@ -453,8 +496,15 @@ def audit(event: dict[str, Any]) -> None:
             # mai oltre il tetto dichiarato: con un file già grande «dopo + metà» lo superava,
             # e l'audit poteva arrivare a una volta e mezza i 20 MB prima della potatura successiva
             _next_prune_at = min(_MAX_BYTES, max(_PRUNE_SIZE, dopo + max(_PRUNE_GROWTH, dopo // 2)))
+            _potatura.update(fallita_dal="", volte=0, errore="")
     except (OSError, ValueError, TypeError) as exc:
         log.warning("audit: potatura fallita: %s", exc)
+        # Fino al 13/12/2026 restava solo questa riga nei registri del contenitore: una
+        # potatura che fallisce a ogni evento era un registro che cresce in silenzio.
+        _potatura.update(
+            fallita_dal=_potatura["fallita_dal"]
+            or datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            volte=_potatura["volte"] + 1, errore=f"{type(exc).__name__}: {exc}"[:300])
 
 
 def ripulisci_dai_segreti() -> int:
@@ -483,13 +533,9 @@ def ripulisci_dai_segreti() -> int:
             return 0
         red = _logredact().redigi
         cambiate = 0
-        import os
         tmp = path.with_suffix(path.suffix + ".pulito")
-        # nasce 600: fra la scrittura e il cambio dei permessi il registro ripulito (indirizzi,
-        # nomi) non deve essere leggibile secondo l'umask
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with path.open("r", encoding="utf-8", errors="replace") as src, \
-                os.fdopen(fd, "w", encoding="utf-8") as dst:
+                _apri_chiuso(tmp, "w") as dst:
             for raw in src:
                 riga = raw.rstrip("\n")
                 try:
@@ -514,14 +560,7 @@ def ripulisci_dai_segreti() -> int:
         if not cambiate:
             tmp.unlink()
             return 0
-        import shutil
-        shutil.copymode(path, tmp)
-        try:
-            st = path.stat()
-            os.chown(tmp, st.st_uid, st.st_gid)
-        except OSError:
-            pass                               # non siamo root: il file è già nostro
-        tmp.replace(path)
+        _al_posto_di(tmp, path)
         log.warning("audit: ripulite %d righe già scritte del registro (segreti noti e forme "
                     "di gettoni)", cambiate)
         return cambiate
