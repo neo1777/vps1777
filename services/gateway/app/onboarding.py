@@ -257,10 +257,13 @@ async def setup_view(request: Request) -> Response:
                 os.unlink(tmp)
             except OSError:
                 pass    # può non essere mai nato; l'errore vero va nella pagina, qui sotto
+            # Il testo dell'errore resta nell'audit, non nell'indirizzo del rimando: oggi porta
+            # un percorso, ma ciò che finisce in un URL finisce in cronologia e registri.
+            audit({"event": "onboarding_pending_write_err", "by": email, "error": str(exc)})
             return RedirectResponse(
-                f"/admin/setup?msg=Errore+scrittura:+{str(exc).replace(' ', '+')}&kind=err",
-                status_code=303,
-            )
+                "/admin/setup?msg=" + quote_plus("Errore di scrittura sul server: niente è stato "
+                                                 "salvato. Il dettaglio è nel registro di audit.")
+                + "&kind=err", status_code=303)
         # Audit senza valori sensibili: solo i nomi dei campi
         audit({"event": "onboarding_pending_saved", "by": email, "fields": list(pending)})
         n = len([k for k in pending if k != "submitted_at"])

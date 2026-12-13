@@ -16,6 +16,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   aspetta; il valore rifiutato non compare né nel messaggio né nell'audit (evento
   `onboarding_pending_rifiutato`, coi soli nomi dei campi). **Che cosa non è provato:** che gli
   attributi bastino a fermare ogni gestore di password; per questo il controllo vero è il rifiuto.
+  **Un limite del rifiuto:** `TELEGRAM_OWNER_ID` accetta da 1 a 20 cifre, quindi una password
+  fatta di sole cifre passerebbe. Un errore di scrittura non mette più il suo testo
+  nell'indirizzo del rimando: va nell'audit (`onboarding_pending_write_err`).
 
 ## [0.98.50] — 2026-12-13
 

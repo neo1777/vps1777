@@ -121,3 +121,15 @@ def test_i_campi_dicono_al_browser_che_non_sono_credenziali():
     for nome in ("telegram_owner_id", "public_base"):
         assert 'type="text"' in campi[nome] and 'autocomplete="off"' in campi[nome]
     assert 'inputmode="numeric"' in campi["telegram_owner_id"]
+
+
+def test_un_errore_di_scrittura_non_porta_il_suo_testo_nell_indirizzo(setup, monkeypatch):
+    def rotto(*_a, **_k):
+        raise OSError("disco pieno su /percorso/riservato")
+    monkeypatch.setattr(onboarding.os, "replace", rotto)
+    r = _salva({"telegram_owner_id": "123456789"})
+    dove = unquote_plus(r.headers["location"])
+    assert "kind=err" in dove and "percorso" not in dove and "disco pieno" not in dove
+    assert not setup.file.exists() and list(setup.dir.iterdir()) == []
+    assert [(e["event"], e["error"]) for e in setup.eventi] == [
+        ("onboarding_pending_write_err", "disco pieno su /percorso/riservato")]
