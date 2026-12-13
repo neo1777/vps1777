@@ -99,7 +99,19 @@ class RedactSecrets(logging.Filter):
 
     Riceve la lista dei segreti (già risolti). I vuoti sono ignorati. Il replace
     avviene sul messaggio già interpolato (`record.getMessage()`), poi si azzerano
-    gli args perché il messaggio è ora una stringa letterale."""
+    gli args perché il messaggio è ora una stringa letterale.
+
+    Una riga non è solo il messaggio: la TRACCIA di un'eccezione (`exc_info`) e la pila
+    chiesta con `stack_info` le aggiunge il formattatore, dopo il filtro. Fino al 13/12/2026
+    uscivano com'erano: il testo di un'eccezione non gestita che portava l'indirizzo della
+    richiesta lasciava nei registri il segreto del gateway o un gettone. Ora la traccia si
+    formatta QUI, si ripulisce e resta scritta nel record (`exc_text`): il formattatore usa
+    quel testo, non riformatta dall'eccezione.
+
+    Limite: regge con un formattatore che rispetta `exc_text`, come quello standard che il
+    gateway usa. L'eccezione resta nel record (`exc_info`): un formattatore che ricostruisce
+    la traccia da lì per conto suo (certi formattatori a JSON lo fanno) la rimetterebbe in
+    chiaro. Chi cambia formattatore deve rifare questa prova con quello."""
 
     def __init__(self, secrets: list[str]) -> None:
         super().__init__()
@@ -113,7 +125,20 @@ class RedactSecrets(logging.Filter):
         if red != msg:
             record.msg = red
             record.args = ()
+        self._traccia(record)
         return True  # non scarta mai: reda e lascia passare
+
+    def _traccia(self, record: logging.LogRecord) -> None:
+        if record.exc_info and not record.exc_text:
+            try:
+                record.exc_text = logging.Formatter().formatException(record.exc_info)
+            except Exception:  # noqa: BLE001 — una traccia che non si formatta non esce in chiaro
+                record.exc_text = "(traccia non formattabile: tolta dal filtro dei segreti)"
+                record.exc_info = None
+        if record.exc_text:
+            record.exc_text = redigi(record.exc_text, self._secrets)
+        if record.stack_info:
+            record.stack_info = redigi(record.stack_info, self._secrets)
 
 
 def install(secrets: list[str]) -> None:
