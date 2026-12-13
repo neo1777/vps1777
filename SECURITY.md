@@ -542,7 +542,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 
 ## Residui noti — cosa NON è ancora chiuso
 
-> **Questo conteggio è verificato dalla CI.** I 114 rilievi vivono in
+> **Questo conteggio è verificato dalla CI.** I 115 rilievi vivono in
 > [`security/findings.yml`](security/findings.yml): ognuno con il suo stato e, se
 > chiuso, con l'**evidenza puntuale** nel codice.
 > [`security/check_findings.py`](security/check_findings.py) gira a ogni PR e
@@ -557,7 +557,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 > aperto» quando i chiusi erano 8 su 43. Un claim senza coordinata è
 > infalsificabile: marcisce in silenzio. Ora non può più.
 
-Il registro conta **114 voci** (2 critiche, 16 alte, 61 medie, 35 basse): 43 dalla
+Il registro conta **115 voci** (2 critiche, 16 alte, 61 medie, 36 basse): 43 dalla
 campagna originaria (`v0.19.1 → v0.33.0`, affrontate tutte), 7 (`H44`-`H50`) dal
 ciclo di audit con misure sul sistema vivo culminato nella `v0.40.3`, 4 che non
 vengono da una review ma da quello che è successo dopo (`H51` da un guasto in
@@ -651,11 +651,16 @@ percorso fuori dal suo posto, finiva in chiaro nel registro di audit. Ora l'audi
 di ciò che arriva e non il testo, toglie i segreti che conosce da ogni valore, e all'avvio
 ripulisce le righe già scritte; il rimedio completo per ciò che è finito nei backup è ruotare il
 segreto.
+E una (`H115`, 13/12) dall'aver riletto con lo stesso metodo i registri di logging del gateway: il
+filtro che toglie i segreti riscriveva il messaggio di ogni riga e non la traccia di un'eccezione,
+e un gettone di caricamento con un «a capo» finiva nel testo di un errore scritto nei registri.
+Ora la traccia passa dalla stessa redazione, e un gettone senza la forma di un gettone è
+rifiutato prima di partire.
 Nessuna è aperta. Il conteggio, verificato contro il codice dal gate in CI:
 
 | | |
 |---|---|
-| **chiusi** | 99 |
+| **chiusi** | 100 |
 | **parziali** | 11 |
 | **accettati** | 4 |
 | **aperti** | 0 |

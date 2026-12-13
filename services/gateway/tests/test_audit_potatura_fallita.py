@@ -26,6 +26,7 @@ def registro(tmp_path, monkeypatch):
     monkeypatch.setattr(audit, "_next_prune_at", 0)                 # ogni evento prova a potare
     monkeypatch.setattr(audit, "_prossima_potatura_per_eta", float("inf"))
     monkeypatch.setattr(audit, "_potatura", {"fallita_dal": "", "volte": 0, "errore": ""})
+    monkeypatch.setattr(audit, "_riprova_potatura_dopo", 0.0)
     monkeypatch.setattr(audit, "_redazione", {"segreti": 0, "troppo_corti": [], "mancanti": [],
                                               "errore": "", "avvisato": False})
     return f
@@ -40,6 +41,7 @@ def test_una_potatura_che_fallisce_si_conta_e_si_data(registro, monkeypatch):
     prima = audit.audit_health()["potatura"]
     assert prima["volte"] == 1 and prima["fallita_dal"]
     assert prima["errore"] == "OSError: provvisorio che non si toglie"
+    monkeypatch.setattr(audit, "_riprova_potatura_dopo", 0.0)       # l'intervallo è passato
     audit.audit({"event": "prova"})
     dopo = audit.audit_health()["potatura"]
     assert dopo["volte"] == 2 and dopo["fallita_dal"] == prima["fallita_dal"]   # la PRIMA volta
@@ -56,6 +58,7 @@ def test_quando_la_potatura_torna_a_riuscire_il_segno_si_toglie(registro, monkey
     assert audit.audit_health()["potatura"]["volte"] == 1
     monkeypatch.setattr(audit, "_prune", lambda path, giorni: None)
     monkeypatch.setattr(audit, "_next_prune_at", 0)
+    monkeypatch.setattr(audit, "_riprova_potatura_dopo", 0.0)       # l'intervallo è passato
     audit.audit({"event": "prova"})
     assert audit.audit_health()["potatura"] == {"fallita_dal": "", "volte": 0, "errore": ""}
 
