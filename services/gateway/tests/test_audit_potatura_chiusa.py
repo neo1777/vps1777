@@ -84,6 +84,44 @@ def test_per_eta_e_per_dimensione_insieme(registro, monkeypatch):
     assert _modo(f) == 0o640
 
 
+@pytest.mark.parametrize("resto, giorni", [("audit.jsonl.tmp", 30), ("audit.jsonl.coda", 0)])
+def test_un_provvisorio_rimasto_da_prima_non_viene_riusato_coi_suoi_permessi(
+        registro, monkeypatch, resto, giorni):
+    """Un arresto a metà potatura (magari della versione di prima, che apriva con l'umask)
+    lascia il provvisorio sul disco. Riaprirlo com'è terrebbe i suoi permessi: i permessi
+    chiesti all'apertura valgono solo per un file che nasce."""
+    f, nati = registro
+    vecchio = f.parent / resto
+    vecchio.write_text("resto di una potatura interrotta\n", encoding="utf-8")
+    os.chmod(vecchio, 0o644)
+    monkeypatch.setattr(audit, "_MAX_BYTES", 200)
+    with f.open("a", encoding="utf-8") as fh:
+        for i in range(40):
+            fh.write(_riga(0, i=i))
+    audit._prune(f, giorni)
+    assert (resto, 0o600) in nati and all(modo == 0o600 for _, modo in nati), nati
+    assert "resto di una potatura interrotta" not in f.read_text(encoding="utf-8")
+    assert _modo(f) == 0o640 and [p.name for p in f.parent.iterdir()] == [f.name]
+
+
+def test_un_collegamento_col_nome_del_provvisorio_non_porta_la_scrittura_altrove(registro, tmp_path):
+    f, _ = registro
+    altrove = tmp_path / "altrove.txt"
+    altrove.write_text("non toccarmi\n", encoding="utf-8")
+    (f.parent / "audit.jsonl.tmp").symlink_to(altrove)
+    audit._prune(f, 30)
+    assert altrove.read_text(encoding="utf-8") == "non toccarmi\n"
+    assert not f.is_symlink() and '"audit_trimmed"' in f.read_text(encoding="utf-8")
+
+
+def test_il_proprietario_si_mette_prima_dei_permessi():
+    """Al contrario, per un attimo il provvisorio avrebbe i permessi dell'audit col gruppo di
+    chi scrive."""
+    corpo = Path(audit.__file__).read_text(encoding="utf-8").split("def _al_posto_di(")[1]
+    corpo = corpo.split("\ndef ")[0]
+    assert corpo.index("os.chown(") < corpo.index("shutil.copymode(") < corpo.index(".replace(")
+
+
 def test_i_tre_punti_usano_la_stessa_apertura():
     """Una regola in tutta la funzione: nel modulo nessun provvisorio si apre con `open` nudo."""
     sorgente = Path(audit.__file__).read_text(encoding="utf-8")

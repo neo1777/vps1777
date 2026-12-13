@@ -214,8 +214,19 @@ def _apri_chiuso(tmp: Path, modo: str) -> Any:
     """Apre in scrittura un file provvisorio che NASCE a 600. L'audit si riscrive in tre punti
     (potatura per età, taglio per dimensione, ripulitura dai segreti) passando da un provvisorio:
     con un `open` nudo quel file aveva i permessi dell'umask per tutto il tempo della scrittura,
-    e dentro c'è il registro intero (indirizzi, email, nomi dei connettori)."""
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    e dentro c'è il registro intero (indirizzi, email, nomi dei connettori).
+
+    Il file si CREA, sempre: i permessi di `os.open` valgono solo per un file che nasce. Un
+    provvisorio rimasto da un'interruzione (magari scritto dalla versione di prima, con
+    l'umask) verrebbe riusato coi permessi che aveva; e un collegamento con quel nome
+    porterebbe la scrittura altrove. Quindi il resto si toglie (`unlink` toglie il
+    collegamento, non ciò a cui punta) e l'apertura è esclusiva: se nel frattempo qualcuno
+    rimette un file con quel nome, si solleva invece di scriverci dentro."""
+    try:
+        tmp.unlink()
+    except FileNotFoundError:
+        pass
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
     return os.fdopen(fd, modo) if "b" in modo else os.fdopen(fd, modo, encoding="utf-8")
 
 
@@ -224,12 +235,14 @@ def _al_posto_di(tmp: Path, path: Path) -> None:
     senza, dopo una potatura l'audit restava coi permessi del provvisorio. La rinomina è
     atomica: chi legge vede il vecchio o il nuovo."""
     import shutil
-    shutil.copymode(path, tmp)
+    # prima il proprietario, poi i permessi: al contrario, per un attimo il provvisorio avrebbe
+    # i permessi dell'audit (per esempio la lettura al gruppo) col gruppo di chi scrive
     try:
         st = path.stat()
         os.chown(tmp, st.st_uid, st.st_gid)
     except OSError:
         pass                               # non siamo root: il file è già nostro
+    shutil.copymode(path, tmp)
     tmp.replace(path)
 
 
