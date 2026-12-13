@@ -2781,6 +2781,36 @@ def nome_pubblico_funnel() -> str:
     return nome if "Funnel on" in (fs.stdout or "") else ""
 
 
+def _senza_bersaglio(repo: Path) -> tuple[bool, str]:
+    """Che cosa dice `funnel_ok` quando non c'è un indirizzo da sondare: «dovrei guardare e non
+    so dove» (un proxy in contenitore o l'ingresso Tailscale, senza indirizzo) oppure «non c'è
+    niente da guardare». Il perché dei due casi è nel commento dentro `funnel_ok`."""
+    proxy = ""
+    try:
+        servizi = {str(s.get("Service") or "") for s in compose_ps(repo, all_states=True)}
+        proxy = next((p for p in PROXY_IN_CONTAINER if p in servizi), "")
+    except Exception:                        # noqa: BLE001 — la sonda non deve morire qui
+        proxy = ""
+    if proxy:
+        warn(f"sorveglianza esterna CIECA su «{proxy}»: pubblica su Internet ma "
+             f"PUBLIC_BASE non è nel .env, quindi non so a quale indirizzo guardare. "
+             f"Mettilo in .env perché questo profilo abbia una sonda dall'esterno.")
+        return True, f"{NON_SORVEGLIATO}: «{proxy}» pubblica ma manca PUBLIC_BASE"
+    if ingress_profile(repo) == "ingress.tailscale":
+        # Tailscale sta sull'host, non fra i contenitori: il ramo qui sopra non lo vede. Ma
+        # è un ingresso che PUBBLICA. Senza un nome pubblico né PUBLIC_BASE non è «niente da
+        # sondare»: è «non ancora configurato» (il primo check di `deploy.sh` gira prima che
+        # Tailscale sia installato, 12/12/2026) oppure «si è scollegato». Fino a oggi usciva
+        # «non applicabile: questo ingresso non pubblica su Internet», falso, e il pannello
+        # lo mostrava col pallino verde fino al controllo del giorno dopo.
+        warn("sorveglianza esterna CIECA sull'ingresso Tailscale: non c'è un nome pubblico "
+             "(Tailscale non è ancora collegato, o si è scollegato) e PUBLIC_BASE non è nel "
+             ".env, quindi non so a quale indirizzo guardare.")
+        return True, (f"{NON_SORVEGLIATO}: l'ingresso Tailscale pubblica ma non ha ancora "
+                      "un indirizzo (Tailscale non collegato, e manca PUBLIC_BASE)")
+    return True, "non applicabile: questo ingresso non pubblica su Internet"
+
+
 def funnel_ok(repo: Path, tentativi: int = 2) -> tuple[bool, str]:
     """H51 (c) — la sonda che ESCE dal server e rientra da Internet.
 
@@ -2840,30 +2870,7 @@ def funnel_ok(repo: Path, tentativi: int = 2) -> tuple[bool, str]:
         # magari funziona, e un gate che grida al lupo viene spento). Si separano
         # i due «vero» che prima collassavano: **«non c'è niente da sondare»** e
         # **«dovrei sondare e non so dove»** — il secondo è un buco, e si vede.
-        proxy = ""
-        try:
-            servizi = {str(s.get("Service") or "") for s in compose_ps(repo, all_states=True)}
-            proxy = next((p for p in PROXY_IN_CONTAINER if p in servizi), "")
-        except Exception:                        # noqa: BLE001 — la sonda non deve morire qui
-            proxy = ""
-        if proxy:
-            warn(f"sorveglianza esterna CIECA su «{proxy}»: pubblica su Internet ma "
-                 f"PUBLIC_BASE non è nel .env, quindi non so a quale indirizzo guardare. "
-                 f"Mettilo in .env perché questo profilo abbia una sonda dall'esterno.")
-            return True, f"{NON_SORVEGLIATO}: «{proxy}» pubblica ma manca PUBLIC_BASE"
-        if ingress_profile(repo) == "ingress.tailscale":
-            # Tailscale sta sull'host, non fra i contenitori: il ramo qui sopra non lo vede. Ma
-            # è un ingresso che PUBBLICA. Senza un nome pubblico né PUBLIC_BASE non è «niente da
-            # sondare»: è «non ancora configurato» (il primo check di `deploy.sh` gira prima che
-            # Tailscale sia installato, 12/12/2026) oppure «si è scollegato». Fino a oggi usciva
-            # «non applicabile: questo ingresso non pubblica su Internet», falso, e il pannello
-            # lo mostrava col pallino verde fino al controllo del giorno dopo.
-            warn("sorveglianza esterna CIECA sull'ingresso Tailscale: non c'è un nome pubblico "
-                 "(Tailscale non è ancora collegato, o si è scollegato) e PUBLIC_BASE non è nel "
-                 ".env, quindi non so a quale indirizzo guardare.")
-            return True, (f"{NON_SORVEGLIATO}: l'ingresso Tailscale pubblica ma non ha ancora "
-                          "un indirizzo (Tailscale non collegato, e manca PUBLIC_BASE)")
-        return True, "non applicabile: questo ingresso non pubblica su Internet"
+        return _senza_bersaglio(repo)
     ultimo = ""
     for n in range(tentativi):
         try:
@@ -2885,6 +2892,35 @@ def funnel_ok(repo: Path, tentativi: int = 2) -> tuple[bool, str]:
 # (`ok` resta vero: niente allarme, niente rollback) e non è un «tutto bene»: nel file per il
 # pannello diventa `sorvegliato: false`, e il pannello lo mostra come avviso, non col verde.
 NON_SORVEGLIATO = "NON SORVEGLIATO"
+
+
+def _nota_la_sorveglianza(repo: Path, st: dict, raggiungibile: bool, perche: str,
+                          notifica: bool) -> None:
+    """«Non sorvegliato» copre due casi che non sono uguali. Un ingresso MAI configurato (il primo
+    controllo dopo l'installazione) è un avviso nel pannello e basta. Un ingresso che IERI aveva
+    un indirizzo sorvegliato e oggi non ce l'ha più è una caduta: Tailscale si è scollegato, o
+    l'indirizzo è sparito dal `.env`. E il proprietario non lo vedrebbe dal pannello, che sta
+    dietro quell'ingresso (rilievo di chi ha riletto il codice, 13/12/2026).
+
+    Quindi si notifica la TRANSIZIONE, una volta: da «sorvegliato» a «non so più dove
+    guardare», e il ritorno. Niente rollback e niente `ok` falso: non si sa se il servizio sia
+    giù, si sa che nessuno lo sta più guardando da fuori. Lo stato sta in `st`, come la caduta."""
+    cieca = raggiungibile and perche.startswith(NON_SORVEGLIATO)
+    guardata = raggiungibile and not cieca and not perche.startswith("non applicabile")
+    if guardata:
+        st["sorvegliato_visto"] = True
+        da = st.pop("non_sorvegliato_da", None)
+        if da:
+            ok(f"la sorveglianza esterna è tornata (mancava da {da})")
+            if notifica:
+                telegram_notify(repo, f"🟢 vps1777: la sorveglianza esterna è tornata.\n"
+                                      f"Mancava dalle {da}.")
+    elif cieca and st.get("sorvegliato_visto") and not st.get("non_sorvegliato_da"):
+        st["non_sorvegliato_da"] = now_iso()
+        if notifica:
+            telegram_notify(repo, "🟠 vps1777: l'indirizzo pubblico che sorvegliavo non c'è più.\n"
+                                  f"{perche}\nSe non l'hai tolto tu, l'ingresso si è scollegato: "
+                                  "da fuori il servizio può non essere raggiungibile.")
 
 
 def _sorveglia_raggiungibilita(repo: Path, st: dict, notifica: bool) -> None:
@@ -2925,6 +2961,7 @@ def _sorveglia_raggiungibilita(repo: Path, st: dict, notifica: bool) -> None:
         "ok": bool(raggiungibile), "dettaglio": perche, "checked_at": now_iso(),
         "sorvegliato": not str(perche).startswith(NON_SORVEGLIATO),
     }, indent=2) + "\n")
+    _nota_la_sorveglianza(repo, st, bool(raggiungibile), str(perche), notifica)
     caduta_da = str(st.get("irraggiungibile_da") or "")
     if not raggiungibile:
         warn(f"il servizio non risponde dall'host — {perche}")

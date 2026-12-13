@@ -13,7 +13,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   dove». Ora per l'ingresso Tailscale senza un nome pubblico né `PUBLIC_BASE` la sonda dice
   «NON SORVEGLIATO», come già faceva per i proxy in contenitore senza indirizzo; il file che il
   pannello legge porta un campo in più (`sorvegliato`), e il pannello lo mostra come avviso,
-  non col verde. Non è un allarme: non manda notifiche e non ferma un aggiornamento. **Che cosa
+  non col verde. Un ingresso mai configurato resta un avviso nel pannello. Ma se un controllo
+  precedente aveva un indirizzo sorvegliato e ora non c'è più (Tailscale si è scollegato,
+  l'indirizzo è sparito dal `.env`), parte **un messaggio su Telegram, una volta**, e un altro
+  quando la sorveglianza torna: il pannello sta dietro quell'ingresso e non potrebbe dirlo. Non è
+  una caduta dichiarata e non ferma un aggiornamento: non si sa se il servizio sia giù, si sa che
+  nessuno lo guarda più da fuori. **Che cosa
   resta:** subito dopo `deploy.sh` l'avviso c'è finché non gira il controllo successivo (il
   rilancio del controllo a fine installazione arriva con la cura di `deploy.sh --apply`).
 - **Installatore grafico, due testi.** La pagina diceva di riaprire «127.0.0.1:8777» anche

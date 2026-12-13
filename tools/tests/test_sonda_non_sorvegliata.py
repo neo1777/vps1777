@@ -82,3 +82,76 @@ def test_la_frase_dei_proxy_usa_la_stessa_parola(cieca, monkeypatch):
     monkeypatch.setattr(v, "compose_ps", lambda repo, all_states=False: [{"Service": "cloudflared"}])
     _, perche = v.funnel_ok(Path("/non/serve"))
     assert perche.startswith(v.NON_SORVEGLIATO)
+
+
+# ───── la transizione: chi aveva un indirizzo sorvegliato e non ce l'ha più ─────
+
+def _giro(monkeypatch, st: dict, esito: tuple[bool, str], notifica: bool = True) -> list[str]:
+    mandati: list[str] = []
+    monkeypatch.setattr(v, "porta_esterna_ok", lambda repo: (True, ""))
+    monkeypatch.setattr(v, "funnel_ok", lambda repo: esito)
+    monkeypatch.setattr(v, "_scrivi_telemetria", lambda *a, **k: None)
+    monkeypatch.setattr(v, "telegram_notify", lambda repo, testo: mandati.append(testo))
+    monkeypatch.setattr(v, "warn", lambda m: None)
+    monkeypatch.setattr(v, "ok", lambda m: None)
+    v._sorveglia_raggiungibilita(Path("/non/serve"), st, notifica=notifica)
+    return mandati
+
+
+CIECA = (True, "NON SORVEGLIATO: l'ingresso Tailscale pubblica ma non ha ancora un indirizzo")
+VISTA = (True, "raggiungibile da Internet attraverso il Funnel")
+
+
+def test_un_ingresso_mai_configurato_non_manda_niente(monkeypatch):
+    """Il primo controllo dopo l'installazione: avviso nel pannello, nessun messaggio."""
+    st: dict = {}
+    assert _giro(monkeypatch, st, CIECA) == [] and _giro(monkeypatch, st, CIECA) == []
+    assert "non_sorvegliato_da" not in st
+
+
+def test_chi_era_sorvegliato_e_non_lo_e_piu_riceve_un_messaggio_una_volta_sola(monkeypatch):
+    """È il caso per cui la sonda esiste: Tailscale si scollega, e il pannello (che sta dietro
+    quell'ingresso) non lo può dire a nessuno."""
+    st: dict = {}
+    assert _giro(monkeypatch, st, VISTA) == []
+    (messaggio,) = _giro(monkeypatch, st, CIECA)
+    assert "non c'è più" in messaggio and "NON SORVEGLIATO" in messaggio
+    assert st["non_sorvegliato_da"]
+    assert _giro(monkeypatch, st, CIECA) == [], "una volta, non a ogni controllo"
+    (ritorno,) = _giro(monkeypatch, st, VISTA)
+    assert "tornata" in ritorno and "non_sorvegliato_da" not in st
+    assert _giro(monkeypatch, st, VISTA) == []
+
+
+def test_non_e_una_caduta_ne_un_rollback(monkeypatch):
+    st: dict = {}
+    _giro(monkeypatch, st, VISTA)
+    _giro(monkeypatch, st, CIECA)
+    assert "irraggiungibile_da" not in st
+
+
+def test_senza_notifiche_lo_stato_si_segna_lo_stesso(monkeypatch):
+    st: dict = {}
+    assert _giro(monkeypatch, st, VISTA, notifica=False) == []
+    assert _giro(monkeypatch, st, CIECA, notifica=False) == []
+    assert st["non_sorvegliato_da"]
+
+
+def test_niente_da_sorvegliare_non_conta_come_sorvegliato(monkeypatch):
+    st: dict = {}
+    _giro(monkeypatch, st, (True, "non applicabile: questo ingresso non pubblica su Internet"))
+    assert _giro(monkeypatch, st, CIECA) == []
+
+
+def test_una_caduta_vera_non_tocca_questo_stato(monkeypatch):
+    st: dict = {}
+    _giro(monkeypatch, st, VISTA)
+    _giro(monkeypatch, st, (False, "il Funnel non risponde"))
+    assert st.get("sorvegliato_visto") is True and "non_sorvegliato_da" not in st
+
+
+def test_il_pannello_scrive_la_stessa_parola_della_cli():
+    """Due copie della stessa parola in due servizi: il gateway la usa per riconoscere un file
+    scritto da una CLI di prima del campo `sorvegliato`."""
+    pannello = (_ROOT / "services" / "gateway" / "app" / "onboarding.py").read_text(encoding="utf-8")
+    assert f'dettaglio.startswith("{v.NON_SORVEGLIATO}")' in pannello
