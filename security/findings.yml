@@ -5584,8 +5584,10 @@ findings:
       (un'intestazione di un altro servizio, per esempio), e per questo la difesa che conta
       resta non scrivere il testo di chi chiama. Le sette chiamate che scrivono il testo di
       un errore della libreria HTTP sono state provate con cinque forme di richiesta, non con
-      tutte quelle possibili. Ciò che è già nei registri del contenitore resta finché Docker
-      non li ruota.
+      tutte quelle possibili. Le intestazioni che il proxy inoltra al servizio non sono state
+      provate con un «a capo» dentro: che il lettore delle richieste in ingresso non lo lasci
+      passare è un ragionamento, non una misura. Ciò che è già nei registri del contenitore
+      resta finché Docker non li ruota.
     scoperta:
       quando: "2026-12-13"
       come: lettura
