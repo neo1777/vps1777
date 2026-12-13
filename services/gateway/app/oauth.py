@@ -902,7 +902,11 @@ async def authorize(request: Request) -> Response:
 async def _modulo_o_niente(request: Request) -> Any:
     """Il modulo di un POST senza sessione. I parametri del consenso al POST stanno lì, non nella
     query: il ritorno dal login si ricostruisce da lì (stesso elenco chiuso), così il giro
-    riprende dalla pagina invece di perdersi. Un modulo illeggibile vale come vuoto."""
+    riprende dalla pagina invece di perdersi. Un modulo illeggibile vale come vuoto.
+
+    Chi manda questo POST può essere chiunque (non c'è ancora una sessione). Il corpo si legge
+    entro il tetto generale del gateway (`BodyCapASGI`, lo stesso di `/token`: `/authorize` non
+    ne ha uno suo più stretto), e ciò che ne esce è solo un rimando costruito dall'elenco chiuso."""
     try:
         return await request.form()
     except Exception:  # noqa: BLE001 — il parser dei form solleva tipi suoi; qui conta solo che non c'è niente da riportare
