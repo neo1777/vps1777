@@ -24,7 +24,7 @@ def banco(tmp_path, monkeypatch):
     chiamate: list[float] = []
     monkeypatch.setattr(audit, "_settings", lambda: types.SimpleNamespace(
         audit_log_path=str(f), audit_retention_days=30))
-    monkeypatch.setattr(audit.time, "time", lambda: orologio[0])
+    monkeypatch.setattr(audit.time, "monotonic", lambda: orologio[0])
     monkeypatch.setattr(audit, "_write_failures", 0)
     monkeypatch.setattr(audit, "_last_error", "")
     monkeypatch.setattr(audit, "_next_prune_at", 0)                 # ogni evento vorrebbe potare
@@ -105,15 +105,23 @@ def test_il_registro_del_contenitore_non_si_riempie(banco, caplog):
     assert sum("potatura fallita" in r.getMessage() for r in caplog.records) == 1
 
 
-def test_dopo_un_successo_un_orologio_che_torna_indietro_non_ferma_la_potatura(banco, monkeypatch):
-    # l'orologio di sistema può essere corretto all'indietro: un'attesa rimasta scritta dopo un
-    # successo fermerebbe le potature finché l'ora non la raggiunge di nuovo
-    audit.audit({"event": "prova"})                     # fallisce: attesa fino a t+60
+def test_l_ora_di_sistema_riportata_indietro_non_allunga_l_attesa(banco, monkeypatch):
+    # una macchina parte con l'orologio avanti, una potatura fallisce, poi l'ora viene corretta
+    # all'indietro di un giorno: l'attesa è una durata e non deve accorgersene
+    ora = [2_000_000_000.0]
+    monkeypatch.setattr(audit.time, "time", lambda: ora[0])
+    audit.audit({"event": "prova"})                     # fallisce
+    ora[0] -= 86400.0
     banco.orologio[0] += audit._RIPROVA_POTATURA_OGNI_S
-    riuscite: list[float] = []
-    monkeypatch.setattr(audit, "_prune", lambda path, giorni: riuscite.append(banco.orologio[0]))
-    audit.audit({"event": "prova"})                     # riesce
-    banco.orologio[0] -= 50.0                           # l'ora torna indietro
-    monkeypatch.setattr(audit, "_next_prune_at", 0)
     audit.audit({"event": "prova"})
-    assert len(riuscite) == 2
+    assert len(banco.chiamate) == 2
+
+
+def test_l_ora_di_sistema_portata_avanti_non_accorcia_l_attesa(banco, monkeypatch):
+    ora = [2_000_000_000.0]
+    monkeypatch.setattr(audit.time, "time", lambda: ora[0])
+    audit.audit({"event": "prova"})                     # fallisce
+    ora[0] += 86400.0
+    banco.orologio[0] += 1.0
+    audit.audit({"event": "prova"})
+    assert len(banco.chiamate) == 1

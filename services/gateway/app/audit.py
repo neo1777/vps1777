@@ -117,6 +117,9 @@ _prossima_potatura_per_eta = 0.0
 # OGNI evento, cioè ogni richiesta pagava una lettura completa di un file che intanto cresce.
 # È lo stesso amplificatore che `_PRUNE_GROWTH` toglie quando la potatura riesce. Un minuto:
 # un guasto passeggero si cura da solo presto, e uno che dura costa una lettura al minuto.
+# L'attesa è una DURATA e si misura con `time.monotonic()`: con l'ora di sistema, una macchina
+# partita con l'orologio avanti e poi riportata indietro di ore non poterebbe più per tutto
+# quel tempo. (La potatura per età resta sull'ora di sistema: lì un giorno è un giorno.)
 _RIPROVA_POTATURA_OGNI_S = 60.0
 _riprova_potatura_dopo = 0.0
 
@@ -497,9 +500,9 @@ def _pota_se_serve(path: Path, retention_days: int) -> None:
     e ricresciuto dall'ultima volta (vedi `_PRUNE_GROWTH`), oppure una volta al giorno per l'età.
     Se fallisce lo dice (`audit_health`) e aspetta `_RIPROVA_POTATURA_OGNI_S` prima di riprovare."""
     global _next_prune_at, _prossima_potatura_per_eta, _riprova_potatura_dopo
-    adesso = time.time()
-    if adesso < _riprova_potatura_dopo:
+    if time.monotonic() < _riprova_potatura_dopo:
         return          # l'ultimo tentativo è fallito da poco: non si rilegge il registro ora
+    adesso = time.time()
     try:
         size = path.stat().st_size
         per_eta = adesso >= _prossima_potatura_per_eta
@@ -513,10 +516,11 @@ def _pota_se_serve(path: Path, retention_days: int) -> None:
             # e l'audit poteva arrivare a una volta e mezza i 20 MB prima della potatura successiva
             _next_prune_at = min(_MAX_BYTES, max(_PRUNE_SIZE, dopo + max(_PRUNE_GROWTH, dopo // 2)))
             _potatura.update(fallita_dal="", volte=0, errore="")
-            _riprova_potatura_dopo = 0.0
+            # l'attesa non va azzerata: qui si arriva solo quando è già passata, e l'orologio
+            # monotòno non torna indietro
     except (OSError, ValueError, TypeError) as exc:
         log.warning("audit: potatura fallita: %s", exc)
-        _riprova_potatura_dopo = adesso + _RIPROVA_POTATURA_OGNI_S
+        _riprova_potatura_dopo = time.monotonic() + _RIPROVA_POTATURA_OGNI_S
         # Fino al 13/12/2026 restava solo questa riga nei registri del contenitore: una
         # potatura che fallisce a ogni evento era un registro che cresce in silenzio.
         _potatura.update(
