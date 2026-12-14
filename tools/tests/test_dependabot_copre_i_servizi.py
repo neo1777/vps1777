@@ -142,3 +142,35 @@ def test_nessun_blocco_duplicato_stessa_coppia_ecosistema_directory():
                 f"blocchi duplicati per {chiave}: GitHub rifiuterebbe l'INTERO file "
                 f"e dependabot resterebbe spento su tutto")
             viste.add(chiave)
+
+
+def _blocchi_col_testo() -> list[tuple[dict, str]]:
+    """Ogni blocco `updates` col SUO testo (fino al blocco dopo), per guardare gli `ignore`."""
+    testo = DEPENDABOT.read_text(encoding="utf-8")
+    inizi = [m.start() for m in re.finditer(r"(?m)^\s*-\s*package-ecosystem:", testo)]
+    blocchi = _blocchi_updates(testo)
+    assert len(inizi) == len(blocchi) and blocchi
+    return [(b, testo[i:j]) for b, i, j in zip(blocchi, inizi, inizi[1:] + [len(testo)])]
+
+
+def test_i_minor_di_httpx_si_ignorano_solo_nel_bot():
+    """python-telegram-bot fissa un tetto a httpx: nel bot i minor di httpx non si inseguono,
+    altrimenti l'esecuzione settimanale è rossa (14/12/2026). Ma l'ignore deve stare nel
+    blocco del SOLO bot: in un blocco che copre anche il gateway toglierebbe gli aggiornamenti
+    di httpx a un servizio che regge garanzie di sicurezza."""
+    senza_commenti = lambda t: "\n".join(r for r in t.splitlines() if not r.lstrip().startswith("#"))  # noqa: E731
+    con_ignore = [b for b, t in _blocchi_col_testo()
+                  if b["eco"] == "uv" and re.search(r'dependency-name:\s*"httpx"', senza_commenti(t))]
+    assert [sorted(d.strip("/") for d in b["dirs"]) for b in con_ignore] == [["services/nb1777-bot"]]
+
+
+def test_il_blocco_del_bot_tiene_fuori_i_major_e_lascia_le_patch_di_httpx():
+    bot = [t for b, t in _blocchi_col_testo()
+           if b["eco"] == "uv" and [d.strip("/") for d in b["dirs"]] == ["services/nb1777-bot"]]
+    assert len(bot) == 1
+    righe = [r.strip() for r in bot[0].splitlines() if not r.lstrip().startswith("#")]
+    i = righe.index('- dependency-name: "httpx"')
+    assert righe[i + 1] == 'update-types: ["version-update:semver-minor"]'      # non le patch
+    j = righe.index('- dependency-name: "*"')
+    assert righe[j + 1] == 'update-types: ["version-update:semver-major"]'
+
