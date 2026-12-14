@@ -174,3 +174,36 @@ def test_il_blocco_del_bot_tiene_fuori_i_major_e_lascia_le_patch_di_httpx():
     j = righe.index('- dependency-name: "*"')
     assert righe[j + 1] == 'update-types: ["version-update:semver-major"]'
 
+
+# La versione di python-telegram-bot per cui l'ignore di httpx è stato VERIFICATO: su PyPI la
+# 22.8 dichiara `httpx<0.29,>=0.27` (letto il 14/12/2026). Il lock non riporta quel tetto, ma
+# riporta la versione: quando Dependabot la alza, la prova qui sotto diventa rossa e chiede
+# di guardare. Senza, l'ignore resterebbe per sempre e httpx nel bot si fermerebbe in silenzio.
+PTB_VERIFICATA = "22.8"
+
+
+def _versione_nel_lock(servizio: str, pacchetto: str) -> str:
+    lock = (SERVIZI / servizio / "uv.lock").read_text(encoding="utf-8")
+    m = re.search(rf'(?m)^name = "{re.escape(pacchetto)}"\nversion = "([^"]+)"', lock)
+    assert m, f"{pacchetto} non è nel lock di {servizio}: la prova non ha guardato niente"
+    return m.group(1)
+
+
+def test_l_ignore_di_httpx_vale_per_la_versione_di_python_telegram_bot_verificata():
+    testo = DEPENDABOT.read_text(encoding="utf-8")
+    c_e_l_ignore = any(r.strip() == '- dependency-name: "httpx"' for r in testo.splitlines())
+    if not c_e_l_ignore:
+        return                      # l'ignore è stato tolto: non c'è più niente da tenere vero
+    nel_lock = _versione_nel_lock("nb1777-bot", "python-telegram-bot")
+    assert nel_lock == PTB_VERIFICATA, (
+        f"python-telegram-bot nel lock del bot è la {nel_lock}; l'ignore dei minor di httpx in "
+        f".github/dependabot.yml è stato verificato per la {PTB_VERIFICATA}. Guarda su PyPI che "
+        "cosa dichiara la versione nuova per httpx: se ammette il minor successivo, TOGLI "
+        "l'ignore (e questa prova con le due sopra); se no, aggiorna PTB_VERIFICATA.")
+
+
+def test_la_lettura_del_lock_sa_dire_di_no():
+    import pytest
+    with pytest.raises(AssertionError):
+        _versione_nel_lock("nb1777-bot", "pacchetto-inventato-che-non-esiste")
+

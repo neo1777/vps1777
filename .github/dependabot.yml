@@ -150,7 +150,9 @@ updates:
   # (`dependency_file_not_resolvable`), per tutto il gruppo. Gli altri servizi httpx 0.29
   # l'hanno già. Qui i minor di httpx non si inseguono: arrivano insieme alla versione di
   # python-telegram-bot che li ammette, che Dependabot propone da sé (allora questa riga di
-  # `ignore` va tolta: finché resta, httpx nel bot si ferma al minor di oggi). Le patch di
+  # `ignore` va tolta: una prova diventa rossa quando la versione di python-telegram-bot nel
+  # lock cambia, e chiede di guardare; quella PR di Dependabot avrà quindi la CI rossa finché
+  # non si è guardato, ed è voluto). Le patch di
   # httpx entrano come prima. L'ignore sta SOLO qui: nel blocco di sopra toglierebbe gli
   # aggiornamenti di httpx al gateway (una prova lo tiene vero).
   - package-ecosystem: uv
