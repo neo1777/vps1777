@@ -55,6 +55,11 @@
       "sorgente": "docs/PRIMI-15-MINUTI.md",
       "sorgente_sha256": "373da8ab3645542f7f0000dce69a7c92ce222e7f56a3ec8b2ca0c222b4bffea6",
       "traduzione_sha256": "0167d55eb694de5e036d74ee22b81dd799456db5720b0ac86dc853d26cbb8bc3"
+    },
+    "docs/en/THREAT-MODEL.md": {
+      "sorgente": "docs/THREAT-MODEL.md",
+      "sorgente_sha256": "",
+      "traduzione_sha256": ""
     }
   },
   "solo_italiano": {
