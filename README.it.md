@@ -236,6 +236,7 @@ colpo d'occhio:
 | [INGRESS.md](docs/INGRESS.md) | HTTPS pubblico: Tailscale Funnel / Caddy / Cloudflare |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Flussi, contratti, security model |
 | [PLUGINS.md](docs/PLUGINS.md) | Aggiungere un tuo MCP o bot |
+| [THREAT-MODEL.md](docs/THREAT-MODEL.md) | Il modello delle minacce: da chi ci si difende (A2), che cosa si difende, che cosa NON si protegge |
 | [SECRETS.md](docs/SECRETS.md) | Gestione, rotation e backup dei secret |
 | [OPS.md](docs/OPS.md) | Hardening + profili opzionali (Portainer, backup) |
 | [UPDATE.md](docs/UPDATE.md) | Aggiornamenti: `vps1777 update`, pulsante admin, rollback |

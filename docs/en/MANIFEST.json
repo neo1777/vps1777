@@ -3,8 +3,8 @@
   "traduzioni": {
     "README.md": {
       "sorgente": "README.it.md",
-      "sorgente_sha256": "980c125139c231297ba47c57cd8d135d3d646650b4bc1c12161409e3a5808f4e",
-      "traduzione_sha256": "a09032a781daec54042a3cdc59922830c8e2126a024d213401fcebe52120780c"
+      "sorgente_sha256": "b58675225acb099f9db2becf831914c546bf996084f2be6bf718a499daffcf98",
+      "traduzione_sha256": "9997cbe735a76a4779abdf7bc2fa82b7b30c078c2ff5374b816afac87931e5ea"
     },
     "CONTRIBUTING.md": {
       "sorgente": "CONTRIBUTING.it.md",
@@ -55,6 +55,11 @@
       "sorgente": "docs/PRIMI-15-MINUTI.md",
       "sorgente_sha256": "373da8ab3645542f7f0000dce69a7c92ce222e7f56a3ec8b2ca0c222b4bffea6",
       "traduzione_sha256": "0167d55eb694de5e036d74ee22b81dd799456db5720b0ac86dc853d26cbb8bc3"
+    },
+    "docs/en/THREAT-MODEL.md": {
+      "sorgente": "docs/THREAT-MODEL.md",
+      "sorgente_sha256": "d8c61cf8ce7ee98914d69e0549541427974a1613bdba1cb01a40650af6c23611",
+      "traduzione_sha256": "e823d5c440ba00cbc969ae88b3ad31d629b5c4cb99489f6e6abb250c937ff25d"
     }
   },
   "solo_italiano": {

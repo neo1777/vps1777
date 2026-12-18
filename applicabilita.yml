@@ -25,7 +25,7 @@ classe:
   decide: neo1777
   scelta: 2026-11-21-vps1777-livello-L2
   perche: "esposto su internet, OAuth verso client esterni, custodisce l'archivio delle conversazioni e i segreti dell'installazione, pubblico su GitHub"
-  avversario: A2          # proposta: lo decide il threat model
+  # L'avversario non sta qui: è un campo del modello delle minacce (CLA-02), in docs/THREAT-MODEL.md.
 
 # QUA-04 e QUA-23: i moduli critici si dichiarano qui, sopra il pavimento che il codice rileva da sé
 # (import, superfici sql, posizione fra un ingresso non fidato e la sua validazione). Dichiararne di più è
@@ -39,6 +39,7 @@ moduli_critici:
 
 controlli:
   registro: security/findings.yml
+  modello_minacce: docs/THREAT-MODEL.md   # VER-06, CLA-02, LEG-L1
   checker: "python3 security/check_findings.py"
   # VER-04: ogni commit che cambia il totale atteso del registro nomina una voce nel messaggio.
   # Senza questa riga il controllo dello standard diceva «non misurato» (rilievo di Sagoma, 24/11);
