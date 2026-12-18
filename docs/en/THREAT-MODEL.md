@@ -3,6 +3,8 @@ avversario: A2
 versione: 0.98.52
 commit: aaf9cb6
 superfici: [esposizione, segreti.runtime, dati.personali, llm.contenuto-non-fidato, aggiorna.se.stesso, distribuisce, container, host, ci, repo.pubblico]
+riletto_da: Sagoma
+riletto_il: 2026-12-18
 ---
 
 # The vps1777 threat model
@@ -19,7 +21,8 @@ page is the frame you need to read them.
 The header above is read by programs: `avversario` (adversary) is one of the four values of the
 scale below, `versione` and `commit` say which code it was written against, `superfici` (surfaces)
 lists the parts of the product the model covers (the same as in the declaration
-[`applicabilita.yml`](../../applicabilita.yml)). If the code changes one of these, the document
+[`applicabilita.yml`](../../applicabilita.yml)), `riletto_da` and `riletto_il` (reviewed by, on)
+who reviewed it, someone other than the author, and when. If the code changes one of these, the document
 must be reread.
 
 ## What we defend
@@ -57,13 +60,18 @@ In order of exposure:
 2. **The consent page.** Client registration is open (claude.ai registers one for every
    connector), so the owner's consent decides who gets in, with which service and which permission
    (read, questions, write).
-3. **The Telegram Mini App**, which does not go through OAuth: it verifies Telegram's signature and
+3. **The notebooks' signed links**, `/scarica/<name>` and `/carica/<token>`: reachable from the
+   Internet without OAuth, with a token instead of a login. They are defended by the token itself
+   (signed with a key the gateway does not know, or random and single-use), the expiry (30 and 15
+   minutes), a per-address brake and an audit line for every use. Whoever has the link, while it is
+   valid, has that file or that upload: treat it as an attachment, not a page.
+4. **The Telegram Mini App**, which does not go through OAuth: it verifies Telegram's signature and
    accepts only the owner.
-4. **The first-run panel**, on the machine's loopback unless the installer explicitly chooses
+5. **The first-run panel**, on the machine's loopback unless the installer explicitly chooses
    otherwise, as described in [SECURITY.md](../../SECURITY.md) ("Security model").
-5. **The update channel**: signed releases, verified before installing, with a signed channel that
+6. **The update channel**: signed releases, verified before installing, with a signed channel that
    expires so that an old release cannot pass for the latest.
-6. **What comes in without passing through the gateway**: the dependencies and images downloaded
+7. **What comes in without passing through the gateway**: the dependencies and images downloaded
    when building or installing, and the content that archive and notebooks hand to an agent (see
    below, "What we do NOT protect").
 
@@ -83,7 +91,8 @@ The detail is in [SECURITY.md](../../SECURITY.md); here is the shape.
   receives the shape of what arrives, not the text.
 - **Verified updates**: release signatures, and an update that rolls back on its own if the new
   version does not start.
-- **Encrypted backups**, with the private key off the machine.
+- **Backups encrypted with the public key only**: the private key is not needed on the machine and
+  the product does not put it there; it is generated and kept on the installer's computer.
 
 ## What we do NOT protect
 
@@ -124,7 +133,20 @@ This is the section to read before installing. Each item has its detail in
 - If you choose the Cloudflare ingress, Cloudflare sees in clear what the gateway answers.
 - Questions to the notebooks go to Google, and notifications go through Telegram.
 - vps1777 does not configure your machine's firewall or SSH: those stay with you.
-- Keep the backup key off the VPS: without it a backup cannot be opened, not even by you.
+- Keep the backup private key safe; it lives on your computer, not on the VPS: without it a backup
+  cannot be opened, not even by you.
+
+### Not yet analysed
+
+The parts below are not out by choice: they have not yet been looked at with this model. Until they
+are, we promise nothing about them.
+
+- **The graphical installer**, which runs on the installer's computer and briefly holds the VPS
+  credentials.
+- **The Telegram bot as a way in for content**: the messages it receives go into the archive, and
+  from there they can reach an agent.
+- **Images and dependencies at build time**: they are pinned by digest and watched, but the model
+  does not yet say whom we trust and why.
 
 ## How it stays true
 

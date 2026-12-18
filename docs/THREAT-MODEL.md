@@ -3,6 +3,8 @@ avversario: A2
 versione: 0.98.52
 commit: aaf9cb6
 superfici: [esposizione, segreti.runtime, dati.personali, llm.contenuto-non-fidato, aggiorna.se.stesso, distribuisce, container, host, ci, repo.pubblico]
+riletto_da: Sagoma
+riletto_il: 2026-12-18
 ---
 
 # Il modello delle minacce di vps1777
@@ -14,7 +16,8 @@ che la CI tiene allineato al codice. Qui c'è la cornice che serve per leggerli.
 
 La testata qui sopra la leggono dei programmi: `avversario` è uno dei quattro valori della scala
 qui sotto, `versione` e `commit` dicono su quale codice è stato scritto, `superfici` le parti del
-prodotto che il modello copre (le stesse della dichiarazione [`applicabilita.yml`](../applicabilita.yml)).
+prodotto che il modello copre (le stesse della dichiarazione [`applicabilita.yml`](../applicabilita.yml)),
+`riletto_da` e `riletto_il` chi l'ha riletto, diverso da chi l'ha scritto, e quando.
 Se il codice cambia una di queste cose, il documento va riletto.
 
 ## Che cosa difendiamo
@@ -52,13 +55,18 @@ In ordine di esposizione:
 2. **La pagina di consenso.** La registrazione dei client è aperta (claude.ai ne registra uno a
    ogni connettore), quindi è il consenso del proprietario a decidere chi entra, con quale
    servizio e con quale permesso (lettura, domande, scrittura).
-3. **La Mini App di Telegram**, che non passa da OAuth: verifica la firma di Telegram e accetta
+3. **I link firmati dei notebook**, `/scarica/<nome>` e `/carica/<gettone>`: raggiungibili da
+   Internet senza OAuth, con un gettone al posto del login. Li difendono il gettone stesso (firmato
+   con una chiave che il gateway non conosce, o casuale e monouso), la scadenza (30 e 15 minuti),
+   un freno per indirizzo e una riga nell'audit per ogni uso. Chi ha il link, finché vale, ha quel
+   file o quel caricamento: è un allegato, non una pagina.
+4. **La Mini App di Telegram**, che non passa da OAuth: verifica la firma di Telegram e accetta
    solo il proprietario.
-4. **Il pannello del primo avvio**, sul loopback della macchina salvo scelte esplicite di chi
+5. **Il pannello del primo avvio**, sul loopback della macchina salvo scelte esplicite di chi
    installa, descritte in [SECURITY.md](../SECURITY.md) («Security model»).
-5. **Il canale di aggiornamento**: release firmate, verificate prima di installare, con un canale
+6. **Il canale di aggiornamento**: release firmate, verificate prima di installare, con un canale
    firmato che scade perché una release vecchia non si possa far passare per l'ultima.
-6. **Ciò che arriva da fuori senza passare dal gateway**: le dipendenze e le immagini che si
+7. **Ciò che arriva da fuori senza passare dal gateway**: le dipendenze e le immagini che si
    scaricano quando si costruisce o si installa, e i contenuti che archivio e notebook consegnano
    a un agente (vedi sotto, «Cosa NON proteggiamo»).
 
@@ -78,7 +86,8 @@ Il dettaglio sta in [SECURITY.md](../SECURITY.md); qui la forma.
   audit riceve la forma di ciò che arriva, non il testo.
 - **Aggiornamenti verificati**: firma delle release, aggiornamento che torna da solo alla versione
   di prima se la nuova non si avvia.
-- **Backup cifrati** con la chiave privata fuori dalla macchina.
+- **Backup cifrati con la sola chiave pubblica**: la chiave privata non serve sulla macchina e il
+  prodotto non ce la mette; si genera e si conserva sul computer di chi installa.
 
 ## Cosa NON proteggiamo
 
@@ -121,7 +130,20 @@ in [SECURITY.md](../SECURITY.md), nelle sezioni indicate.
   risponde.
 - Le domande ai notebook vanno a Google, e gli avvisi passano da Telegram.
 - vps1777 non configura il firewall né SSH della tua macchina: quelli restano a te.
-- Tieni la chiave dei backup fuori dalla VPS: senza, un backup non si apre, nemmeno da te.
+- Conserva bene la chiave privata dei backup, che sta sul tuo computer e non sulla VPS: senza,
+  un backup non si apre, nemmeno da te.
+
+### Non ancora analizzato
+
+Le parti qui sotto non sono fuori per scelta: non sono ancora state guardate con questo modello.
+Finché non lo sono, non promettiamo niente su di loro.
+
+- **L'installatore grafico**, che gira sul computer di chi installa e tiene per un momento le
+  credenziali della VPS.
+- **Il bot Telegram come ingresso di contenuti**: i messaggi che riceve entrano nell'archivio, e
+  da lì possono arrivare a un agente.
+- **Le immagini e le dipendenze al momento della costruzione**: sono fissate per impronta e
+  sorvegliate, ma il modello non dice ancora da chi ci si fida e perché.
 
 ## Come si tiene vero
 
