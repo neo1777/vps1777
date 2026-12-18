@@ -283,6 +283,7 @@ source, and a moved original turns the build red until the translation catches u
 | Search archive: `/admin/archive`, formats, the Session Recovery bundle (`recupero/`, `sessioni`/`archi`/`memorie` tables), the 19 MCP tools, sessions and lineages, NotebookLM ingest | [docs/en/ARCHIVE.md](docs/en/ARCHIVE.md) | [docs/ARCHIVE.md](docs/ARCHIVE.md) |
 | Hybrid search by meaning: the model, the vector index, its builder, incremental updates | [docs/en/RICERCA-IBRIDA.md](docs/en/RICERCA-IBRIDA.md) | [docs/RICERCA-IBRIDA.md](docs/RICERCA-IBRIDA.md) |
 | Trying it locally, no VPS: timed steps, what you see and what isn't there | [docs/en/PRIMI-15-MINUTI.md](docs/en/PRIMI-15-MINUTI.md) | [docs/PRIMI-15-MINUTI.md](docs/PRIMI-15-MINUTI.md) |
+| Threat model: who we defend against (A2), what we defend, what we do NOT protect | [docs/en/THREAT-MODEL.md](docs/en/THREAT-MODEL.md) | [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) |
 | Public HTTPS: Tailscale Funnel / Caddy / Cloudflare | — | [docs/INGRESS.md](docs/INGRESS.md) |
 | Adding your own MCP or bot | — | [docs/PLUGINS.md](docs/PLUGINS.md) |
 | Secrets: management, rotation, backup | — | [docs/SECRETS.md](docs/SECRETS.md) |

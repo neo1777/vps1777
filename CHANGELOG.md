@@ -4,6 +4,16 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Documentazione
+- **Il modello delle minacce è un documento a sé** ([docs/THREAT-MODEL.md](docs/THREAT-MODEL.md),
+  con la traduzione inglese). Dice da chi vps1777 si difende (A2: un criminale motivato o una
+  persona interna, non un avversario con le risorse di uno Stato), che cosa difende, da dove si
+  entra e, soprattutto, che cosa NON protegge, con una parte in parole semplici per chi lo usa.
+  Fra le cose non protette c'è una che i documenti non dicevano: i contenuti che archivio e
+  notebook consegnano a un agente possono portare istruzioni scritte per ingannarlo, e vps1777
+  non le filtra. Il dettaglio delle difese resta in `SECURITY.md`. La dichiarazione
+  `applicabilita.yml` nomina il documento e non porta più l'avversario sulla classe del repo.
+
 ### Manutenzione
 - **Dependabot non prova più a portare `httpx` oltre ciò che il bot può usare.** L'esecuzione
   settimanale per le dipendenze Python era rossa: `python-telegram-bot` (la 22.8, l'ultima)
