@@ -322,6 +322,11 @@ section{background:var(--bg-card);border:1px solid var(--line);padding:24px;bord
 p{color:var(--fg)}
 form .row{display:grid;grid-template-columns:160px 1fr;gap:18px;align-items:center;margin-bottom:16px}
 form .row.stack{grid-template-columns:1fr;gap:8px}
+form .gruppo{color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:.14em;font-family:var(--mono);margin:20px 0 10px;padding-top:14px;border-top:1px solid var(--line-soft)}
+form p.nota{color:var(--muted);font-size:13px;line-height:1.55;margin:0 0 14px;padding-left:12px;border-left:2px solid var(--accent-dim)}
+label.scelta{display:flex;gap:12px;align-items:flex-start;color:var(--fg);font-size:14px;line-height:1.5;padding:12px 14px;border:1px solid var(--line);border-radius:7px;background:var(--bg-soft);cursor:pointer}
+label.scelta:hover{border-color:var(--accent-dim)}
+label.scelta input{margin-top:4px;accent-color:var(--accent);flex:none}
 label{color:var(--muted);font-size:13px}
 input[type=email],input[type=password],input[type=text],input[type=file],textarea{
   background:var(--bg-soft);color:var(--fg);border:1px solid var(--line);padding:11px 13px;

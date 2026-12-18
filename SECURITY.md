@@ -143,6 +143,20 @@ Threat model dichiarato:
   può risultare con uno solo, ed è legato a quello): il suo rinnovo riceve `invalid_grant` e il client riparte dalla
   pagina di consenso. Che cosa **non** è: il gettone non porta il servizio (il suo `aud`
   resta il `client_id`), e i server dietro il gateway continuano a non validarlo in proprio
+- **La pagina di consenso offre il solo servizio nominato** (dalla versione che segue la 0.98.51).
+  Ogni connettore ha il suo documento di scoperta
+  (`/.well-known/oauth-protected-resource/<segreto>/<servizio>/mcp`, RFC 9728), che risponde solo
+  a chi manda il segreto giusto e un servizio vero; ogni altro caso riceve lo stesso 404 che
+  riceve un percorso qualunque. Come indizio sul segreto non aggiunge niente al proxy, che al
+  segreto giusto risponde già in un altro modo. Quando la richiesta nomina così un servizio, la
+  pagina mostra solo i suoi permessi; se non ne nomina nessuno li mostra tutti, per gruppi.
+  **Restringere non concede niente:** il nome lo dichiara il client, e un client che nomina un
+  servizio e poi ne chiama un altro è rifiutato dal proxy come prima. `/token` risponde
+  `invalid_target` se `resource` nomina un servizio diverso da quello del connettore. L'indirizzo
+  del connettore contiene il segreto del gateway: non viene riproposto nel modulo, non viaggia
+  verso il login (ci va il solo nome del servizio) e non entra nell'audit, dove di `resource` si
+  scrive la forma. **Accettato:** la richiesta di consenso si apre nel browser del proprietario,
+  quindi quell'indirizzo passa dalla barra degli indirizzi e dalla cronologia di quel browser
 - Path namespacing via `GATEWAY_SECRET`: l'URL contiene un segreto rotabile (se compromesso, rota e cambi URL)
 - Bcrypt rounds=12 per password admin (file `secrets/admin_password_bcrypt.txt`)
 - Pannello admin: token **CSRF** (synchronizer, verificato centralmente su ogni POST),

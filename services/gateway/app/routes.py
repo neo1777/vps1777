@@ -10,7 +10,8 @@ from starlette.routing import Route
 import re
 from pathlib import Path
 
-from . import admin, archive_indexer, carica, miniapp, notifiche, oauth, onboarding, proxy, scarica
+from . import (admin, archive_indexer, carica, miniapp, notifiche, oauth, onboarding, permessi,
+               proxy, scarica)
 from .audit import audit
 from .asgi_security import ip_is_internal
 from .settings import UPSTREAMS_SCARTATI, get_settings
@@ -261,6 +262,10 @@ routes = [
 
     # OAuth discovery
     Route("/.well-known/oauth-protected-resource", oauth.well_known_protected, methods=["GET"]),
+    # Il documento di UN connettore, sotto il suo percorso (RFC 9728). Solo questa forma: tutto
+    # il resto sotto `/.well-known/…` continua a cadere nel catch-all del proxy, come prima.
+    Route("/.well-known/oauth-protected-resource/{secret}/{service}/" + permessi.PERCORSO_MCP,
+          proxy.scoperta_del_servizio, methods=["GET"]),
     Route("/.well-known/oauth-authorization-server", oauth.well_known_authserver, methods=["GET"]),
 
     # OAuth core
