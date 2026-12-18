@@ -9,6 +9,7 @@
 ![Docker](https://img.shields.io/badge/docker-compose%20v2-2496ED.svg)
 ![MCP](https://img.shields.io/badge/MCP-streamable--http-d97757.svg)
 ![Status](https://img.shields.io/badge/status-pre--1.0-orange.svg)
+[![standard 1777](https://raw.githubusercontent.com/neo1777/vps1777/1777-bollino/bollino.svg)](https://github.com/neo1777/vps1777/blob/1777-bollino/SOA.md)
 
 > **A self-hosted gateway that puts your own MCP servers behind one HTTPS endpoint on a
 > server you control** — OAuth 2.1 sign-in, signed updates, a graphical installer (full
