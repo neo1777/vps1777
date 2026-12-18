@@ -20,6 +20,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   fatta di sole cifre passerebbe. Un errore di scrittura non mette più il suo testo
   nell'indirizzo del rimando: va nell'audit (`onboarding_pending_write_err`).
 
+### Manutenzione
+- **Dependabot non prova più a portare `httpx` oltre ciò che il bot può usare.** L'esecuzione
+  settimanale per le dipendenze Python era rossa: `python-telegram-bot` (la 22.8, l'ultima)
+  ammette `httpx` fino alla 0.28, e la proposta di salire alla 0.29 anche nel bot non si
+  risolveva. Il bot ha ora un blocco suo in `.github/dependabot.yml`, dove i minor di `httpx`
+  non si inseguono (le patch sì); gli altri servizi, già alla 0.29, restano come prima. Una
+  prova tiene l'eccezione nel solo blocco del bot.
+
 ## [0.98.52] — 2026-12-13
 
 ### Sicurezza

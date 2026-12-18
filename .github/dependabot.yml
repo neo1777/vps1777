@@ -105,7 +105,6 @@ updates:
       - /services/gateway
       - /services/archive-mcp
       - /services/nb1777-mcp
-      - /services/nb1777-bot
       - /services/ocr
     schedule:
       interval: weekly
@@ -142,4 +141,31 @@ updates:
       #   upstream era alla 0.15.4): da P9 rebuild-mensile.yml lancia tools/nlm-cadenza.py e
       #   apre una issue se il pin è indietro da più di un mese.
       - dependency-name: "notebooklm-mcp-cli"
+        update-types: ["version-update:semver-minor"]
+
+  # ── IL BOT, in un blocco suo (14/12/2026) ────────────────────────────────────
+  # Stava nel blocco qui sopra. python-telegram-bot fissa un tetto a httpx (la 22.8, l'ultima
+  # uscita al 14/12/2026, vuole `httpx>=0.27,<0.29`), e Dependabot ogni settimana provava a
+  # portare httpx alla 0.29 anche nel bot: la risoluzione falliva e l'esecuzione era ROSSA
+  # (`dependency_file_not_resolvable`), per tutto il gruppo. Gli altri servizi httpx 0.29
+  # l'hanno già. Qui i minor di httpx non si inseguono: arrivano insieme alla versione di
+  # python-telegram-bot che li ammette, che Dependabot propone da sé (allora questa riga di
+  # `ignore` va tolta: una prova diventa rossa quando la versione di python-telegram-bot nel
+  # lock cambia, e chiede di guardare; quella PR di Dependabot avrà quindi la CI rossa finché
+  # non si è guardato, ed è voluto). Le patch di
+  # httpx entrano come prima. L'ignore sta SOLO qui: nel blocco di sopra toglierebbe gli
+  # aggiornamenti di httpx al gateway (una prova lo tiene vero).
+  - package-ecosystem: uv
+    directory: /services/nb1777-bot
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    groups:
+      python-runtime-bot:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "httpx"
         update-types: ["version-update:semver-minor"]
