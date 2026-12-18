@@ -142,3 +142,68 @@ def test_nessun_blocco_duplicato_stessa_coppia_ecosistema_directory():
                 f"blocchi duplicati per {chiave}: GitHub rifiuterebbe l'INTERO file "
                 f"e dependabot resterebbe spento su tutto")
             viste.add(chiave)
+
+
+def _blocchi_col_testo() -> list[tuple[dict, str]]:
+    """Ogni blocco `updates` col SUO testo (fino al blocco dopo), per guardare gli `ignore`."""
+    testo = DEPENDABOT.read_text(encoding="utf-8")
+    inizi = [m.start() for m in re.finditer(r"(?m)^\s*-\s*package-ecosystem:", testo)]
+    blocchi = _blocchi_updates(testo)
+    assert len(inizi) == len(blocchi) and blocchi
+    return [(b, testo[i:j]) for b, i, j in zip(blocchi, inizi, inizi[1:] + [len(testo)])]
+
+
+def test_i_minor_di_httpx_si_ignorano_solo_nel_bot():
+    """python-telegram-bot fissa un tetto a httpx: nel bot i minor di httpx non si inseguono,
+    altrimenti l'esecuzione settimanale è rossa (14/12/2026). Ma l'ignore deve stare nel
+    blocco del SOLO bot: in un blocco che copre anche il gateway toglierebbe gli aggiornamenti
+    di httpx a un servizio che regge garanzie di sicurezza."""
+    senza_commenti = lambda t: "\n".join(r for r in t.splitlines() if not r.lstrip().startswith("#"))  # noqa: E731
+    con_ignore = [b for b, t in _blocchi_col_testo()
+                  if b["eco"] == "uv" and re.search(r'dependency-name:\s*"httpx"', senza_commenti(t))]
+    assert [sorted(d.strip("/") for d in b["dirs"]) for b in con_ignore] == [["services/nb1777-bot"]]
+
+
+def test_il_blocco_del_bot_tiene_fuori_i_major_e_lascia_le_patch_di_httpx():
+    bot = [t for b, t in _blocchi_col_testo()
+           if b["eco"] == "uv" and [d.strip("/") for d in b["dirs"]] == ["services/nb1777-bot"]]
+    assert len(bot) == 1
+    righe = [r.strip() for r in bot[0].splitlines() if not r.lstrip().startswith("#")]
+    i = righe.index('- dependency-name: "httpx"')
+    assert righe[i + 1] == 'update-types: ["version-update:semver-minor"]'      # non le patch
+    j = righe.index('- dependency-name: "*"')
+    assert righe[j + 1] == 'update-types: ["version-update:semver-major"]'
+
+
+# La versione di python-telegram-bot per cui l'ignore di httpx è stato VERIFICATO: su PyPI la
+# 22.8 dichiara `httpx<0.29,>=0.27` (letto il 14/12/2026). Il lock non riporta quel tetto, ma
+# riporta la versione: quando Dependabot la alza, la prova qui sotto diventa rossa e chiede
+# di guardare. Senza, l'ignore resterebbe per sempre e httpx nel bot si fermerebbe in silenzio.
+PTB_VERIFICATA = "22.8"
+
+
+def _versione_nel_lock(servizio: str, pacchetto: str) -> str:
+    lock = (SERVIZI / servizio / "uv.lock").read_text(encoding="utf-8")
+    m = re.search(rf'(?m)^name = "{re.escape(pacchetto)}"\nversion = "([^"]+)"', lock)
+    assert m, f"{pacchetto} non è nel lock di {servizio}: la prova non ha guardato niente"
+    return m.group(1)
+
+
+def test_l_ignore_di_httpx_vale_per_la_versione_di_python_telegram_bot_verificata():
+    testo = DEPENDABOT.read_text(encoding="utf-8")
+    c_e_l_ignore = any(r.strip() == '- dependency-name: "httpx"' for r in testo.splitlines())
+    if not c_e_l_ignore:
+        return                      # l'ignore è stato tolto: non c'è più niente da tenere vero
+    nel_lock = _versione_nel_lock("nb1777-bot", "python-telegram-bot")
+    assert nel_lock == PTB_VERIFICATA, (
+        f"python-telegram-bot nel lock del bot è la {nel_lock}; l'ignore dei minor di httpx in "
+        f".github/dependabot.yml è stato verificato per la {PTB_VERIFICATA}. Guarda su PyPI che "
+        "cosa dichiara la versione nuova per httpx: se ammette il minor successivo, TOGLI "
+        "l'ignore (e questa prova con le due sopra); se no, aggiorna PTB_VERIFICATA.")
+
+
+def test_la_lettura_del_lock_sa_dire_di_no():
+    import pytest
+    with pytest.raises(AssertionError):
+        _versione_nel_lock("nb1777-bot", "pacchetto-inventato-che-non-esiste")
+

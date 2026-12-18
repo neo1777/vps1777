@@ -33,6 +33,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   controllo gira prima che Tailscale sia installato, e ciò che scriveva restava nel pannello
   fino al giorno dopo.
 
+### Manutenzione
+- **Dependabot non prova più a portare `httpx` oltre ciò che il bot può usare.** L'esecuzione
+  settimanale per le dipendenze Python era rossa: `python-telegram-bot` (la 22.8, l'ultima)
+  ammette `httpx` fino alla 0.28, e la proposta di salire alla 0.29 anche nel bot non si
+  risolveva. Il bot ha ora un blocco suo in `.github/dependabot.yml`, dove i minor di `httpx`
+  non si inseguono (le patch sì); gli altri servizi, già alla 0.29, restano come prima. Una
+  prova tiene l'eccezione nel solo blocco del bot.
+
 ## [0.98.52] — 2026-12-13
 
 ### Sicurezza
