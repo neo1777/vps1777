@@ -4,6 +4,35 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Aggiunto
+- **`vps1777 up`**: riavvia lo stack che c'è con gli overlay di compose delle feature
+  dichiarate, per la stessa strada di `update` e `rollback`. Non scarica immagini e non cambia
+  versione; prende lo stesso lucchetto di `update`; il codice d'uscita è quello di compose
+  ([docs/CLI.md](docs/CLI.md)).
+
+### Corretto
+- **`deploy.sh --apply` riavvia con gli overlay delle feature dichiarate.** Dopo un salvataggio
+  dal pannello `--apply` riavviava componendo a mano «compose.yaml + ingresso»: il contenitore
+  dei backup restava fuori dal modello (compose lo segnalava come orfano), e con `caddy-dns01`
+  Caddy sarebbe stato ricreato senza la sua configurazione (visto su una macchina di prova il
+  12/12/2026; il caso di Caddy è letto, non provato dal vivo). Ora chiama `vps1777 up` sulla
+  VPS, senza una copia sua della regola. Se la CLI sulla VPS è di una versione che non ha quel
+  comando: senza overlay dichiarati riavvia col comando di prima e lo dice; con overlay
+  dichiarati si ferma **prima di scrivere qualunque cosa** e chiede di aggiornare la VPS. Un
+  `vps1777 up` che fallisce ferma `--apply` col motivo: nessun ripiego che nasconda il guasto.
+  La chiave Tailscale, che è monouso, esce da `pending.json` appena è stata usata: un secondo
+  `--apply` non la ripresenta.
+- **`deploy.sh --apply` tiene il nome del nodo Tailscale.** Usava il nome impostato sul PC o il
+  default `vps1777`, non quello scritto nel `.env` della VPS: chi aveva installato con un altro
+  nome e poi salvava una chiave dal pannello si ritrovava il nodo rinominato e l'indirizzo
+  pubblico cambiato. Ora vale il nome della VPS; `TS_HOSTNAME` sul PC vince solo se impostato,
+  e se è diverso `--apply` lo dice prima di rinominare. I due valori letti dal `.env` della VPS
+  (nome e feature) passano dal controllo di forma prima di entrare in un comando.
+- **Il pannello mostra la sonda giusta subito dopo l'installazione.** `deploy.sh` rilancia il
+  controllo quando l'ingresso è configurato (a fine installazione e dopo `--apply`): il primo
+  controllo gira prima che Tailscale sia installato, e ciò che scriveva restava nel pannello
+  fino al giorno dopo.
+
 ### Manutenzione
 - **Dependabot non prova più a portare `httpx` oltre ciò che il bot può usare.** L'esecuzione
   settimanale per le dipendenze Python era rossa: `python-telegram-bot` (la 22.8, l'ultima)

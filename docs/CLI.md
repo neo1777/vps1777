@@ -187,6 +187,22 @@ opzionale che lo stack non usa (`caddy-dns01` a feature spenta) compare come «n
 vps1777 version
 ```
 
+## vps1777 up
+
+Riavvia lo stack **che c'è**, con gli overlay di compose delle feature dichiarate in
+`VPS1777_FEATURES` (backup, portainer, caddy-dns01): gli stessi file e profili che usano
+`update` e `rollback`. Non scarica immagini (`--pull never`: se ne manca una fallisce e lo
+dice) e non cambia versione. Prende lo stesso lucchetto di `update`: se un aggiornamento è in
+corso esce 75. Il codice d'uscita è quello di compose.
+
+A che cosa serve: è il riavvio che `deploy.sh --apply` fa dopo un salvataggio dal pannello
+`/admin/setup`. A mano serve dopo aver cambiato una riga del `.env` che i contenitori leggono
+all'avvio.
+
+```
+vps1777 up
+```
+
 ## vps1777 migrate
 
 Il runner delle migrazioni dati (cartella `migrations/`): elenca o applica
