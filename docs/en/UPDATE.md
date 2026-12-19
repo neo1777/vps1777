@@ -25,7 +25,7 @@ When a release comes out the Telegram bot notifies you (once only).
 And if you do nothing, **it takes care of itself**: by default
 `vps1777-auto-update.timer` applies the safe update on its own: it looks every
 day and installs a release only once it is **at least 48 hours old** (feature
-`autoupdate`, on by default; how to turn it off is in [OPS.md](../OPS.md) (Italian)).
+`autoupdate`, on by default; how to turn it off is in [OPS.md](OPS.md)).
 
 ## What happens during `vps1777 update`
 
@@ -59,7 +59,7 @@ Guarantees:
 - **Supply chain**: the release bundle carries `images.lock` with the immutable
   image digests (one per service); after the pull, the local digests MUST match.
   Since 01/10/2026 the lock also holds `caddy-dns01`, the **optional** image of the
-  feature of the same name ([INGRESS.md](../INGRESS.md) (Italian), DNS-01): verification covers the
+  feature of the same name ([INGRESS.md](INGRESS.md), DNS-01): verification covers the
   images the active stack actually uses (it asks `docker compose config --images`), and a
   lock entry the stack doesn't use is written to the log as «non attivo — non verificato»
   (not active, not verified) instead of being required. Before, all were required, and
@@ -130,7 +130,7 @@ files in `secrets/`, the age of the NotebookLM session (asked of nb1777-mcp) and
 the cosign emergency bypass is open, writes `onboarding/secrets_status.json` (which feeds
 `/admin/secrets`) and notifies on Telegram any secrets past their threshold.
 The thresholds and the *why* behind each one are in
-[SECRETS.md](../SECRETS.md) (Italian). You can run it manually any time:
+[SECRETS.md](SECRETS.md). You can run it manually any time:
 
 ```bash
 vps1777 secrets-status          # a schermo
@@ -145,7 +145,7 @@ feature is declared in `VPS1777_FEATURES` (default yes), and update and rollback
 realign it to the same line: remove `autoupdate` and the first update or rollback turns
 it off, put it back and it turns it on again. It's the reason the daily check can limit itself to notifying:
 application already has its own safe channel. Details and how to turn it off:
-[OPS.md](../OPS.md) (Italian).
+[OPS.md](OPS.md).
 
 **The 48-hour quarantine** (since 27/09/2026). The unit runs
 `vps1777 update --yes --eta-minima 48`: if the latest release was published less than

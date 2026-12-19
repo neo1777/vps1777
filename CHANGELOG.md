@@ -5,6 +5,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Documentazione
+- **Otto pagine in più in inglese**: `docs/en/` ha ora anche PLUGINS, ONBOARDING, MINIAPP, INGRESS,
+  OPS, SECRETS, NB1777 e TROUBLESHOOTING, che erano «in coda di traduzione». Come le altre, la CI le
+  tiene allineate all'italiano (stessa struttura, impronte nel manifest). Le pagine inglesi che
+  rimandavano all'italiano per queste otto ora rimandano alla traduzione, e la tabella dei documenti
+  del README inglese ha i link. Restano solo in italiano, per scelta scritta nel manifest, il
+  glossario, il metodo del registro delle funzioni e i tre documenti di lavoro.
+
+### Documentazione
 - **Il glossario dice che cos'è un codice come `H56`**: una voce del registro dei rilievi di
   sicurezza, `security/findings.yml`. I documenti citano queste voci, e chi legge da fuori non
   aveva un posto dove scoprirlo.
