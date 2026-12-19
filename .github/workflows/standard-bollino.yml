@@ -1,0 +1,140 @@
+name: Bollino dello standard 1777
+
+# SIC-17 (b): il bollino nel README non si scrive a mano. Lo scrive questo workflow, a ogni push su
+# main e una volta alla settimana (le righe del catalogo hanno date che scadono anche a codice
+# fermo), lanciando lo strumento dello standard (`strumenti/soa.py --bollino`) sul codice di main, e
+# pubblica SOA.md, bollino.svg e bollino.json sul ramo `1777-bollino`. Il README punta lì.
+#
+# Lo standard 1777 è ancora PRIVATO: il workflow lo clona con una chiave di deploy di SOLA LETTURA
+# (segreto STANDARD1777_DEPLOY_KEY, scelta del proprietario del 07/12/2026, gesto del 18/12/2026).
+# La chiave si toglie quando lo standard diventa pubblico. Perché sia sicuro:
+#   - gira SOLO su push a main, sulla pianificazione e a mano da main; MAI su pull_request né
+#     pull_request_target: il codice di una PR non vede il segreto;
+#   - lo standard si clona a un TAG fissato qui sotto, non «all'ultima»: si cambia a mano, insieme
+#     alla riga `standard:` della dichiarazione (CAT-05: la dichiarazione dice la minor, il tag la patch);
+#   - la chiave vive in un file 600 per il solo passo del clone, che legge l'impronta di GitHub fissata
+#     qui (non quella che il server presenta), e il file si toglie subito dopo;
+#   - due job: `misura` esegue il codice dello standard con i soli permessi di lettura e passa i file
+#     come artefatto; `pubblica` ha il permesso di scrittura (solo per il ramo `1777-bollino`, mai main)
+#     e non esegue codice dello standard. Chi esegue codice non può scrivere, chi scrive non esegue.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "40 5 * * 1"      # ogni lunedì alle 05:40 UTC, dopo il canale
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: bollino
+  cancel-in-progress: false
+
+env:
+  STANDARD_TAG: "1777-0.7.3"   # da cambiare insieme a `standard:` in applicabilita.yml
+
+jobs:
+  misura:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      codice: ${{ steps.misura.outputs.codice }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0     # alcuni controlli leggono la storia (VER-04)
+          persist-credentials: false
+      - name: Solo da main
+        run: |
+          [ "${GITHUB_REF}" = "refs/heads/main" ] || { echo "::error::il bollino si misura solo su main (qui: ${GITHUB_REF})"; exit 1; }
+      - name: Il ramo del bollino, se c'è (lo strumento lo rilegge)
+        # repo pubblico: il ramo si legge senza credenziali
+        run: git fetch -q "https://github.com/${GITHUB_REPOSITORY}.git" 1777-bollino:refs/remotes/origin/1777-bollino || echo "il ramo 1777-bollino non c'è ancora"
+      - name: Clona lo standard al tag fissato (chiave di sola lettura)
+        env:
+          CHIAVE: ${{ secrets.STANDARD1777_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "$CHIAVE" ] || { echo "::error::manca il segreto STANDARD1777_DEPLOY_KEY"; exit 1; }
+          D="$(mktemp -d)"; chmod 700 "$D"
+          trap 'rm -rf "$D"' EXIT     # la chiave vive per il solo passo, anche se il clone fallisce
+          ( umask 077; printf '%s\n' "$CHIAVE" > "$D/chiave" )
+          # l'impronta di GitHub letta da api.github.com/meta il 18/12/2026, non quella che il server presenta
+          printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$D/known_hosts"
+          GIT_SSH_COMMAND="ssh -i $D/chiave -o IdentitiesOnly=yes -o UserKnownHostsFile=$D/known_hosts -o StrictHostKeyChecking=yes" \
+            git clone -q --depth 1 --branch "$STANDARD_TAG" "git@github.com:${{ github.repository_owner }}/standard1777.git" "$RUNNER_TEMP/standard1777"
+          rm -rf "$D"
+          git -C "$RUNNER_TEMP/standard1777" describe --tags --exact-match
+      - uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
+      # Gli strumenti che due comandi dichiarati nella dichiarazione chiedono, gli stessi della CI:
+      # senza, QUA-04 (complessità, vuole ruff) e STA-08 (ciclo backup → restore, vuole age) escono
+      # «non ha guardato» e il bollino li conta come non misurati (prima corsa, 19/12/2026).
+      # Le versioni sono fissate: un aggiornamento di uno strumento non deve cambiare il bollino senza un
+      # commit. age è quella del pacchetto di Ubuntu 26.04 (resolute), l'immagine di ubuntu-latest al
+      # 19/12/2026 (letta da Launchpad): se l'immagine cambia, l'installazione fallisce e lo dice.
+      - name: ruff e age, alle versioni fissate
+        run: |
+          set -euo pipefail
+          uv tool install ruff==0.15.22
+          sudo apt-get update -qq && sudo apt-get install -y -qq age=1.2.1-1build1
+          age --version
+      - name: Misura e scrive il bollino
+        id: misura
+        env:
+          GH_TOKEN: ${{ github.token }}   # i controlli che leggono GitHub (controlli: rete: true), in sola lettura
+        run: |
+          set -uo pipefail
+          uv run -q --with pyyaml==6.0.4 python "$RUNNER_TEMP/standard1777/strumenti/soa.py" \
+            --repo . --dichiarazione applicabilita.yml --bollino "$RUNNER_TEMP/uscita"
+          echo "codice=$?" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bollino
+          path: ${{ runner.temp }}/uscita/
+          retention-days: 7
+          if-no-files-found: error
+
+  pubblica:
+    needs: misura
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write        # un commit sul ramo `1777-bollino` (mai su main)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bollino
+          path: ${{ runner.temp }}/uscita
+      - name: Pubblica sul ramo `1777-bollino`
+        run: |
+          set -euo pipefail
+          [ -f "$RUNNER_TEMP/uscita/bollino.svg" ] && [ -f "$RUNNER_TEMP/uscita/SOA.md" ] || { echo "::error::lo strumento non ha scritto il bollino"; exit 1; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch -q origin 1777-bollino 2>/dev/null; then
+            git worktree add -q --detach pubblica FETCH_HEAD
+          else
+            git worktree add -q --detach pubblica
+            git -C pubblica checkout -q --orphan 1777-bollino
+            git -C pubblica rm -rfq .
+          fi
+          cp "$RUNNER_TEMP/uscita/SOA.md" "$RUNNER_TEMP/uscita/bollino.svg" "$RUNNER_TEMP/uscita/bollino.json" pubblica/
+          printf '%s\n' "Questo ramo contiene solo lo SoA di vps1777 rispetto allo standard 1777 e il bollino che ne deriva. Lo scrive \`.github/workflows/standard-bollino.yml\` (su main) con lo strumento dello standard al tag $STANDARD_TAG. Non si modifica a mano." > pubblica/README.md
+          git -C pubblica add -A
+          if git -C pubblica diff --cached --quiet; then echo "il bollino non è cambiato"; exit 0; fi
+          git -C pubblica commit -q -m "bollino: $(git rev-parse --short HEAD), standard $STANDARD_TAG"
+          git -C pubblica push -q origin HEAD:refs/heads/1777-bollino
+      - name: L'esito della misura
+        run: |
+          case "${{ needs.misura.outputs.codice }}" in
+            0) echo "verde misurato" ;;
+            1) echo "::warning::lo SoA ha dei rossi: il bollino pubblicato lo dice" ;;
+            *) echo "::error::la misura non è andata a buon fine (codice ${{ needs.misura.outputs.codice }})"; exit 1 ;;
+          esac

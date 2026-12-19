@@ -200,7 +200,7 @@ docker compose -f compose.yaml -f compose.ingress.tailscale.yaml --profile ingre
 
 ⚠️ **Not** `chown $(id -u):$(id -g)`: you need the uid **inside the container**, not yours.
 If you run that command as root you change nothing and stay stuck believing you fixed it.
-The full case is in [TROUBLESHOOTING.md](../TROUBLESHOOTING.md) (Italian).
+The full case is in [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 **`setup.sh` stops with «permessi dei segreti per i servizi non messi».** Your uid is not 1000
 and you are not in group 1000: the line above the error gives the cure (as root:
@@ -211,7 +211,7 @@ and back in, then re-run `./setup.sh`.
 `setup.sh` writes: without `VPS1777_TAG` the default is `dev`, which does not exist on GHCR. Run
 `./setup.sh` first.
 
-The rest: [TROUBLESHOOTING.md](../TROUBLESHOOTING.md) (Italian).
+The rest: [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 ---
 
@@ -222,7 +222,7 @@ thing the README promises — *a public HTTPS URL to paste into claude.ai* — y
 a machine reachable from the Internet and an ingress:
 
 - [INSTALL.md](INSTALL.md) — the real installation, step by step;
-- [INGRESS.md](../INGRESS.md) (Italian) — the three ways to HTTPS: Tailscale Funnel, Caddy, Cloudflare;
+- [INGRESS.md](INGRESS.md) — the three ways to HTTPS: Tailscale Funnel, Caddy, Cloudflare;
 - and **once you have it**, the question that closes the loop is asked **from outside**, from your PC:
 
   ```bash
