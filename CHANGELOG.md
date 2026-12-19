@@ -4,6 +4,15 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Aggiunto
+- **Il bollino dello standard 1777, scritto da un workflow e non a mano.** A ogni push su main e
+  ogni lunedì `.github/workflows/standard-bollino.yml` misura vps1777 con lo strumento dello
+  standard e pubblica lo SoA, cioè la tabella requisito per requisito, e il bollino sul ramo
+  `1777-bollino`; il README punta lì. Lo standard è ancora privato: il workflow lo clona a un tag
+  fissato con una chiave di sola lettura, solo da main e mai per una pull request. La
+  dichiarazione `applicabilita.yml` passa dallo standard `1777-0.3` al `1777-0.7`; misurato prima
+  con lo strumento della 0.7.3: gli unici rossi erano i due del bollino, che questo cambiamento cura.
+
 ### Documentazione
 - **Il modello delle minacce è un documento a sé** ([docs/THREAT-MODEL.md](docs/THREAT-MODEL.md),
   con la traduzione inglese). Dice da chi vps1777 si difende (A2: un criminale motivato o una
