@@ -1,0 +1,1 @@
+Questo ramo contiene solo lo SoA di vps1777 rispetto allo standard 1777 e il bollino che ne deriva. Lo scrive `.github/workflows/standard-bollino.yml` (su main) con lo strumento dello standard al tag 1777-0.7.3. Non si modifica a mano.
