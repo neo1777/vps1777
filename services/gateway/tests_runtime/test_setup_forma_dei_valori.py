@@ -113,6 +113,22 @@ def test_un_valore_gia_in_attesa_senza_forma_si_scarta_al_salvataggio_dopo(setup
     assert PASSWORD not in json.dumps(setup.eventi)
 
 
+def test_se_la_scrittura_fallisce_l_audit_non_dice_scartati(setup, monkeypatch):
+    """Il registro non deve dire una cosa non avvenuta: con la scrittura fallita il vecchio
+    valore è ancora nel file, quindi niente «scartati», solo l'errore di scrittura."""
+    from datetime import datetime, timezone
+    ora = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    setup.file.write_text(json.dumps({"tailscale_authkey": PASSWORD, "submitted_at": ora}))
+    prima = setup.file.read_text()
+
+    def rotto(*_a, **_k):
+        raise OSError("disco pieno")
+    monkeypatch.setattr(onboarding.os, "replace", rotto)
+    r = _salva({"telegram_owner_id": "123456789"})
+    assert "kind=err" in r.headers["location"] and setup.file.read_text() == prima
+    assert [e["event"] for e in setup.eventi] == ["onboarding_pending_write_err"]
+
+
 def test_un_valore_gia_in_attesa_con_la_forma_giusta_resta(setup):
     _salva({"tailscale_authkey": CHIAVE})
     _salva({"telegram_owner_id": "123456789"})

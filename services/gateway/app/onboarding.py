@@ -252,11 +252,11 @@ async def setup_view(request: Request) -> Response:
         # Ciò che era già in attesa passa dallo stesso controllo. Un valore salvato prima che il
         # controllo esistesse (la password dell'admin messa dal browser nel campo sbagliato)
         # resterebbe nel file, e ogni «Salva» gli allungherebbe la vita (`submitted_at`, H36).
-        # Si scarta, e l'audit ne dice il solo nome.
+        # Si scarta, e l'audit ne dice il solo nome, DOPO la scrittura riuscita: prima, una
+        # scrittura fallita avrebbe lasciato nel registro «scartati» e nel file i valori.
         vecchi = _senza_forma(existing)
         if vecchi:
             existing = {k: v for k, v in existing.items() if k not in vecchi}
-            audit({"event": "onboarding_pending_scartati", "by": email, "fields": vecchi})
         merged = {**existing, **pending}
         merged["submitted_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
         # Tutto o niente, e mai leggibile da altri: il temporaneo NASCE a 0600 (con `write_text`
@@ -281,6 +281,8 @@ async def setup_view(request: Request) -> Response:
                                                  "salvato. Il dettaglio è nel registro di audit.")
                 + "&kind=err", status_code=303)
         # Audit senza valori sensibili: solo i nomi dei campi
+        if vecchi:
+            audit({"event": "onboarding_pending_scartati", "by": email, "fields": vecchi})
         audit({"event": "onboarding_pending_saved", "by": email, "fields": list(pending)})
         n = len([k for k in pending if k != "submitted_at"])
         return RedirectResponse(
