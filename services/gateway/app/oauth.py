@@ -421,15 +421,13 @@ def _segreto_in_resource_torna(params: Any) -> bool:
     c'è), e il confronto dà vero o falso sul segreto intero. Chi la usa altrove, prima del
     login, apre un oracolo del segreto (Sagoma, 20/12/2026)."""
     from .proxy import _constant_eq
+    if not _servizio_in_resource(params):       # niente indirizzo di un servizio: niente da guardare
+        return False
     s = get_settings()
     base = (s.gateway_public_base or "").rstrip("/")
     atteso = s.effective_gateway_secret or ""
-    resource = str(params.get("resource", "") or "")
-    if not (base and atteso and resource.startswith(base + "/")):
-        return False
-    pezzi = resource[len(base) + 1:].split("/")
-    return (len(pezzi) > 1 and _constant_eq(pezzi[0], atteso)
-            and bool(_servizio_in_resource(params)))
+    pezzi = str(params.get("resource", ""))[len(base) + 1:].split("/")
+    return bool(atteso) and _constant_eq(pezzi[0], atteso)
 
 
 # Il nome del servizio, da solo, per i due passaggi in cui `resource` non può viaggiare: il
