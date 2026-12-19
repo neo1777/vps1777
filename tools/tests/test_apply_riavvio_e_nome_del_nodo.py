@@ -33,7 +33,14 @@ def _riga(nome: str) -> str:
     return m.group(0)
 
 
+def _set_kv_remoto() -> str:
+    m = re.search(r"^SET_KV_REMOTO=\$\(cat <<'RS'\n.*?^RS\n\)\n", DEPLOY, re.M | re.S)
+    assert m, "SET_KV_REMOTO non trovato in deploy.sh"
+    return m.group(0)
+
+
 PEZZI = "\n".join([_riga("RE_NOME_HOST"), _riga("RE_FEATURES"), _funzione("forma_valida"),
+                   _set_kv_remoto(), _funzione("apply_ricorda_il_nome"),
                    _funzione("env_remoto"), _funzione("apply_nome_del_nodo"),
                    _funzione("apply_come_riavviare"), _funzione("apply_scorda_la_chiave"),
                    _funzione("apply_riavvia")])
@@ -62,7 +69,8 @@ positional arguments:
 class Vps:
     """Una cartella che fa da VPS: `.env`, una CLI finta, e il registro di ciò che è stato lanciato."""
 
-    def __init__(self, tmp: Path, *, env: str, aiuto: str | None, esito_up: int = 0):
+    def __init__(self, tmp: Path, *, env: str, aiuto: str | None, esito_up: int = 0,
+                 solo_dal_repo: bool = False):
         self.tmp, self.registro = tmp, tmp / "lanciati.txt"
         tmp.mkdir(exist_ok=True)
         (tmp / "vps1777").mkdir()
@@ -73,7 +81,12 @@ class Vps:
         cli = tmp / "bin" / "vps1777"
         if aiuto is not None:                           # None = sulla VPS la CLI non c'è proprio
             (tmp / "aiuto.txt").write_text(aiuto, encoding="utf-8")
+            # come la CLI vera con un operatore che non si chiama vps1777: il repo lo trova solo
+            # dalla sua cartella, e fuori non risponde
+            fuori = (f'[ "$PWD" = "{tmp}/vps1777" ] || {{ echo "cli $* (fuori dal repo)" '
+                     f'>> "{self.registro}"; exit 1; }}' if solo_dal_repo else "")
             cli.write_text(f'''#!/usr/bin/env bash
+{fuori}
 echo "cli $*" >> "{self.registro}"
 case "$1" in
   help) cat "{tmp}/aiuto.txt" ;;
@@ -121,6 +134,17 @@ def test_se_la_cli_ha_up_si_usa_quello_e_non_il_comando_di_prima(tmp_path, featu
     assert r.returncode == 0 and "MODO=up" in r.stdout and "RIAVVIATO" in r.stdout
     assert "cli up" in vps.lanciati()
     assert "COMPOSE-DI-PRIMA" not in r.stdout and "COMPOSE-DI-PRIMA" not in vps.lanciati()
+
+
+def test_l_aiuto_si_chiede_dalla_cartella_del_repo(tmp_path):
+    """Con un operatore che non si chiama `vps1777` la CLI trova il repo solo dalla sua
+    cartella: chiedendo l'aiuto da fuori tornava vuoto, e con i default (backup) `--apply` si
+    fermava con «aggiorna la VPS» su una VPS già aggiornata."""
+    vps = Vps(tmp_path, env="VPS1777_FEATURES=backup,autoupdate\n", aiuto=AIUTO_CON_UP,
+              solo_dal_repo=True)
+    r = _decidi_e_riavvia(vps)
+    assert r.returncode == 0 and "MODO=up" in r.stdout and "RIAVVIATO" in r.stdout
+    assert "fuori dal repo" not in vps.lanciati()
 
 
 @pytest.mark.parametrize("esito", [1, 3, 75])
@@ -258,6 +282,35 @@ def test_gli_spazi_attorno_al_nome_si_tolgono_quelli_in_mezzo_no(tmp_path):
     assert "NOME=casa-mia" in _nome(vps).stdout
 
 
+def _ricorda(vps: Vps, ambiente: str = "") -> subprocess.CompletedProcess:
+    return vps.lancia('apply_nome_del_nodo; apply_ricorda_il_nome; echo "NOME=$TS_HOSTNAME"', ambiente)
+
+
+@pytest.mark.parametrize("env", ["TS_HOSTNAME=casa-mia\nALTRO=1\n", "ALTRO=1\n"])
+def test_il_nome_che_vince_dal_pc_si_scrive_nel_env_della_vps(tmp_path, env):
+    """Senza, un `--apply` dopo, da un PC senza la variabile, riporterebbe il nodo al nome
+    vecchio senza dirlo. Le altre righe del .env restano."""
+    vps = Vps(tmp_path, env=env, aiuto=AIUTO_CON_UP)
+    r = _ricorda(vps, "TS_HOSTNAME=ufficio")
+    assert r.returncode == 0 and "NOME=ufficio" in r.stdout
+    righe = (tmp_path / "vps1777" / ".env").read_text(encoding="utf-8").splitlines()
+    assert [x for x in righe if x.startswith("TS_HOSTNAME=")] == ["TS_HOSTNAME=ufficio"]
+    assert "ALTRO=1" in righe
+    # e il secondo giro, senza niente dal PC, tiene il nome nuovo
+    assert "NOME=ufficio" in _nome(vps).stdout
+
+
+@pytest.mark.parametrize("env, ambiente", [("TS_HOSTNAME=casa-mia\n", ""),
+                                           ("TS_HOSTNAME=casa-mia\n", "TS_HOSTNAME=casa-mia"),
+                                           ("ALTRO=1\n", "")])
+def test_se_il_nome_non_viene_dal_pc_o_e_lo_stesso_il_env_non_si_tocca(tmp_path, env, ambiente):
+    vps = Vps(tmp_path, env=env, aiuto=AIUTO_CON_UP)
+    prima = (tmp_path / "vps1777" / ".env").read_text(encoding="utf-8")
+    r = _ricorda(vps, ambiente)
+    assert r.returncode == 0 and "bash -s" not in vps.lanciati()
+    assert (tmp_path / "vps1777" / ".env").read_text(encoding="utf-8") == prima
+
+
 # ───── la chiave monouso, dopo l'uso ─────
 
 def test_la_chiave_gia_usata_esce_da_pending_e_il_resto_resta(tmp_path):
@@ -314,6 +367,9 @@ def test_il_ramo_apply_decide_prima_di_scrivere_e_riavvia_con_la_funzione():
     assert "apply_riavvia\n" in ramo
     # la chiave si scorda subito dopo il `tailscale up` riuscito, prima del riavvio
     assert ramo.index("tailscale up") < ramo.index("\n      apply_scorda_la_chiave\n") < ramo.index("apply_riavvia\n")
+    # il nome si scrive nello stesso posto: solo quando il nodo l'ha preso (indirizzo pronto)
+    assert (ramo.index("\n      apply_scorda_la_chiave\n") < ramo.index("\n      apply_ricorda_il_nome\n")
+            < ramo.index('warn "URL Tailscale non pronto'))
     # nel ramo il riavvio a mano non c'è più: vive solo dentro `apply_riavvia`, come ripiego
     assert "$COMPOSE_CMD up -d" not in ramo
     assert 'TS_HOSTNAME="${TS_HOSTNAME:-vps1777}"' not in DEPLOY

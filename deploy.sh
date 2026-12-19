@@ -337,21 +337,35 @@ apply_nome_del_nodo() {
   dalla_vps="$(env_remoto TS_HOSTNAME || true)"
   forma_valida "$dal_pc" "$RE_NOME_HOST" || die "TS_HOSTNAME non valido: solo lettere, cifre e trattini"
   forma_valida "$dalla_vps" "$RE_NOME_HOST" || die "TS_HOSTNAME nel .env della VPS non valido: solo lettere, cifre e trattini. Correggilo lì, poi rilancia --apply."
+  APPLY_NOME_DA_SCRIVERE=""
   if [ -n "$dal_pc" ]; then
     if [ -n "$dalla_vps" ] && [ "$dal_pc" != "$dalla_vps" ]; then
       warn "Il nodo Tailscale passa da «$dalla_vps» (il nome nel .env della VPS) a «$dal_pc» (TS_HOSTNAME di questo PC): cambia anche l'indirizzo pubblico."
     fi
+    [ "$dal_pc" != "$dalla_vps" ] && APPLY_NOME_DA_SCRIVERE="$dal_pc"
     TS_HOSTNAME="$dal_pc"
   else
     TS_HOSTNAME="${dalla_vps:-vps1777}"
   fi
 }
 
+# Il nome che ha vinto dal PC va nel .env della VPS, ma solo quando il nodo l'ha preso davvero
+# (dopo un `tailscale up` riuscito): senza, un `--apply` successivo da un PC che non ha la
+# variabile riporterebbe il nodo al nome vecchio, in silenzio. Il nome ha già passato
+# RE_NOME_HOST (solo lettere, cifre e trattini), quindi fra apici singoli è sicuro.
+apply_ricorda_il_nome() {
+  [ -n "${APPLY_NOME_DA_SCRIVERE:-}" ] || return 0
+  printf '%s\n' "$SET_KV_REMOTO" "set_kv TS_HOSTNAME '$APPLY_NOME_DA_SCRIVERE'" \
+    | SSH "sudo -u $OPERATOR_USER bash -s" \
+    || warn "non sono riuscito a scrivere TS_HOSTNAME=$APPLY_NOME_DA_SCRIVERE nel .env della VPS: al prossimo --apply imposta di nuovo TS_HOSTNAME su questo PC, o scrivilo lì."
+}
+
 # COME riavviare, deciso PRIMA di scrivere qualunque cosa. Lascia APPLY_RIAVVIO=up|ripiego.
 #   · La CLI sulla VPS ha `vps1777 up`: si usa quello. Riavvia con gli overlay delle feature
 #     dichiarate, per la stessa strada di update e rollback: `--apply` non ha una copia sua
 #     della regola «quali overlay per quali feature» (ce ne sono già quattro, tenute uguali da
-#     tools/tests/test_overlay_stessi_in_quattro_posti.py).
+#     tools/tests/test_overlay_stessi_in_quattro_posti.py). Resta qui sotto, nella guardia del
+#     ripiego, il solo ELENCO delle feature che hanno un overlay: la stessa prova lo confronta.
 #   · Non ce l'ha (una VPS installata con una versione di prima): il comando di prima, che
 #     compone «compose.yaml + ingresso» e basta, è innocuo SOLO se l'installazione non dichiara
 #     overlay opzionali. Se ne dichiara ci si FERMA: lascerebbe fuori dal modello il contenitore
@@ -367,7 +381,9 @@ apply_nome_del_nodo() {
 # falso sì manderebbe `vps1777 up` a chi non lo conosce, dopo aver già scritto la configurazione.
 apply_come_riavviare() {
   local aiuto features perche
-  aiuto="$(SSH "sudo -u $OPERATOR_USER bash -lc 'vps1777 help 2>/dev/null'" 2>/dev/null || true)"
+  # Dalla cartella del repo, come ogni altra chiamata alla CLI: con un operatore che non si
+  # chiama `vps1777` la CLI il repo lo trova solo lì, e fuori l'aiuto torna vuoto.
+  aiuto="$(SSH "sudo -u $OPERATOR_USER bash -lc 'cd ~/vps1777 && vps1777 help 2>/dev/null'" 2>/dev/null || true)"
   if printf '%s\n' "$aiuto" | grep -qE '[{,]up[,}]' \
      && printf '%s\n' "$aiuto" | grep -qE '^[[:space:]]+up([[:space:]]|$)'; then
     APPLY_RIAVVIO=up
@@ -601,6 +617,7 @@ rm -f secrets/ts_authkey.txt"
       [ -z "$PUB" ] && PUB="$TS_URL"
       ts_wipe_authkey   # up riuscito: la key monouso non serve più (H15)
       apply_scorda_la_chiave
+      apply_ricorda_il_nome
     else
       warn "URL Tailscale non pronto — controlla key/prerequisiti (MagicDNS+HTTPS+nodeAttr funnel)."
     fi
