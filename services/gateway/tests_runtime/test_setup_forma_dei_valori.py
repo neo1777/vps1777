@@ -89,6 +89,38 @@ def test_un_rifiuto_non_tocca_cio_che_era_gia_in_attesa(setup):
     assert setup.file.read_text() == prima
 
 
+@pytest.mark.parametrize("vecchio", [PASSWORD, 12345, None, ["x"]])
+def test_un_valore_gia_in_attesa_senza_forma_si_scarta_al_salvataggio_dopo(setup, vecchio):
+    """Un `pending.json` scritto prima di questo controllo può avere la password dell'admin
+    nel campo della chiave. Il «Salva» successivo non la ricopia e non le allunga la vita: la
+    scarta, e l'audit ne dice il solo nome. Un valore che non è una stringa (il file si può
+    scrivere a mano) si scarta allo stesso modo, senza far cadere la pagina."""
+    from datetime import datetime, timezone
+    ora = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    setup.file.write_text(json.dumps({"tailscale_authkey": vecchio, "public_base":
+                                      BUONI["public_base"], "submitted_at": ora}))
+    r = _salva({"telegram_owner_id": "123456789"})
+    assert "kind=ok" in r.headers["location"]
+    scritto = json.loads(setup.file.read_text())
+    assert "tailscale_authkey" not in scritto
+    assert scritto["public_base"] == BUONI["public_base"]           # il buono resta
+    assert scritto["telegram_owner_id"] == "123456789"
+    assert setup.eventi == [
+        {"event": "onboarding_pending_scartati", "by": "a@example.invalid",
+         "fields": ["tailscale_authkey"]},
+        {"event": "onboarding_pending_saved", "by": "a@example.invalid",
+         "fields": ["telegram_owner_id"]}]
+    assert PASSWORD not in json.dumps(setup.eventi)
+
+
+def test_un_valore_gia_in_attesa_con_la_forma_giusta_resta(setup):
+    _salva({"tailscale_authkey": CHIAVE})
+    _salva({"telegram_owner_id": "123456789"})
+    scritto = json.loads(setup.file.read_text())
+    assert scritto["tailscale_authkey"] == CHIAVE and scritto["telegram_owner_id"] == "123456789"
+    assert "onboarding_pending_scartati" not in [e["event"] for e in setup.eventi]
+
+
 def test_il_messaggio_dice_quale_campo_e_che_forma(setup):
     dove = unquote_plus(_salva({"tailscale_authkey": PASSWORD,
                                 "telegram_owner_id": "x"}).headers["location"])
@@ -118,6 +150,10 @@ def test_i_campi_dicono_al_browser_che_non_sono_credenziali():
     assert set(campi) == set(BUONI)
     for nome in ("tailscale_authkey", "telegram_bot_token"):
         assert 'type="password"' in campi[nome] and 'autocomplete="new-password"' in campi[nome]
+        # `new-password` da solo può far proporre di salvare il gettone come nuova password:
+        # questi tre attributi dicono a 1Password, LastPass e Bitwarden di lasciar stare il campo
+        for attributo in ("data-1p-ignore", 'data-lpignore="true"', "data-bwignore"):
+            assert attributo in campi[nome], (nome, attributo)
     for nome in ("telegram_owner_id", "public_base"):
         assert 'type="text"' in campi[nome] and 'autocomplete="off"' in campi[nome]
     assert 'inputmode="numeric"' in campi["telegram_owner_id"]

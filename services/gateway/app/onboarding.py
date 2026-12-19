@@ -27,6 +27,7 @@ import json
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote_plus
 
 from starlette.requests import Request
@@ -213,9 +214,11 @@ _ATTESO = {
 }
 
 
-def _senza_forma(valori: dict[str, str]) -> list[str]:
-    """I campi compilati con qualcosa che non ha la loro forma, nell'ordine della pagina."""
-    return [k for k in _FORME if k in valori and not re.fullmatch(_FORME[k], valori[k])]
+def _senza_forma(valori: dict[str, Any]) -> list[str]:
+    """I campi compilati con qualcosa che non ha la loro forma, nell'ordine della pagina. Vale
+    anche per ciò che si legge da `pending.json`, dove un valore può non essere una stringa."""
+    return [k for k in _FORME if k in valori
+            and not (isinstance(valori[k], str) and re.fullmatch(_FORME[k], valori[k]))]
 
 
 async def setup_view(request: Request) -> Response:
@@ -246,6 +249,14 @@ async def setup_view(request: Request) -> Response:
                            "password del browser: svuotali e riprova.")
             return RedirectResponse(f"/admin/setup?msg={quote_plus(messaggio)}&kind=err",
                                     status_code=303)
+        # Ciò che era già in attesa passa dallo stesso controllo. Un valore salvato prima che il
+        # controllo esistesse (la password dell'admin messa dal browser nel campo sbagliato)
+        # resterebbe nel file, e ogni «Salva» gli allungherebbe la vita (`submitted_at`, H36).
+        # Si scarta, e l'audit ne dice il solo nome.
+        vecchi = _senza_forma(existing)
+        if vecchi:
+            existing = {k: v for k, v in existing.items() if k not in vecchi}
+            audit({"event": "onboarding_pending_scartati", "by": email, "fields": vecchi})
         merged = {**existing, **pending}
         merged["submitted_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
         # Tutto o niente, e mai leggibile da altri: il temporaneo NASCE a 0600 (con `write_text`
@@ -313,7 +324,7 @@ async def setup_view(request: Request) -> Response:
       (Generate auth key, Reusable off). Serve a esporre il gateway su HTTPS pubblico.</p>
     <div class="row stack">
       <label>Tailscale auth-key</label>
-      <input type="password" name="tailscale_authkey" placeholder="tskey-auth-..." autocomplete="new-password" spellcheck="false">
+      <input type="password" name="tailscale_authkey" placeholder="tskey-auth-..." autocomplete="new-password" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore>
     </div>
   </section>
 
@@ -323,7 +334,7 @@ async def setup_view(request: Request) -> Response:
       (/newbot o Revoke). Owner ID da <a href="https://t.me/userinfobot" target="_blank">@userinfobot</a>.</p>
     <div class="row stack">
       <label>TELEGRAM_BOT_TOKEN</label>
-      <input type="password" name="telegram_bot_token" placeholder="123456:AAF..." autocomplete="new-password" spellcheck="false">
+      <input type="password" name="telegram_bot_token" placeholder="123456:AAF..." autocomplete="new-password" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore>
     </div>
     <div class="row stack">
       <label>TELEGRAM_OWNER_ID</label>
