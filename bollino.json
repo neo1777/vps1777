@@ -1,16 +1,16 @@
 {
- "commit": "181c02b",
+ "commit": "b599c74",
  "data": "19/12/2026",
- "etichetta": "standard 1777: 0.7 · L2 · coperte 15 su 128 · scoperte 0 · non misurate 8 · 19/12/2026",
+ "etichetta": "standard 1777: 0.7 · L2 · coperte 16 su 128 · scoperte 0 · non misurate 5 · 19/12/2026",
  "livello": "L2",
  "repo": "vps1777",
  "righe": 128,
  "rossi": 0,
  "standard": "1777-0.7",
  "stati": {
-  "NON MISURATO": 8,
-  "coperto": 15,
+  "NON MISURATO": 5,
+  "coperto": 16,
   "n.a. per superficie": 3,
-  "proposto": 102
+  "proposto": 104
  }
 }

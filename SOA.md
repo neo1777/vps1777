@@ -2,12 +2,12 @@
 
 ## MANIFEST
 - generato da `strumenti/soa.py` dello standard 1777-0.7.3 (commit e5aca67), per la dichiarazione che dice «1777-0.7», mai scritto a mano
-- repo: vps1777 @ 181c02b · eseguito il 2026-12-19T00:14Z (data dei controlli: 2026-12-19)
+- repo: vps1777 @ b599c74 · eseguito il 2026-12-19T01:46Z (data dei controlli: 2026-12-19)
 - livello: 1777-L2, deciso da neo1777 (2026-11-21-vps1777-livello-L2)
-- righe: 128 · NON MISURATO 8 · coperto 15 · n.a. per superficie 3 · proposto 102
+- righe: 128 · NON MISURATO 5 · coperto 16 · n.a. per superficie 3 · proposto 104
 - rossi: 0 · segnali: 0
 - coperte con firma mancante: 0
-- da dove riprendere: APP-L1 · il controllo non c'è ancora sui repo: proposto fino al 2027-01-31
+- da dove riprendere: SIC-17 · il bollino sul ramo 1777-bollino dice ciò che dice il suo SoA (0.7 · L2 · coperte 15 su 128 · scoperte 0 · non misurate 8 · 19/12/2026); il controllo non c'è ancora sui repo: proposto fino al 2027-01-31
 
 | requisito | stato | marca | perché |
 |---|---|---|---|
@@ -72,7 +72,7 @@
 | QUA-01 | proposto | rilevato | il controllo non c'è ancora sui repo: proposto fino al 2027-01-31 |
 | QUA-02 | proposto | rilevato | il controllo non c'è ancora sui repo: proposto fino al 2027-02-28 |
 | QUA-03 | proposto | rilevato | il controllo non c'è ancora sui repo: proposto fino al 2027-02-28 |
-| QUA-04 | NON MISURATO | rilevato | il comando del repo esce 2 sul repo così com'è (non ha guardato) |
+| QUA-04 | proposto | rilevato | verde misurato da strumenti/controlli_repo.py · QUA-04: il comando vede una funzione nuova a 16, la nomina e la ammette con la deroga scritta; censimento: 0 da esaminare, 0 deroghe, fine della semina 2027-01-31; ma un guasto della riga è ancora «proposto» |
 | QUA-05 | proposto | rilevato | il controllo non c'è ancora sui repo: proposto fino al 2027-02-28 |
 | QUA-06 | proposto | rilevato | il controllo non c'è ancora sui repo: proposto fino al 2027-02-28 |
 | QUA-07 | proposto | rilevato | il controllo non c'è ancora sui repo: proposto fino al 2027-01-31 |
@@ -107,9 +107,9 @@
 | SIC-11 | proposto | rilevato | il controllo non c'è ancora sui repo: proposto fino al 2027-01-31 |
 | SIC-12 | proposto | rilevato | il controllo non c'è ancora sui repo: proposto fino al 2027-01-31 |
 | SIC-13 | proposto | rilevato | il controllo non c'è ancora sui repo: proposto fino al 2027-01-31 |
-| SIC-14 | coperto | rilevato | verde misurato da strumenti/controlli_repo.py · SIC-14: due build (cartelle, date e permessi dei file, umask e fuso diversi), stesso file d3b734e15b44 |
+| SIC-14 | coperto | rilevato | verde misurato da strumenti/controlli_repo.py · SIC-14: due build (cartelle, date e permessi dei file, umask e fuso diversi), stesso file d10548cddd98 |
 | SIC-15 | coperto | rilevato | verde misurato da strumenti/controlli_repo.py · SIC-15: il client accetta i metadati freschi e rifiuta gli scaduti, quelli senza scadenza e quelli con la scadenza allungata senza firma |
-| SIC-17 | NON MISURATO | rilevato | il ramo 1777-bollino non si vede da qui (git fetch origin 1777-bollino; prima della prima corsa sul ramo principale non c'è ancora): il testo del bollino non è confrontato |
+| SIC-17 | proposto | rilevato | il bollino sul ramo 1777-bollino dice ciò che dice il suo SoA (0.7 · L2 · coperte 15 su 128 · scoperte 0 · non misurate 8 · 19/12/2026); il controllo non c'è ancora sui repo: proposto fino al 2027-01-31 |
 | SIC-18 | proposto | rilevato | verde misurato da strumenti/controlli_repo.py; ma un guasto della riga è ancora «proposto» |
 | SIC-19 | coperto | rilevato | verde misurato da strumenti/controlli_repo.py |
 | STA-01 | proposto | rilevato | il controllo non c'è ancora sui repo: proposto fino al 2027-01-31 |
@@ -118,7 +118,7 @@
 | STA-05 | proposto | rilevato | il controllo non c'è ancora sui repo: proposto fino al 2027-02-28 |
 | STA-06 | coperto | rilevato | verde misurato da strumenti/controlli_repo.py · STA-06: l'ultima corsa di .github/workflows/rollback.yml su main (2026-12-16) è verde: il rollback torna indietro e la prova lo vede mancare col rollback spento |
 | STA-07 | proposto | rilevato | il controllo non c'è ancora sui repo: proposto fino al 2027-02-28 |
-| STA-08 | NON MISURATO | rilevato | il ciclo «bash tools/tests/test-ciclo-backup-restore.sh» esce 2 (non ha potuto guardare) |
+| STA-08 | coperto | rilevato | verde misurato da strumenti/controlli_repo.py · STA-08: il ciclo è verde e lo lancia .github/workflows/ci.yml attraverso tools/esegui-test-bash.sh |
 | STA-09 | proposto | rilevato | il controllo non c'è ancora sui repo: proposto fino al 2027-01-31 |
 | STA-10 | proposto | rilevato | il controllo non c'è ancora sui repo: proposto fino al 2027-01-31 |
 | STA-11 | proposto | rilevato | il controllo non c'è ancora sui repo: proposto fino al 2027-02-28 |
