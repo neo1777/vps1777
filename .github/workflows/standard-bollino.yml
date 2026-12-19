@@ -69,6 +69,13 @@ jobs:
           rm -rf "$D"
           git -C "$RUNNER_TEMP/standard1777" describe --tags --exact-match
       - uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
+      # Gli strumenti che due comandi dichiarati nella dichiarazione chiedono, gli stessi della CI:
+      # senza, QUA-04 (complessità, vuole ruff) e STA-08 (ciclo backup → restore, vuole age) escono
+      # «non ha guardato» e il bollino li conta come non misurati (prima corsa, 19/12/2026).
+      - name: ruff e age, come in ci.yml
+        run: |
+          uv tool install ruff==0.15.22
+          sudo apt-get update -qq && sudo apt-get install -y -qq age
       - name: Misura e scrive il bollino
         id: misura
         env:
