@@ -342,7 +342,7 @@ apply_nome_del_nodo() {
     if [ -n "$dalla_vps" ] && [ "$dal_pc" != "$dalla_vps" ]; then
       warn "Il nodo Tailscale passa da «$dalla_vps» (il nome nel .env della VPS) a «$dal_pc» (TS_HOSTNAME di questo PC): cambia anche l'indirizzo pubblico."
     fi
-    [ "$dal_pc" != "$dalla_vps" ] && APPLY_NOME_DA_SCRIVERE="$dal_pc"
+    if [ "$dal_pc" != "$dalla_vps" ]; then APPLY_NOME_DA_SCRIVERE="$dal_pc"; fi
     TS_HOSTNAME="$dal_pc"
   else
     TS_HOSTNAME="${dalla_vps:-vps1777}"
