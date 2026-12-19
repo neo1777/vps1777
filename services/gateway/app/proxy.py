@@ -622,8 +622,9 @@ async def scoperta_del_servizio(request: Request) -> Response:
                                 f"{secret}/{service}/{permessi.PERCORSO_MCP}")
         return negato or JSONResponse({"error": "not_found"}, status_code=404)
     # Chi arriva qui ha il segreto e non ha (ancora) un gettone: è l'unica traccia di quel
-    # passaggio, e dice quando un client ha fatto la scoperta per percorso. Un anonimo non la
-    # può far crescere. Va il solo nome del servizio, che è uno dell'elenco.
+    # passaggio, e dice quando un client ha fatto la scoperta per percorso. Chi non ha il segreto
+    # non la scrive; chi ce l'ha senza gettone sì, e per questo l'evento ha il tetto al minuto
+    # degli anonimi (`audit._ANONIMI`). Va il solo nome del servizio, che è uno dell'elenco.
     audit({"event": "proxy_scoperta_servizio", "service": service})
     return JSONResponse({"resource": f"{base}/{secret}/{service}/{permessi.PERCORSO_MCP}",
                          "authorization_servers": [base]},

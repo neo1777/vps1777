@@ -69,6 +69,7 @@ def banco(tmp_path, monkeypatch):
     settings_mod.get_settings.cache_clear()
     monkeypatch.setattr(audit_mod, "_write_failures", 0)
     monkeypatch.setattr(audit_mod, "_prossima_potatura_per_eta", float("inf"))
+    monkeypatch.setattr(audit_mod, "_finestra_anonimi", {})
     monkeypatch.setattr(oauth, "_clients", {"c1": {"redirect_uris": [CB], "client_name": "n"}})
     monkeypatch.setattr(oauth, "_save_clients", lambda: True)
     from app.routes import routes
@@ -124,6 +125,44 @@ def test_ogni_altro_caso_e_il_404_di_prima_identico(banco, percorso):
     assert [(e["event"], e.get("service")) for e in nuove] == [("proxy_secret_mismatch",
                                                                 ".well-known")]
     assert SEGRETO not in _scritto(banco.registro)
+
+
+@pytest.mark.parametrize("percorso", [
+    f"{SCOPERTA}/{'x' * 32}/archive/mcp",               # segreto sbagliato
+    f"{SCOPERTA}/{SEGRETO}/inventato/mcp",              # servizio che non c'è
+])
+def test_anche_head_e_il_404_di_prima(banco, percorso):
+    """Il catch-all ha GET fra i metodi, e Starlette gli aggiunge HEAD: un HEAD su questi
+    percorsi riceveva già il rifiuto del proxy, non un 405. Con la rotta nuova è lo stesso."""
+    di_prima = banco.cliente.head(f"{SCOPERTA}/a/b/c/d/e")
+    assert di_prima.status_code == 404
+    assert _confrontabile(banco.cliente.head(percorso)) == _confrontabile(di_prima)
+
+
+def test_head_col_segreto_giusto_e_la_scoperta_senza_corpo(banco):
+    r = banco.cliente.head(f"{SCOPERTA}/{SEGRETO}/archive/mcp")
+    assert r.status_code == 200 and r.content == b"" and r.headers["cache-control"] == "no-store"
+
+
+class _OraFerma(audit_mod.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return audit_mod.datetime(2026, 12, 20, 9, 30, 15, tzinfo=tz)
+
+
+def test_la_scoperta_ha_il_tetto_al_minuto_degli_anonimi(banco):
+    """Chi ha l'indirizzo di un connettore, senza un gettone, scrive una riga a richiesta: senza
+    tetto potrebbe spingere fuori dal registro (che tiene la coda) le righe vecchie. Oltre il
+    tetto le righe si contano; il conto si scrive quando il minuto cambia. L'orologio è fermo:
+    un minuto che scatta a metà prova non deve cambiare il conto."""
+    assert "proxy_scoperta_servizio" in audit_mod._ANONIMI
+    banco.monkeypatch.setattr(audit_mod, "datetime", _OraFerma)
+    tetto = audit_mod._ANONIMI_AL_MINUTO
+    for _ in range(tetto + 5):
+        assert banco.cliente.get(f"{SCOPERTA}/{SEGRETO}/archive/mcp").status_code == 200
+    eventi = [json.loads(x)["event"] for x in _scritto(banco.registro).splitlines()]
+    assert eventi.count("proxy_scoperta_servizio") == tetto
+    assert audit_mod._finestra_anonimi["proxy_scoperta_servizio"]["soppressi"] == 5
 
 
 def test_senza_indirizzo_pubblico_il_documento_per_percorso_non_c_e(banco):
@@ -309,6 +348,27 @@ def test_senza_un_servizio_nominato_le_offre_tutte_un_gruppo_per_servizio(gw, in
     assert posti[1] > testo.index('value="archive:scrittura"')
     assert posti[2] > testo.index('value="nb1777:scrittura"')
     assert gw.eventi[0]["service"] == ""
+
+
+def test_punta_solo_se_il_segreto_nell_indirizzo_e_quello_giusto(gw):
+    """Un link di consenso lo può preparare chiunque, con un `resource` scritto a mano: la pagina
+    restringe comunque le righe a quel servizio (restringere non concede niente), ma dice che il
+    connettore «punta» a un servizio solo se l'indirizzo è davvero di un connettore di questo
+    gateway, segreto compreso. Altrimenti dice chi lo nomina: l'applicazione."""
+    giusto = _get(resource=_connettore("archive")).body.decode("utf-8")
+    assert "Questo connettore punta al servizio «archive»" in giusto
+    for in_piu in ({"resource": f"{BASE}/{'x' * 32}/archive/mcp"},
+                   {"resource": f"{BASE}/{SEGRETO[:-1]}/archive/mcp"},
+                   {"servizio_nominato": "archive"}):
+        testo = _get(**in_piu).body.decode("utf-8")
+        assert _righe(testo) == ["archive:lettura", "archive:scrittura"], in_piu
+        assert "L'applicazione nomina il servizio «archive»" in testo, in_piu
+        assert "punta al servizio" not in testo, in_piu
+        assert SEGRETO not in testo
+    assert oauth._segreto_in_resource_torna({"resource": _connettore("archive")})
+    assert not oauth._segreto_in_resource_torna({"resource": f"{BASE}/{SEGRETO}/inventato/mcp"})
+    assert not oauth._segreto_in_resource_torna({"resource": BASE})
+    assert not oauth._segreto_in_resource_torna({})
 
 
 def test_il_nome_del_servizio_arriva_anche_dal_ritorno_dal_login(gw):

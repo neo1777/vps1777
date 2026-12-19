@@ -409,6 +409,25 @@ def _servizio_in_resource(params: Any) -> str:
     return pezzi[1] if len(pezzi) > 1 and pezzi[1] in _servizi() else ""
 
 
+def _segreto_in_resource_torna(params: Any) -> bool:
+    """`resource` è l'indirizzo di un connettore di QUESTO gateway: il segreto al primo posto è
+    quello giusto e il servizio al secondo è vero. Solo allora la pagina dice che il connettore
+    «punta» a quel servizio; altrimenti dice che l'applicazione lo nomina. Non concede niente e
+    non restringe niente in più: cambia la frase, perché un indirizzo scritto a mano (un link di
+    consenso preparato da un altro) non sembri verificato dal gateway. Il confronto è quello del
+    proxy, in tempo costante; l'import sta qui dentro perché `proxy` importa questo modulo."""
+    from .proxy import _constant_eq
+    s = get_settings()
+    base = (s.gateway_public_base or "").rstrip("/")
+    atteso = s.effective_gateway_secret or ""
+    resource = str(params.get("resource", "") or "")
+    if not (base and atteso and resource.startswith(base + "/")):
+        return False
+    pezzi = resource[len(base) + 1:].split("/")
+    return (len(pezzi) > 1 and _constant_eq(pezzi[0], atteso)
+            and bool(_servizio_in_resource(params)))
+
+
 # Il nome del servizio, da solo, per i due passaggi in cui `resource` non può viaggiare: il
 # rimando al login e il modulo del consenso. `resource` è l'indirizzo del connettore e contiene
 # il segreto del gateway; questo campo porta una parola di un elenco chiuso (`_servizi()`).
@@ -743,7 +762,7 @@ def _concessioni() -> list[tuple[str, str]]:
     return [(s, liv) for s in _servizi() for liv in permessi.livelli_di(s)]
 
 
-def _scelta_servizio(client_id: str, proposto: str) -> str:
+def _scelta_servizio(client_id: str, proposto: str, verificato: bool = False) -> str:
     """Il pezzo di pagina che dice per quale servizio vale il permesso e che cosa concede.
 
     Un connettore già legato non offre scelta, qualunque servizio nomini: vince la scheda, e se
@@ -781,16 +800,20 @@ def _scelta_servizio(client_id: str, proposto: str) -> str:
         voci.append('<div class="row stack"><label class="scelta"><input type="radio" '
                     f'name="concessione" value="{html.escape(s)}:{html.escape(liv)}" required> '
                     f"{html.escape(_concedi(s, liv))}</label></div>")
-    punta = (f'<p class="nota">Questo connettore punta al servizio «{html.escape(proposto)}» (lo '
-             "dichiara l'applicazione). Per un altro servizio si collega un altro connettore, "
-             "col suo indirizzo.</p>" if proposto and not servizio else "")
+    # «Punta» solo quando il gateway l'ha visto nell'indirizzo, segreto compreso; un nome che
+    # arriva da solo (dopo il login, o in un link scritto a mano) è ciò che l'applicazione dice.
+    chi_lo_dice = (f"Questo connettore punta al servizio «{html.escape(proposto)}»: l'indirizzo "
+                   "che l'applicazione ha mandato è quello di un tuo connettore." if verificato
+                   else f"L'applicazione nomina il servizio «{html.escape(proposto)}».")
+    punta = (f'<p class="nota">{chi_lo_dice} Per un altro servizio si collega un altro '
+             "connettore, col suo indirizzo.</p>" if proposto and not servizio else "")
     return ('<div class="row stack"><label>che cosa concedi (una riga sola; non si cambia dopo: '
             "per un altro permesso si collega un altro connettore)</label></div>"
             f'{punta}{altrove}{"".join(voci)}')
 
 
 def _consent_page(email: str, p: dict[str, str], manca_conferma: bool = False,
-                  proposto: str = "", errore: str = "") -> Response:
+                  proposto: str = "", errore: str = "", verificato: bool = False) -> Response:
     """Schermata di consenso (H8): l'admin approva ESPLICITAMENTE l'app prima che
     il code venga emesso. Servita dal gateway → riusa `_layout` di admin.py per la
     CSP-con-nonce e il token CSRF (che `_layout` inietta d'ufficio in ogni <form>).
@@ -834,7 +857,7 @@ def _consent_page(email: str, p: dict[str, str], manca_conferma: bool = False,
     {avviso}
     <div class="row stack"><label>redirect_uri</label><input type="text" value="{html.escape(p["redirect_uri"])}" readonly></div>
     {f'<div class="flash err">{html.escape(errore)}</div>' if errore else ""}
-    {_scelta_servizio(p["client_id"], proposto)}
+    {_scelta_servizio(p["client_id"], proposto, verificato)}
     <div class="toolbar">
       {"" if _nomina_un_altro(p["client_id"], proposto) else
        '<button type="submit" name="decision" value="allow" class="primary">Autorizza</button>'}
@@ -896,7 +919,8 @@ async def authorize(request: Request) -> Response:
            "resource": chiede["resource"], "scope": chiede["scope"],
            "scope_altri": chiede["scope_altri"], "scope_indirizzi": chiede["scope_indirizzi"],
            "service": proposto})
-    return _consent_page(email, params, proposto=proposto)
+    return _consent_page(email, params, proposto=proposto,
+                         verificato=_segreto_in_resource_torna(request.query_params))
 
 
 async def _modulo_o_niente(request: Request) -> Any:

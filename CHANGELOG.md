@@ -15,12 +15,17 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   documento esiste, per ogni servizio dietro il gateway (quanti ne dice `GATEWAY_UPSTREAMS`, non
   due), e risponde solo a chi manda il segreto giusto e un servizio vero: ogni altro caso riceve
   il 404 di prima, identico. Quando la richiesta nomina un servizio, la pagina mostra solo le sue
-  righe e lo dice; per un altro servizio si collega un altro connettore, col suo indirizzo. Quando
+  righe; dice che il connettore «punta» a quel servizio solo se l'indirizzo arrivato è davvero
+  quello di un connettore di questo gateway, segreto compreso, e altrimenti dice che è
+  l'applicazione a nominarlo (un link di consenso scritto a mano non deve sembrare verificato).
+  Per un altro servizio si collega un altro connettore, col suo indirizzo. Quando
   non ne nomina nessuno (un client che manda la radice), le mostra tutte, un gruppo per servizio.
   Niente è già segnato, come prima. Un connettore già legato a un servizio che ne nomina un
   altro non ha niente da autorizzare: la pagina lo dice e non offre «Autorizza» (autorizzando,
   il connettore non si collegherebbe comunque). Chi usa il documento di scoperta di un
-  connettore lascia una riga nell'audit (`proxy_scoperta_servizio`, col nome del servizio). Le righe dei permessi prendono tutta la larghezza della scheda
+  connettore lascia una riga nell'audit (`proxy_scoperta_servizio`, col nome del servizio), con
+  il tetto di 60 righe al minuto degli eventi che si provocano senza un gettone. Le righe dei
+  permessi prendono tutta la larghezza della scheda
   (stavano in una colonna di 160 pixel e andavano a capo ogni tre parole).
   **Che cosa non cambia:** restringere non concede niente. Il nome del servizio lo dichiara il
   client; decide il proprietario, e a far rispettare il legame restano la scheda del connettore

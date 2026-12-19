@@ -203,7 +203,8 @@ def test_la_pagina_offre_una_riga_per_concessione_e_non_ne_segna_nessuna(gw):
                                 proposto=proposto).body.decode("utf-8")
     assert _valori(testo) == ["nb1777:lettura", "nb1777:domande", "nb1777:scrittura"]
     assert testo.count(" required>") == 3 and "checked" not in testo
-    assert "punta al servizio «nb1777»" in testo
+    # chiamata così, senza `verificato`, la pagina non dice «punta»: dice chi nomina il servizio
+    assert "L'applicazione nomina il servizio «nb1777»" in testo and "punta al" not in testo
     assert "consumano la tua quota" in testo and "le tue conversazioni archiviate" not in testo
     assert SEGRETO not in testo
 
