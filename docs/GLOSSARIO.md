@@ -108,3 +108,6 @@
   la barra `|`, che nel terminale ha un altro significato.
 - `tool(par=valore)` descrive una chiamata di tool MCP fatta dall'assistente,
   non una riga da digitare.
+- Un codice come `H56` o `H115` è una voce del **registro dei rilievi di sicurezza**,
+  [`security/findings.yml`](../security/findings.yml): ogni difetto trovato ha lì la sua
+  gravità, lo stato, la prova e la storia. Il conto aggiornato sta in [SECURITY.md](../SECURITY.md).

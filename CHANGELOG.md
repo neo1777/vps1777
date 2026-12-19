@@ -4,6 +4,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Documentazione
+- **Il glossario dice che cos'è un codice come `H56`**: una voce del registro dei rilievi di
+  sicurezza, `security/findings.yml`. I documenti citano queste voci, e chi legge da fuori non
+  aveva un posto dove scoprirlo.
+
 ### Aggiunto
 - **Il bollino dello standard 1777, scritto da un workflow e non a mano.** A ogni push su main e
   ogni lunedì `.github/workflows/standard-bollino.yml` misura vps1777 con lo strumento dello
