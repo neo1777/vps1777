@@ -6,7 +6,7 @@
 > [`services/nb1777-mcp/app/memoria_1777/disciplina.md`](../../services/nb1777-mcp/app/memoria_1777/disciplina.md)
 > — the only place that counts; this page explains how to use it, it does not repeat it.
 
-See also: [NB1777.md](../NB1777.md) (Italian) §6 (the `canonico`, `memoria_check`, `memoria_ack`
+See also: [NB1777.md](NB1777.md) §6 (the `canonico`, `memoria_check`, `memoria_ack`
 tools and the notifications) · [BACKUP-RESTORE.md](BACKUP-RESTORE.md) (the local layers live in the
 nightly core backup) · [SECURITY.md](../../SECURITY.md) §«Dati a riposo» (data at rest).
 

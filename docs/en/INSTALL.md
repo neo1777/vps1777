@@ -81,7 +81,7 @@ To get them, re-run `./setup.sh` and answer "yes": the steps already done are sk
    `VPS1777_FEATURES` (by default `backup`: `-f compose.ops.backup.yaml --profile ops.backup`;
    `portainer` the same way; `caddy-dns01` only adds the `compose.ops.caddy-dns01.yaml`
    overlay, and only with the Caddy ingress and a non-empty `secrets/cf_api_token.txt`,
-   otherwise it warns and Caddy starts with HTTP-01; see [OPS.md](../OPS.md) (Italian)) — the `-f` flags are not decorative: without them, the ingress
+   otherwise it warns and Caddy starts with HTTP-01; see [OPS.md](OPS.md)) — the `-f` flags are not decorative: without them, the ingress
    overlay is not mounted (the `gateway` is left with no `ports:` and the `funnel` network
    is missing) — the images are **pulled from GHCR** (`compose.yaml` is pull-only: on the
    VPS nothing ever gets built; the local build is dev-only, with the
@@ -112,7 +112,7 @@ graphical installer and `deploy.sh` do. Without this step the panel answers only
 VPS's `127.0.0.1:8080` and `<PUBLIC_BASE>` stays a placeholder. At the end `setup.sh`
 prints these same commands, with your compose command.
 
-First prepare the account as in [INGRESS.md](../INGRESS.md) (Italian) §1 (MagicDNS,
+First prepare the account as in [INGRESS.md](INGRESS.md) §1 (MagicDNS,
 HTTPS Certificates, `nodeAttr funnel` in the ACL), then on the VPS:
 
 ```bash
@@ -146,11 +146,11 @@ docker compose -f compose.yaml -f compose.ingress.tailscale.yaml -f compose.ops.
    ```
    The version is the one the server runs with (`services/nb1777-mcp/pyproject.toml`): a different CLI may save the profile in another shape. Upload `nlm-profile.tgz` to `<PUBLIC_BASE>/admin/nlm` (admin login). The gateway forwards it to `nb1777-mcp` over the internal channel (the gateway doesn't mount the cookies), which extracts it onto its volume and uses it from the next call.
    If `nlm` comes up "not found": `uv tool update-shell` (puts `~/.local/bin` in the PATH) and reopen the terminal.
-3. **claude.ai connector**: Settings → Connectors → Add custom connector → paste the URL `<PUBLIC_BASE>/<SECRET>/archive/mcp` (and `/nb1777/mcp`); `<SECRET>` is the content of `secrets/gateway_secret.txt` (`cat secrets/gateway_secret.txt`). Authorize → admin login. `archive` exposes the archive search tools (list and details in [ARCHIVE.md](ARCHIVE.md)), `nb1777` exposes **55** of them ([NB1777.md](../NB1777.md) (Italian)). Connectors **persist** across gateway restarts (DCR saved to disk).
+3. **claude.ai connector**: Settings → Connectors → Add custom connector → paste the URL `<PUBLIC_BASE>/<SECRET>/archive/mcp` (and `/nb1777/mcp`); `<SECRET>` is the content of `secrets/gateway_secret.txt` (`cat secrets/gateway_secret.txt`). Authorize → admin login. `archive` exposes the archive search tools (list and details in [ARCHIVE.md](ARCHIVE.md)), `nb1777` exposes **55** of them ([NB1777.md](NB1777.md)). Connectors **persist** across gateway restarts (DCR saved to disk).
 4. **Telegram bot**: `/start` to your bot
 5. **Mini App**: in the bot, the **Pannello** button next to the text field (or
    `/start`) → the mobile control deck: notebooks, archive, secrets, update.
-   Requires an https `PUBLIC_BASE`. See [MINIAPP.md](../MINIAPP.md) (Italian).
+   Requires an https `PUBLIC_BASE`. See [MINIAPP.md](MINIAPP.md).
 6. **Search by meaning** (optional): `search_ibrida` finds what you remember the
    meaning of and not the word. It needs the model (`vps1777 indice-modello`, which
    downloads and verifies it by itself) and one index per DB, built on the PC: ~7
@@ -162,7 +162,7 @@ docker compose -f compose.yaml -f compose.ingress.tailscale.yaml -f compose.ops.
 
 Baseline hardening (automatic: `unattended-upgrades` + `fail2ban`) and optional
 profiles — Portainer (visual dashboard), backup — are documented in
-[OPS.md](../OPS.md) (Italian).
+[OPS.md](OPS.md).
 
 ## Updating
 
@@ -175,7 +175,7 @@ manual: [UPDATE.md](UPDATE.md).
 Watchtower (profile `ops.autoupdate`) was **removed in 0.67.0**: it bypassed
 backup, migrations, health-gate and rollback, and its image is archived upstream.
 Automatic updating is the `autoupdate` feature, on by default. If you had it on,
-`vps1777 update` removes its container — see [OPS.md](../OPS.md) (Italian).
+`vps1777 update` removes its container — see [OPS.md](OPS.md).
 
 ## Uninstalling
 

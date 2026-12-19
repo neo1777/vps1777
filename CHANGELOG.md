@@ -50,6 +50,42 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   degli indirizzi e resta nella cronologia di quel browser; è lo stesso indirizzo che il
   proprietario ha incollato nel connettore.
 
+### Documentazione
+- **Otto pagine in più in inglese**: `docs/en/` ha ora anche PLUGINS, ONBOARDING, MINIAPP, INGRESS,
+  OPS, SECRETS, NB1777 e TROUBLESHOOTING, che erano «in coda di traduzione». Come le altre, la CI le
+  tiene allineate all'italiano (stessa struttura, impronte nel manifest). Le pagine inglesi che
+  rimandavano all'italiano per queste otto ora rimandano alla traduzione, e la tabella dei documenti
+  del README inglese ha i link. Restano solo in italiano, per scelta scritta nel manifest, il
+  glossario, il metodo del registro delle funzioni e i tre documenti di lavoro.
+
+### Documentazione
+- **Il glossario dice che cos'è un codice come `H56`**: una voce del registro dei rilievi di
+  sicurezza, `security/findings.yml`. I documenti citano queste voci, e chi legge da fuori non
+  aveva un posto dove scoprirlo.
+
+### Aggiunto
+- **Il bollino dello standard 1777, scritto da un workflow e non a mano.** A ogni push su main e
+  ogni lunedì `.github/workflows/standard-bollino.yml` misura vps1777 con lo strumento dello
+  standard e pubblica lo SoA, cioè la tabella requisito per requisito, e il bollino sul ramo
+  `1777-bollino`; il README punta lì. Lo standard è ancora privato: il workflow lo clona a un tag
+  fissato con una chiave di sola lettura, solo da main e mai per una pull request. La
+  dichiarazione `applicabilita.yml` passa dallo standard `1777-0.3` al `1777-0.7`; misurato prima
+  con lo strumento della 0.7.3: gli unici rossi erano i due del bollino, che questo cambiamento cura.
+- **Il bollino misura anche la complessità e il ciclo backup → restore.** Alla prima corsa
+  (19/12/2026) il workflow non aveva `ruff` né `age`, e due righe uscivano «non misurate» invece
+  che coperte; ora li installa, a versioni fissate (un aggiornamento di uno strumento non cambia
+  il bollino senza un commit).
+
+### Documentazione
+- **Il modello delle minacce è un documento a sé** ([docs/THREAT-MODEL.md](docs/THREAT-MODEL.md),
+  con la traduzione inglese). Dice da chi vps1777 si difende (A2: un criminale motivato o una
+  persona interna, non un avversario con le risorse di uno Stato), che cosa difende, da dove si
+  entra e, soprattutto, che cosa NON protegge, con una parte in parole semplici per chi lo usa.
+  Fra le cose non protette c'è una che i documenti non dicevano: i contenuti che archivio e
+  notebook consegnano a un agente possono portare istruzioni scritte per ingannarlo, e vps1777
+  non le filtra. Il dettaglio delle difese resta in `SECURITY.md`. La dichiarazione
+  `applicabilita.yml` nomina il documento e non porta più l'avversario sulla classe del repo.
+
 ### Manutenzione
 - **Dependabot non prova più a portare `httpx` oltre ciò che il bot può usare.** L'esecuzione
   settimanale per le dipendenze Python era rossa: `python-telegram-bot` (la 22.8, l'ultima)
