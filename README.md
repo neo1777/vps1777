@@ -9,6 +9,7 @@
 ![Docker](https://img.shields.io/badge/docker-compose%20v2-2496ED.svg)
 ![MCP](https://img.shields.io/badge/MCP-streamable--http-d97757.svg)
 ![Status](https://img.shields.io/badge/status-pre--1.0-orange.svg)
+[![standard 1777](https://raw.githubusercontent.com/neo1777/vps1777/1777-bollino/bollino.svg)](https://github.com/neo1777/vps1777/blob/1777-bollino/SOA.md)
 
 > **A self-hosted gateway that puts your own MCP servers behind one HTTPS endpoint on a
 > server you control** — OAuth 2.1 sign-in, signed updates, a graphical installer (full
@@ -283,16 +284,17 @@ source, and a moved original turns the build red until the translation catches u
 | Search archive: `/admin/archive`, formats, the Session Recovery bundle (`recupero/`, `sessioni`/`archi`/`memorie` tables), the 19 MCP tools, sessions and lineages, NotebookLM ingest | [docs/en/ARCHIVE.md](docs/en/ARCHIVE.md) | [docs/ARCHIVE.md](docs/ARCHIVE.md) |
 | Hybrid search by meaning: the model, the vector index, its builder, incremental updates | [docs/en/RICERCA-IBRIDA.md](docs/en/RICERCA-IBRIDA.md) | [docs/RICERCA-IBRIDA.md](docs/RICERCA-IBRIDA.md) |
 | Trying it locally, no VPS: timed steps, what you see and what isn't there | [docs/en/PRIMI-15-MINUTI.md](docs/en/PRIMI-15-MINUTI.md) | [docs/PRIMI-15-MINUTI.md](docs/PRIMI-15-MINUTI.md) |
-| Public HTTPS: Tailscale Funnel / Caddy / Cloudflare | — | [docs/INGRESS.md](docs/INGRESS.md) |
-| Adding your own MCP or bot | — | [docs/PLUGINS.md](docs/PLUGINS.md) |
-| Secrets: management, rotation, backup | — | [docs/SECRETS.md](docs/SECRETS.md) |
-| Hardening + optional profiles (Portainer, backup) | — | [docs/OPS.md](docs/OPS.md) |
-| NotebookLM: the 55 MCP tools, studio, auth, the Telegram bot, the memory canon | — | [docs/NB1777.md](docs/NB1777.md) |
+| Threat model: who we defend against (A2), what we defend, what we do NOT protect | [docs/en/THREAT-MODEL.md](docs/en/THREAT-MODEL.md) | [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) |
+| Public HTTPS: Tailscale Funnel / Caddy / Cloudflare | [docs/en/INGRESS.md](docs/en/INGRESS.md) | [docs/INGRESS.md](docs/INGRESS.md) |
+| Adding your own MCP or bot | [docs/en/PLUGINS.md](docs/en/PLUGINS.md) | [docs/PLUGINS.md](docs/PLUGINS.md) |
+| Secrets: management, rotation, backup | [docs/en/SECRETS.md](docs/en/SECRETS.md) | [docs/SECRETS.md](docs/SECRETS.md) |
+| Hardening + optional profiles (Portainer, backup) | [docs/en/OPS.md](docs/en/OPS.md) | [docs/OPS.md](docs/OPS.md) |
+| NotebookLM: the 55 MCP tools, studio, auth, the Telegram bot, the memory canon | [docs/en/NB1777.md](docs/en/NB1777.md) | [docs/NB1777.md](docs/NB1777.md) |
 | Glossary: the project's words, two lines each: container, release, MCP tool, canon… | — | [docs/GLOSSARIO.md](docs/GLOSSARIO.md) |
-| Telegram Mini App: the mobile dashboard — initData auth, endpoints, security | — | [docs/MINIAPP.md](docs/MINIAPP.md) |
+| Telegram Mini App: the mobile dashboard — initData auth, endpoints, security | [docs/en/MINIAPP.md](docs/en/MINIAPP.md) | [docs/MINIAPP.md](docs/MINIAPP.md) |
 | The definitive test on a wiped VPS: install, targeted checks per fix, reconciliation | — | [docs/COLLAUDO-VERGINE.md](docs/COLLAUDO-VERGINE.md) |
-| Post-deploy onboarding panel | — | [docs/ONBOARDING.md](docs/ONBOARDING.md) |
-| Troubleshooting | — | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) |
+| Post-deploy onboarding panel | [docs/en/ONBOARDING.md](docs/en/ONBOARDING.md) | [docs/ONBOARDING.md](docs/ONBOARDING.md) |
+| Troubleshooting | [docs/en/TROUBLESHOOTING.md](docs/en/TROUBLESHOOTING.md) | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) |
 
 ## Local development
 

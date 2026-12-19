@@ -68,7 +68,7 @@ Cloudflared has no volumes: the tunnel token is the `cloudflared_token` secret.
 
 ## Secrets
 
-See [SECRETS.md](../SECRETS.md) (Italian). All file-mounted at `/run/secrets/<name>`: with Docker
+See [SECRETS.md](SECRETS.md). All file-mounted at `/run/secrets/<name>`: with Docker
 Compose (not Swarm) a `file:` secret is a read-only bind-mount of the file on the host,
 not a tmpfs. No env vars for anything sensitive. Each service sees only its own: the
 gateway has five (`gateway_secret`, `oauth_signing_secret`, `admin_password_bcrypt`,
@@ -92,12 +92,12 @@ only by `nb1777-bot`.
 
 ## Plugin pattern
 
-See [PLUGINS.md](../PLUGINS.md) (Italian). In short:
+See [PLUGINS.md](PLUGINS.md). In short:
 
 1. Create `plugins/<nome>/` with `Dockerfile` + `compose.<nome>.yaml`
 2. Expose an MCP endpoint on an internal port (e.g. `8010` — 8002/8003/8004 belong to the base services)
 3. Add to `.env`: `GATEWAY_UPSTREAMS=archive=archive-mcp:8002,nb1777=nb1777-mcp:8003,<nome>=<container>:8010`
-4. Start the plugin and recreate the gateway with the stack's same `-f`/`--profile` flags plus the plugin's `compose.<nome>.yaml` ([PLUGINS.md](../PLUGINS.md), Step 4): `restart` does not re-read `.env`, and the new `GATEWAY_UPSTREAMS` would not get in; an `up -d gateway` with `compose.yaml` alone strips the gateway of its ingress
+4. Start the plugin and recreate the gateway with the stack's same `-f`/`--profile` flags plus the plugin's `compose.<nome>.yaml` ([PLUGINS.md](PLUGINS.md), Step 4): `restart` does not re-read `.env`, and the new `GATEWAY_UPSTREAMS` would not get in; an `up -d gateway` with `compose.yaml` alone strips the gateway of its ingress
 5. Your plugin's URL: `<PUBLIC_BASE>/<SECRET>/<nome>/mcp`
 
 The upstream **does not have to be MCP**: the proxy forwards any HTTP method and path
@@ -153,7 +153,7 @@ next to the tag, the digest of every image (`VPS1777_DIGEST_<SERVICE>`, H22): ev
 hand-made `docker compose up` runs the verified images. A fresh installation does not
 have them until its first update. Besides the five of the stack, the release publishes
 an **optional** image, `vps1777-caddy-dns01` (Caddy with Cloudflare's DNS plugin, for the
-`caddy-dns01` feature: see [INGRESS.md](../INGRESS.md) (Italian)): signed and in the lock like the
+`caddy-dns01` feature: see [INGRESS.md](INGRESS.md)): signed and in the lock like the
 others, it runs only where the feature is declared with the Caddy ingress. Full user manual:
 [UPDATE.md](UPDATE.md).
 
@@ -258,7 +258,7 @@ version, not today's state (for that, the table after it and SECURITY.md).
 > Versions v0.34.0 → v0.36.0 are the nb1777
 > features (studio fix, canonico, `memoria_check`; since v0.44.0 the canonico is a file
 > of the product and `canonico(full=true)` serves its text, while `memoria_ack` records
-> the ack) — see [NB1777.md](../NB1777.md) (Italian)
+> the ack) — see [NB1777.md](NB1777.md)
 > and [MEMORIA-1777.md](MEMORIA-1777.md).
 > The `accepted` state in the register (v0.33.0) is the third box next to
 > `closed`/`open`: a risk **decided not to close** is neither done nor
@@ -332,7 +332,7 @@ bot               ──┘   X-Vps1777-Internal (constant-time)   (unico mount)
 Without a configured `gateway_secret` → **403**: fail-closed here too. *These eight
 endpoints are served by `nb1777-mcp`, and the guard is `_internal_ok` (`server.py`): "with no
 secret configured, everything is denied".* The detail of the two memory endpoints and why
-they exist lives in [NB1777.md](../NB1777.md) (Italian) §6-§7.
+they exist lives in [NB1777.md](NB1777.md) §6-§7.
 
 > **403 here, 404 from the proxy — and it is not an inconsistency.** They are two different
 > doors: *from inside* the `backend` network, without the secret, `nb1777-mcp` answers **403**
@@ -350,7 +350,7 @@ Two properties to keep in sight if you touch this area:
   from the Internet via `/<SECRET>/<service>/internal/…`. `proxy.py` refuses every
   `internal/` sub-path with 404 **before any other check** (secret, bearer),
   for **all** upstreams. It is a **reserved prefix**: a plugin can use it for
-  its own private endpoints knowing the proxy will not expose them. See [PLUGINS.md](../PLUGINS.md) (Italian).
+  its own private endpoints knowing the proxy will not expose them. See [PLUGINS.md](PLUGINS.md).
 - **The upload is non-destructive** (the staging→validate→replace flow lives in
   `services/nb1777-mcp/app/nlm_profile.py`, `install_profile`; the gateway only
   forwards): the tar is

@@ -3,8 +3,8 @@
   "traduzioni": {
     "README.md": {
       "sorgente": "README.it.md",
-      "sorgente_sha256": "980c125139c231297ba47c57cd8d135d3d646650b4bc1c12161409e3a5808f4e",
-      "traduzione_sha256": "a09032a781daec54042a3cdc59922830c8e2126a024d213401fcebe52120780c"
+      "sorgente_sha256": "0b16744606306f47bd9d523f7a8a461f1a5988554c1787cc0a298e0da4663ff4",
+      "traduzione_sha256": "3706948952f9dd8326de51883cbceadf8c6ba4e50a08df2626203475d761ebb2"
     },
     "CONTRIBUTING.md": {
       "sorgente": "CONTRIBUTING.it.md",
@@ -14,7 +14,7 @@
     "docs/en/ARCHITECTURE.md": {
       "sorgente": "docs/ARCHITECTURE.md",
       "sorgente_sha256": "d1274da20418a9d21e88da7f9de1a6a9aace2c56fc8db0e9fc4e32ba1939bcfb",
-      "traduzione_sha256": "a2e649a4d6891c22e8dbb0aeae3fa114bba0321eaacabb968f461eabe7b40b64"
+      "traduzione_sha256": "72559f7dc517cfe68a498e8cf54be824c4ca344f4b8b9287c7f8b47a822dac3b"
     },
     "docs/en/ARCHIVE.md": {
       "sorgente": "docs/ARCHIVE.md",
@@ -24,17 +24,17 @@
     "docs/en/INSTALL.md": {
       "sorgente": "docs/INSTALL.md",
       "sorgente_sha256": "9d6902574206e753c74a331620cda9b2687a2951ffff94d8c479dc86cb0ee607",
-      "traduzione_sha256": "953fa44ee1536de5ec9ab30d546f7b5d3a921c12259b4e5b66ea8860b6a59a55"
+      "traduzione_sha256": "0c7edd965038156012dedd741f8f20e3465be6e55796d4a481603ea37f5ee20c"
     },
     "docs/en/UPDATE.md": {
       "sorgente": "docs/UPDATE.md",
       "sorgente_sha256": "2295023a80039b96c0f190c2822c05e95f1bba4d403aaac484c5c2271ca7e2a9",
-      "traduzione_sha256": "f1ff727924844214115380cec124272126fe675b2031e1ae3891ac0acbfa32d2"
+      "traduzione_sha256": "30b6d1156fafe7a54b6a768d9bcf596a7c619a5375807c2fdd81ab7b4733d4ab"
     },
     "docs/en/BACKUP-RESTORE.md": {
       "sorgente": "docs/BACKUP-RESTORE.md",
       "sorgente_sha256": "f3e41556db2d7c9bbce2f9ebb0b011a640dc9c095a459092add60f498554eeb7",
-      "traduzione_sha256": "c10c8e78bf92b4f9ea0c8539a82fd25c4a2ba1a3e901a6f0d1b476845d22577c"
+      "traduzione_sha256": "03eabf2efaf06e8a09f15983bd1677f5c51236a979f4a6472fc975d268427a6a"
     },
     "docs/en/CLI.md": {
       "sorgente": "docs/CLI.md",
@@ -44,7 +44,7 @@
     "docs/en/MEMORIA-1777.md": {
       "sorgente": "docs/MEMORIA-1777.md",
       "sorgente_sha256": "191554ad19a53a10a8d1dd3c5c050784d9d20dee2627a1bd8e9fa69993a67b93",
-      "traduzione_sha256": "8d448e47ff04456e1520b34c804d72ad8f9f9063745b425e9effbde7b3a8d5df"
+      "traduzione_sha256": "ad6ddadf3e99ac33bad2051e03724d3db00997d97a94b3b2f70d9c1cb7945efb"
     },
     "docs/en/RICERCA-IBRIDA.md": {
       "sorgente": "docs/RICERCA-IBRIDA.md",
@@ -54,23 +54,60 @@
     "docs/en/PRIMI-15-MINUTI.md": {
       "sorgente": "docs/PRIMI-15-MINUTI.md",
       "sorgente_sha256": "373da8ab3645542f7f0000dce69a7c92ce222e7f56a3ec8b2ca0c222b4bffea6",
-      "traduzione_sha256": "0167d55eb694de5e036d74ee22b81dd799456db5720b0ac86dc853d26cbb8bc3"
+      "traduzione_sha256": "1fb94e7f2806413002c97f8a7aed78af8ae00a2c639adbcedf1dcc83a18f6be8"
+    },
+    "docs/en/THREAT-MODEL.md": {
+      "sorgente": "docs/THREAT-MODEL.md",
+      "sorgente_sha256": "d8c61cf8ce7ee98914d69e0549541427974a1613bdba1cb01a40650af6c23611",
+      "traduzione_sha256": "e823d5c440ba00cbc969ae88b3ad31d629b5c4cb99489f6e6abb250c937ff25d"
+    },
+    "docs/en/PLUGINS.md": {
+      "sorgente": "docs/PLUGINS.md",
+      "sorgente_sha256": "30f5314e673d750500916db30f4364ea46cf493ef4c6b8c571c1ecd5172cb6d1",
+      "traduzione_sha256": "0d269339499a293c62cb242b7ba8f98ec858b7959df9f0c719f07b11e9545192"
+    },
+    "docs/en/ONBOARDING.md": {
+      "sorgente": "docs/ONBOARDING.md",
+      "sorgente_sha256": "7b5c40cc557f687b586ad4b2bd0875836f3b5f262a87dc48f62c3d0f805c8a44",
+      "traduzione_sha256": "3219616be84b8282d9f494c4765d3722670cb1554bdb8ef2b19dfc9b66bb687f"
+    },
+    "docs/en/MINIAPP.md": {
+      "sorgente": "docs/MINIAPP.md",
+      "sorgente_sha256": "4b0561a2f5ddbda783e55af5aed7ac42eea4eb75f7ac5d12e767a304841bcb0e",
+      "traduzione_sha256": "09cfc9883cc44f638a76162226c9193654265aab9d89f98fd940b2079b8842c4"
+    },
+    "docs/en/INGRESS.md": {
+      "sorgente": "docs/INGRESS.md",
+      "sorgente_sha256": "64512db09e3593c309c695e5f48d8b371f3d8d636c86d0590def34b8c4c7468d",
+      "traduzione_sha256": "7529fbbbe4fe5508fc76db0ec535da227defe756d77555031894d1dbd3cd036f"
+    },
+    "docs/en/OPS.md": {
+      "sorgente": "docs/OPS.md",
+      "sorgente_sha256": "6e84267c0117158e1725824d236aa4aa6a1d2ae3fe74b5fb78c9f7cdd1e67e48",
+      "traduzione_sha256": "39057f3a89c7f1b0058e4d410e904511068ba25f4d134aee8cfc3d03333039c8"
+    },
+    "docs/en/SECRETS.md": {
+      "sorgente": "docs/SECRETS.md",
+      "sorgente_sha256": "ab93536d3454508fc9251421525b225fc39493f7f260b830053b184fa731fa29",
+      "traduzione_sha256": "4a05981b94e51f4623b4dc36f063cb2f0b16171fe7c957e81f91632381bc13b3"
+    },
+    "docs/en/NB1777.md": {
+      "sorgente": "docs/NB1777.md",
+      "sorgente_sha256": "14a9d0dc2ed2e203e388c0f16d97da849d445f61bf778d056548fb7c41de8fdf",
+      "traduzione_sha256": "f3fdecf6a439a24edb7c5746f4738d40e89b356d254f324494da02a9765e59a8"
+    },
+    "docs/en/TROUBLESHOOTING.md": {
+      "sorgente": "docs/TROUBLESHOOTING.md",
+      "sorgente_sha256": "b53cbfcb491a16839c984e9ea442369b3eeec2e83c8c8c069d17ae26aae88562",
+      "traduzione_sha256": "36ca76db782c0db99895c2c368709dd926bc685c77f7d85f20b4d2a6ca518b84"
     }
   },
   "solo_italiano": {
     "_perche": "La lingua del progetto è l'italiano (README, «Language policy»); in inglese ci sono le pagine d'ingresso. Ogni pagina di docs/ sta QUI o fra le traduzioni: una pagina nuova non resta senza traduzione per dimenticanza, ma per una scelta scritta.",
     "docs/GLOSSARIO.md": "glossario dei termini italiani del progetto: tradurlo ne toglierebbe il senso",
     "docs/FEATURES-METODO.md": "metodo interno del registro delle funzioni: lo legge chi contribuisce",
-    "docs/PLUGINS.md": "guida per chi scrive un plugin: in coda di traduzione",
-    "docs/ONBOARDING.md": "il primo giro nel pannello dopo l'installazione: in coda di traduzione",
-    "docs/MINIAPP.md": "la Mini App di Telegram: in coda di traduzione",
-    "docs/INGRESS.md": "le tre vie all'HTTPS: in coda di traduzione",
-    "docs/OPS.md": "esercizio quotidiano della macchina: in coda di traduzione",
-    "docs/SECRETS.md": "i segreti e la loro rotazione: in coda di traduzione",
     "docs/CIFRATURA-ARCHIVIO.md": "studio di progetto sulla cifratura dell'archivio: documento di lavoro",
     "docs/COLLAUDO-VERGINE.md": "referti dei collaudi su macchina vergine: documento di lavoro, datato",
-    "docs/SELF_UPDATE_PLAN.md": "il piano di progetto dell'aggiornamento: documento di lavoro, storico",
-    "docs/NB1777.md": "il server MCP di NotebookLM: in coda di traduzione",
-    "docs/TROUBLESHOOTING.md": "guida ai guasti: in coda di traduzione (le pagine inglesi la citano come «Italian»)"
+    "docs/SELF_UPDATE_PLAN.md": "il piano di progetto dell'aggiornamento: documento di lavoro, storico"
   }
 }
