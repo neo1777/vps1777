@@ -72,10 +72,15 @@ jobs:
       # Gli strumenti che due comandi dichiarati nella dichiarazione chiedono, gli stessi della CI:
       # senza, QUA-04 (complessità, vuole ruff) e STA-08 (ciclo backup → restore, vuole age) escono
       # «non ha guardato» e il bollino li conta come non misurati (prima corsa, 19/12/2026).
-      - name: ruff e age, come in ci.yml
+      # Le versioni sono fissate: un aggiornamento di uno strumento non deve cambiare il bollino senza un
+      # commit. age è quella del pacchetto di Ubuntu 26.04 (resolute), l'immagine di ubuntu-latest al
+      # 19/12/2026 (letta da Launchpad): se l'immagine cambia, l'installazione fallisce e lo dice.
+      - name: ruff e age, alle versioni fissate
         run: |
+          set -euo pipefail
           uv tool install ruff==0.15.22
-          sudo apt-get update -qq && sudo apt-get install -y -qq age
+          sudo apt-get update -qq && sudo apt-get install -y -qq age=1.2.1-1build1
+          age --version
       - name: Misura e scrive il bollino
         id: misura
         env:

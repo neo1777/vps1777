@@ -14,7 +14,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   con lo strumento della 0.7.3: gli unici rossi erano i due del bollino, che questo cambiamento cura.
 - **Il bollino misura anche la complessità e il ciclo backup → restore.** Alla prima corsa
   (19/12/2026) il workflow non aveva `ruff` né `age`, e due righe uscivano «non misurate» invece
-  che coperte; ora li installa come la CI.
+  che coperte; ora li installa, a versioni fissate (un aggiornamento di uno strumento non cambia
+  il bollino senza un commit).
 
 ### Documentazione
 - **Il modello delle minacce è un documento a sé** ([docs/THREAT-MODEL.md](docs/THREAT-MODEL.md),
