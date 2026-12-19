@@ -415,7 +415,11 @@ def _segreto_in_resource_torna(params: Any) -> bool:
     «punta» a quel servizio; altrimenti dice che l'applicazione lo nomina. Non concede niente e
     non restringe niente in più: cambia la frase, perché un indirizzo scritto a mano (un link di
     consenso preparato da un altro) non sembri verificato dal gateway. Il confronto è quello del
-    proxy, in tempo costante; l'import sta qui dentro perché `proxy` importa questo modulo."""
+    proxy, in tempo costante; l'import sta qui dentro perché `proxy` importa questo modulo.
+    ⚠️ La frase forte dice se il segreto in `resource` è giusto: non fa da oracolo solo perché la
+    pagina si costruisce DOPO `verify_admin_cookie` (senza login si va al login, e la frase non
+    c'è), e il confronto dà vero o falso sul segreto intero. Chi la usa altrove, prima del
+    login, apre un oracolo del segreto (Sagoma, 20/12/2026)."""
     from .proxy import _constant_eq
     s = get_settings()
     base = (s.gateway_public_base or "").rstrip("/")
