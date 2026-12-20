@@ -53,8 +53,9 @@ cambiarne una serve aggiungerla all'`environment:` del gateway in un overlay di 
 
 - `GET /health` — healthcheck (`?deep=1`: proba anche gli upstream MCP, 503 se giù; solo per i chiamanti interni, da fuori 403)
 - `GET /.well-known/oauth-{protected-resource,authorization-server}` — discovery OAuth
+- `GET /.well-known/oauth-protected-resource/<SECRET>/<servizio>/mcp` — il documento di scoperta di un connettore (RFC 9728): dice che la risorsa è il suo indirizzo, così la pagina di consenso sa per quale servizio è la richiesta. Col segreto sbagliato o un servizio che non c'è: lo stesso 404 del proxy
 - `POST /register` — Dynamic Client Registration OAuth
-- `GET|POST /authorize` (pagina di consenso e decisione: dice a quale host va il permesso e, se non è noto, chiede una conferma; il proprietario sceglie per quale servizio vale, uno solo, e con quale permesso: leggere, leggere e fare domande, o scrivere), `POST /token` — flow OAuth 2.1
+- `GET|POST /authorize` (pagina di consenso e decisione: dice a quale host va il permesso e, se non è noto, chiede una conferma; il proprietario sceglie con quale permesso: leggere, leggere e fare domande, o scrivere; se la richiesta nomina un servizio la pagina mostra solo i suoi permessi, altrimenti quelli di tutti i servizi, e il proprietario sceglie anche per quale vale, uno solo), `POST /token` — flow OAuth 2.1
 - `/admin/{login,setup,nlm,archive,update,salute,secrets,connettori,temi,audit}` — pannello admin; in più `POST /admin/logout`, `POST /admin/archive/delete`, `POST /admin/connettori/revoca`, `POST /admin/update/check`, `GET /admin/nlm/artifact/{name}`
 - `GET /internal/notifications` — la coda degli avvisi per il proprietario (un connettore OAuth appena autorizzato), che il bot preleva; solo rete interna + `X-Vps1777-Internal`, se no 404
 - `POST /admin/nlm` — upload del profilo nlm (tar.gz di `profiles/default`)

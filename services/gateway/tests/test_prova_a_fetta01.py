@@ -104,7 +104,7 @@ NON_ANONIMI = {
     "admin_update_requested", "onboarding_pending_expire_err", "onboarding_pending_expired",
     "onboarding_pending_saved", "temi_marchio", "temi_marchio_err", "oauth_authorize_richiesta",
     "oauth_client_revoked", "oauth_code_issued", "oauth_consent_csrf_fail", "oauth_consent_denied",
-    "oauth_consent_servizio", "oauth_consent_unconfirmed",
+    "oauth_consent_servizio", "oauth_consent_unconfirmed", "oauth_token_altro_servizio",
     # dopo il segreto interno
     "archive_desc_set", "archive_ruolo_set", "notifiche_persist_error", "notifiche_unreadable",
     # dopo un gettone della Mini App, o l'initData del proprietario

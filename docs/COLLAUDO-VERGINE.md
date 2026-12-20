@@ -378,7 +378,8 @@ il pannello dice del Funnel «non applicabile» fino al controllo del giorno dop
 0.98.50: ora è un avviso, non un verde; con
 l'installatore grafico no); `deploy.sh --apply` riavvia senza gli overlay opzionali e prende il
 nome del nodo Tailscale dal PC invece che dal `.env` della VPS; la pagina di consenso mostra i
-permessi di tutti i servizi anche quando il connettore punta a uno solo; nel pannello il gestore
+permessi di tutti i servizi anche quando il connettore punta a uno solo (curato dopo la 0.98.51:
+vedi il CHANGELOG); nel pannello il gestore
 delle password del browser compila due campi che non sono credenziali.
 
 Non provato nemmeno oggi: dati veri (marcatori e archivio vuoto), Ubuntu e Raspbian per lo

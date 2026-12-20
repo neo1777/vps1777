@@ -18,7 +18,7 @@ import secrets as pysecrets
 import time
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
@@ -395,17 +395,55 @@ def _servizi() -> list[str]:
     return sorted(get_settings().gateway_upstreams)
 
 
-def _servizio_proposto(params: Any) -> str:
-    """Il servizio che la richiesta NOMINA, se ne nomina uno: `resource` sotto il gateway, con il
+def _servizio_in_resource(params: Any) -> str:
+    """Il servizio che `resource` NOMINA, se ne nomina uno: un indirizzo sotto il gateway, con il
     nome di un servizio vero al secondo posto del percorso (al primo c'è il segreto, che qui non
-    si guarda e non si riscrive da nessuna parte). Serve solo a preselezionare l'opzione: un
-    client può scriverci ciò che vuole, e chi decide è il proprietario."""
+    si guarda, non prova niente e non si riscrive da nessuna parte). Un client può scriverci ciò
+    che vuole: il nome serve a RESTRINGERE ciò che la pagina offre e a rifiutare un gettone
+    chiesto per un altro servizio, mai a concedere."""
     base = (get_settings().gateway_public_base or "").rstrip("/")
     resource = str(params.get("resource", "") or "")
     if not base or not resource.startswith(base + "/"):
         return ""
     pezzi = resource[len(base) + 1:].split("/")
     return pezzi[1] if len(pezzi) > 1 and pezzi[1] in _servizi() else ""
+
+
+def _segreto_in_resource_torna(params: Any) -> bool:
+    """`resource` è l'indirizzo di un connettore di QUESTO gateway: il segreto al primo posto è
+    quello giusto e il servizio al secondo è vero. Solo allora la pagina dice che il connettore
+    «punta» a quel servizio; altrimenti dice che l'applicazione lo nomina. Non concede niente e
+    non restringe niente in più: cambia la frase, perché un indirizzo scritto a mano (un link di
+    consenso preparato da un altro) non sembri verificato dal gateway. Il confronto è quello del
+    proxy, in tempo costante; l'import sta qui dentro perché `proxy` importa questo modulo.
+    ⚠️ La frase forte dice se il segreto in `resource` è giusto: non fa da oracolo solo perché la
+    pagina si costruisce DOPO `verify_admin_cookie` (senza login si va al login, e la frase non
+    c'è), e il confronto dà vero o falso sul segreto intero. Chi la usa altrove, prima del
+    login, apre un oracolo del segreto (Sagoma, 20/12/2026)."""
+    from .proxy import _constant_eq
+    if not _servizio_in_resource(params):       # niente indirizzo di un servizio: niente da guardare
+        return False
+    s = get_settings()
+    base = (s.gateway_public_base or "").rstrip("/")
+    atteso = s.effective_gateway_secret or ""
+    pezzi = str(params.get("resource", ""))[len(base) + 1:].split("/")
+    return bool(atteso) and _constant_eq(pezzi[0], atteso)
+
+
+# Il nome del servizio, da solo, per i due passaggi in cui `resource` non può viaggiare: il
+# rimando al login e il modulo del consenso. `resource` è l'indirizzo del connettore e contiene
+# il segreto del gateway; questo campo porta una parola di un elenco chiuso (`_servizi()`).
+_CAMPO_SERVIZIO = "servizio_nominato"
+
+
+def _servizio_proposto(params: Any) -> str:
+    """Il servizio nominato dalla richiesta di consenso: da `resource`, o dal campo nostro che ne
+    porta il solo nome dopo il login e nel modulo. Se `resource` nomina un servizio vero, vince."""
+    da_resource = _servizio_in_resource(params)
+    if da_resource:
+        return da_resource
+    nome = params.get(_CAMPO_SERVIZIO, "")
+    return nome if isinstance(nome, str) and nome in _servizi() else ""
 
 
 def servizio_del_client(client_id: str) -> str:
@@ -684,40 +722,100 @@ def _validate_authorize_params(params: Any) -> tuple[dict[str, str] | None, Resp
     }, None
 
 
+# I sei parametri OAuth che il consenso legge e ripropone. Un elenco CHIUSO: ciò che il client
+# scrive in più (`resource`, `scope`) non si ripropone e non si porta in giro.
+_CAMPI_DEL_CONSENSO = ("client_id", "redirect_uri", "state", "code_challenge",
+                       "code_challenge_method", "response_type")
+
+
+def _verso_il_login(params: Any) -> Response:
+    """Il rimando al login, col ritorno a `/authorize`.
+
+    Fino al 13/12/2026 il ritorno era l'URL della richiesta com'era arrivato. Con la scoperta per
+    percorso un client manda in `resource` l'indirizzo del connettore, che contiene il segreto
+    del gateway (e ci sono client che mettono lo stesso indirizzo in `scope`): sarebbe finito
+    nella query del login, nel campo nascosto della sua pagina, nella cronologia del browser.
+    Quindi il ritorno si RICOSTRUISCE: i sei parametri che il consenso legge, e al posto di
+    `resource` il solo nome del servizio, se è uno vero. Niente di ciò che il client ha scritto
+    altrove viaggia. È un percorso relativo: l'origine non serve, e il login la controlla.
+
+    `quote(safe="")` è essenziale: il ritorno ha i suoi `&`, e senza codifica sarebbero letti
+    come parametri di /admin/login e PERSI (al rientro: «PKCE S256 required»)."""
+    campi = [(k, str(params[k])) for k in _CAMPI_DEL_CONSENSO if k in params]
+    servizio = _servizio_proposto(params)
+    if servizio:
+        campi.append((_CAMPO_SERVIZIO, servizio))
+    ritorno = "/authorize" + (f"?{urlencode(campi)}" if campi else "")
+    return RedirectResponse(f"/admin/login?next={quote(ritorno, safe='')}", status_code=303)
+
+
+def _nomina_un_altro(client_id: str, proposto: str) -> bool:
+    """Il connettore è già legato a un servizio e la richiesta ne nomina un ALTRO. Non c'è niente
+    da autorizzare: la scheda non si sposta, e un client che nomina un servizio al consenso lo
+    rinomina allo scambio (RFC 8707), dove riceverebbe `invalid_target`. Offrire «Autorizza»
+    porterebbe il proprietario in un vicolo cieco: tutto a posto sulla pagina, e un connettore
+    che non si collega mai (rilievo di chi ha riletto il codice, 13/12/2026)."""
+    legato = servizio_del_client(client_id)
+    return bool(legato) and bool(proposto) and proposto != legato
+
+
 def _concessioni() -> list[tuple[str, str]]:
     """Tutte le coppie (servizio, livello) che si possono concedere, nell'ordine della pagina."""
     return [(s, liv) for s in _servizi() for liv in permessi.livelli_di(s)]
 
 
-def _scelta_servizio(client_id: str, proposto: str) -> str:
-    """Il pezzo di pagina che dice per quale servizio vale il permesso e che cosa concede. Un
-    connettore già legato non offre scelta. Uno nuovo sceglie UNA riga fra tutte le coppie
-    servizio-livello, e NIENTE è già segnato: né il più largo né il più stretto devono passare
-    per distrazione (scelta del proprietario, 04/12/2026). Ciò che il client nomina nella
-    richiesta si dice a parole, senza segnare niente."""
+def _scelta_servizio(client_id: str, proposto: str, verificato: bool = False) -> str:
+    """Il pezzo di pagina che dice per quale servizio vale il permesso e che cosa concede.
+
+    Un connettore già legato non offre scelta, qualunque servizio nomini: vince la scheda, e se
+    nomina un altro servizio la pagina lo dice. Uno nuovo sceglie UNA riga, e NIENTE è già
+    segnato: né il permesso più largo né il più stretto devono passare per distrazione (scelta
+    del proprietario, 04/12/2026).
+
+    Quali righe: se la richiesta nomina un servizio, SOLO le sue (12/12/2026: collegando
+    l'archivio la pagina offriva anche i notebook). Per un altro servizio si collega un altro
+    connettore, col suo indirizzo. Se non ne nomina nessuno, tutte, un gruppo per servizio: i
+    servizi dietro il gateway sono quanti ne dice la configurazione, non due."""
     servizio, permesso = servizio_del_client(client_id), permesso_del_client(client_id)
+    altrove = (f'<div class="flash err">La richiesta è per il servizio «{html.escape(proposto)}», '
+               f"ma questo connettore è già legato al servizio «{html.escape(servizio)}», e un "
+               "connettore vale per un servizio solo. Qui non c'è niente da autorizzare: per "
+               f"«{html.escape(proposto)}» collega un connettore nuovo, col suo indirizzo.</div>"
+               if _nomina_un_altro(client_id, proposto) else "")
     if servizio and permesso:
         return (f'<input type="hidden" name="concessione" value="{html.escape(servizio)}:'
                 f'{html.escape(permesso)}"><div class="row stack"><label>che cosa concedi</label>'
                 f'<input type="text" value="{html.escape(_concedi(servizio, permesso))}" '
-                "readonly></div>")
-    coppie = [(s, liv) for s, liv in _concessioni() if not servizio or s == servizio]
+                f"readonly></div>{altrove}")
+    if altrove:                 # legato a metà e nomina un altro: nessuna riga da scegliere
+        return altrove
+    solo = servizio or proposto
+    coppie = [(s, liv) for s, liv in _concessioni() if not solo or s == solo]
     if not coppie:
         return ('<div class="flash err">Dietro questo gateway non c\'è nessun servizio: '
                 "non c'è niente da concedere.</div>")
-    voci = "".join(
-        f'<div class="row"><label><input type="radio" name="concessione" '
-        f'value="{html.escape(s)}:{html.escape(liv)}" required> '
-        f"{html.escape(_concedi(s, liv))}</label></div>"
-        for s, liv in coppie)
-    chiede = (f'<p class="muted">L\'applicazione nomina il servizio «{html.escape(proposto)}»: '
-              "è lei a dirlo, la scelta è tua.</p>" if proposto and not servizio else "")
+    voci, gruppo = [], ""
+    for s, liv in coppie:
+        if not solo and s != gruppo:
+            gruppo = s
+            voci.append(f'<div class="gruppo">{html.escape(s)}</div>')
+        voci.append('<div class="row stack"><label class="scelta"><input type="radio" '
+                    f'name="concessione" value="{html.escape(s)}:{html.escape(liv)}" required> '
+                    f"{html.escape(_concedi(s, liv))}</label></div>")
+    # «Punta» solo quando il gateway l'ha visto nell'indirizzo, segreto compreso; un nome che
+    # arriva da solo (dopo il login, o in un link scritto a mano) è ciò che l'applicazione dice.
+    chi_lo_dice = (f"Questo connettore punta al servizio «{html.escape(proposto)}»: l'indirizzo "
+                   "che l'applicazione ha mandato è quello di un tuo connettore." if verificato
+                   else f"L'applicazione nomina il servizio «{html.escape(proposto)}».")
+    punta = (f'<p class="nota">{chi_lo_dice} Per un altro servizio si collega un altro '
+             "connettore, col suo indirizzo.</p>" if proposto and not servizio else "")
     return ('<div class="row stack"><label>che cosa concedi (una riga sola; non si cambia dopo: '
-            f"per un altro servizio o un altro permesso si collega un altro connettore)</label></div>{chiede}{voci}")
+            "per un altro permesso si collega un altro connettore)</label></div>"
+            f'{punta}{altrove}{"".join(voci)}')
 
 
 def _consent_page(email: str, p: dict[str, str], manca_conferma: bool = False,
-                  proposto: str = "", errore: str = "") -> Response:
+                  proposto: str = "", errore: str = "", verificato: bool = False) -> Response:
     """Schermata di consenso (H8): l'admin approva ESPLICITAMENTE l'app prima che
     il code venga emesso. Servita dal gateway → riusa `_layout` di admin.py per la
     CSP-con-nonce e il token CSRF (che `_layout` inietta d'ufficio in ogni <form>).
@@ -729,9 +827,12 @@ def _consent_page(email: str, p: dict[str, str], manca_conferma: bool = False,
     # html.escape su ognuno o si apre una XSS stored (es. via client_name).
     fields = "".join(
         f'<input type="hidden" name="{k}" value="{html.escape(p[k])}">'
-        for k in ("client_id", "redirect_uri", "state",
-                  "code_challenge", "code_challenge_method", "response_type")
+        for k in _CAMPI_DEL_CONSENSO
     )
+    # Il servizio nominato deve arrivare al POST, e alla pagina se si ridisegna: lì `resource`
+    # non c'è, e non deve esserci (porta il segreto). Viaggia il NOME, già passato dall'elenco.
+    if proposto in _servizi():
+        fields += f'<input type="hidden" name="{_CAMPO_SERVIZIO}" value="{html.escape(proposto)}">'
     dove, tipo = _destinazione(p["redirect_uri"])
     avviso = ""
     if tipo in _DA_CONFERMARE:
@@ -758,9 +859,10 @@ def _consent_page(email: str, p: dict[str, str], manca_conferma: bool = False,
     {avviso}
     <div class="row stack"><label>redirect_uri</label><input type="text" value="{html.escape(p["redirect_uri"])}" readonly></div>
     {f'<div class="flash err">{html.escape(errore)}</div>' if errore else ""}
-    {_scelta_servizio(p["client_id"], proposto)}
+    {_scelta_servizio(p["client_id"], proposto, verificato)}
     <div class="toolbar">
-      <button type="submit" name="decision" value="allow" class="primary">Autorizza</button>
+      {"" if _nomina_un_altro(p["client_id"], proposto) else
+       '<button type="submit" name="decision" value="allow" class="primary">Autorizza</button>'}
       <button type="submit" name="decision" value="deny">Rifiuta</button>
     </div>
   </section>
@@ -807,21 +909,34 @@ async def authorize(request: Request) -> Response:
     from .admin import verify_admin_cookie  # import qui per evitare circular
     email = verify_admin_cookie(request)
     if not email:
-        # Redirect a /admin/login con next=<URL completo di /authorize>.
-        # quote(safe="") è ESSENZIALE: l'URL di /authorize contiene i suoi
-        # `&...` (code_challenge, code_challenge_method=S256, ...); senza
-        # encoding quei parametri verrebbero letti come parametri di
-        # /admin/login e PERSI → al ritorno la PKCE sparisce → "PKCE S256 required".
-        next_url = quote(str(request.url), safe="")
-        return RedirectResponse(f"/admin/login?next={next_url}", status_code=303)
+        return _verso_il_login(request.query_params)
 
     # La misura si scrive QUI, quando il proprietario è già dentro: prima del login chiunque
-    # abbia registrato un client potrebbe far crescere l'audit a colpi di GET.
+    # abbia registrato un client potrebbe far crescere l'audit a colpi di GET. `service` è il
+    # servizio nominato (un nome dell'elenco, o vuoto). Chi è passato dal login arriva senza
+    # `resource` e senza `scope` (vedi `_verso_il_login`): di lui resta il nome del servizio.
+    proposto = _servizio_proposto(request.query_params)
     chiede = _che_cosa_chiede(request.query_params)
     audit({"event": "oauth_authorize_richiesta", "client_id": params["client_id"],
            "resource": chiede["resource"], "scope": chiede["scope"],
-           "scope_altri": chiede["scope_altri"], "scope_indirizzi": chiede["scope_indirizzi"]})
-    return _consent_page(email, params, proposto=_servizio_proposto(request.query_params))
+           "scope_altri": chiede["scope_altri"], "scope_indirizzi": chiede["scope_indirizzi"],
+           "service": proposto})
+    return _consent_page(email, params, proposto=proposto,
+                         verificato=_segreto_in_resource_torna(request.query_params))
+
+
+async def _modulo_o_niente(request: Request) -> Any:
+    """Il modulo di un POST senza sessione. I parametri del consenso al POST stanno lì, non nella
+    query: il ritorno dal login si ricostruisce da lì (stesso elenco chiuso), così il giro
+    riprende dalla pagina invece di perdersi. Un modulo illeggibile vale come vuoto.
+
+    Chi manda questo POST può essere chiunque (non c'è ancora una sessione). Il corpo si legge
+    entro il tetto generale del gateway (`BodyCapASGI`, lo stesso di `/token`: `/authorize` non
+    ne ha uno suo più stretto), e ciò che ne esce è solo un rimando costruito dall'elenco chiuso."""
+    try:
+        return await request.form()
+    except Exception:  # noqa: BLE001 — il parser dei form solleva tipi suoi; qui conta solo che non c'è niente da riportare
+        return {}
 
 
 async def _authorize_decide(request: Request) -> Response:
@@ -832,8 +947,7 @@ async def _authorize_decide(request: Request) -> Response:
     # ri-verificalo, o si emetterebbe un code senza sessione valida.
     email = verify_admin_cookie(request)
     if not email:
-        next_url = quote(str(request.url), safe="")
-        return RedirectResponse(f"/admin/login?next={next_url}", status_code=303)
+        return _verso_il_login(await _modulo_o_niente(request))
 
     form = await request.form()
 
@@ -872,7 +986,16 @@ async def _authorize_decide(request: Request) -> Response:
     if tipo in _DA_CONFERMARE and str(form.get("conferma_destinazione", "")) != "1":
         audit({"event": "oauth_consent_unconfirmed", "client_id": params["client_id"],
                "sub": email, "redirect_host": dove, "destinazione": tipo})
-        return _consent_page(email, params, manca_conferma=True)
+        return _consent_page(email, params, manca_conferma=True,
+                             proposto=_servizio_proposto(form))
+
+    # Legato a un servizio e la richiesta ne nomina un altro: la pagina non offre «Autorizza», e
+    # un POST scritto a mano riceve la stessa pagina (vedi `_nomina_un_altro`).
+    proposto = _servizio_proposto(form)
+    if _nomina_un_altro(params["client_id"], proposto):
+        audit({"event": "oauth_consent_servizio", "client_id": params["client_id"], "sub": email,
+               "reason": "altro_servizio"})
+        return _consent_page(email, params, proposto=proposto)
 
     # Per quale servizio e con quale permesso: si ricontrolla qui contro l'elenco vero (il modulo
     # lo sceglie il browser, e un POST si scrive anche a mano) e contro il legame che il client
@@ -881,13 +1004,21 @@ async def _authorize_decide(request: Request) -> Response:
     legato, ha = servizio_del_client(params["client_id"]), permesso_del_client(params["client_id"])
     valida = (servizio, permesso) in _concessioni()
     altro = bool(legato) and (legato != servizio or (bool(ha) and ha != permesso))
-    if not valida or altro:
+    # Il servizio nominato, per un connettore non ancora legato: la riga scelta deve essere sua.
+    # È un controllo di COERENZA fra la pagina mostrata e ciò che torna, non una difesa: questo
+    # POST lo manda solo il proprietario, con la sua sessione, e il campo lo può cambiare lui.
+    # Ciò che difende resta la scheda del client più il proxy.
+    fuori = bool(proposto) and not legato and servizio != proposto
+    if not valida or altro or fuori:
         audit({"event": "oauth_consent_servizio", "client_id": params["client_id"], "sub": email,
-               "reason": "altro_servizio" if valida and altro else "non_valido"})
+               "reason": ("non_valido" if not valida else "altro_servizio" if altro
+                          else "fuori_dal_nominato")})
         return _consent_page(
-            email, params,
+            email, params, proposto=proposto,
             errore=("Questo connettore ha già un servizio e un permesso, e non si spostano: "
-                    "per un'altra concessione collega un connettore nuovo." if altro
+                    "per un'altra concessione collega un connettore nuovo." if valida and altro
+                    else f"Questo connettore punta al servizio «{proposto}»: scegli una riga "
+                         "di quel servizio." if valida and fuori
                     else "Scegli che cosa concedi: una riga."))
 
     # Autorizza → emette il code (stessa logica di prima, ora dietro consenso).
@@ -995,6 +1126,28 @@ async def token(request: Request) -> Response:
     return JSONResponse({"error": "unsupported_grant_type"}, status_code=400)
 
 
+def _altro_servizio(form: Any, client_id: str, servizio: str) -> bool:
+    """`resource` nomina un servizio DIVERSO da quello per cui vale il connettore? Allora il
+    gettone non si emette: `invalid_target` (RFC 8707), senza ripetere ciò che è arrivato.
+
+    Si guarda solo quando `resource` nomina un servizio vero. Chi manda la radice, un altro
+    indirizzo o niente passa come prima: così rinnovano i connettori collegati quando il
+    gateway pubblicava solo il documento della radice. Il legame non lo dà `resource` (lo dà
+    la scheda del client, e lo fa rispettare il proxy): qui si rifiuta una richiesta che si
+    contraddice, non si concede niente a una che torna. Chi chiama, a questo punto, ha già
+    presentato un codice con la sua prova o un refresh valido: la riga di audit non la può
+    scrivere un anonimo.
+
+    Che cosa costa il rifiuto, nei due casi: allo scambio il codice è già consumato (si toglie
+    per primo, come per ogni altro errore dello scambio), e il client riparte dal consenso; al
+    rinnovo il controllo sta PRIMA della rotazione, e il refresh resta buono."""
+    chiesto = _servizio_in_resource(form)
+    if not chiesto or chiesto == servizio:
+        return False
+    audit({"event": "oauth_token_altro_servizio", "client_id": client_id, "service": servizio})
+    return True
+
+
 def _grant_code(form: Any) -> Response:
     """Lo scambio del codice di autorizzazione (con PKCE) per la prima coppia di token."""
     s = get_settings()
@@ -1024,6 +1177,10 @@ def _grant_code(form: Any) -> Response:
     if not hmac.compare_digest(expected.encode("utf-8", "surrogatepass"),
                                str(ctx["code_challenge"]).encode("utf-8", "surrogatepass")):
         return JSONResponse({"error": "invalid_grant", "reason": "pkce"}, status_code=400)
+
+    # Il gettone è chiesto per un altro servizio? (vedi `_altro_servizio`)
+    if _altro_servizio(form, client_id, str(ctx.get("servizio", ""))):
+        return JSONResponse({"error": "invalid_target"}, status_code=400)
 
     # Il legame col servizio si scrive QUI, a scambio riuscito, non al clic su «Autorizza»: un
     # consenso il cui codice non viene mai scambiato non lascia niente nella scheda.
@@ -1116,6 +1273,9 @@ def _grant_refresh(form: Any) -> Response:
         # resta un segnale di furto anche per un connettore senza servizio.
         audit({"event": "oauth_refresh_senza_servizio", "client_id": client_id, "jti": jti})
         return JSONResponse({"error": "invalid_grant", "reason": "service"}, status_code=400)
+    # PRIMA della rotazione: un rinnovo chiesto per un altro servizio non consuma il refresh.
+    if _altro_servizio(form, client_id, servizio_del_client(client_id)):
+        return JSONResponse({"error": "invalid_target"}, status_code=400)
     sub = claims.get("sub", "")
     # ROTAZIONE: revoca (durevolmente) il refresh appena usato ed emettine uno
     # nuovo. Così un token rubato ha vita corta e il riuso si rileva.
