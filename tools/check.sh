@@ -132,7 +132,7 @@ _shellcheck() {
 fase_lint() {
   echo "── lint (job «lint» di ci.yml)"
   manca "ruff $RUFF_VERSIONE" uvx \
-    || passo "ruff $RUFF_VERSIONE" uvx "ruff@$RUFF_VERSIONE" check services/ tools/ security/ installer/ plugins/
+    || passo "ruff $RUFF_VERSIONE" env RUFF="uvx ruff@$RUFF_VERSIONE" bash tools/analisi-codice.sh
   manca "complessità (QUA-04)" uvx || {
     passo "complessità — autoprova" python3 tools/complessita.py "$AUTOPROVA" --ruff "uvx ruff@$RUFF_VERSIONE"
     passo "complessità — nessuna nuova oltre 10, nessuna cresciuta" python3 tools/complessita.py --ruff "uvx ruff@$RUFF_VERSIONE"

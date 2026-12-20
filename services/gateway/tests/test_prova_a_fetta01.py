@@ -32,7 +32,13 @@ def _su(monkeypatch, tmp_path, giorni=90):
     f = tmp_path / "audit.jsonl"
     monkeypatch.setattr(audit, "_settings", lambda: SimpleNamespace(
         audit_log_path=str(f), audit_retention_days=giorni))
-    monkeypatch.setattr(audit, "_finestra_anonimi", {"minuto": "", "visti": 0, "soppressi": 0})
+    monkeypatch.setattr(audit, "_finestra_anonimi", {})
+    # Il modulo qui è caricato fuori dal pacchetto: `_redigi` chiede `logredact` al pacchetto e da
+    # solo non lo trova, `audit()` inghiotte l'errore e non scrive. Passava solo nella suite intera,
+    # dove altre prove hanno già messo in memoria dei moduli col nome giusto (20/12/2026: il file
+    # lanciato da solo dava un rosso anche su main). Qui si provano il freno e la potatura, non la
+    # redazione, che ha le sue prove.
+    monkeypatch.setattr(audit, "_redigi", lambda evento: dict(evento))
     return f
 
 
@@ -82,17 +88,85 @@ def test_i_dinieghi_delle_rotte_interne_hanno_il_freno(monkeypatch, tmp_path):
     assert len(f.read_text().splitlines()) == audit._ANONIMI_AL_MINUTO
 
 
-def test_gli_eventi_senza_credenziali_sono_tutti_frenati():
-    """Ogni `audit({"event": …})` che sta prima di un controllo di credenziali va in `_ANONIMI`.
-    L'elenco qui è scritto a mano di proposito: chi aggiunge un rifiuto anonimo lo aggiunge qui."""
+# H118 (20/12/2026): l'elenco degli eventi anonimi era scritto a mano, e chi aggiungeva un rifiuto
+# anonimo doveva ricordarsi di aggiornarlo: otto eventi del login, della Mini App, della
+# registrazione aperta e dei link firmati erano rimasti fuori. Ora ogni evento di audit del gateway
+# deve stare O in `audit._ANONIMI` (frenato) O qui sotto (vuole credenziali, o lo scrive il gateway
+# da sé): un evento nuovo non classificato fa diventare rossa la prova, e chi lo scrive deve scegliere.
+NON_ANONIMI = {
+    # dopo il cookie del pannello (e il CSRF)
+    "admin_archive_accodato", "admin_archive_delete", "admin_archive_delete_err",
+    "admin_archive_ingest", "admin_archive_ingest_err", "admin_archive_upload_rifiutato_dichiarato",
+    "admin_archive_upload_rifiutato_spazio", "admin_csrf_fail", "admin_login_ok", "admin_logout",
+    "admin_nlm_artifact", "admin_nlm_artifact_err", "admin_nlm_upload", "admin_nlm_upload_err",
+    "admin_revoked_unreadable", "admin_sessions_closed", "admin_update_check",
+    "admin_update_check_err", "admin_update_check_incomplete", "admin_update_rejected",
+    "admin_update_requested", "onboarding_pending_expire_err", "onboarding_pending_expired",
+    "onboarding_pending_saved", "temi_marchio", "temi_marchio_err", "oauth_authorize_richiesta",
+    "oauth_client_revoked", "oauth_code_issued", "oauth_consent_csrf_fail", "oauth_consent_denied",
+    "oauth_consent_servizio", "oauth_consent_unconfirmed", "oauth_token_altro_servizio",
+    # dopo il segreto interno
+    "archive_desc_set", "archive_ruolo_set", "notifiche_persist_error", "notifiche_unreadable",
+    # dopo un gettone della Mini App, o l'initData del proprietario
+    "miniapp_archive_delete", "miniapp_archive_delete_err", "miniapp_ask", "miniapp_auth_ok",
+    "miniapp_bearer_not_owner", "miniapp_secret_revealed", "miniapp_update_requested",
+    "secrets_posticipa",
+    # dopo un codice con PKCE, o un gettone di rinnovo valido
+    "oauth_access_issued", "oauth_client_legato", "oauth_refresh_rotated",
+    "oauth_refresh_senza_servizio", "oauth_revoked_persist_error",
+    # dopo segreto, bearer e servizio concesso (`proxy_*_negato` hanno il loro freno)
+    "proxy_request", "proxy_tool", "proxy_permesso_negato", "proxy_servizio_negato",
+    # li scrive il gateway da sé (avvio, potatura, il freno stesso)
+    "audit_segreto_tolto", "audit_suppressed", "audit_trimmed", "audit_write_recovered",
+    "oauth_legami_dalla_storia", "oauth_legami_storia_illeggibile", "oauth_state_unreadable",
+}
+# eventi il cui nome passa in una variabile: il grep qui sotto non li vede, li si nomina
+INDIRETTI = {"notifiche_denied", "archive_desc_denied", "archive_ruolo_denied",
+             "oauth_clients_persist_error", "oauth_revoked_persist_error",
+             "proxy_permesso_negato", "proxy_servizio_negato"}
+
+
+def _eventi_nel_codice() -> tuple[set[str], str]:
+    """I nomi scritti come `"event": "nome"`, con apici singoli o doppi e qualunque spazio, in ogni
+    file di app/ (anche nelle sottocartelle, se un giorno ce ne saranno)."""
+    import re
+    testo = "".join(f.read_text(encoding="utf-8") for f in sorted((RADICE / "app").rglob("*.py")))
+    return set(re.findall(r"""["']event["']\s*:\s*["']([a-z0-9_]+)["']""", testo)), testo
+
+
+def test_ogni_evento_di_audit_del_gateway_e_classificato():
+    """Ogni evento sta in esattamente uno dei due elenchi. Un evento nuovo: se lo può provocare chi
+    non ha ancora superato un controllo di credenziali, va in `audit._ANONIMI`; altrimenti qui."""
+    trovati, testo = _eventi_nel_codice()
+    assert len(trovati) >= 70, "il grep non trova più gli eventi: è cambiata la forma di audit(...)"
+    for nome in INDIRETTI:
+        assert f'"{nome}"' in testo, f"{nome} non c'è più nel codice: toglilo dagli elenchi"
+    tutti = trovati | INDIRETTI
+    senza_casa = sorted(tutti - audit._ANONIMI - NON_ANONIMI)
+    assert not senza_casa, ("eventi di audit non classificati: mettili in audit._ANONIMI se li "
+                            "provoca un anonimo, altrimenti in NON_ANONIMI: " + ", ".join(senza_casa))
+    assert not (audit._ANONIMI & NON_ANONIMI), audit._ANONIMI & NON_ANONIMI
+    morti = sorted((audit._ANONIMI | NON_ANONIMI) - tutti)
+    assert not morti, f"eventi negli elenchi che il codice non scrive più: {morti}"
+
+
+def test_gli_eventi_che_provoca_un_anonimo_sono_frenati():
+    """Quelli che la classificazione del 20/12/2026 ha trovato anonimi, uno per uno (H118)."""
     attesi = {"proxy_secret_mismatch", "proxy_internal_blocked", "proxy_unknown_service",
               "proxy_auth_fail", "archive_desc_denied", "archive_ruolo_denied",
-              "notifiche_denied", "oauth_refresh_revoked_client"}
+              "notifiche_denied", "oauth_refresh_revoked_client", "admin_login_fail",
+              "admin_login_locked", "miniapp_auth_fail", "miniapp_auth_bad_user",
+              "miniapp_auth_denied", "miniapp_auth_no_owner", "oauth_register",
+              "oauth_register_scaduta", "oauth_refresh_reuse", "oauth_clients_persist_error",
+              "link_scarica", "link_carica"}
     assert attesi <= audit._ANONIMI
-    sorgenti = "".join((RADICE / "app" / n).read_text(encoding="utf-8")
-                       for n in ("proxy.py", "routes.py", "oauth.py"))
-    for evento in attesi:
-        assert f'"{evento}"' in sorgenti, f"{evento} non esiste più: toglilo da _ANONIMI"
+
+
+def test_un_login_fallito_oltre_il_tetto_si_conta_e_non_si_scrive(monkeypatch, tmp_path):
+    f = _su(monkeypatch, tmp_path)
+    for _ in range(audit._ANONIMI_AL_MINUTO + 25):
+        audit.audit({"event": "admin_login_fail", "email_known": False, "ip": "2001:db8::1"})
+    assert len(f.read_text().splitlines()) == audit._ANONIMI_AL_MINUTO
 
 
 def test_il_limitatore_ha_un_tetto_alle_chiavi(monkeypatch):

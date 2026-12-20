@@ -1174,8 +1174,8 @@ def _grant_code(form: Any) -> Response:
     # In byte: `compare_digest` su due `str` solleva TypeError se una non è ASCII, e il verifier
     # arriva dal form senza controlli (un 500 al posto di un 400, prova B del 23/11/2026).
     expected = _b64url_sha256(code_verifier)
-    if not hmac.compare_digest(expected.encode("ascii"),
-                               str(ctx["code_challenge"]).encode("utf-8")):
+    if not hmac.compare_digest(expected.encode("utf-8", "surrogatepass"),
+                               str(ctx["code_challenge"]).encode("utf-8", "surrogatepass")):
         return JSONResponse({"error": "invalid_grant", "reason": "pkce"}, status_code=400)
 
     # Il gettone è chiesto per un altro servizio? (vedi `_altro_servizio`)
@@ -1308,5 +1308,5 @@ def _grant_refresh(form: Any) -> Response:
 
 def _b64url_sha256(s: str) -> str:
     import base64
-    digest = hashlib.sha256(s.encode("utf-8")).digest()   # utf-8: un non ASCII dà un hash diverso, non un'eccezione
+    digest = hashlib.sha256(s.encode("utf-8", "surrogatepass")).digest()   # un non ASCII, anche un surrogato solitario, dà un hash diverso, non un'eccezione
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")

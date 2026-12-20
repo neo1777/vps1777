@@ -39,6 +39,19 @@ gira() {
   case "$rc" in 0) return 0 ;; 124|125|126|127) return 2 ;; *) return 1 ;; esac
 }
 peggiore() { [ "$1" -gt "$2" ] && echo "$1" || echo "$2"; }
+# Il rosso di una classe dice quale requisito prova e come si cura (LEG-02 dello standard 1777):
+# lo scanner elenca il rilievo, ma non la strada.
+cura_del_rosso() {
+  dice "🔴 VER-08 (standard 1777, scanner dei rilievi noti): $1 è rosso."
+  case "$1" in
+    contenitori) dice "   cura: correggi nel Dockerfile la riga che hadolint o trivy nominano qui sopra; un rilievo"
+                 dice "         accettato si scrive in .hadolint.yaml o .trivyignore.yaml, col motivo." ;;
+    dipendenze)  dice "   cura: porta il pacchetto che osv-scanner nomina qui sopra alla versione corretta"
+                 dice "         (uv lock --upgrade-package NOME, nella cartella del servizio), poi rilancia." ;;
+    segreti)     dice "   cura: una credenziale che funziona è esposta: ruotala subito, poi toglila dal file"
+                 dice "         (e dalla storia, se è stata committata). Toglierla senza ruotarla non basta." ;;
+  esac
+}
 
 contenitori() {
   local -a file=(); local f rc=0 r
@@ -124,7 +137,7 @@ tutti() {
   local rc=0 r c
   for c in contenitori dipendenze segreti; do
     "$c"; r=$?; rc="$(peggiore "$r" "$rc")"
-    case "$r" in 0) dice "✅ $c: pulito" ;; 1) dice "🔴 $c: ROSSO" ;; *) dice "⚪ $c: NON MISURATO" ;; esac
+    case "$r" in 0) dice "✅ $c: pulito" ;; 1) dice "🔴 $c: ROSSO"; cura_del_rosso "$c" ;; *) dice "⚪ $c: NON MISURATO" ;; esac
   done
   return "$rc"
 }
@@ -160,7 +173,8 @@ COSA="${1:-}"; DIR="${2:-$QUI}"
 if [ ! -d "$DIR" ]; then dice "cartella non trovata: $DIR"; exit 2; fi
 DIR="$(cd "$DIR" && pwd)"
 case "$COSA" in
-  contenitori|dipendenze|segreti|tutti) "$COSA"; exit $? ;;
+  contenitori|dipendenze|segreti) "$COSA"; r=$?; [ "$r" -eq 1 ] && cura_del_rosso "$COSA"; exit "$r" ;;
+  tutti) tutti; exit $? ;;
   --autoprova) dice "autoprova degli scanner"; autoprova; exit $? ;;
   *) dice "uso: bash tools/scanner.sh contenitori|dipendenze|segreti|tutti [cartella]  ·  --autoprova"; exit 2 ;;
 esac

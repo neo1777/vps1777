@@ -77,3 +77,18 @@ def test_l_anteprima_dice_cosa_sparirebbe(finto):
     assert a.get("title") == "Fonte uno"
     assert _chiama(server.studio_delete, "nb-1", "a1")["anteprima"]["label"] == "Podcast"
     assert _chiama(server.nb_delete, "nb-1")["anteprima"]["title"] == "Prova"
+
+
+@pytest.mark.parametrize("valore", ["9999999999.\ud800", "9999999999." + "\ud800" * 32,
+                                    "9999999999.à"])
+def test_una_firma_con_un_surrogato_o_un_non_ascii_e_un_rifiuto_non_un_errore(valore):
+    """H116 (20/12/2026): gli argomenti di uno strumento arrivano da JSON, che ammette un
+    surrogato solitario. `.encode()` senza `surrogatepass` sollevava UnicodeEncodeError invece di
+    dire che il gettone non vale."""
+    assert "non vale" in conferma.verifica(valore, "nb_delete", "abc")
+
+
+def test_un_id_con_un_surrogato_ha_il_suo_gettone_e_si_verifica():
+    g = conferma.gettone("nb_delete", "id-\ud800")
+    assert conferma.verifica(g, "nb_delete", "id-\ud800") is None
+    assert conferma.verifica(g, "nb_delete", "id-altro") is not None

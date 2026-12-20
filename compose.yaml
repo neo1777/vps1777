@@ -166,7 +166,14 @@ services:
       # TMPDIR sposta lo spool qui. Il backup lo copre dal 29/08 (compose.ops.backup.yaml).
       - gateway-uploads:/var/lib/uploads:rw
     networks:
+      # H117 (20/12/2026): il gateway è l'unico che sta su tutte le reti interne. Ogni servizio
+      # interno ha la sua, condivisa col solo gateway (e con chi lo deve chiamare davvero): un
+      # contenitore compromesso non vede gli altri. `backend` resta per i plugin.
       - backend
+      - interna-archivio
+      - interna-notebook
+      - interna-ocr
+      - interna-bot
       # `ingress` NON qui (H50): la ri-dichiara il profilo che ne ha bisogno —
       # compose.ingress.caddy.yaml e .cloudflared.yaml lo fanno già da sé, e col
       # profilo Tailscale il gateway è raggiunto dal port mapping su loopback
@@ -239,7 +246,7 @@ services:
       # (drop-in, description, ruolo; monta :rw, sopra), non questo servizio.
       - archive-data:/var/lib/archive:ro
     networks:
-      - backend
+      - interna-archivio        # H117: solo col gateway
     expose:
       - "8002"
     healthcheck:
@@ -289,7 +296,8 @@ services:
   # tutto. Misurato: 3,4 volte il file su uno sintetico (221 MB → 745 MB, 11/10), 4 volte
   # sull'export vero del 29/08 (297 MB → 1,2 GB, docs/ARCHIVE.md); 2g regge fin verso i
   # 500 MB, quasi il tetto di un membro (512). Oltre muore questo, non il gateway.
-  # Rete `backend` perché l'OCR delle immagini è un servizio (OCR_URL), come nel gateway.
+  # Rete `interna-ocr` perché l'OCR delle immagini è un servizio (OCR_URL), come nel gateway: la
+  # condivide solo con l'OCR e il gateway, non vede l'archivio né i notebook (H117).
   ingest:
     <<: [*logging, *security, *readonly]
     image: ${VPS1777_IMAGE_BASE:-ghcr.io/neo1777}/vps1777-gateway:${VPS1777_TAG:-dev}${VPS1777_DIGEST_GATEWAY:+@${VPS1777_DIGEST_GATEWAY}}
@@ -310,7 +318,7 @@ services:
     volumes:
       - archive-data:/var/lib/archive:rw
     networks:
-      - backend
+      - interna-ocr             # H117: chiama solo l'OCR
 
   # ──────────────────────────────────────────────────────────────────────
   # NotebookLM MCP — nlm CLI (senza browser: il profilo arriva dal PC)
@@ -371,12 +379,12 @@ services:
       # Artefatti scaricati da NotebookLM: volume PROPRIO, senza segreti dentro.
       - nlm-artifacts:/var/lib/nlm-artifacts:rw
     networks:
-      - backend
-      # egress, NON ingress (H25): nb1777-mcp deve USCIRE verso NotebookLM, ma non
-      # deve stare sulla stessa rete del proxy internet-facing. `egress` è una
-      # bridge senza porte pubblicate → solo uscita, nessun ingresso. Il gateway
-      # lo raggiunge via `backend`. Così su `ingress` restano solo gateway + proxy.
-      - egress
+      - interna-notebook        # H117: solo col gateway
+      # uscita, NON ingress (H25): nb1777-mcp deve USCIRE verso NotebookLM, ma non
+      # deve stare sulla stessa rete del proxy internet-facing. Una bridge senza porte
+      # pubblicate → solo uscita, nessun ingresso. Ed è SUA (H117): su `egress` stava
+      # anche il bot, che da lì avrebbe raggiunto nb1777.
+      - uscita-notebook
     expose:
       - "8003"
     healthcheck:
@@ -411,8 +419,8 @@ services:
     # NIENTE nlm-auth (H6): il bot non deve poter leggere i cookie Google. Per
     # sapere se l'auth manca chiede lo stato a nb1777-mcp su rete interna.
     networks:
-      - backend
-      - egress   # (H25) esce verso api.telegram.org, ma fuori dalla rete ingress
+      - interna-bot             # H117: chiama solo il gateway
+      - uscita-bot   # (H25) esce verso api.telegram.org, fuori da ingress; sua, non condivisa (H117)
     depends_on:
       nb1777-mcp:
         condition: service_healthy
@@ -443,7 +451,7 @@ services:
       OCR_PORT: 8004
       OCR_LINGUE: "ita+eng"   # la ricetta provata su _chat/ocr1777 (562/562, 0 errori)
     networks:
-      - backend
+      - interna-ocr             # H117: lo chiamano il gateway e ingest
     expose:
       - "8004"
     healthcheck:
@@ -473,6 +481,27 @@ networks:
   # pubblicate: consente l'uscita (NAT), non l'ingresso. Un proxy d'ingresso
   # compromesso non si trova sulla stessa rete di questi servizi.
   egress:
+    driver: bridge
+  # H117 (20/12/2026): una rete interna per ogni servizio, condivisa col solo gateway (e, per
+  # l'OCR, con ingest che lo chiama). Prima stavano tutti su `backend`: un servizio compromesso
+  # vedeva gli altri. `backend` ed `egress` restano
+  # per i plugin; i nostri servizi non ci stanno più.
+  interna-archivio:
+    driver: bridge
+    internal: true
+  interna-notebook:
+    driver: bridge
+    internal: true
+  interna-ocr:
+    driver: bridge
+    internal: true
+  interna-bot:
+    driver: bridge
+    internal: true
+  # le uscite verso Internet, una per servizio: condivisa, il bot avrebbe visto nb1777
+  uscita-notebook:
+    driver: bridge
+  uscita-bot:
     driver: bridge
 
 # ──────────────────────────────────────────────────────────────────────
