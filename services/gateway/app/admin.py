@@ -275,6 +275,8 @@ async def _verifica_password(chi: str, password: str) -> str:
     if _bcrypt_attese >= _BCRYPT_ATTESE_MAX:
         return "occupato"
     if _errori_recenti(chi) + _IN_VOLO.get(chi, 0) >= _LOGIN_MAX:
+        # non conta un errore: la password non è stata nemmeno guardata, e i tentativi già in corso
+        # della stessa sorgente conteranno il loro
         return "bloccato"
     _bcrypt_attese += 1
     _IN_VOLO[chi] = _IN_VOLO.get(chi, 0) + 1

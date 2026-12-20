@@ -50,7 +50,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   verifica). **Che cosa resta, dichiarato:** l'email sbagliata risponde subito e quella giusta dopo
   bcrypt, quindi dal tempo si capisce se l'email è giusta (pareggiarlo costerebbe un bcrypt a ogni
   anonimo); chi sta nella stessa /64 del proprietario, o dietro lo stesso IPv4, può bloccarlo per 15
-  minuti, il prezzo di un blocco per rete; e il blocco sta in memoria, come prima.
+  minuti, il prezzo di un blocco per rete; con la coda piena il 503 arriva a tutti, proprietario
+  compreso, quindi chi ha molti indirizzi può tenere chiuso il login del pannello finché insiste
+  (prima fermava tutto il gateway); e il blocco sta in memoria, come prima.
 
 ## [0.98.56] — 2026-12-20
 
