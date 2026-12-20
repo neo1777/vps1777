@@ -18,10 +18,10 @@ from app import bot  # noqa: E402
 
 
 def test_le_code_sono_due_e_una_base_vuota_spegne_la_sua():
-    s = types.SimpleNamespace(nlm_internal_base="http://nb1777-mcp:8003/",
+    s = types.SimpleNamespace(nb1777_via_gateway="http://gateway:8080/internal/nb1777/",
                               gateway_internal_base="http://gateway:8080")
     assert bot._fonti_notifiche(s) == [
-        ("nb1777-mcp", "http://nb1777-mcp:8003/internal/notifications"),
+        ("nb1777-mcp", "http://gateway:8080/internal/nb1777/notifications"),
         ("gateway", "http://gateway:8080/internal/notifications"),
     ]
     s.gateway_internal_base = ""
@@ -124,7 +124,7 @@ async def test_un_giro_che_solleva_non_chiude_il_ciclo_delle_notifiche(monkeypat
     monkeypatch.setattr(bot.asyncio, "sleep", _dormi)
     monkeypatch.setattr(bot, "_preleva", _preleva_rotto)
     monkeypatch.setattr(bot, "get_settings", lambda: types.SimpleNamespace(
-        telegram_owner_id=1, nlm_internal_base="http://nb1777-mcp:8003",
+        telegram_owner_id=1, nb1777_via_gateway="http://gateway:8080/internal/nb1777",
         gateway_internal_base="", effective_gateway_secret="s"))
     with pytest.raises(bot.asyncio.CancelledError):
         await bot._notify_loop(None)
@@ -162,5 +162,5 @@ def test_lo_stato_di_nlm_con_una_risposta_della_forma_sbagliata_e_prudente(monke
     monkeypatch.setattr(bot.httpx, "AsyncClient", lambda **kw: vero(
         transport=httpx.MockTransport(lambda req: httpx.Response(200, json=risposta)), **kw))
     monkeypatch.setattr(bot, "get_settings", lambda: types.SimpleNamespace(
-        nlm_internal_base="http://nb1777-mcp:8003", effective_gateway_secret="s" * 32))
+        nb1777_via_gateway="http://gateway:8080/internal/nb1777", effective_gateway_secret="s" * 32))
     assert asyncio.run(bot.auth_pending()) is atteso

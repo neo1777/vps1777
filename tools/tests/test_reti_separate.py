@@ -85,3 +85,41 @@ def test_l_eccezione_di_sviluppo_e_quella_dichiarata_e_nessun_altra():
     dev = _carica("compose.dev.yaml").get("services") or {}
     con_backend = {n for n, s in dev.items() if n != "gateway" and "backend" in _reti(s)}
     assert con_backend == {"archive-mcp"}
+
+
+# Chi chiama chi: la tabella sopra dice dove sta ogni servizio, ma non che chi chiama un servizio ci arrivi.
+# Il 20/12/2026 la #782 ha messo il bot sulla rete del solo gateway mentre il suo codice chiamava ancora
+# `http://nb1777-mcp:8003`: le prove erano verdi, il collaudo era senza bot, e in produzione le notifiche di
+# nb1777 e lo stato del profilo non arrivavano più («Name or service not known»). Qui ogni indirizzo di un
+# servizio interno scritto nel codice o nell'ambiente di compose deve portare a un servizio con cui chi lo
+# scrive condivide una rete.
+_CARTELLA_SERVIZIO = {"archive-mcp": "archive-mcp", "gateway": "gateway", "nb1777-bot": "nb1777-bot",
+                      "nb1777-mcp": "nb1777-mcp", "ocr": "ocr"}
+_INDIRIZZO = r"https?://([a-z0-9][a-z0-9-]*):\d+"
+
+
+def _indirizzi_chiamati(testo: str, servizi: set[str]) -> set[str]:
+    import re
+    righe = (r.split("#", 1)[0] for r in testo.splitlines())
+    return {h for r in righe for h in re.findall(_INDIRIZZO, r) if h in servizi}
+
+
+def test_chi_chiama_un_servizio_interno_condivide_una_rete_con_lui():
+    servizi = _carica("compose.yaml")["services"]
+    nomi = set(servizi)
+    chiamate: list[tuple[str, str, str]] = []
+    for cartella, chiamante in _CARTELLA_SERVIZIO.items():
+        for f in sorted((_ROOT / "services" / cartella / "app").glob("*.py")):
+            for h in _indirizzi_chiamati(f.read_text(encoding="utf-8"), nomi):
+                chiamate.append((chiamante, h, f.relative_to(_ROOT).as_posix()))
+    for nome, s in servizi.items():
+        env = s.get("environment") or {}
+        valori = env.values() if isinstance(env, dict) else env
+        for h in _indirizzi_chiamati("\n".join(str(v) for v in valori), nomi):
+            chiamate.append((nome, h, "compose.yaml (environment)"))
+    assert chiamate, "nessun indirizzo trovato: la ricerca si è rotta, non il prodotto"
+    sbagliate = [(c, h, dove) for c, h, dove in chiamate
+                 if c != h and not (_reti(servizi[c]) & _reti(servizi[h]))]
+    assert not sbagliate, (
+        "un servizio chiama un altro con cui non ha reti in comune (il nome non si risolve nemmeno): "
+        f"{sbagliate}. Passa dal gateway, o dichiara la rete con la sua ragione in ATTESE.")

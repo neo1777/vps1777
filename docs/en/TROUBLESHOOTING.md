@@ -173,6 +173,11 @@ If after installing it is still "not found": `uv` puts binaries in `~/.local/bin
 
 This is expected on first start. Upload the **nlm profile** (tar.gz) from `<PUBLIC_BASE>/admin/nlm` (see below).
 
+If the profile is uploaded and the message stays, look at the bot's logs: with "nb1777-mcp
+irraggiungibile" the bot does not reach nb1777. From 0.98.54 until the fix of 2026-12-20 this happened
+to everyone (the bot called nb1777 by name from a network where that name does not exist): the
+update is enough.
+
 ## An nb1777 tool fails on the client, but the VPS looks healthy
 
 The `200` in the gateway logs says nothing: the MCP response travels as a stream, and

@@ -4,6 +4,27 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- **Il bot Telegram raggiunge di nuovo nb1777, attraverso il gateway** (regressione della 0.98.54, voce
+  `H117`). La separazione delle reti ha messo il bot sulla rete del solo gateway, ma il bot chiamava
+  ancora nb1777 per nome, e quel nome dalla sua rete non si risolve. Da allora le notifiche di nb1777
+  (sessione Google scaduta, canonico, promemoria) restavano in coda senza arrivare, `/start` rispondeva
+  sempre «Auth NotebookLM mancante» anche col profilo caricato, e il bottone «✓ Fatto» dava errore.
+  Visto in produzione il 20/12/2026 nei registri del bot. Il collaudo dello stesso giorno era senza
+  bot, e nessuna prova guardava chi chiama chi. Ora il gateway ha tre rotte interne per il bot (lo
+  stato del profilo, la coda degli avvisi, l'ack), con la stessa guardia di `/internal/notifications`
+  (indirizzo interno, poi segreto, poi 404), e le inoltra a nb1777. Ognuna ha la sua destinazione
+  fissa, quindi da questa strada non si raggiungono le altre rotte interne di nb1777 (il profilo
+  Google, gli artefatti). Il bot non torna sulla rete di nb1777: legge messaggi da Telegram, ed è
+  proprio la separazione che `H117` voleva. Una prova nuova legge ogni indirizzo di un servizio interno
+  nel codice e nell'ambiente di compose e pretende che chi lo scrive abbia una rete in comune con lui:
+  sul codice di prima era rossa proprio sul bot. **Per chi ha già installato:** basta l'aggiornamento.
+  Il campo del bot `NLM_INTERNAL_BASE` diventa `NB1777_VIA_GATEWAY` (nessun file del prodotto lo
+  impostava). **Limite dichiarato:** le tre rotte usano il segreto del gateway, che il bot aveva già:
+  la cura non gli dà niente di nuovo, e anzi il bot raggiunge nb1777 solo per quei tre percorsi. Un
+  segreto suo, valido solo per queste rotte e per la coda degli avvisi del gateway, arriverà con la
+  seconda difesa di `H117`.
+
 ### Documentazione
 - **Frasi dei documenti superate dal codice, trovate da una lettura esterna del repo.** Il
   README diceva ancora che i servizi interni stanno su una sola rete `internal: true`: dalla

@@ -3,9 +3,9 @@ app/server.py — FastMCP wrapper sopra core.py (servizio nb1777-mcp).
 
 Espone le funzioni di `core.py` come tool MCP (il conto lo tiene ANNOTAZIONI), più le rotte custom:
 gli endpoint `/internal/*` (H6) e `/health`. In compose ascolta su
-0.0.0.0:8003 sulla rete interna `backend`, mai pubblicata: da Internet si
-arriva solo attraverso il gateway (OAuth + path-secret), che rifiuta i
-sotto-path `internal/`. Il bot lo chiama direttamente sulla rete interna.
+0.0.0.0:8003 sulla rete interna `interna-notebook`, sua e del solo gateway (H117), mai
+pubblicata: da Internet si arriva solo attraverso il gateway (OAuth + path-secret), che rifiuta i
+sotto-path `internal/` del proxy. Il bot passa dal gateway (`/internal/nb1777/*`, tre percorsi fissi).
 
 L'autenticazione dei TOOL è del gateway. Gli endpoint `/internal/*` invece
 vogliono il segreto condiviso (`GATEWAY_SECRET_FILE`, header
@@ -321,8 +321,8 @@ async def _lungo(nome: str, chiave: tuple, nb_id: str, attesa_max: float, fn, *a
 #
 # Questi endpoint NON sono raggiungibili dall'esterno: il proxy del gateway
 # rifiuta i sotto-path `internal/` (vedi gateway/app/proxy.py) e la rete
-# `backend` è `internal: true`. In più chiedono un segreto condiviso — così
-# nemmeno un container vicino compromesso (archive-mcp, bot) può scriverci.
+# `interna-notebook` è `internal: true`, condivisa col solo gateway (H117). In più chiedono un
+# segreto condiviso — così nemmeno un container compromesso messo per errore su questa rete può scriverci.
 # Fail-closed: senza segreto configurato si nega tutto.
 
 def _internal_ok(request: "Request") -> bool:

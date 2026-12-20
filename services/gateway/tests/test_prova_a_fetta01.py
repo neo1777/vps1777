@@ -122,7 +122,7 @@ NON_ANONIMI = {
     "oauth_legami_dalla_storia", "oauth_legami_storia_illeggibile", "oauth_state_unreadable",
 }
 # eventi il cui nome passa in una variabile: il grep qui sotto non li vede, li si nomina
-INDIRETTI = {"notifiche_denied", "archive_desc_denied", "archive_ruolo_denied",
+INDIRETTI = {"notifiche_denied", "archive_desc_denied", "archive_ruolo_denied", "nb1777_inoltro_denied",
              "oauth_clients_persist_error", "oauth_revoked_persist_error",
              "proxy_permesso_negato", "proxy_servizio_negato"}
 
@@ -159,7 +159,7 @@ def test_gli_eventi_che_provoca_un_anonimo_sono_frenati():
               "admin_login_locked", "miniapp_auth_fail", "miniapp_auth_bad_user",
               "miniapp_auth_denied", "miniapp_auth_no_owner", "oauth_register",
               "oauth_register_scaduta", "oauth_refresh_reuse", "oauth_clients_persist_error",
-              "link_scarica", "link_carica"}
+              "link_scarica", "link_carica", "nb1777_inoltro_denied"}
     assert attesi <= audit._ANONIMI
 
 

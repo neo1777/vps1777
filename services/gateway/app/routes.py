@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import asyncio
 
+import httpx
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 import re
@@ -162,6 +163,61 @@ async def internal_notifications(request: Request) -> JSONResponse:
     return JSONResponse({"items": notifiche.preleva()})
 
 
+# H117 — il bot sta su `interna-bot`, col solo gateway: le tre chiamate che faceva a nb1777-mcp (lo stato
+# del profilo, la coda degli avvisi, l'ack del bottone «✓ Fatto») passano da qui. Fino alla 0.98.53 il bot
+# chiamava nb1777-mcp sulla rete `backend`; la #782 l'ha tolto da lì senza questo inoltro, e le tre chiamate
+# fallivano («Name or service not known»). Ogni rotta ha la sua destinazione FISSA, scritta qui: chi chiama
+# non sceglie un percorso, quindi le altre rotte `/internal/*` di nb1777 (il profilo Google, gli artefatti, i
+# caricamenti) da questa strada non si raggiungono. Stessa guardia e stesso segreto di `/internal/notifications`.
+_NB1777_TETTO_CORPO = 4096
+_NB1777_TIMEOUT = httpx.Timeout(15.0, connect=5.0)
+
+
+async def _inoltra_a_nb1777(request: Request, destinazione: str) -> Response:
+    """Inoltra a nb1777-mcp, col segreto interno, una richiesta che ha GIÀ passato la guardia."""
+    corpo = b""
+    if request.method == "POST":
+        async for pezzo in request.stream():
+            corpo += pezzo
+            if len(corpo) > _NB1777_TETTO_CORPO:
+                return JSONResponse({"error": "too_large"}, status_code=413)
+    s = get_settings()
+    try:
+        async with httpx.AsyncClient(timeout=_NB1777_TIMEOUT) as client:
+            r = await client.request(
+                request.method, f"{s.nlm_internal_base.rstrip('/')}{destinazione}",
+                headers={"x-vps1777-internal": s.effective_gateway_secret,
+                         "content-type": "application/json"},
+                content=corpo or None)
+    except httpx.RequestError:
+        return JSONResponse({"error": "nb1777_unreachable"}, status_code=502)
+    return Response(r.content, status_code=r.status_code, media_type="application/json")
+
+
+async def internal_nb1777_nlm_status(request: Request) -> Response:
+    negato = _guardia_interna(request, "nb1777_inoltro_denied", header="x-vps1777-internal",
+                              atteso=get_settings().effective_gateway_secret)
+    if negato is not None:
+        return negato
+    return await _inoltra_a_nb1777(request, "/internal/nlm/status")
+
+
+async def internal_nb1777_notifications(request: Request) -> Response:
+    negato = _guardia_interna(request, "nb1777_inoltro_denied", header="x-vps1777-internal",
+                              atteso=get_settings().effective_gateway_secret)
+    if negato is not None:
+        return negato
+    return await _inoltra_a_nb1777(request, "/internal/notifications")
+
+
+async def internal_nb1777_canonico_ack(request: Request) -> Response:
+    negato = _guardia_interna(request, "nb1777_inoltro_denied", header="x-vps1777-internal",
+                              atteso=get_settings().effective_gateway_secret)
+    if negato is not None:
+        return negato
+    return await _inoltra_a_nb1777(request, "/internal/canonico/ack")
+
+
 def _path_del_db(db: str) -> tuple[Path | None, JSONResponse | None]:
     """Il file del DB `db`, o l'errore da restituire.
 
@@ -259,6 +315,10 @@ routes = [
     # #278 — stessa strada per il campo `ruolo` (vocabolario chiuso)
     Route("/internal/archive/ruolo", internal_archive_ruolo, methods=["POST"]),
     Route("/internal/notifications", internal_notifications, methods=["GET"]),
+    # H117 — le tre chiamate del bot a nb1777-mcp, ognuna con la sua destinazione fissa
+    Route("/internal/nb1777/nlm/status", internal_nb1777_nlm_status, methods=["GET"]),
+    Route("/internal/nb1777/notifications", internal_nb1777_notifications, methods=["GET"]),
+    Route("/internal/nb1777/canonico/ack", internal_nb1777_canonico_ack, methods=["POST"]),
 
     # OAuth discovery
     Route("/.well-known/oauth-protected-resource", oauth.well_known_protected, methods=["GET"]),

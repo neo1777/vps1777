@@ -41,8 +41,8 @@ log = logging.getLogger(__name__)
 
 async def auth_pending() -> bool:
     """
-    C'è un profilo NotebookLM valido? Lo chiede a nb1777-mcp (H6): il bot non
-    monta più il volume coi cookie Google — non deve poterli leggere.
+    C'è un profilo NotebookLM valido? Lo chiede a nb1777-mcp (H6), passando dal gateway
+    (H117): il bot non monta più il volume coi cookie Google — non deve poterli leggere.
     Fail-safe: se nb1777-mcp non risponde, si assume auth pendente (si mostra la
     guida invece di far partire un comando che fallirebbe comunque).
     """
@@ -50,7 +50,7 @@ async def auth_pending() -> bool:
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0)) as client:
             r = await client.get(
-                f"{s.nlm_internal_base.rstrip('/')}/internal/nlm/status",
+                f"{s.nb1777_via_gateway.rstrip('/')}/nlm/status",
                 headers={"x-vps1777-internal": s.effective_gateway_secret},
             )
         if r.status_code != 200:
@@ -183,8 +183,9 @@ async def _send_notification(app: Application, owner: int, item: dict) -> None:
 def _fonti_notifiche(s) -> list[tuple[str, str]]:
     """Le code da prelevare: nb1777-mcp (canonico, sonda, promemoria) e il gateway (i
     connettori OAuth autorizzati). Una base vuota spegne la sua coda."""
-    fonti = [("nb1777-mcp", s.nlm_internal_base), ("gateway", s.gateway_internal_base)]
-    return [(nome, f"{base.rstrip('/')}/internal/notifications") for nome, base in fonti if base]
+    fonti = [("nb1777-mcp", s.nb1777_via_gateway, "/notifications"),
+             ("gateway", s.gateway_internal_base, "/internal/notifications")]
+    return [(nome, f"{base.rstrip('/')}{coda}") for nome, base, coda in fonti if base]
 
 
 async def _preleva(nome: str, url: str, segreto: str) -> list[dict]:
@@ -281,7 +282,7 @@ async def cmd_ack(update: Update, _ctx: ContextTypes.DEFAULT_TYPE) -> None:
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=5.0)) as client:
             r = await client.post(
-                f"{s.nlm_internal_base.rstrip('/')}/internal/canonico/ack",
+                f"{s.nb1777_via_gateway.rstrip('/')}/canonico/ack",
                 headers={"x-vps1777-internal": s.effective_gateway_secret},
                 json={"version": version},
             )
