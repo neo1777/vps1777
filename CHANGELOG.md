@@ -126,6 +126,22 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   se manca. Registro: 117 voci, 12 parziali. **Per chi ha già installato:** l'aggiornamento crea
   le reti nuove e ci sposta i contenitori; la rete `backend` resta, per i plugin.
 
+### Sicurezza
+- **Il registro di audit non si svuota più da fuori** (voce `H118`, media). Il login del pannello
+  (fallito o bloccato), i rifiuti della Mini App, la registrazione aperta dei client e i link
+  firmati scrivevano una riga a richiesta senza il tetto al minuto degli eventi che si provocano
+  senza credenziali; il freno per indirizzo, con IPv6, non frena. Siccome il registro tiene la coda,
+  chi scriveva abbastanza righe spingeva fuori la storia vecchia. Ora quegli eventi hanno il tetto
+  (oltre, si contano in una riga), e ogni evento di audit del gateway è classificato in una prova:
+  frenato, o con credenziali; uno nuovo non classificato è un rosso. Trovato dalla prima campagna
+  di ricerca alla cieca. Una prova esistente sugli eventi anonimi passava solo nella suite intera
+  (lanciata da sola, era rossa anche prima): ora non dipende dall'ordine.
+### Documentazione
+- **La dichiarazione dello standard 1777 dice i due ascolti HTTP che mancavano**
+  (`applicabilita.yml`): l'installer grafico serve la sua pagina su 127.0.0.1, e lo strumento
+  delle schermate fa da finto nb1777 su 127.0.0.1 (componente suo, `schermate`, perché gli
+  strumenti di `tools/` non ascoltano in rete). Li trova il rilevatore che arriva con lo standard 0.8.
+
 ### Documentazione
 - **La dichiarazione dello standard 1777 dice due superfici che mancavano** (`applicabilita.yml`):
   l'OCR ascolta HTTP (con il server della libreria standard, sulla rete interna) e nb1777 manda

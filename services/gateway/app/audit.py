@@ -141,9 +141,20 @@ _TIENI_DOPO_TAGLIO = 0.6            # dopo un taglio per dimensione resta il 60%
 # client_id qualunque. `proxy_upstream_busy` vuole un bearer, ma sotto carico è una riga a rifiuto.
 # `proxy_scoperta_servizio` vuole il segreto ma nessun gettone: chi ha l'indirizzo di un connettore
 # (lo conosce chiunque l'abbia visto) ne scrive una a richiesta, come `proxy_auth_fail`.
+# H118 (20/12/2026): anche il login del pannello (fallito o bloccato), la Mini App rifiutata, la
+# registrazione aperta dei client e i link firmati si provocano senza credenziali. Avevano solo un
+# freno per indirizzo, e con IPv6 di indirizzi se ne hanno quanti se ne vogliono: una riga a
+# richiesta spingeva fuori dal registro (che tiene la coda) le righe vecchie. La Mini App rifiuta
+# anche un utente di Telegram qualunque con una firma valida; un gettone di rinnovo revocato si può
+# ripresentare per tutta la sua vita. Ogni evento del gateway sta qui o nell'elenco di quelli che
+# vogliono credenziali, in tests/test_prova_a_fetta01.py: uno nuovo non classificato è un rosso.
 _ANONIMI = frozenset({"proxy_secret_mismatch", "proxy_internal_blocked", "proxy_unknown_service",
                       "proxy_auth_fail", "archive_desc_denied", "archive_ruolo_denied",
                       "notifiche_denied", "oauth_refresh_revoked_client", "proxy_upstream_busy",
+                      "admin_login_fail", "admin_login_locked", "miniapp_auth_fail",
+                      "miniapp_auth_bad_user", "miniapp_auth_denied", "miniapp_auth_no_owner",
+                      "oauth_register", "oauth_register_scaduta", "oauth_refresh_reuse",
+                      "oauth_clients_persist_error", "link_scarica", "link_carica",
                       "proxy_scoperta_servizio"})
 _ANONIMI_AL_MINUTO = 60
 # Una finestra PER TIPO di evento: con una sola per tutti, 60 richieste a un indirizzo qualunque
