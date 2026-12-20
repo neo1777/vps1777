@@ -253,8 +253,14 @@ class SecurityHeadersASGI:
             return
 
         _path = scope.get("path", "")
+        # `/authorize`: la richiesta porta in `resource` l'indirizzo del connettore, col segreto
+        # del gateway; la pagina non lo ripete, ma non deve restare in una cache insieme al suo
+        # indirizzo. `/token`: la risposta sono i gettoni (RFC 6749 §5.1). Il documento di
+        # scoperta di un connettore: il corpo è il suo indirizzo.
         no_store = (_path == "/admin" or _path.startswith("/admin/")
-                    or _path.startswith("/app/api/") or _path == "/app/auth")
+                    or _path.startswith("/app/api/") or _path == "/app/auth"
+                    or _path in ("/authorize", "/token")
+                    or _path.startswith("/.well-known/oauth-protected-resource/"))
 
         async def send_wrapper(message):
             if message["type"] == "http.response.start":

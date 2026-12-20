@@ -378,8 +378,37 @@ il pannello dice del Funnel «non applicabile» fino al controllo del giorno dop
 0.98.50: ora è un avviso, non un verde; con
 l'installatore grafico no); `deploy.sh --apply` riavvia senza gli overlay opzionali e prende il
 nome del nodo Tailscale dal PC invece che dal `.env` della VPS; la pagina di consenso mostra i
-permessi di tutti i servizi anche quando il connettore punta a uno solo; nel pannello il gestore
+permessi di tutti i servizi anche quando il connettore punta a uno solo (curato dopo la 0.98.51:
+vedi il CHANGELOG); nel pannello il gestore
 delle password del browser compila due campi che non sono credenziali.
 
 Non provato nemmeno oggi: dati veri (marcatori e archivio vuoto), Ubuntu e Raspbian per lo
 strumento di Tailscale, l'installatore grafico lanciato da Windows.
+
+## Esito del terzo collaudo (20/12/2026) — le quattro cure del 12/12, dal vivo
+
+Referto: [`docs/collaudi/2026-12-20.yml`](collaudi/2026-12-20.yml). Macchina a ore, **Debian 13**,
+2 vCPU, 4 GB; installata la 0.98.53, aggiornata a una prerelease (main più le quattro PR in
+bozza), poi riportata indietro. Ingresso Tailscale acceso dopo l'installazione.
+
+Che cosa ha visto per la prima volta su una macchina vera:
+- **le reti separate dei servizi interni** (#782): l'update da una versione che non le aveva non
+  si ferma; da dentro i contenitori, 18 prove su 18 come atteso (l'OCR, il bot, l'archivio e i
+  notebook non risolvono nemmeno il nome degli altri servizi; il gateway li raggiunge tutti;
+  archivio e OCR non escono verso Internet); un connettore collegato prima dell'update risponde
+  ancora; il rollback rimette le reti com'erano;
+- **il consenso per servizio** (#760): la pagina offre solo i permessi del servizio a cui punta
+  il connettore e lo dice; il secondo connettore, a un altro servizio, non cade nel «niente da
+  autorizzare»; claude.ai manda in `resource` l'indirizzo intero del connettore;
+- **`deploy.sh --apply` dopo un salvataggio dal pannello** (#768): il nodo tiene il nome senza
+  passarlo, gli overlay restano, la sonda della raggiungibilità si rifà subito.
+
+Che cosa ha trovato: una prerelease usciva senza allegati (curato nella #787); il gestore delle
+password del browser propone ancora di salvare la chiave scritta nel pannello (la #761 non
+basta: va curata prima del merge); `deploy.sh` rilanciato su una macchina già installata
+indica una password admin che sulla macchina non scrive; il file degli indirizzi dei connettori
+resta con l'indirizzo di ripiego se l'ingresso arriva dopo. Al prossimo collaudo: ripetere il
+pannello col browser e il suo gestore delle password, e rilanciare `deploy.sh` una seconda volta.
+
+Non provato: due connettori collegati insieme (l'account usato ne tiene uno), dati veri, il bot,
+NotebookLM, il ramo stable della pubblicazione delle release.

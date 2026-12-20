@@ -3,8 +3,8 @@
   "traduzioni": {
     "README.md": {
       "sorgente": "README.it.md",
-      "sorgente_sha256": "0b16744606306f47bd9d523f7a8a461f1a5988554c1787cc0a298e0da4663ff4",
-      "traduzione_sha256": "3706948952f9dd8326de51883cbceadf8c6ba4e50a08df2626203475d761ebb2"
+      "sorgente_sha256": "cf4fd19048b5543b38cfe8cf5e2463270343badfee89d97822a1bd652b09c8f2",
+      "traduzione_sha256": "1383797052a82cbdc167bb06dee39abac33deba99da48f47b774a0abcc6093f8"
     },
     "CONTRIBUTING.md": {
       "sorgente": "CONTRIBUTING.it.md",
@@ -13,8 +13,8 @@
     },
     "docs/en/ARCHITECTURE.md": {
       "sorgente": "docs/ARCHITECTURE.md",
-      "sorgente_sha256": "dee68c907a71a6d4c59751be15b2fd51b0834a090c8eb2147d8ed04adab54a0a",
-      "traduzione_sha256": "81d6c27198898ffc73be1115fb0dd230d8deed3ba05a0fa7dbe6188febd317ed"
+      "sorgente_sha256": "ea7fc25651767127a2b74d642125fba379fec84da3edb371ab024b080e499b88",
+      "traduzione_sha256": "0b98659d7b807be74a5636c0094b4579b500a4eb9857354da6c0ce521dbfa703"
     },
     "docs/en/ARCHIVE.md": {
       "sorgente": "docs/ARCHIVE.md",
@@ -93,8 +93,8 @@
     },
     "docs/en/NB1777.md": {
       "sorgente": "docs/NB1777.md",
-      "sorgente_sha256": "14a9d0dc2ed2e203e388c0f16d97da849d445f61bf778d056548fb7c41de8fdf",
-      "traduzione_sha256": "f3fdecf6a439a24edb7c5746f4738d40e89b356d254f324494da02a9765e59a8"
+      "sorgente_sha256": "bf3da64b343ff1dd141b7cae4cc9743587236197525c2770b20ae201549ff39e",
+      "traduzione_sha256": "f06ef195aa61abf22c67816afe1ba00a83ee6522bb53bc39169e86cde57f5165"
     },
     "docs/en/TROUBLESHOOTING.md": {
       "sorgente": "docs/TROUBLESHOOTING.md",

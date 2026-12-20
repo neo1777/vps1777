@@ -171,3 +171,18 @@ def test_ip_esterni_e_invalidi_non_interni():
     for host in ("8.8.8.8", "1.1.1.1", "2606:4700:4700::1111",
                  None, "", "not-an-ip", "example.com"):
         assert not asgi_security.ip_is_internal(host), host
+
+
+def test_consenso_gettoni_e_scoperta_di_un_connettore_no_store():
+    """13/12/2026: la richiesta di consenso porta in `resource` l'indirizzo del connettore (col
+    segreto del gateway), i gettoni non si conservano, e il documento di scoperta di un
+    connettore ha quell'indirizzo nel corpo."""
+    for percorso in ("/authorize", "/token",
+                     "/.well-known/oauth-protected-resource/x/archive/mcp"):
+        h = _run(percorso, hsts=True)
+        assert h.get("cache-control") == "no-store", percorso
+        assert h.get("referrer-policy") == "no-referrer", percorso
+    # i due documenti pubblici della radice restano come prima
+    assert "cache-control" not in _run("/.well-known/oauth-protected-resource", hsts=True)
+    assert "cache-control" not in _run("/.well-known/oauth-authorization-server", hsts=True)
+    assert "cache-control" not in _run("/authorizer", hsts=True)
