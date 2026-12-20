@@ -251,11 +251,44 @@ _LOGIN_LOCKOUT = 900.0
 # E bcrypt (rounds 12, decine di millisecondi di CPU) gira fuori dal ciclo, in un thread, al più due
 # alla volta: dentro il ciclo, una raffica di tentativi con l'email giusta fermava tutto il gateway.
 _BCRYPT_POSTI = asyncio.Semaphore(2)
+# Fuori dal ciclo, il controllo del blocco e il conto dell'errore non sono più uno di seguito
+# all'altro: venti tentativi in parallelo passavano tutti il controllo mentre i primi aspettavano il
+# posto (rilettura di Sagoma, 20/12/2026). Quindi si contano anche i tentativi IN VOLO per sorgente, e
+# il blocco si riguarda dopo aver preso il posto. E la coda ha un tetto: oltre, «riprova fra poco»
+# senza bcrypt, invece di tenere aperte connessioni senza limite.
+_BCRYPT_ATTESE_MAX = 10
+_bcrypt_attese = 0
+_IN_VOLO: dict[str, int] = {}
 
 
-async def _verifica_password(password: str) -> bool:
-    async with _BCRYPT_POSTI:
-        return await asyncio.to_thread(verify_admin_password, password)
+def _errori_recenti(chi: str) -> int:
+    now = time.time()
+    return sum(1 for t in _LOGIN_FAILS.get(chi, []) if now - t < _LOGIN_WINDOW)
+
+
+async def _verifica_password(chi: str, password: str) -> str:
+    """«ok», «no», «bloccato» (la sorgente ha già esaurito i tentativi, contando quelli in corso) o
+    «occupato» (troppe verifiche in attesa). bcrypt gira solo per «ok» e «no»."""
+    global _bcrypt_attese
+    if _login_lock_remaining(chi) > 0:
+        return "bloccato"
+    if _bcrypt_attese >= _BCRYPT_ATTESE_MAX:
+        return "occupato"
+    if _errori_recenti(chi) + _IN_VOLO.get(chi, 0) >= _LOGIN_MAX:
+        return "bloccato"
+    _bcrypt_attese += 1
+    _IN_VOLO[chi] = _IN_VOLO.get(chi, 0) + 1
+    try:
+        async with _BCRYPT_POSTI:
+            if _login_lock_remaining(chi) > 0:
+                return "bloccato"
+            ok = await asyncio.to_thread(verify_admin_password, password)
+            return "ok" if ok else "no"
+    finally:
+        _bcrypt_attese -= 1
+        _IN_VOLO[chi] -= 1
+        if not _IN_VOLO[chi]:
+            del _IN_VOLO[chi]
 
 
 def _client_ip(request: Request) -> str:
@@ -520,8 +553,20 @@ async def login(request: Request) -> Response:
     ip = _client_ip(request)
     chi = ratelimit.chiave(ip)          # IPv6: la rete /64, non l'indirizzo
 
+    esito = "no"
+    if email == s.admin_email:
+        esito = await _verifica_password(chi, password)
+    if esito == "occupato":
+        audit({"event": "admin_login_occupato", "ip": ip})
+        r = _layout("login", '<section><div class="kicker">accedi</div><p>Troppi accessi in corso. '
+                    'Riprova fra qualche secondo.</p></section>',
+                    flash="Accesso momentaneamente occupato", flash_kind="err")
+        r.status_code = 503
+        return r
     locked = _login_lock_remaining(chi)
-    if locked > 0:
+    if esito == "bloccato" and locked <= 0:
+        locked = 60.0          # i tentativi della sorgente sono già tutti in corso
+    if locked > 0 and esito != "ok":
         audit({"event": "admin_login_locked", "ip": ip})
         await asyncio.sleep(0.5)
         return _layout(
@@ -531,7 +576,7 @@ async def login(request: Request) -> Response:
             flash="Accesso temporaneamente bloccato per questo IP", flash_kind="err",
         )
 
-    if email != s.admin_email or not await _verifica_password(password):
+    if esito != "ok":
         _login_record_fail(chi)
         # NON loggare il valore digitato nel campo email: chi sbaglia campo può
         # averci scritto la PASSWORD. Basta sapere se l'utente esiste (per il

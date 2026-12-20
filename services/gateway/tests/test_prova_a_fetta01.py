@@ -159,7 +159,7 @@ def test_gli_eventi_che_provoca_un_anonimo_sono_frenati():
               "admin_login_locked", "miniapp_auth_fail", "miniapp_auth_bad_user",
               "miniapp_auth_denied", "miniapp_auth_no_owner", "oauth_register",
               "oauth_register_scaduta", "oauth_refresh_reuse", "oauth_clients_persist_error",
-              "link_scarica", "link_carica", "nb1777_inoltro_denied"}
+              "link_scarica", "link_carica", "nb1777_inoltro_denied", "admin_login_occupato"}
     assert attesi <= audit._ANONIMI
 
 

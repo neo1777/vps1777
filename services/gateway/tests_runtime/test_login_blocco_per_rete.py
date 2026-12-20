@@ -34,6 +34,11 @@ def banco(monkeypatch, tmp_path):
     monkeypatch.setattr(admin, "_LOGIN_FAILS", {})
     monkeypatch.setattr(admin, "_LOGIN_LOCK", {})
     monkeypatch.setattr(admin, "audit", lambda e: None)
+    # ogni asyncio.run crea un ciclo nuovo, e un semaforo che ha avuto attese resta legato al suo
+    # (in produzione il ciclo è uno solo): per ogni prova un semaforo e contatori freschi
+    monkeypatch.setattr(admin, "_BCRYPT_POSTI", asyncio.Semaphore(2))
+    monkeypatch.setattr(admin, "_bcrypt_attese", 0)
+    monkeypatch.setattr(admin, "_IN_VOLO", {})
 
     async def niente(_s):
         return None
@@ -98,3 +103,59 @@ def test_mentre_bcrypt_verifica_il_ciclo_serve_altro(monkeypatch):
 # il banco sostituisce `asyncio.sleep` (le pause anti brute-force del login): il battito usa quello vero,
 # preso qui all'import, prima del banco
 _SLEEP_VERO = asyncio.sleep
+
+
+# ───── la corsa sul blocco (rilettura di Sagoma, 20/12/2026) ─────
+# Con bcrypt fuori dal ciclo, il controllo del blocco e il conto dell'errore non sono più uno di
+# seguito all'altro: venti tentativi in parallelo passavano tutti il controllo mentre i primi
+# aspettavano il posto, e facevano venti verifiche invece di cinque.
+
+def _lenta_che_conta(monkeypatch, chiamate: list, durata: float = 0.1):
+    def lenta(p):
+        chiamate.append(p)
+        time.sleep(durata)
+        return False
+    monkeypatch.setattr(admin, "verify_admin_password", lenta)
+
+
+def test_venti_tentativi_paralleli_dalla_stessa_rete_non_fanno_venti_verifiche(monkeypatch):
+    chiamate: list = []
+    _lenta_che_conta(monkeypatch, chiamate)
+
+    async def raffica():
+        return await asyncio.gather(*(admin.login(_richiesta(f"2001:db8:9:9::{i + 1:x}")) for i in range(20)))
+    asyncio.run(raffica())
+    assert len(chiamate) <= admin._LOGIN_MAX, f"{len(chiamate)} verifiche per una rete sola: il blocco si aggira in parallelo"
+    assert admin._login_lock_remaining(admin.ratelimit.chiave("2001:db8:9:9::1")) > 0
+
+
+def test_la_coda_delle_verifiche_ha_un_tetto(monkeypatch):
+    chiamate: list = []
+    _lenta_che_conta(monkeypatch, chiamate, durata=0.2)
+
+    async def raffica():
+        return await asyncio.gather(*(admin.login(_richiesta(f"192.0.2.{i + 1}")) for i in range(30)))
+    risposte = asyncio.run(raffica())
+    occupato = [r for r in risposte if r.status_code == 503]
+    assert occupato, "trenta verifiche in coda da trenta indirizzi: nessun tetto alle attese"
+    assert len(chiamate) <= admin._BCRYPT_ATTESE_MAX
+    assert all(b"bcrypt" not in r.body for r in risposte)
+
+
+def test_un_tentativo_in_coda_non_verifica_se_intanto_la_sua_sorgente_e_stata_bloccata(monkeypatch):
+    """Il blocco si riguarda dopo aver preso il posto: mentre un tentativo aspetta, altri tentativi
+    della stessa sorgente (con l'email sbagliata: bcrypt non lo toccano) possono averla bloccata."""
+    chiamate: list = []
+    _lenta_che_conta(monkeypatch, chiamate, durata=0.3)
+
+    async def scena():
+        occupanti = [asyncio.ensure_future(admin.login(_richiesta(f"198.51.100.{i}", password=f"occupa{i}")))
+                     for i in (1, 2)]
+        await _SLEEP_VERO(0.05)                         # i due posti sono presi
+        in_coda = asyncio.ensure_future(admin.login(_richiesta("192.0.2.77", password="in-coda")))
+        await _SLEEP_VERO(0.05)                         # aspetta il posto
+        for _ in range(admin._LOGIN_MAX):              # intanto la sua sorgente si fa bloccare
+            await admin.login(_richiesta("192.0.2.77", email="altro@example.invalid"))
+        await asyncio.gather(in_coda, *occupanti)
+    asyncio.run(scena())
+    assert "in-coda" not in chiamate, "un tentativo di una sorgente bloccata mentre aspettava ha verificato la password"
