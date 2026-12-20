@@ -302,6 +302,18 @@ def die(msg: str, code: int = 1, *, voluta: bool = False) -> NoReturn:
     sys.exit(code)
 
 
+
+def _conferma(domanda: str) -> bool:
+    """Una domanda [s/N] a chi sta al terminale. Senza un terminale (ssh con un comando, una pipe)
+    `input` solleva EOFError: fino al 20/12/2026 l'update e il rollback uscivano con un traceback,
+    e chi leggeva non sapeva che bastava `--yes`. Ora si esce dicendolo, senza aver toccato niente."""
+    try:
+        ack = input(f"{domanda} [s/N]: ").strip().lower()
+    except EOFError:
+        die("annullato: nessun terminale a cui chiedere la conferma, niente è stato toccato. "
+            "Rilancia con --yes se vuoi procedere senza domanda.", voluta=True)
+    return ack in ("s", "si", "y", "yes")
+
 def now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -4558,8 +4570,7 @@ def _update_conferma(args, rel: dict, cur: str, target: str) -> None:
 
     # 4 — conferma
     if not args.yes and not args.from_intent:
-        ack = input(f"Aggiorno a v{target}? [s/N]: ").strip().lower()
-        if ack not in ("s", "si", "y", "yes"):
+        if not _conferma(f"Aggiorno a v{target}?"):
             die("annullato", voluta=True)
 
 
@@ -5029,8 +5040,7 @@ def _rollback_chiedi_conferma(args, cur: object, prev: object, snap: Path | None
         log(f"dati: tornano quelli dello snapshot {snap.name}, del {quando}")
     if not args.yes:
         log("durante il rollback lo stack è spento: se lo interrompi a metà (Ctrl-C) resta giù")
-        ack = input(f"Rollback {cur} → {prev}{extra}? [s/N]: ").strip().lower()
-        if ack not in ("s", "si", "y", "yes"):
+        if not _conferma(f"Rollback {cur} → {prev}{extra}?"):
             die("annullato", voluta=True)
 
 
@@ -5343,11 +5353,7 @@ def _unit_installa_dubbi(repo: Path, args) -> None:
          "oppure proseguire e fare subito `vps1777 update`.")
     if args.yes:
         return
-    try:
-        ack = input(f"Installo la CLI e le unit di questa cartella (v{del_repo})? [s/N]: ").strip().lower()
-    except EOFError:        # nessun terminale a cui chiedere: è un no
-        ack = ""
-    if ack not in ("s", "si", "y", "yes"):
+    if not _conferma(f"Installo la CLI e le unit di questa cartella (v{del_repo})?"):
         die("annullato: niente è stato toccato", voluta=True)
 
 
@@ -5561,8 +5567,7 @@ def _bootstrap_preflight(args, target: str) -> None:
     if run(["docker", "info"], check=False, capture=True).returncode != 0:
         die("docker non attivo")
     if not args.yes:
-        ack = input(f"Converto questa installazione al canale update (v{target})? [s/N]: ").strip().lower()
-        if ack not in ("s", "si", "y", "yes"):
+        if not _conferma(f"Converto questa installazione al canale update (v{target})?"):
             die("annullato", voluta=True)
 
 
