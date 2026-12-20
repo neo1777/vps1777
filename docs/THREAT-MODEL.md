@@ -1,8 +1,9 @@
 ---
 avversario: A2
-versione: 0.98.52
-commit: aaf9cb6
+versione: 0.98.55
+commit: 741bf34
 superfici: [esposizione, segreti.runtime, dati.personali, llm.contenuto-non-fidato, aggiorna.se.stesso, distribuisce, container, host, ci, repo.pubblico, auth.propria, crittografia.propria, http.in, linguaggio.query, llm, mcp.server, processi, registro.rilievi, sql]
+scritto_da: "la sessione Claude che scrive il codice di vps1777"
 riletto_da: "la sessione Claude che cura lo standard 1777, diversa da quella che scrive il codice"
 riletto_il: 2026-12-18
 ---
@@ -28,7 +29,8 @@ Se il codice cambia una di queste cose, il documento va riletto.
   prende parla con NotebookLM a nome del proprietario.
 - **I segreti dell'installazione**: il segreto del gateway (sta nell'indirizzo dei connettori),
   la chiave che firma i gettoni OAuth, la password del pannello, il token del bot.
-- **La macchina**: chi entra nel gateway non deve arrivare all'host, né agli altri servizi.
+- **La macchina**: chi entra nel gateway non deve arrivare all'host, né ai segreti che il gateway non
+  monta. Gli altri servizi invece li raggiunge per costruzione, perché è lui a instradare (`H25`, `H117`).
 - **Il canale di aggiornamento**: la macchina installa da sola le versioni nuove, quindi ciò che
   installa deve essere ciò che è stato rilasciato da qui.
 
@@ -74,14 +76,19 @@ In ordine di esposizione:
 
 Il dettaglio sta in [SECURITY.md](../SECURITY.md); qui la forma.
 
-- **Un solo servizio esposto.** Gli altri stanno su una rete interna senza porte pubblicate.
+- **Un solo servizio esposto.** Gli altri stanno ciascuno su una rete interna sua, condivisa col
+  solo gateway e senza porte pubblicate; nb1777 e il bot hanno anche un'uscita propria verso
+  Internet, da cui si esce ma non si entra.
 - **Il gateway contenuto.** Non vede il socket Docker né il filesystem dell'host (salvo la cartella
   delle richieste verso la CLI, che le rivalida), e vede solo i segreti che gli servono.
 - **Un connettore, un servizio, un permesso.** Scelti dal proprietario sulla pagina di consenso,
   ricontrollati a ogni chiamata e a ogni pezzo di una risposta in streaming; un connettore limitato
   passa solo per elenchi chiusi di metodi e strumenti. La revoca vale dalla richiesta successiva.
 - **Contenitori senza privilegi**: utente non root, nessuna capability, file system in sola
-  lettura, con un'eccezione dichiarata (il contenitore dei backup).
+  lettura. Le eccezioni stanno negli overlay e sono dichiarate in
+  [ARCHITECTURE.md](ARCHITECTURE.md), «Baseline»: il contenitore dei backup, Caddy (root con una o
+  due capability, se si sceglie quell'ingresso) e Portainer (socket Docker, profilo opzionale sul
+  loopback).
 - **Segreti fuori dai registri**: un filtro li toglie dai registri del gateway e il registro di
   audit riceve la forma di ciò che arriva, non il testo.
 - **Aggiornamenti verificati**: firma delle release, aggiornamento che torna da solo alla versione
@@ -103,7 +110,7 @@ questo modello (sotto, «Non ancora analizzato»).
   PKCE con S256, indirizzo di ritorno identico a quello registrato, codice monouso che vale 5
   minuti, gettoni di accesso di 15 minuti, rinnovi di 30 giorni che cambiano a ogni uso (riusarne
   uno vecchio revoca tutta la catena). Il pannello: password conservata con bcrypt, un gettone
-  CSRF in ogni modulo, blocco per indirizzo dopo cinque errori, sessione di 8 ore che cade se la
+  CSRF in ogni modulo, un blocco per indirizzo, sessione di 8 ore che cade se la
   password cambia. La Mini App: la firma di Telegram, valida 12 ore. **Resta fuori:** un gettone
   di accesso rubato vale fino alla sua scadenza, a meno di revocare tutto il connettore (non c'è
   la revoca del singolo gettone); il blocco del pannello sta in memoria, e un riavvio lo azzera.
@@ -117,14 +124,15 @@ questo modello (sotto, «Non ancora analizzato»).
   la crittografia post-quantum (sotto, «Cosa NON proteggiamo»).
 - **HTTP in ingresso** (`http.in`, gateway, archivio, nb1777, OCR). Solo il gateway è
   pubblicato. Gli altri ascoltano sulla rete interna dei contenitori e **non controllano chi li
-  chiama**: si fidano della rete. Solo le rotte `/internal/*` di nb1777 chiedono il segreto
-  interno, e il gateway non le inoltra mai. Dalla 0.98.54 ogni servizio interno sta su una rete
+  chiama**: si fidano della rete. Il proxy del gateway non inoltra mai un percorso `/internal/*`;
+  il gateway ne inoltra tre a nb1777 per il bot, ognuna con la sua destinazione fissa. Dalla 0.98.54 ogni servizio interno sta su una rete
   sua, condivisa col solo gateway (l'OCR anche con `ingest`): un contenitore compromesso non
   raggiunge più gli altri servizi. **Resta fuori, ed è la voce `H117` del registro (parziale):**
   il confine è solo la rete. Un overlay o un plugin che rimettesse un servizio sulla rete di un
   altro riaprirebbe il varco, e lo prenderebbe solo la prova delle reti. La seconda difesa scelta
   è un segreto per destinazione, che il servizio chiamato verifica e che l'aggiornamento crea se
-  manca.
+  manca. Dichiarata anche per l'installatore e per lo strumento delle schermate, solo su
+  127.0.0.1 (sotto, «Non ancora analizzato»).
 - **Linguaggio di query** (`linguaggio.query`, archivio). La ricerca passa la query di un agente
   al motore di ricerca testuale di SQLite (FTS5), anche nella sua sintassi completa, sempre come
   parametro legato: non diventa mai SQL. Al più 2.000 caratteri e 200 risultati, archivi aperti
@@ -142,8 +150,8 @@ questo modello (sotto, «Non ancora analizzato»).
 - **Processi** (`processi`, nb1777 e OCR). nb1777 lancia la riga di comando di NotebookLM, l'OCR
   lancia tesseract: sempre con una lista di argomenti e mai attraverso una shell, con i valori
   scelti da chi chiama dopo `--`, e con un tempo massimo (al più 15 minuti per nb1777, 2 per
-  l'OCR). Il servizio del gateway non lancia processi: la dichiarazione lo nomina per una sua prova
-  che ne lancia uno. Dichiarata anche per gli strumenti del repo e l'installatore. **Resta fuori:** i difetti dei due programmi lanciati,
+  l'OCR). Il gateway non lancia processi; la dichiarazione lo nomina perché una sua prova ne
+  lancia uno. Dichiarata anche per gli strumenti del repo e l'installatore. **Resta fuori:** i difetti dei due programmi lanciati,
   che non sono nostri.
 - **Registro dei rilievi** (`registro.rilievi`). Ogni difetto trovato ha una voce in
   [`security/findings.yml`](../security/findings.yml), con gravità, evidenza nel codice e prova;
@@ -216,7 +224,7 @@ Finché non lo sono, non promettiamo niente su di loro.
   connettore potrebbe rallentare il servizio; la cura vista è lo stesso tetto delle ricerche su
   più archivi.
 - **Gli strumenti del repo e i plugin** (la CLI sulla macchina, gli script di backup e di
-  installazione, i plugin MCP): la dichiarazione dice che hanno crittografia, processi, SQL o un
+  installazione, lo strumento delle schermate, i plugin MCP): la dichiarazione dice che hanno crittografia, processi, SQL o un
   server MCP, ma «Le superfici, una per una» guarda solo i servizi.
 
 ## Come si tiene vero

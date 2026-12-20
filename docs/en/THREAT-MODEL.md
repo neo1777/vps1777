@@ -1,8 +1,9 @@
 ---
 avversario: A2
-versione: 0.98.52
-commit: aaf9cb6
+versione: 0.98.55
+commit: 741bf34
 superfici: [esposizione, segreti.runtime, dati.personali, llm.contenuto-non-fidato, aggiorna.se.stesso, distribuisce, container, host, ci, repo.pubblico, auth.propria, crittografia.propria, http.in, linguaggio.query, llm, mcp.server, processi, registro.rilievi, sql]
+scritto_da: "la sessione Claude che scrive il codice di vps1777"
 riletto_da: "la sessione Claude che cura lo standard 1777, diversa da quella che scrive il codice"
 riletto_il: 2026-12-18
 ---
@@ -33,7 +34,9 @@ must be reread.
   it talks to NotebookLM as the owner.
 - **The installation's secrets**: the gateway secret (it is part of the connectors' address), the
   key that signs the OAuth tokens, the admin panel password, the bot token.
-- **The machine**: whoever gets into the gateway must not reach the host, nor the other services.
+- **The machine**: whoever gets into the gateway must not reach the host, nor the secrets the
+  gateway does not mount. The other services it reaches by construction, because it is the one that
+  routes (`H25`, `H117`).
 - **The update channel**: the machine installs new versions on its own, so what it installs must be
   what was released here.
 
@@ -79,14 +82,18 @@ In order of exposure:
 
 The detail is in [SECURITY.md](../../SECURITY.md); here is the shape.
 
-- **A single exposed service.** The others sit on an internal network with no published ports.
+- **A single exposed service.** The others each sit on an internal network of their own, shared
+  only with the gateway and with no published ports; nb1777 and the bot also have an outbound
+  network of their own, through which one goes out but nobody comes in.
 - **A contained gateway.** It sees neither the Docker socket nor the host filesystem (except the
   folder of requests to the CLI, which revalidates them), and only the secrets it needs.
 - **One connector, one service, one permission.** Chosen by the owner on the consent page, checked
   again on every call and on every chunk of a streaming response; a limited connector only gets
   through closed lists of methods and tools. Revocation applies from the next request.
-- **Unprivileged containers**: non-root user, no capabilities, read-only filesystem, with one
-  declared exception (the backup container).
+- **Unprivileged containers**: non-root user, no capabilities, read-only filesystem, with
+  declared exceptions, in the overlays and listed in [ARCHITECTURE.md](ARCHITECTURE.md),
+  "Baseline": the backup container, Caddy (root with one or two capabilities, if that ingress is
+  chosen) and Portainer (Docker socket, optional profile on the loopback).
 - **Secrets out of the logs**: a filter removes them from the gateway logs, and the audit log
   receives the shape of what arrives, not the text.
 - **Verified updates**: release signatures, and an update that rolls back on its own if the new
@@ -108,7 +115,7 @@ looked at with this model (below, "Not yet analysed").
   with S256 only, a return address identical to the registered one, a single-use code valid for
   5 minutes, access tokens of 15 minutes, 30-day renewals that change at every use (reusing an
   old one revokes the whole chain). The panel: password stored with bcrypt, a CSRF token in every
-  form, a per-address lock after five errors, an 8-hour session that ends if the password
+  form, a per-address lock, an 8-hour session that ends if the password
   changes. The Mini App: Telegram's signature, valid for 12 hours. **Stays outside:** a stolen
   access token is valid until it expires, unless the whole connector is revoked (there is no
   revocation of a single token); the panel lock lives in memory, and a restart resets it.
@@ -122,14 +129,15 @@ looked at with this model (below, "Not yet analysed").
   rest, which does not exist, and post-quantum cryptography (below, "What we do NOT protect").
 - **Incoming HTTP** (`http.in`, gateway, archive, nb1777, OCR). Only the gateway is published.
   The others listen on the containers' internal network and **do not check who calls them**:
-  they trust the network. Only nb1777's `/internal/*` routes ask for the internal secret, and the
-  gateway never forwards them. Since 0.98.54 each internal service sits on a network of its own,
+  they trust the network. The gateway's proxy never forwards an `/internal/*` path; the gateway
+  forwards three of them to nb1777 for the bot, each with its own fixed destination. Since 0.98.54 each internal service sits on a network of its own,
   shared only with the gateway (the OCR also with `ingest`): a compromised container no longer
   reaches the other services. **Stays outside, and it is entry `H117` of the register
   (partial):** the boundary is only the network. An overlay or a plugin that put a service back
   on another one's network would reopen the gap, and only the network test would catch it. The
   second defence chosen is a secret per destination, which the called service checks and which
-  the update creates if missing.
+  the update creates if missing. Also declared for the installer and for the screenshots tool,
+  only on 127.0.0.1 (below, "Not yet analysed").
 - **Query language** (`linguaggio.query`, archive). Search passes an agent's query to SQLite's
   full-text engine (FTS5), including its complete syntax, always as a bound parameter: it never
   becomes SQL. At most 2,000 characters and 200 results, archives opened read-only; searches
@@ -148,8 +156,8 @@ looked at with this model (below, "Not yet analysed").
 - **Processes** (`processi`, nb1777 and OCR). nb1777 launches NotebookLM's command line, the OCR
   launches tesseract: always with a list of arguments and never through a shell, with the values
   chosen by the caller after `--`, and with a maximum time (at most 15 minutes for nb1777, 2 for
-  the OCR). The gateway service launches no processes: the declaration names it because of one of
-  its tests that launches one. Also declared for the repo's tools and the installer. **Stays
+  the OCR). The gateway launches no processes; the declaration names it because one of its tests
+  launches one. Also declared for the repo's tools and the installer. **Stays
   outside:** the defects of the two programs
   launched, which are not ours.
 - **Findings registry** (`registro.rilievi`). Every defect found has an entry in
@@ -219,7 +227,7 @@ are, we promise nothing about them.
   most, but a query built to be slow has not been measured. Whoever already has a connector could
   slow the service down; the cure in view is the same limit as the searches across archives.
 - **The repo's tools and the plugins** (the CLI on the machine, the backup and installation
-  scripts, the MCP plugins): the declaration says they have cryptography, processes, SQL or an MCP
+  scripts, the screenshots tool, the MCP plugins): the declaration says they have cryptography, processes, SQL or an MCP
   server, but "The surfaces, one by one" looks only at the services.
 
 ## How it stays true
