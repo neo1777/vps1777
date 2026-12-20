@@ -38,8 +38,8 @@
     },
     "docs/en/CLI.md": {
       "sorgente": "docs/CLI.md",
-      "sorgente_sha256": "73bb10bffe6577fc43ea62f5d9755c79ce073a5d4354d5de79fa6633a4e72f1f",
-      "traduzione_sha256": "174c18e5713087a0b327fd5f554aa8a4aeb970d20755ab23b1c3d41cdef7440e"
+      "sorgente_sha256": "cec39025fe2585999541d0932fa8f39f85f9d5cd2101e2724b7cc261105cb42f",
+      "traduzione_sha256": "a60ee036532618d0e82df5e37d95946e37cdb7e5ae03d59dbd953872338b1ac5"
     },
     "docs/en/MEMORIA-1777.md": {
       "sorgente": "docs/MEMORIA-1777.md",
@@ -68,8 +68,8 @@
     },
     "docs/en/ONBOARDING.md": {
       "sorgente": "docs/ONBOARDING.md",
-      "sorgente_sha256": "7b5c40cc557f687b586ad4b2bd0875836f3b5f262a87dc48f62c3d0f805c8a44",
-      "traduzione_sha256": "3219616be84b8282d9f494c4765d3722670cb1554bdb8ef2b19dfc9b66bb687f"
+      "sorgente_sha256": "be0004dafbac2da66dea38f8fe88f8555fa7c2159f14215f32b138175c6ddfda",
+      "traduzione_sha256": "095f04dfbf1e961a453b58906dc76206e03f8fc3656e3ad68ca8c72a336f64f2"
     },
     "docs/en/MINIAPP.md": {
       "sorgente": "docs/MINIAPP.md",

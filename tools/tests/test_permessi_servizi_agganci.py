@@ -42,7 +42,8 @@ def test_ogni_avvio_dei_servizi_passa_prima_dai_permessi():
     # CLI: `permessi_servizi(repo)` nella riga prima di ogni `compose … up -d`
     righe = _righe("tools/vps1777.py")
     for n, riga in enumerate(righe, 1):
-        if re.search(r'run\(\[\*compose_cmd\(repo\), "up", "-d"\]', riga) and "permessi_servizi(repo)" not in righe[n - 2]:
+        # `"up", "-d"` seguito da `]` oppure da altri argomenti (`vps1777 up` aggiunge `--pull never`)
+        if re.search(r'run\(\[\*compose_cmd\(repo\), "up", "-d"[\],]', riga) and "permessi_servizi(repo)" not in righe[n - 2]:
             mancanti.append(f"tools/vps1777.py:{n}")
     assert not mancanti, "avvii dei servizi senza permessi-servizi.sh davanti: " + ", ".join(mancanti)
 
@@ -59,7 +60,7 @@ def test_gli_avvii_contati_sono_quelli_noti():
         "tools/restore.sh": sum(STRUMENTO in r for r in _righe("tools/restore.sh")),
     }
     assert conto == {"deploy.sh": 4, "installer/engine.py": 5, "setup.sh": 2, "tools/rotate-secret.sh": 4,
-                     "tools/vps1777.py": 5, "tools/restore.sh": 1}, conto
+                     "tools/vps1777.py": 6, "tools/restore.sh": 1}, conto
 
 
 def test_lo_strumento_viaggia_nel_pacchetto_di_runtime():

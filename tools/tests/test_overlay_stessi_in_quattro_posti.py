@@ -5,6 +5,10 @@
   · `installer/engine.py`  `Deployer._OPS_PROFILES` e `_compose_cmd`
   · `tools/vps1777.py`     `OPS_COMPOSE_FEATURES` e `compose_cmd` (update, rollback, health-gate)
 
+E un quinto posto, che non calcola overlay ma li ELENCA: la guardia del ripiego di
+`deploy.sh --apply` (`apply_come_riavviare`), che si ferma se l'installazione dichiara una
+feature con un overlay. L'elenco deve essere lo stesso (ultima prova del file).
+
 Ognuno porta un commento che nomina gli altri («la stessa mappa di…»), ma niente lo provava.
 Se divergono, un'installazione nasce con uno stack e il primo aggiornamento gliene dà un altro:
 il contenitore dei backup che sparisce, o Caddy ricreato senza la sua configurazione.
@@ -161,6 +165,13 @@ def test_i_quattro_posti_conoscono_le_stesse_feature_con_overlay():
     assert cli.OPS_COMPOSE_FEATURES == engine.Deployer._OPS_PROFILES
     for pezzo in (_DEPLOY, _SETUP):
         assert set(re.findall(r"compose\.ops\.([a-z0-9-]+)\.yaml", pezzo)) == set(CON_OVERLAY)
+    # il quinto posto: l'elenco nella guardia del ripiego di `deploy.sh --apply`
+    guardia = re.search(r"^apply_come_riavviare\(\) \{.*?^\}\n", (_ROOT / "deploy.sh").read_text(
+        encoding="utf-8"), re.M | re.S)
+    assert guardia, "apply_come_riavviare non trovata in deploy.sh"
+    (riga,) = [x for x in guardia.group(0).splitlines() if x.strip().startswith("*,")]
+    assert set(re.findall(r"\*,([a-z0-9-]+),\*", riga)) == set(CON_OVERLAY), (
+        "la guardia del ripiego di --apply elenca altre feature con overlay")
     presenti = {p.name for p in _ROOT.glob("compose.ops.*.yaml")}
     assert presenti == {f"compose.ops.{f}.yaml" for f in CON_OVERLAY}, (
         "un overlay sul disco che i quattro posti non conoscono, o il contrario")

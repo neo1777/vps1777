@@ -1800,6 +1800,17 @@ features:
     since: "0.9.0 (dichiarato qui il 02/08)"
     verify: {cli_command: rollback}
 
+  - id: cli.up
+    nome: "vps1777 up"
+    cosa: "Riavvia lo stack che c'è con gli overlay di compose delle feature dichiarate, per la
+           stessa strada di update e rollback. Non scarica e non cambia versione. È il riavvio
+           che `deploy.sh --apply` fa dopo un salvataggio dal pannello: senza, `--apply`
+           componeva il comando a mano e lasciava fuori gli overlay opzionali."
+    dove: ["cli:up", "tools/vps1777.py", "deploy.sh"]
+    status: active-default
+    since: "unreleased"
+    verify: {cli_command: up}
+
   - id: cli.migrate
     nome: "vps1777 migrate"
     cosa: "Migrazioni di schema/installazione fra versioni."
