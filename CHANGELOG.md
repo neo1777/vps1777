@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.57] — 2026-12-20
+
 ### Documentazione
 - **Rilettura completa dei documenti contro il codice (20/12/2026), la prima dal 28/11.** Ogni
   frase segnalata è stata riletta nel codice prima di cambiarla. Le principali: le pagine che
