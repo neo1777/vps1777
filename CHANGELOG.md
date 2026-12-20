@@ -31,6 +31,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   client; decide il proprietario, e a far rispettare il legame restano la scheda del connettore
   e il proxy. **Per chi ha già installato:** i connettori già collegati continuano a funzionare
   senza rifare niente.
+
+### Cambiato
 - **`/token` rifiuta una richiesta fatta per un altro servizio.** Se `resource` nomina un
   servizio diverso da quello per cui vale il connettore, la risposta è `invalid_target`
   (RFC 8707), allo scambio del codice e al rinnovo (dove il refresh non viene consumato). Chi
@@ -50,12 +52,67 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   degli indirizzi e resta nella cronologia di quel browser; è lo stesso indirizzo che il
   proprietario ha incollato nel connettore.
 
-### Documentazione
-- **La dichiarazione dello standard 1777 dice due superfici che mancavano** (`applicabilita.yml`):
-  l'OCR ascolta HTTP (con il server della libreria standard, sulla rete interna) e nb1777 manda
-  le domande a un modello linguistico (NotebookLM, attraverso la sua riga di comando). Le ha
-  trovate una lettura del codice, non i rilevatori; con lo standard che arriva, il rilevatore
-  di HTTP vede anche quel server, e senza questa riga la dichiarazione sarebbe in contraddizione.
+### Corretto
+- **`/admin/setup` non salva un valore che non ha la forma del campo.** Su una macchina di prova
+  il gestore delle password del browser ha compilato da sé «Tailscale auth-key» con la password
+  dell'admin e «TELEGRAM_OWNER_ID» con l'email (12/12/2026): un «Salva» distratto avrebbe scritto
+  la password in chiaro in `onboarding/pending.json`, dove resta fino a `deploy.sh --apply`. Ora
+  i quattro campi dicono al browser che non sono credenziali (`autocomplete`, e sui due campi
+  segreti `data-1p-ignore`, `data-lpignore`, `data-bwignore` per i gestori più diffusi), e il gateway
+  rifiuta ciò che non ha la forma attesa, con le stesse forme che `deploy.sh` controlla prima di
+  usare quei valori (una prova le tiene uguali). Se un campo è sbagliato non si salva niente, e
+  ciò che era già in attesa resta com'era. Al salvataggio successivo, un valore già in attesa
+  che non ha la sua forma (scritto prima di questo controllo) si scarta invece di essere
+  ricopiato con una scadenza nuova; l'audit ne dice il solo nome (`onboarding_pending_scartati`).
+  Il messaggio dice quale campo e che forma ci si
+  aspetta; il valore rifiutato non compare né nel messaggio né nell'audit (evento
+  `onboarding_pending_rifiutato`, coi soli nomi dei campi). **Che cosa non è provato:** che gli
+  attributi bastino a fermare ogni gestore di password; per questo il controllo vero è il rifiuto.
+  **Un limite del rifiuto:** `TELEGRAM_OWNER_ID` accetta da 1 a 20 cifre, quindi una password
+  fatta di sole cifre passerebbe. Un errore di scrittura non mette più il suo testo
+  nell'indirizzo del rimando: va nell'audit (`onboarding_pending_write_err`).
+
+### Aggiunto
+- **`vps1777 up`**: riavvia lo stack che c'è con gli overlay di compose delle feature
+  dichiarate, per la stessa strada di `update` e `rollback`. Non scarica immagini e non cambia
+  versione; prende lo stesso lucchetto di `update`; il codice d'uscita è quello di compose
+  ([docs/CLI.md](docs/CLI.md)).
+
+### Corretto
+- **`deploy.sh --apply` riavvia con gli overlay delle feature dichiarate.** Dopo un salvataggio
+  dal pannello `--apply` riavviava componendo a mano «compose.yaml + ingresso»: il contenitore
+  dei backup restava fuori dal modello (compose lo segnalava come orfano), e con `caddy-dns01`
+  Caddy sarebbe stato ricreato senza la sua configurazione (visto su una macchina di prova il
+  12/12/2026; il caso di Caddy è letto, non provato dal vivo). Ora chiama `vps1777 up` sulla
+  VPS, senza una copia sua della regola. Se la CLI sulla VPS è di una versione che non ha quel
+  comando: senza overlay dichiarati riavvia col comando di prima e lo dice; con overlay
+  dichiarati si ferma **prima di scrivere qualunque cosa** e chiede di aggiornare la VPS. Un
+  `vps1777 up` che fallisce ferma `--apply` col motivo: nessun ripiego che nasconda il guasto.
+  La chiave Tailscale, che è monouso, esce da `pending.json` appena è stata usata: un secondo
+  `--apply` non la ripresenta. L'aiuto della CLI si legge dalla cartella del repo, come ogni
+  altra chiamata: con un operatore che non si chiama `vps1777`, da fuori tornava vuoto.
+  **La finestra da sapere:** `vps1777 up` arriva con questa release. Finché la VPS non l'ha
+  installata (a mano con `vps1777 update`, o con l'aggiornamento automatico, che prende una
+  release solo dopo 48 ore), un `--apply` lanciato da un `deploy.sh` più nuovo contro una VPS
+  che ha `backup` fra le feature (è nei default) si ferma prima di scrivere e chiede di
+  aggiornare la VPS: aggiornarla, poi rilanciare.
+
+### Corretto
+- **`deploy.sh --apply` tiene il nome del nodo Tailscale.** Usava il nome impostato sul PC o il
+  default `vps1777`, non quello scritto nel `.env` della VPS: chi aveva installato con un altro
+  nome e poi salvava una chiave dal pannello si ritrovava il nodo rinominato e l'indirizzo
+  pubblico cambiato. Ora vale il nome della VPS; `TS_HOSTNAME` sul PC vince solo se impostato,
+  e se è diverso `--apply` lo dice prima di rinominare e, quando il nodo ha preso il nome nuovo,
+  lo scrive nel `.env` della VPS: un `--apply` successivo da un PC senza la variabile non lo
+  riporta più al nome vecchio. I due valori letti dal `.env` della VPS
+  (nome e feature) passano dal controllo di forma prima di entrare in un comando.
+
+### Corretto
+- **Il pannello mostra la sonda giusta subito dopo l'installazione.** `deploy.sh` rilancia il
+  controllo quando l'ingresso è configurato (a fine installazione e dopo `--apply`): il primo
+  controllo gira prima che Tailscale sia installato, e ciò che scriveva restava nel pannello
+  fino al giorno dopo.
+
 ### Sicurezza
 - **Ogni servizio interno sta su una rete sua, condivisa col solo gateway** (voce `H117`, media,
   parziale). Archivio, notebook, OCR, `ingest` e il bot stavano tutti sulla rete interna
@@ -68,6 +125,13 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   scelta dal proprietario insieme a questa: un segreto per destinazione, che l'aggiornamento crea
   se manca. Registro: 117 voci, 12 parziali. **Per chi ha già installato:** l'aggiornamento crea
   le reti nuove e ci sposta i contenitori; la rete `backend` resta, per i plugin.
+
+### Documentazione
+- **La dichiarazione dello standard 1777 dice due superfici che mancavano** (`applicabilita.yml`):
+  l'OCR ascolta HTTP (con il server della libreria standard, sulla rete interna) e nb1777 manda
+  le domande a un modello linguistico (NotebookLM, attraverso la sua riga di comando). Le ha
+  trovate una lettura del codice, non i rilevatori; con lo standard che arriva, il rilevatore
+  di HTTP vede anche quel server, e senza questa riga la dichiarazione sarebbe in contraddizione.
 
 ## [0.98.53] — 2026-12-20
 
@@ -108,61 +172,6 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   Una prova va rossa se una conferma è oltre le 48 ore, se manca da più di 48 ore, o se il numero
   del registro e quello di SECURITY.md si separano. Al 20/12/2026 il registro è vuoto: nessuna
   segnalazione privata è mai arrivata. Prepara il requisito SIC-18 dello standard 1777.
-### Corretto
-- **`/admin/setup` non salva un valore che non ha la forma del campo.** Su una macchina di prova
-  il gestore delle password del browser ha compilato da sé «Tailscale auth-key» con la password
-  dell'admin e «TELEGRAM_OWNER_ID» con l'email (12/12/2026): un «Salva» distratto avrebbe scritto
-  la password in chiaro in `onboarding/pending.json`, dove resta fino a `deploy.sh --apply`. Ora
-  i quattro campi dicono al browser che non sono credenziali (`autocomplete`, e sui due campi
-  segreti `data-1p-ignore`, `data-lpignore`, `data-bwignore` per i gestori più diffusi), e il gateway
-  rifiuta ciò che non ha la forma attesa, con le stesse forme che `deploy.sh` controlla prima di
-  usare quei valori (una prova le tiene uguali). Se un campo è sbagliato non si salva niente, e
-  ciò che era già in attesa resta com'era. Al salvataggio successivo, un valore già in attesa
-  che non ha la sua forma (scritto prima di questo controllo) si scarta invece di essere
-  ricopiato con una scadenza nuova; l'audit ne dice il solo nome (`onboarding_pending_scartati`).
-  Il messaggio dice quale campo e che forma ci si
-  aspetta; il valore rifiutato non compare né nel messaggio né nell'audit (evento
-  `onboarding_pending_rifiutato`, coi soli nomi dei campi). **Che cosa non è provato:** che gli
-  attributi bastino a fermare ogni gestore di password; per questo il controllo vero è il rifiuto.
-  **Un limite del rifiuto:** `TELEGRAM_OWNER_ID` accetta da 1 a 20 cifre, quindi una password
-  fatta di sole cifre passerebbe. Un errore di scrittura non mette più il suo testo
-  nell'indirizzo del rimando: va nell'audit (`onboarding_pending_write_err`).
-### Aggiunto
-- **`vps1777 up`**: riavvia lo stack che c'è con gli overlay di compose delle feature
-  dichiarate, per la stessa strada di `update` e `rollback`. Non scarica immagini e non cambia
-  versione; prende lo stesso lucchetto di `update`; il codice d'uscita è quello di compose
-  ([docs/CLI.md](docs/CLI.md)).
-
-### Corretto
-- **`deploy.sh --apply` riavvia con gli overlay delle feature dichiarate.** Dopo un salvataggio
-  dal pannello `--apply` riavviava componendo a mano «compose.yaml + ingresso»: il contenitore
-  dei backup restava fuori dal modello (compose lo segnalava come orfano), e con `caddy-dns01`
-  Caddy sarebbe stato ricreato senza la sua configurazione (visto su una macchina di prova il
-  12/12/2026; il caso di Caddy è letto, non provato dal vivo). Ora chiama `vps1777 up` sulla
-  VPS, senza una copia sua della regola. Se la CLI sulla VPS è di una versione che non ha quel
-  comando: senza overlay dichiarati riavvia col comando di prima e lo dice; con overlay
-  dichiarati si ferma **prima di scrivere qualunque cosa** e chiede di aggiornare la VPS. Un
-  `vps1777 up` che fallisce ferma `--apply` col motivo: nessun ripiego che nasconda il guasto.
-  La chiave Tailscale, che è monouso, esce da `pending.json` appena è stata usata: un secondo
-  `--apply` non la ripresenta. L'aiuto della CLI si legge dalla cartella del repo, come ogni
-  altra chiamata: con un operatore che non si chiama `vps1777`, da fuori tornava vuoto.
-  **La finestra da sapere:** `vps1777 up` arriva con questa release. Finché la VPS non l'ha
-  installata (a mano con `vps1777 update`, o con l'aggiornamento automatico, che prende una
-  release solo dopo 48 ore), un `--apply` lanciato da un `deploy.sh` più nuovo contro una VPS
-  che ha `backup` fra le feature (è nei default) si ferma prima di scrivere e chiede di
-  aggiornare la VPS: aggiornarla, poi rilanciare.
-- **`deploy.sh --apply` tiene il nome del nodo Tailscale.** Usava il nome impostato sul PC o il
-  default `vps1777`, non quello scritto nel `.env` della VPS: chi aveva installato con un altro
-  nome e poi salvava una chiave dal pannello si ritrovava il nodo rinominato e l'indirizzo
-  pubblico cambiato. Ora vale il nome della VPS; `TS_HOSTNAME` sul PC vince solo se impostato,
-  e se è diverso `--apply` lo dice prima di rinominare e, quando il nodo ha preso il nome nuovo,
-  lo scrive nel `.env` della VPS: un `--apply` successivo da un PC senza la variabile non lo
-  riporta più al nome vecchio. I due valori letti dal `.env` della VPS
-  (nome e feature) passano dal controllo di forma prima di entrare in un comando.
-- **Il pannello mostra la sonda giusta subito dopo l'installazione.** `deploy.sh` rilancia il
-  controllo quando l'ingresso è configurato (a fine installazione e dopo `--apply`): il primo
-  controllo gira prima che Tailscale sia installato, e ciò che scriveva restava nel pannello
-  fino al giorno dopo.
 
 ### Documentazione
 - **Otto pagine in più in inglese**: `docs/en/` ha ora anche PLUGINS, ONBOARDING, MINIAPP, INGRESS,
