@@ -102,7 +102,8 @@ NON_ANONIMI = {
     "admin_revoked_unreadable", "admin_sessions_closed", "admin_update_check",
     "admin_update_check_err", "admin_update_check_incomplete", "admin_update_rejected",
     "admin_update_requested", "onboarding_pending_expire_err", "onboarding_pending_expired",
-    "onboarding_pending_saved", "temi_marchio", "temi_marchio_err", "oauth_authorize_richiesta",
+    "onboarding_pending_saved", "onboarding_pending_rifiutato", "onboarding_pending_scartati",
+    "onboarding_pending_write_err", "temi_marchio", "temi_marchio_err", "oauth_authorize_richiesta",
     "oauth_client_revoked", "oauth_code_issued", "oauth_consent_csrf_fail", "oauth_consent_denied",
     "oauth_consent_servizio", "oauth_consent_unconfirmed", "oauth_token_altro_servizio",
     # dopo il segreto interno

@@ -77,6 +77,35 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   manda la radice, o niente, passa come prima: è ciò che fanno i connettori collegati finora.
 
 ### Corretto
+- **`/admin/setup` non salva un valore che non ha la forma del campo.** Su una macchina di prova
+  il gestore delle password del browser ha compilato da sé «Tailscale auth-key» con la password
+  dell'admin e «TELEGRAM_OWNER_ID» con l'email (12/12/2026): un «Salva» distratto avrebbe scritto
+  la password in chiaro in `onboarding/pending.json`, dove resta fino a `deploy.sh --apply`. Ora
+  i quattro campi dicono al browser che non sono credenziali (`autocomplete`, e sui due campi
+  segreti `data-1p-ignore`, `data-lpignore`, `data-bwignore` per i gestori più diffusi), e il gateway
+  rifiuta ciò che non ha la forma attesa, con le stesse forme che `deploy.sh` controlla prima di
+  usare quei valori (una prova le tiene uguali). Se un campo è sbagliato non si salva niente, e
+  ciò che era già in attesa resta com'era. Al salvataggio successivo, un valore già in attesa
+  che non ha la sua forma (scritto prima di questo controllo) si scarta invece di essere
+  ricopiato con una scadenza nuova; l'audit ne dice il solo nome (`onboarding_pending_scartati`).
+  Il messaggio dice quale campo e che forma ci si
+  aspetta; il valore rifiutato non compare né nel messaggio né nell'audit (evento
+  `onboarding_pending_rifiutato`, coi soli nomi dei campi). I due campi segreti sono campi di
+  testo per il browser, mascherati a schermo (`-webkit-text-security`): nel collaudo del
+  20/12/2026, con `type="password"`, il gestore delle password di Chrome proponeva di salvare la
+  chiave di Tailscale come password del sito, e gli attributi qui sopra non lo fermano. Una prova
+  lega la maschera alla politica dei contenuti dell'admin, che deve ammettere lo stile in linea.
+  **Il compromesso, detto:** un campo di testo può finire nella cronologia dei moduli del browser
+  (`autocomplete="off"` di solito lo evita, non ovunque); le tastiere del telefono possono
+  imparare ciò che ci si scrive (`autocapitalize` e `autocorrect` spenti frenano Safari, non
+  Gboard); dove `-webkit-text-security` manca (Firefox prima della 114) il valore si vede, e un
+  lettore di schermo lo legge. Nessuno dei tre è peggio della chiave salvata come password del
+  sito.
+  Il messaggio di conferma conta al singolare («1 valore salvato»). **Che cosa non è provato:** che
+  ogni gestore di password lasci stare i campi; per questo il controllo vero resta il rifiuto.
+  **Un limite del rifiuto:** `TELEGRAM_OWNER_ID` accetta da 1 a 20 cifre, quindi una password
+  fatta di sole cifre passerebbe. Un errore di scrittura non mette più il suo testo
+  nell'indirizzo del rimando: va nell'audit (`onboarding_pending_write_err`).
 - **Una versione di prova esce con i suoi allegati** (`release.yml`). Il repo ha le release
   immutabili, e GitHub accetta allegati solo prima che una release sia pubblicata; dalla versione
   3.0.5 dell'azione che crea la release, una prerelease nasceva già pubblicata e il pacchetto con

@@ -333,6 +333,9 @@ input[type=email],input[type=password],input[type=text],input[type=file],textare
   background:var(--bg-soft);color:var(--fg);border:1px solid var(--line);padding:11px 13px;
   border-radius:7px;font-family:var(--mono);font-size:13px;width:100%}
 input:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(217,119,87,.12)}
+/* I segreti del setup sono campi di TESTO per il browser (il gestore delle password di Chrome
+   proponeva di salvare la chiave come password del sito, 20/12/2026), mascherati qui. */
+.segreto{-webkit-text-security:disc}
 .hint{color:var(--faint);font-size:12px;margin-top:4px}
 .hint a{color:var(--accent-dim)}
 .toolbar{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap;align-items:center}
