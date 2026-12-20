@@ -54,8 +54,6 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   compreso, quindi chi ha molti indirizzi può tenere chiuso il login del pannello finché insiste
   (prima fermava tutto il gateway); e il blocco sta in memoria, come prima.
 
-## [0.98.56] — 2026-12-20
-
 ### Corretto
 - **`deploy.sh` rilanciato su una macchina già installata non annuncia più una password che non
   scrive.** Teneva, giustamente, la password admin già presente sulla VPS, ma sul PC ne aveva già
