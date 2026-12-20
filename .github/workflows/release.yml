@@ -291,7 +291,8 @@ jobs:
         run: |
           set -euo pipefail
           # Una sola release per il tag: due (una bozza lasciata da una corsa fallita e una nuova)
-          # vogliono uno sguardo umano, non una scelta a caso di gh.
+          # vogliono uno sguardo umano, non una scelta a caso di gh. Si leggono le cento release più
+          # recenti: il rilancio sul tag di una più vecchia si ferma con «nessuna» (la parte sicura).
           bozze="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft \
             -q "[.[] | select(.tagName == \"v$VERSIONE\")] | map(.isDraft | tostring) | join(\" \")")"
           case "$bozze" in
