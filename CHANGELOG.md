@@ -4,6 +4,17 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **Il registro di audit non si svuota più da fuori** (voce `H118`, media). Il login del pannello
+  (fallito o bloccato), i rifiuti della Mini App, la registrazione aperta dei client e i link
+  firmati scrivevano una riga a richiesta senza il tetto al minuto degli eventi che si provocano
+  senza credenziali; il freno per indirizzo, con IPv6, non frena. Siccome il registro tiene la coda,
+  chi scriveva abbastanza righe spingeva fuori la storia vecchia. Ora quegli eventi hanno il tetto
+  (oltre, si contano in una riga), e ogni evento di audit del gateway è classificato in una prova:
+  frenato, o con credenziali; uno nuovo non classificato è un rosso. Trovato dalla prima campagna
+  di ricerca alla cieca. Una prova esistente sugli eventi anonimi passava solo nella suite intera
+  (lanciata da sola, era rossa anche prima): ora non dipende dall'ordine.
+
 ## [0.98.53] — 2026-12-20
 
 ### Sicurezza

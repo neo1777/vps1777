@@ -547,7 +547,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 
 ## Residui noti — cosa NON è ancora chiuso
 
-> **Questo conteggio è verificato dalla CI.** I 116 rilievi vivono in
+> **Questo conteggio è verificato dalla CI.** I 117 rilievi vivono in
 > [`security/findings.yml`](security/findings.yml): ognuno con il suo stato e, se
 > chiuso, con l'**evidenza puntuale** nel codice.
 > [`security/check_findings.py`](security/check_findings.py) gira a ogni PR e
@@ -562,7 +562,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 > aperto» quando i chiusi erano 8 su 43. Un claim senza coordinata è
 > infalsificabile: marcisce in silenzio. Ora non può più.
 
-Il registro conta **116 voci** (2 critiche, 16 alte, 61 medie, 37 basse): 43 dalla
+Il registro conta **117 voci** (2 critiche, 16 alte, 62 medie, 37 basse): 43 dalla
 campagna originaria (`v0.19.1 → v0.33.0`, affrontate tutte), 7 (`H44`-`H50`) dal
 ciclo di audit con misure sul sistema vivo culminato nella `v0.40.3`, 4 che non
 vengono da una review ma da quello che è successo dopo (`H51` da un guasto in
@@ -665,11 +665,16 @@ E una (`H116`, 20/12) da una raccolta di fatti sul codice per il modello delle m
 verifica della Mini App confrontava due stringhe con `hmac.compare_digest`, che su un carattere non
 ASCII solleva un'eccezione, e il campo `hash` lo sceglie chiunque: un 500 a richiesta invece del
 rifiuto. Era la stessa cura fatta sei volte, un posto alla volta; ora una prova le cerca tutte.
+E una (`H118`, 20/12) dalla prima campagna di ricerca alla cieca: il login del pannello, la Mini
+App, la registrazione aperta dei client e i link firmati scrivevano una riga di audit a richiesta
+senza il tetto degli eventi anonimi, e con IPv6 il freno per indirizzo non frena: si poteva
+spingere fuori dal registro la storia vecchia. Ora ogni evento di audit è classificato, frenato o
+con credenziali, e uno nuovo non classificato è un rosso.
 Nessuna è aperta. Il conteggio, verificato contro il codice dal gate in CI:
 
 | | |
 |---|---|
-| **chiusi** | 101 |
+| **chiusi** | 102 |
 | **parziali** | 11 |
 | **accettati** | 4 |
 | **aperti** | 0 |

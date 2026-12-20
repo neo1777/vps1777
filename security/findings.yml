@@ -5725,3 +5725,50 @@ findings:
         output: "20 passed; sul codice di prima 4 dei 5 casi nuovi erano rossi (il quinto, una «à», `encode()` lo regge)"
         exit: 0
         quando: "2026-12-20"
+  - id: H118
+    severity: medium
+    title: "Il login del pannello, la Mini App, la registrazione aperta e i link firmati scrivevano una riga di audit a richiesta senza il tetto degli eventi anonimi: si poteva spingere fuori dal registro la storia vecchia"
+    status: closed
+    natura: comportamento
+    residuo: >
+      La classificazione degli eventi è un elenco nella prova, scritto leggendo il codice il
+      20/12/2026: se un evento cambia natura (un rifiuto spostato prima di un controllo di
+      credenziali) l'elenco non se ne accorge da sé; se ne accorge solo un evento NUOVO. Il tetto
+      è per tipo di evento, 60 righe al minuto: chi alterna tipi diversi scrive fino a 60 righe al
+      minuto per ciascuno, e il registro tiene comunque al più 20 MB.
+    scoperta:
+      quando: "2026-12-20"
+      come: lettura
+      nota: >
+        Dalla campagna di ricerca alla cieca di dicembre (D15). Il tetto al minuto degli eventi
+        che si provocano senza credenziali c'era dal 21/11, ma l'elenco era scritto a mano e chi
+        aggiungeva un rifiuto anonimo doveva ricordarsi di aggiornarlo. Mancavano il login
+        fallito e bloccato, i rifiuti della Mini App (anche un utente di Telegram qualunque con
+        una firma valida), la registrazione aperta dei client e la sua scadenza, i link firmati,
+        un gettone di rinnovo revocato ripresentato, l'errore di salvataggio dei client. Avevano
+        un freno per indirizzo, che con IPv6 non frena. `medium`: senza credenziali si cancella
+        la storia vecchia del registro, non si legge e non si scrive altro.
+    since: unreleased
+    why: >
+      Il registro tiene la coda (al più 20 MB): chi scrive righe senza tetto spinge fuori quelle
+      vecchie, cioè le tracce di ciò che è successo prima.
+    evidence:
+      - file: services/gateway/app/audit.py
+        contains:
+          - '"admin_login_fail", "admin_login_locked", "miniapp_auth_fail",'
+          - '"oauth_register", "oauth_register_scaduta", "oauth_refresh_reuse",'
+      - file: services/gateway/tests/test_prova_a_fetta01.py
+        contains:
+          - "def test_ogni_evento_di_audit_del_gateway_e_classificato():"
+          - "def test_gli_eventi_che_provoca_un_anonimo_sono_frenati():"
+    fix: >
+      I dodici eventi entrano nel tetto al minuto degli anonimi. E il meccanismo che doveva
+      vederli cambia forma: ogni evento di audit del gateway deve stare O fra i frenati O in un
+      elenco di eventi che vogliono credenziali o che il gateway scrive da sé; un evento nuovo non
+      classificato fa diventare rossa la prova, e chi lo scrive deve scegliere.
+    prova:
+      - comando: "uvx pytest@9.2.0 -q tests/test_prova_a_fetta01.py  (da services/gateway)"
+        dove: "PC"
+        output: "11 passed; tre mutazioni su una copia (un evento tolto dai frenati, un altro tolto, un evento nuovo non classificato), tutte viste"
+        exit: 0
+        quando: "2026-12-20"
