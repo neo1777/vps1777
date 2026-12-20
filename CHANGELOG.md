@@ -28,6 +28,15 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   seconda difesa di `H117`.
 
 ### Documentazione
+- **Il modello delle minacce dice che cosa sa di ogni superficie dei componenti**
+  ([docs/THREAT-MODEL.md](docs/THREAT-MODEL.md), «Le superfici, una per una»). La testata
+  elencava le dieci superfici di tutto il prodotto; mancavano le nove dei singoli componenti
+  (autenticazione e crittografia nostre, HTTP in ingresso, linguaggio di query, modelli
+  linguistici, server MCP, processi, registro dei rilievi, SQL). Per ognuna, presa dal codice:
+  dove sta, che cosa la difende, che cosa resta fuori. Fra ciò che resta fuori: i servizi interni
+  non controllano ancora chi li chiama (`H117`, parziale: le reti separate ci sono, manca la prova
+  d'identità fra il gateway e i servizi), e la ricerca testuale semplice non ha un tetto di tempo
+  suo. Prepara il requisito SIC-10 dello standard 1777.
 - **Frasi dei documenti superate dal codice, trovate da una lettura esterna del repo.** Il
   README diceva ancora che i servizi interni stanno su una sola rete `internal: true`: dalla
   0.98.54 ne hanno una ciascuno, condivisa col solo gateway, e nb1777 e il bot hanno anche

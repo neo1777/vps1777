@@ -2,7 +2,7 @@
 avversario: A2
 versione: 0.98.52
 commit: aaf9cb6
-superfici: [esposizione, segreti.runtime, dati.personali, llm.contenuto-non-fidato, aggiorna.se.stesso, distribuisce, container, host, ci, repo.pubblico]
+superfici: [esposizione, segreti.runtime, dati.personali, llm.contenuto-non-fidato, aggiorna.se.stesso, distribuisce, container, host, ci, repo.pubblico, auth.propria, crittografia.propria, http.in, linguaggio.query, llm, mcp.server, processi, registro.rilievi, sql]
 riletto_da: Sagoma
 riletto_il: 2026-12-18
 ---
@@ -93,6 +93,66 @@ The detail is in [SECURITY.md](../../SECURITY.md); here is the shape.
   version does not start.
 - **Backups encrypted with the public key only**: the private key is not needed on the machine and
   the product does not put it there; it is generated and kept on the installer's computer.
+
+## The surfaces, one by one
+
+The header lists nineteen. The first ten are the picture of the whole product, and the sections
+above and below deal with them; these nine belong to single components, as
+[`applicabilita.yml`](../../applicabilita.yml) declares them. For each: where it is, what defends
+it, what stays outside. Written on 20/12/2026 on the code of main, with the facts taken from the
+code and not from the documents.
+
+- **Our own authentication** (`auth.propria`, gateway). The gateway implements OAuth 2.1: PKCE
+  with S256 only, a return address identical to the registered one, a single-use code valid for
+  5 minutes, access tokens of 15 minutes, 30-day renewals that change at every use (reusing an
+  old one revokes the whole chain). The panel: password stored with bcrypt, a CSRF token in every
+  form, a per-address lock after five errors, an 8-hour session that ends if the password
+  changes. The Mini App: Telegram's signature, valid for 12 hours. **Stays outside:** a stolen
+  access token is valid until it expires, unless the whole connector is revoked (there is no
+  revocation of a single token); the panel lock lives in memory, and a restart resets it.
+- **Our own cryptography** (`crittografia.propria`, gateway and nb1777). We do not invent
+  primitives: HMAC-SHA256 and SHA-256 from the standard library, JWT with PyJWT and a single
+  algorithm (HS256, a key of at least 32 bytes), bcrypt for the password, age for the backups.
+  Ours is the composition: the confirmation tokens for deletions and the signed links of nb1777
+  (HMAC truncated to 128 bits, with a key born with the process, so a restart invalidates them)
+  and the constant-time comparisons, on bytes (`H116`). **Stays outside:** encryption of data at
+  rest, which does not exist, and post-quantum cryptography (below, "What we do NOT protect").
+- **Incoming HTTP** (`http.in`, gateway, archive, nb1777, OCR). Only the gateway is published.
+  The others listen on the containers' internal network and **do not check who calls them**:
+  they trust the network. Only nb1777's `/internal/*` routes ask for the internal secret, and the
+  gateway never forwards them. **Stays outside:** a compromised container on the same network
+  would talk to the archive, the notebooks and the OCR without OAuth. Only our own containers,
+  without privileges, are on that network: that is what closes it today.
+- **Query language** (`linguaggio.query`, archive). Search passes an agent's query to SQLite's
+  full-text engine (FTS5), including its complete syntax, always as a bound parameter: it never
+  becomes SQL. At most 2,000 characters and 200 results, archives opened read-only; searches
+  across several archives have a time limit (40 seconds, 30 for the hybrid one). **Stays
+  outside:** `search` has no limit of its own (measured at 3.6 seconds at most, but a query built
+  to be slow has not been measured): whoever already has a connector could slow the service
+  down.
+- **Language models** (`llm`, archive and nb1777). The archive does not call models: it computes
+  locally the vectors of the search by meaning. nb1777 sends questions to NotebookLM, that is to
+  Google. **Stays outside:** what is asked to the notebooks and the answers pass through Google,
+  and the text that comes back is untrusted content (below).
+- **MCP servers** (`mcp.server`, archive and nb1777). What passes is decided by the gateway:
+  three levels (read, questions, write), each a closed list of tools; a tool the gateway does not
+  know counts as a write; of the protocol methods only those that read pass. **Stays outside:**
+  at the write level everything passes, including deletions in the notebooks (which ask for a
+  confirmation token, but a deceived agent can ask for it and use it).
+- **Processes** (`processi`, nb1777 and OCR). nb1777 launches NotebookLM's command line, the OCR
+  launches tesseract: always with a list of arguments and never through a shell, with the values
+  chosen by the caller after `--`, and with a maximum time (at most 15 minutes for nb1777, 2 for
+  the OCR). The gateway launches no processes. **Stays outside:** the defects of the two programs
+  launched, which are not ours.
+- **Findings registry** (`registro.rilievi`). Every defect found has an entry in
+  [`security/findings.yml`](../../security/findings.yml), with severity, evidence in the code and
+  proof; CI fails if the evidence of a closed entry disappears or if a number in the documents
+  does not match. **Stays outside:** the registry proves that the fix is still there, not that it
+  is right; and it counts only what we found.
+- **SQL** (`sql`, gateway and archive). Values are always bound parameters. The table and column
+  names composed in the code come from lists written in the code; the name of an archive chosen
+  by the caller is looked up in the list of archives, it does not become a path. **Stays
+  outside:** nothing we know of; the next re-reading of the code puts it to the test again.
 
 ## What we do NOT protect
 

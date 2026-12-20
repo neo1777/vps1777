@@ -2,7 +2,7 @@
 avversario: A2
 versione: 0.98.52
 commit: aaf9cb6
-superfici: [esposizione, segreti.runtime, dati.personali, llm.contenuto-non-fidato, aggiorna.se.stesso, distribuisce, container, host, ci, repo.pubblico]
+superfici: [esposizione, segreti.runtime, dati.personali, llm.contenuto-non-fidato, aggiorna.se.stesso, distribuisce, container, host, ci, repo.pubblico, auth.propria, crittografia.propria, http.in, linguaggio.query, llm, mcp.server, processi, registro.rilievi, sql]
 riletto_da: Sagoma
 riletto_il: 2026-12-18
 ---
@@ -88,6 +88,66 @@ Il dettaglio sta in [SECURITY.md](../SECURITY.md); qui la forma.
   di prima se la nuova non si avvia.
 - **Backup cifrati con la sola chiave pubblica**: la chiave privata non serve sulla macchina e il
   prodotto non ce la mette; si genera e si conserva sul computer di chi installa.
+
+## Le superfici, una per una
+
+La testata ne elenca diciannove. Le prime dieci sono il quadro di tutto il prodotto, e le sezioni
+qui sopra e qui sotto le trattano; queste nove sono dei singoli componenti, come le dichiara
+[`applicabilita.yml`](../applicabilita.yml). Per ognuna: dove sta, che cosa la difende, che cosa
+resta fuori. Scritte il 20/12/2026 sul codice di main, con i fatti presi dal codice e non dai
+documenti.
+
+- **Autenticazione nostra** (`auth.propria`, gateway). OAuth 2.1 lo implementa il gateway: solo
+  PKCE con S256, indirizzo di ritorno identico a quello registrato, codice monouso che vale 5
+  minuti, gettoni di accesso di 15 minuti, rinnovi di 30 giorni che cambiano a ogni uso (riusarne
+  uno vecchio revoca tutta la catena). Il pannello: password conservata con bcrypt, un gettone
+  CSRF in ogni modulo, blocco per indirizzo dopo cinque errori, sessione di 8 ore che cade se la
+  password cambia. La Mini App: la firma di Telegram, valida 12 ore. **Resta fuori:** un gettone
+  di accesso rubato vale fino alla sua scadenza, a meno di revocare tutto il connettore (non c'è
+  la revoca del singolo gettone); il blocco del pannello sta in memoria, e un riavvio lo azzera.
+- **Crittografia nostra** (`crittografia.propria`, gateway e nb1777). Non inventiamo primitive:
+  HMAC-SHA256 e SHA-256 della libreria standard, JWT con PyJWT e un algoritmo solo (HS256, chiave
+  di almeno 32 byte), bcrypt per la password, age per i backup. Nostra è la composizione: i
+  gettoni di conferma delle cancellazioni e dei link firmati di nb1777 (HMAC troncato a 128 bit,
+  con una chiave che nasce col processo, quindi un riavvio li invalida) e i confronti in tempo
+  costante, sui byte (`H116`). **Resta fuori:** la cifratura dei dati a riposo, che non c'è, e
+  la crittografia post-quantum (sotto, «Cosa NON proteggiamo»).
+- **HTTP in ingresso** (`http.in`, gateway, archivio, nb1777, OCR). Solo il gateway è
+  pubblicato. Gli altri ascoltano sulla rete interna dei contenitori e **non controllano chi li
+  chiama**: si fidano della rete. Solo le rotte `/internal/*` di nb1777 chiedono il segreto
+  interno, e il gateway non le inoltra mai. **Resta fuori:** un contenitore compromesso sulla
+  stessa rete parlerebbe con archivio, notebook e OCR senza OAuth. Sulla rete ci sono solo i
+  nostri contenitori, senza privilegi: è questo che oggi la chiude.
+- **Linguaggio di query** (`linguaggio.query`, archivio). La ricerca passa la query di un agente
+  al motore di ricerca testuale di SQLite (FTS5), anche nella sua sintassi completa, sempre come
+  parametro legato: non diventa mai SQL. Al più 2.000 caratteri e 200 risultati, archivi aperti
+  in sola lettura; le ricerche su più archivi hanno un tetto di tempo (40 secondi, 30 per quella
+  ibrida). **Resta fuori:** `search` non ha un tetto suo (misurata al più in 3,6 secondi, ma una
+  query costruita apposta per essere lenta non è stata misurata): chi ha già un connettore
+  potrebbe rallentare il servizio.
+- **Modelli linguistici** (`llm`, archivio e nb1777). L'archivio non chiama modelli: calcola in
+  locale i vettori della ricerca per senso. nb1777 manda le domande a NotebookLM, cioè a Google.
+  **Resta fuori:** ciò che si chiede ai notebook e le risposte passano da Google, e il testo che
+  torna è contenuto non fidato (sotto).
+- **Server MCP** (`mcp.server`, archivio e nb1777). Che cosa passa lo decide il gateway: tre
+  livelli (lettura, domande, scrittura), ognuno un elenco chiuso di strumenti; uno strumento che
+  il gateway non conosce conta come scrittura; dei metodi del protocollo passano solo quelli che
+  leggono. **Resta fuori:** al livello scrittura passa tutto, comprese le cancellazioni nei
+  notebook (che chiedono un gettone di conferma, ma un agente ingannato può chiederlo e usarlo).
+- **Processi** (`processi`, nb1777 e OCR). nb1777 lancia la riga di comando di NotebookLM, l'OCR
+  lancia tesseract: sempre con una lista di argomenti e mai attraverso una shell, con i valori
+  scelti da chi chiama dopo `--`, e con un tempo massimo (al più 15 minuti per nb1777, 2 per
+  l'OCR). Il gateway non lancia processi. **Resta fuori:** i difetti dei due programmi lanciati,
+  che non sono nostri.
+- **Registro dei rilievi** (`registro.rilievi`). Ogni difetto trovato ha una voce in
+  [`security/findings.yml`](../security/findings.yml), con gravità, evidenza nel codice e prova;
+  la CI fallisce se l'evidenza di una voce chiusa sparisce o se un numero dei documenti non
+  torna. **Resta fuori:** il registro prova che la cura c'è ancora, non che sia giusta; e conta
+  solo ciò che abbiamo trovato.
+- **SQL** (`sql`, gateway e archivio). I valori sono sempre parametri legati. I nomi di tabelle e
+  colonne composti nel codice vengono da elenchi scritti nel codice; il nome di un archivio scelto
+  da chi chiama si cerca nell'elenco degli archivi, non diventa un percorso. **Resta fuori:**
+  niente che sappiamo; la prossima rilettura del codice lo rimette alla prova.
 
 ## Cosa NON proteggiamo
 
