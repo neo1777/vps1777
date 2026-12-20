@@ -14,8 +14,38 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   nb1777 e una per il bot. `backend` ed `egress` restano per i plugin. Una prova tiene la tabella
   di chi sta dove, anche con gli overlay di produzione. Resta da aggiungere la seconda difesa,
   scelta dal proprietario insieme a questa: un segreto per destinazione, che l'aggiornamento crea
-  se manca. Registro: 117 voci, 12 parziali. **Per chi ha già installato:** l'aggiornamento crea
-  le reti nuove e ci sposta i contenitori; la rete `backend` resta, per i plugin.
+  se manca. Registro: 118 voci, 12 parziali. **Per chi ha già installato:** l'aggiornamento crea
+  le reti nuove e ci sposta i contenitori; la rete `backend` resta, per i plugin. Provato su una
+  macchina a ore il 20/12/2026: update, chi raggiunge chi (18 prove su 18) e rollback.
+- **Il registro di audit non si svuota più da fuori** (voce `H118`, media). Il login del pannello
+  (fallito o bloccato), i rifiuti della Mini App, la registrazione aperta dei client e i link
+  firmati scrivevano una riga a richiesta senza il tetto al minuto degli eventi che si provocano
+  senza credenziali; il freno per indirizzo, con IPv6, non frena. Siccome il registro tiene la coda,
+  chi scriveva abbastanza righe spingeva fuori la storia vecchia. Ora quegli eventi hanno il tetto
+  (oltre, si contano in una riga), e ogni evento di audit del gateway è classificato in una prova:
+  frenato, o con credenziali; uno nuovo non classificato è un rosso. Trovato dalla prima campagna
+  di ricerca alla cieca. Una prova esistente sugli eventi anonimi passava solo nella suite intera
+  (lanciata da sola, era rossa anche prima): ora non dipende dall'ordine.
+### Corretto
+- **Una versione di prova esce con i suoi allegati** (`release.yml`). Il repo ha le release
+  immutabili, e GitHub accetta allegati solo prima che una release sia pubblicata; dalla versione
+  3.0.5 dell'azione che crea la release, una prerelease nasceva già pubblicata e il pacchetto con
+  `SHA256SUMS` veniva rifiutato: `vps1777 update --version` non poteva installarla. Le stable non
+  erano toccate. Ora ogni release nasce in bozza, i quattro allegati si rileggono, e solo dopo la
+  release si pubblica (una stable come «latest», una prerelease mai). Trovato preparando un
+  collaudo su una macchina a ore.
+### Documentazione
+- **La dichiarazione dello standard 1777 dice i due ascolti HTTP che mancavano**
+  (`applicabilita.yml`): l'installer grafico serve la sua pagina su 127.0.0.1, e lo strumento
+  delle schermate fa da finto nb1777 su 127.0.0.1 (componente suo, `schermate`, perché gli
+  strumenti di `tools/` non ascoltano in rete). Li trova il rilevatore che arriva con lo standard 0.8.
+
+### Documentazione
+- **La dichiarazione dello standard 1777 dice due superfici che mancavano** (`applicabilita.yml`):
+  l'OCR ascolta HTTP (con il server della libreria standard, sulla rete interna) e nb1777 manda
+  le domande a un modello linguistico (NotebookLM, attraverso la sua riga di comando). Le ha
+  trovate una lettura del codice, non i rilevatori; con lo standard che arriva, il rilevatore
+  di HTTP vede anche quel server, e senza questa riga la dichiarazione sarebbe in contraddizione.
 
 ## [0.98.53] — 2026-12-20
 
