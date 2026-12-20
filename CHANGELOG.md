@@ -55,6 +55,16 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   (prima fermava tutto il gateway); e il blocco sta in memoria, come prima.
 
 ### Corretto
+- **nb1777: con NotebookLM lento, il resto del servizio risponde.** Le chiamate a NotebookLM (la
+  riga di comando `nlm`, che aspetta Google) usavano l'esecutore di difetto di asyncio, lo stesso degli
+  strumenti che con Google non parlano: il canonico, l'elenco degli artefatti, lo stato del profilo
+  che chiedono il gateway e il bot. Sulla VPS, con 2 vCPU, quell'esecutore ha 6 thread: sei chiamate
+  lente lo riempivano e tutto il resto aspettava (nella prova, 0,95 s per una chiamata locale). Ora le
+  chiamate a `nlm` hanno 8 thread loro, i lavori lunghi e le domande compresi: oltre, fanno la coda fra
+  loro e non davanti al resto. È anche la seconda dipendenza che la prova di STA-13 dello standard
+  potrà rallentare. **Che cosa resta, dichiarato:** la coda davanti agli 8 thread non ha un tetto suo;
+  il tetto è il freno per servizio del gateway, che a nb1777 lascia al più 40 richieste insieme (0,4
+  del limite di 100).
 - **`deploy.sh` rilanciato su una macchina già installata non annuncia più una password che non
   scrive.** Teneva, giustamente, la password admin già presente sulla VPS, ma sul PC ne aveva già
   generata una nuova e la consegnava come «PASSWORD ADMIN GENERATA»: l'operatore salvava una password
@@ -75,20 +85,6 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   della VPS: la VPS manda un'impronta corta (16 caratteri di SHA-256) e il PC la confronta, così dopo
   una rotazione del segreto non si consegnano indirizzi vecchi. Se non lo trova, o è cambiato, dice
   come sono fatti gli indirizzi e dove sta il segreto.
-
-## [0.98.56] — 2026-12-20
-
-### Corretto
-- **nb1777: con NotebookLM lento, il resto del servizio risponde.** Le chiamate a NotebookLM (la
-  riga di comando `nlm`, che aspetta Google) usavano l'esecutore di difetto di asyncio, lo stesso degli
-  strumenti che con Google non parlano: il canonico, l'elenco degli artefatti, lo stato del profilo
-  che chiedono il gateway e il bot. Sulla VPS, con 2 vCPU, quell'esecutore ha 6 thread: sei chiamate
-  lente lo riempivano e tutto il resto aspettava (nella prova, 0,95 s per una chiamata locale). Ora le
-  chiamate a `nlm` hanno 8 thread loro, i lavori lunghi e le domande compresi: oltre, fanno la coda fra
-  loro e non davanti al resto. È anche la seconda dipendenza che la prova di STA-13 dello standard
-  potrà rallentare. **Che cosa resta, dichiarato:** la coda davanti agli 8 thread non ha un tetto suo;
-  il tetto è il freno per servizio del gateway, che a nb1777 lascia al più 40 richieste insieme (0,4
-  del limite di 100).
 
 ## [0.98.56] — 2026-12-20
 
