@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.56] — 2026-12-20
+
 ### Corretto
 - **Il bot Telegram raggiunge di nuovo nb1777, attraverso il gateway** (regressione della 0.98.54, voce
   `H117`). La separazione delle reti ha messo il bot sulla rete del solo gateway, ma il bot chiamava
