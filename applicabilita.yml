@@ -124,6 +124,7 @@ componenti:
     percorso: tools/schermate/
     superfici:
       http.in: sì                 # tools/schermate/finto_upstream.py, su 127.0.0.1:18003
+      crittografia.propria: sì    # tools/schermate/scatta.py: firma con HMAC-SHA256 l'initData finto delle schermate
   - id: installatore
     percorso: installer/
     superfici:
