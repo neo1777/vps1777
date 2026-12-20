@@ -98,6 +98,7 @@ componenti:
       mcp.server: sì
       processi: sì                # services/nb1777-mcp/app/core.py (la CLI nlm)
       crittografia.propria: sì    # services/nb1777-mcp/app/conferma.py, link_firmati.py: HMAC dei gettoni di conferma e dei link firmati
+      llm: sì                     # services/nb1777-mcp/app/core.py: le domande vanno a NotebookLM (`nlm query notebook`)
   - id: nb1777-bot
     percorso: services/nb1777-bot/
     superfici:
@@ -107,6 +108,7 @@ componenti:
     superfici:
       container: sì
       processi: sì                # services/ocr/app/__main__.py, argomenti fissi
+      http.in: sì                 # services/ocr/app/__main__.py: http.server sulla rete interna, senza autenticazione
   - id: strumenti
     percorso: [tools/, security/]
     superfici:
