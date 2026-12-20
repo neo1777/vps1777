@@ -490,6 +490,40 @@ PY
     return 1
   }
 
+# Gli indirizzi dei connettori dopo un `--apply` che ha acceso l'ingresso (collaudo del 20/12/2026):
+# l'installazione li aveva scritti col ripiego http://<IP>:8080, che claude.ai rifiuta, e --apply non
+# li riscriveva. Il segreto non viaggia dalla VPS: lo ha già questo PC, nel file dell'installazione.
+# Si usa solo un file che nomina QUESTA VPS (il suo indirizzo, o già l'URL pubblico): con più
+# installazioni, il più recente in assoluto potrebbe essere di un'altra macchina.
+# E il segreto del file deve essere ancora quello della VPS: dopo `rotate-secret.sh gateway_secret` il
+# file del PC ha il vecchio. La VPS manda solo un'impronta corta (16 caratteri di SHA-256, che non
+# aiutano a indovinare un segreto lungo) e si consegna solo se coincide (rilettura di Sagoma).
+apply_url_connettori() {   # $1 = l'URL pubblico https · $2 = l'impronta del segreto sulla VPS
+  local dir="${XDG_CONFIG_HOME:-$HOME/.config}/vps1777" f="" c segreto="" impronta=""
+  for c in "$dir"/gateway-secret-*.txt; do      # un ciclo: i nomi con spazi restano interi
+    [ -f "$c" ] || continue
+    grep -qF -e "//$VPS_IP:8080/" -e "$1/" "$c" 2>/dev/null || continue
+    if [ -z "$f" ] || [ "$c" -nt "$f" ]; then f="$c"; fi
+  done
+  [ -n "$f" ] && segreto="$(sed -n 's/^gateway_secret: //p' "$f" | head -1)"
+  [ -n "$segreto" ] && impronta="$(printf '%s' "$segreto" | python3 -c 'import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest()[:16])' 2>/dev/null)"
+  if [ -n "$segreto" ] && [ -z "$2" ]; then
+    warn "La VPS non ha detto l'impronta del segreto: non consegno indirizzi che non so se valgono."
+    warn "  → $1/<segreto>/archive/mcp e $1/<segreto>/nb1777/mcp, col segreto di $f se non l'hai ruotato."
+  elif [ -n "$segreto" ] && [ -z "$impronta" ]; then
+    warn "Non ho potuto confrontare il segreto con la VPS (manca python3 su questo PC): non consegno gli indirizzi."
+    warn "  → $1/<segreto>/archive/mcp e $1/<segreto>/nb1777/mcp, col segreto di $f se non l'hai ruotato."
+  elif [ -n "$segreto" ] && [ "$impronta" != "$2" ]; then
+    warn "Il segreto della VPS è cambiato dopo l'installazione: gli indirizzi dei connettori si fanno col segreto nuovo,"
+    warn "  → che sta sulla VPS (secrets/gateway_secret.txt): $1/<segreto>/archive/mcp e $1/<segreto>/nb1777/mcp."
+  elif [ -n "$segreto" ] && [[ "$segreto" =~ ^[A-Za-z0-9_-]{16,}$ ]]; then
+    consegna_gateway_secret "$segreto" "$1"
+  else
+    warn "Gli indirizzi dei connettori ora cominciano con $1: $1/<segreto>/archive/mcp e $1/<segreto>/nb1777/mcp."
+    warn "  → il segreto è quello di prima, nel file gateway-secret-*.txt del PC da cui hai installato (qui non l'ho trovato)."
+  fi
+}
+
 # ═══════════════════════════════════════════ MODALITÀ --apply
 # Legge onboarding/pending.json (scritto dal pannello /admin/setup) e applica:
 # tailscale up, secret bot, PUBLIC_BASE, restart servizi.
@@ -670,6 +704,11 @@ rm -f secrets/ts_authkey.txt"
   echo
   ok "Apply completato."
   [ -n "$PUB" ] && log "URL: ${C_B}$PUB${C_R}  →  /admin/login · /admin/nlm · /<SECRET>/<service>/mcp"
+  case "$PUB" in https://*)
+    IMPRONTA_VPS="$(printf '%s\n' "tr -d '\\n' < '$REMOTE_DIR/secrets/gateway_secret.txt' | sha256sum | cut -c1-16" \
+      | SSH "sudo -u $OPERATOR_USER bash -s" 2>/dev/null || true)"
+    apply_url_connettori "$PUB" "$IMPRONTA_VPS" ;;
+  esac
   # ── ULTIMA RIGA: LA VERIFICA DA FUORI ───────────────────────────────────────────────
   # 🔑 Qui l'installazione FINISCE davvero (l'URL HTTPS esiste, il Funnel ha risposto,
   #   la 8080 si è chiusa) e — cosa che sulla VPS non è vera — questo script gira già
@@ -748,6 +787,16 @@ forma_valida "$PUBLIC_BASE"       "$RE_URL_HTTPS" || die "URL pubblico non valid
 
 # GEN_PWD può essere pre-impostato dall'installer (auto). Altrimenti chiedi.
 GEN_PWD="${GEN_PWD:-}"
+# Una macchina già installata tiene la sua password admin, come tiene i segreti (20/12/2026): prima si
+# chiedeva e si generava lo stesso, e il PC consegnava una password che la VPS non scriveva. La domanda
+# è solo un anticipo: a decidere è il blocco remoto, che dice ADMIN_PWD_TENUTA o ADMIN_PWD_SCRITTA.
+_op_sonda="${OPERATOR_USER:-vps1777}"
+_pwd_vps="/home/$_op_sonda/vps1777/secrets/admin_password_bcrypt.txt"
+if SSH "[ \"\$(id -u)\" = 0 ] && test -s '$_pwd_vps' || sudo -n -u '$_op_sonda' test -s '$_pwd_vps'" 2>/dev/null; then
+  [ -n "${ADMIN_PWD_MANUAL:-}" ] && warn "La VPS ha già una password admin: quella indicata NON viene applicata. Per cambiarla, sulla VPS: ./tools/rotate-secret.sh admin_password"
+  ok "La VPS ha già una password admin: resta quella (per cambiarla, sulla VPS: ./tools/rotate-secret.sh admin_password)."
+  GEN_PWD="tenuta"
+fi
 if [ -z "$GEN_PWD" ]; then
   if confirm "Genero io una password admin sicura (24 char)?"; then
     GEN_PWD="auto"
@@ -773,11 +822,13 @@ fi
 # è installato allo step 3). In entrambi i casi il chiaro non RITORNA.
 if [ "$GEN_PWD" = "auto" ]; then
   ADMIN_PWD_PLAIN="$(gen_pwd_local)"
+elif [ "$GEN_PWD" = "tenuta" ]; then
+  ADMIN_PWD_PLAIN=""
 else
   ADMIN_PWD_PLAIN="$ADMIN_PWD_MANUAL"
 fi
 ADMIN_PWD_BCRYPT=""
-if command -v python3 >/dev/null 2>&1 && python3 -c 'import bcrypt' 2>/dev/null; then
+if [ -n "$ADMIN_PWD_PLAIN" ] && command -v python3 >/dev/null 2>&1 && python3 -c 'import bcrypt' 2>/dev/null; then
   ADMIN_PWD_BCRYPT="$(printf '%s' "$ADMIN_PWD_PLAIN" \
     | python3 -c 'import bcrypt,sys;print(bcrypt.hashpw(sys.stdin.buffer.read(),bcrypt.gensalt(12)).decode())' 2>/dev/null || true)"
 fi
@@ -1083,7 +1134,11 @@ chmod 600 secrets/gateway_secret.txt secrets/oauth_signing_secret.txt secrets/ar
 # poteva calcolarlo) o come chiaro base64 da hashare qui. Mai come chiaro di
 # ritorno. Il chiaro decodificato va in python via STDIN (builtin printf), non
 # in argv.
+# Dice al PC che cosa ha fatto (20/12/2026): una macchina già installata tiene la sua password, e il
+# PC deve consegnare una password solo se è stata scritta qui. Senza niente da scrivere si ferma: con
+# l'hash calcolato qui, scriverebbe l'impronta di una password vuota.
 if [ ! -s secrets/admin_password_bcrypt.txt ]; then
+  if [ -z "$ADMIN_PWD_BCRYPT_B64" ] && [ -z "$ADMIN_PWD_PLAIN_B64" ]; then echo "ADMIN_PWD_MANCANTE"; exit 1; fi
   if [ -n "$ADMIN_PWD_BCRYPT_B64" ]; then
     printf '%s' '$ADMIN_PWD_BCRYPT_B64' | base64 -d > secrets/admin_password_bcrypt.txt
   else
@@ -1091,6 +1146,9 @@ if [ ! -s secrets/admin_password_bcrypt.txt ]; then
       | python3 -c "import bcrypt,sys; print(bcrypt.hashpw(sys.stdin.buffer.read(), bcrypt.gensalt(12)).decode())" > secrets/admin_password_bcrypt.txt
   fi
   chmod 600 secrets/admin_password_bcrypt.txt
+  echo "ADMIN_PWD_SCRITTA"
+else
+  echo "ADMIN_PWD_TENUTA"
 fi
 
 # telegram token + chiave DERIVATA — SOLO se il token è stato fornito: un re-run
@@ -1146,14 +1204,20 @@ RSETUP
 # Lo script (con i segreti interpolati) viaggia via STDIN di `bash -s`, MAI
 # come argv di `bash -lc` (dove `ps` lo mostrerebbe a ogni utente locale).
 OUT=$(printf '%s\n' "$REMOTE_SETUP" | SSH "sudo -u $OPERATOR_USER bash -s")
+echo "$OUT" | grep -q ADMIN_PWD_MANCANTE && die "La VPS doveva scrivere la password admin ma non ne ha ricevuta nessuna (la credeva già presente): non ho scritto né la password né il .env. Rilancia ./deploy.sh: se la password manca, questa volta la genera."
 echo "$OUT" | grep -q ENV_OK || { echo "$OUT"; die "Setup .env/secrets fallito"; }
 # H16 — la password NON torna più dalla VPS: l'abbiamo generata sul PC, la
 # mostriamo da qui. GENERATED_PWD serve al riepilogo/UI installer (righe locali).
 GENERATED_PWD=""
-[ "$GEN_PWD" = "auto" ] && GENERATED_PWD="$ADMIN_PWD_PLAIN"
 ok ".env + secrets generati (.env 600, dir sensibili 700)"
-if [ -n "$GENERATED_PWD" ]; then
-  consegna_password "$GENERATED_PWD"
+if echo "$OUT" | grep -q ADMIN_PWD_SCRITTA; then
+  [ "$GEN_PWD" = "auto" ] && GENERATED_PWD="$ADMIN_PWD_PLAIN"
+  if [ -n "$GENERATED_PWD" ]; then
+    consegna_password "$GENERATED_PWD"
+  fi
+elif echo "$OUT" | grep -q ADMIN_PWD_TENUTA; then
+  # la domanda di prima non l'aveva vista (permessi, sudo assente): la password di qui NON è stata scritta
+  [ "$GEN_PWD" = "tenuta" ] || warn "La VPS aveva già una password admin e l'ha tenuta: quella generata o indicata qui NON è stata scritta. Usa quella di prima (per cambiarla, sulla VPS: ./tools/rotate-secret.sh admin_password)."
 fi
 
 # ═══════════════════════════════════════════ 6. IMMAGINI + UP

@@ -54,6 +54,28 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   compreso, quindi chi ha molti indirizzi può tenere chiuso il login del pannello finché insiste
   (prima fermava tutto il gateway); e il blocco sta in memoria, come prima.
 
+### Corretto
+- **`deploy.sh` rilanciato su una macchina già installata non annuncia più una password che non
+  scrive.** Teneva, giustamente, la password admin già presente sulla VPS, ma sul PC ne aveva già
+  generata una nuova e la consegnava come «PASSWORD ADMIN GENERATA»: l'operatore salvava una password
+  che il pannello rifiutava. Trovato nel collaudo del 20/12/2026 sulla macchina a ore. Ora il PC chiede
+  prima alla VPS se una password c'è: in quel caso non ne genera e non ne chiede una, lo dice, e indica
+  come cambiarla (`tools/rotate-secret.sh admin_password`). Se è stata indicata una password, avvisa che
+  non verrà applicata. Il blocco che gira sulla VPS dice che cosa ha fatto (tenuta o scritta), e il PC
+  consegna una password solo se è stata scritta; se il blocco dovrebbe scrivere e non ha niente da
+  scrivere, si ferma invece di scrivere l'impronta di una password vuota. Le prove eseguono i due
+  blocchi estratti dal `deploy.sh` vero.
+- **`deploy.sh --apply` riscrive gli indirizzi dei connettori quando accende l'ingresso.** Chi
+  installava senza ingresso e lo accendeva dopo, dal pannello, restava col file degli indirizzi scritto
+  all'installazione, col ripiego `http://<IP>:8080` che claude.ai rifiuta. Trovato nel collaudo del
+  20/12/2026. Ora, se l'URL pubblico è `https`, `--apply` scrive un file nuovo con gli indirizzi giusti
+  (o li mostra, davanti a un terminale). Il segreto non viaggia dalla VPS: lo prende dal file
+  dell'installazione su questo PC, e solo da uno che nomina questa VPS, perché con più installazioni il
+  più recente potrebbe essere di un'altra macchina. E consegna solo se quel segreto è ancora quello
+  della VPS: la VPS manda un'impronta corta (16 caratteri di SHA-256) e il PC la confronta, così dopo
+  una rotazione del segreto non si consegnano indirizzi vecchi. Se non lo trova, o è cambiato, dice
+  come sono fatti gli indirizzi e dove sta il segreto.
+
 ## [0.98.56] — 2026-12-20
 
 ### Corretto
