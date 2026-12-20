@@ -4,6 +4,17 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **La verifica della Mini App non risponde più 500 a un `hash` con un carattere non ASCII**
+  (voce `H116`, bassa). Il confronto della firma usava `hmac.compare_digest` su due stringhe, che
+  con un carattere non ASCII solleva un'eccezione; il campo `hash` lo sceglie chiunque, prima di
+  ogni credenziale. Il confronto falliva comunque chiuso (nessun accesso), ma ogni richiesta così
+  era un errore interno e una traccia nel registro, invece del 401 di una firma che non torna. Ora
+  il confronto è sui byte. Era la stessa cura già fatta in sei posti, un posto alla volta: una
+  prova nuova cerca ogni `compare_digest` nel codice dei servizi e li vuole tutti sui byte (ha
+  trovato anche il confronto dell'impronta della password nel pannello, che oggi non arriva da
+  fuori, curato allo stesso modo). Registro: 116 voci, 101 chiuse.
+
 ### Cambiato
 - **Il rosso dei controlli del repo dice quale requisito prova e come si cura.** Lo standard 1777
   (LEG-02) chiede che un controllo che va rosso nomini l'id del requisito e abbia una riga che
