@@ -8,8 +8,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 - **Ogni servizio interno sta su una rete sua, condivisa col solo gateway** (voce `H117`, media,
   parziale). Archivio, notebook, OCR, `ingest` e il bot stavano tutti sulla rete interna
   `backend`, e nb1777 e il bot condividevano anche l'uscita su Internet: siccome i servizi interni
-  non controllano chi li chiama, un contenitore compromesso (l'OCR legge immagini non fidate,
-  `ingest` gli export caricati) raggiungeva l'archivio senza OAuth. Ora ci sono quattro reti
+  non controllano chi li chiama, un contenitore compromesso raggiungeva gli altri servizi, archivio
+  compreso, senza OAuth. Ora ci sono quattro reti
   interne (archivio, notebook, OCR con `ingest`, bot), ciascuna col gateway, e due uscite, una per
   nb1777 e una per il bot. `backend` ed `egress` restano per i plugin. Una prova tiene la tabella
   di chi sta dove, anche con gli overlay di produzione. Resta da aggiungere la seconda difesa,

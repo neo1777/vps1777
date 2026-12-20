@@ -51,7 +51,7 @@ sul loopback dell'host e sta sulla rete `funnel`, che accetta connessioni in ent
 fa uscire niente.
 
 Le reti hanno ruoli distinti (H25, H117):
-- **Le reti interne** sono `internal: true` → isolate dal mondo: chi sta solo lì (`archive-mcp`, l'OCR) non può esfiltrare nulla. **Una per servizio**, condivisa col solo gateway (e, per l'OCR, con `ingest` che lo chiama): un contenitore compromesso non vede gli altri servizi (H117). Fino al 20/12/2026 stavano tutti su `backend`, e un OCR compromesso vedeva l'archivio.
+- **Le reti interne** sono `internal: true` → isolate dal mondo: chi sta solo lì (`archive-mcp`, l'OCR) non può esfiltrare nulla. **Una per servizio**, condivisa col solo gateway (e, per l'OCR, con `ingest` che lo chiama): un contenitore compromesso non vede gli altri servizi (H117). Fino al 20/12/2026 stavano tutti su `backend`, e un servizio compromesso vedeva gli altri.
 - **`ingress`** ospita **solo** il proxy che pubblica il gateway e, col profilo caddy o cloudflared, il gateway stesso. Nient'altro.
 - **Le uscite** (`uscita-notebook`, `uscita-bot`) danno Internet ai servizi che ne hanno bisogno (`nb1777-mcp` → NotebookLM, il bot → Telegram), **separandoli** dalla rete d'ingresso e **fra loro**: prima condividevano `egress`, e il bot avrebbe raggiunto nb1777 da lì. Sono bridge senza porte pubblicate → consentono l'uscita (NAT), non l'ingresso.
 - **`backend` ed `egress`** restano per i plugin, che il gateway raggiunge su `backend`.

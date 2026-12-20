@@ -483,8 +483,8 @@ networks:
   egress:
     driver: bridge
   # H117 (20/12/2026): una rete interna per ogni servizio, condivisa col solo gateway (e, per
-  # l'OCR, con ingest che lo chiama). Prima stavano tutti su `backend`: un OCR compromesso
-  # (tesseract legge immagini non fidate) vedeva l'archivio. `backend` ed `egress` restano
+  # l'OCR, con ingest che lo chiama). Prima stavano tutti su `backend`: un servizio compromesso
+  # vedeva gli altri. `backend` ed `egress` restano
   # per i plugin; i nostri servizi non ci stanno più.
   interna-archivio:
     driver: bridge

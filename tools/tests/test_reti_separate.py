@@ -1,8 +1,8 @@
 """Ogni servizio interno sta su una rete sua, condivisa col solo gateway (H117, 20/12/2026).
 
 Fino alla 0.98.53 archivio, notebook, OCR, ingest e bot stavano tutti sulla rete `backend`, e nb1777 e il bot
-condividevano anche l'uscita `egress`: un contenitore compromesso (l'OCR legge immagini non fidate, ingest gli
-export caricati) raggiungeva l'archivio senza OAuth. Ora ogni servizio interno ha la sua rete col gateway, e chi
+condividevano anche l'uscita `egress`: un contenitore compromesso raggiungeva gli altri servizi, archivio compreso,
+senza OAuth. Ora ogni servizio interno ha la sua rete col gateway, e chi
 esce su Internet ha un'uscita sua. Questa prova tiene la tabella di chi sta dove, nel file base e con gli overlay
 di produzione (che compose unisce: una rete aggiunta da un overlay a un servizio interno riaprirebbe il varco).
 """

@@ -5735,17 +5735,11 @@ findings:
       quando: "2026-12-20"
       come: lettura
       nota: >
-        Scrivendo nel modello delle minacce le superfici dei componenti: archive-mcp spegne la
-        protezione dal DNS rebinding e non guarda chi chiama («dietro gateway, rete interna»),
-        nb1777-mcp dice che «la sicurezza è al gateway» (solo le rotte `/internal/*` chiedono il
-        segreto interno), l'OCR ascolta HTTP senza autenticazione; e tutti, con ingest e il bot,
-        stavano sulla rete `backend`, mentre nb1777 e il bot condividevano anche l'uscita
-        `egress`. Il primo testo lo diceva come una scelta («sulla rete ci sono solo i nostri
-        contenitori»); chi cura lo standard ha notato che il modello dichiara A2, che comprende
-        chi sta dentro, e che quel motivo è proprio l'ipotesi che un contenitore compromesso
-        rompe (l'OCR passa immagini non fidate a tesseract, ingest legge gli export caricati).
-        `medium`: serve prima eseguire codice in un contenitore senza privilegi; ma da lì si
-        raggiungeva l'archivio intero.
+        Scrivendo nel modello delle minacce le superfici dei componenti: i servizi interni
+        stavano su una rete sola e non controllano chi li chiama. Il primo testo lo diceva come
+        una scelta («sulla rete ci sono solo i nostri contenitori»); chi cura lo standard ha
+        notato che il modello dichiara A2, che comprende chi sta dentro. `medium`: serve prima
+        eseguire codice in un contenitore senza privilegi; ma da lì si raggiungeva l'archivio.
     since: unreleased
     why: >
       Il confine dei servizi interni era una rete sola, condivisa da tutti: chi era sulla rete
