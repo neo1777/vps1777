@@ -5733,12 +5733,16 @@ findings:
     residuo: >
       La classificazione degli eventi è un elenco nella prova, scritto leggendo il codice il
       20/12/2026: se un evento cambia natura (un rifiuto spostato prima di un controllo di
-      credenziali) l'elenco non se ne accorge da sé; se ne accorge solo un evento NUOVO. Il tetto
-      è per tipo di evento, 60 righe al minuto: chi alterna tipi diversi scrive fino a 60 righe al
-      minuto per ciascuno, e il registro tiene comunque al più 20 MB.
+      credenziali) l'elenco non se ne accorge da sé; se ne accorge solo un evento NUOVO. La prova
+      vede gli eventi scritti come `"event": "nome"` (con apici singoli o doppi) nei file di app/,
+      non in eventuali sottocartelle. Il tetto è per tipo di evento, 60 righe al minuto: chi alterna
+      tipi diversi scrive fino a 60 righe al minuto per ciascuno. E il tetto ha un prezzo, scelto:
+      chi inonda un tipo nasconde, in quel minuto, il dettaglio dei tentativi veri dello stesso tipo
+      (indirizzo ed email di un login, il client di un gettone di rinnovo rubato): restano contati,
+      non scritti. Prima chi inondava cancellava la storia vecchia; ora oscura solo quel minuto.
     scoperta:
       quando: "2026-12-20"
-      come: lettura
+      come: campagna
       nota: >
         Dalla campagna di ricerca alla cieca di dicembre (D15). Il tetto al minuto degli eventi
         che si provocano senza credenziali c'era dal 21/11, ma l'elenco era scritto a mano e chi

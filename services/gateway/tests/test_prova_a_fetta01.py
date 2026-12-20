@@ -126,10 +126,12 @@ INDIRETTI = {"notifiche_denied", "archive_desc_denied", "archive_ruolo_denied",
              "proxy_permesso_negato", "proxy_servizio_negato"}
 
 
-def _eventi_nel_codice() -> set[str]:
+def _eventi_nel_codice() -> tuple[set[str], str]:
+    """I nomi scritti come `"event": "nome"`, con apici singoli o doppi e qualunque spazio, in ogni
+    file di app/ (anche nelle sottocartelle, se un giorno ce ne saranno)."""
     import re
-    testo = "".join(f.read_text(encoding="utf-8") for f in sorted((RADICE / "app").glob("*.py")))
-    return set(re.findall(r'"event": "([a-z0-9_]+)"', testo)), testo
+    testo = "".join(f.read_text(encoding="utf-8") for f in sorted((RADICE / "app").rglob("*.py")))
+    return set(re.findall(r"""["']event["']\s*:\s*["']([a-z0-9_]+)["']""", testo)), testo
 
 
 def test_ogni_evento_di_audit_del_gateway_e_classificato():

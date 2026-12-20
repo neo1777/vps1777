@@ -483,6 +483,7 @@ COME_SCOPERTA = {
     "misura",         # qualcuno ha eseguito qualcosa e guardato il risultato
     "incidente",      # si è rotto in produzione e l'abbiamo capito riparando
     "audio-esterno",  # l'ha nominata l'analisi esterna di un round
+    "campagna",       # l'ha trovata una campagna di ricerca alla cieca (security/campagne/), 20/12/2026
 }
 
 
