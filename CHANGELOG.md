@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.53] — 2026-12-20
+
 ### Sicurezza
 - **La verifica della Mini App non risponde più 500 a un `hash` con un carattere non ASCII**
   (voce `H116`, bassa). Il confronto della firma usava `hmac.compare_digest` su due stringhe, che
