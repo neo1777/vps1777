@@ -19,37 +19,44 @@
 │  - Reverse proxy: /<SECRET>/<name>/<path>            │
 │  - Plugin registry: legge GATEWAY_UPSTREAMS da env   │
 └─────────────────┬────────────────────────────────────┘
-                  ▼  (rete backend, internal: true)
+                  ▼  (una rete interna per servizio, internal: true; i plugin su backend)
 ┌─ archive-mcp ─┬─ nb1777-mcp ──┬─ nb1777-bot ──┬─ ocr ────────┬─ PLUGIN ──┐
 │ FTS5 multi-DB │ nlm (CLI)     │ Telegram poll │ images →     │ your MCP  │
 │ + vectors     │ no browser    │ no port       │ text         │ or bot    │
 │ :8002 /mcp    │ :8003 /mcp    │               │ :8004 /ocr   │ :8010…    │
 └───────────────┴───────────────┴───────────────┴──────────────┴───────────┘
   on-demand or timer jobs (from the host, compose run):
-  ingest (queue of /admin/archive → db/, backend network, 2g) · indice-notturno (vectors, no network)
+  ingest (queue of /admin/archive → db/, interna-ocr network, 2g) · indice-notturno (vectors, no network)
 ```
 
 ## Network
 
 | Network | Driver | `internal` | Connected services |
 |---|---|---|---|
-| `backend` | bridge | ✅ true | all the services in `compose.yaml` (internal communication) and Portainer; not the `indice-notturno` job (no network), not the ingress proxies (only `ingress`), not the `backup` container |
+| `interna-archivio` | bridge | ✅ true | the gateway and `archive-mcp` (H117) |
+| `interna-notebook` | bridge | ✅ true | the gateway and `nb1777-mcp` (H117) |
+| `interna-ocr` | bridge | ✅ true | the gateway, `ingest` and `ocr`: those two call the OCR (H117) |
+| `interna-bot` | bridge | ✅ true | the gateway and the bot (H117) |
+| `backend` | bridge | ✅ true | the gateway, the plugins (`GATEWAY_UPSTREAMS`) and Portainer; since 20/12/2026 no `compose.yaml` service other than the gateway |
 | `ingress` | bridge | ❌ false | **only** the ingress proxy (caddy/cloudflared) and, with its profile, the gateway |
-| `egress` | bridge | ❌ false | nb1777-mcp, bot — they go out to the Internet, **outside** of `ingress` |
+| `uscita-notebook` | bridge | ❌ false | among the services, `nb1777-mcp` and no other: it goes out to NotebookLM, **outside** of `ingress` |
+| `uscita-bot` | bridge | ❌ false | only the bot, which goes out to Telegram, **outside** of `ingress` |
+| `egress` | bridge | ❌ false | the plugins that need to go out to the Internet; no `compose.yaml` service |
 | `funnel` | bridge without masquerade | ❌ false | only with the Tailscale profile: the gateway. Ingress yes, no outbound connections; external names still resolve (H50) |
 | `default` (implicit) | bridge | ❌ false | only the `backup` container (`ops.backup` profile): it needs egress for `apk add` at every start; no other service sits on it |
 
-In `compose.yaml` the gateway sits **only** on `backend` (H50): declaring `ingress` for it
+In `compose.yaml` the gateway sits **only** on the internal networks (H50): declaring `ingress` for it
 gave it a NAT exit towards any host, measured live on 26/07. The ingress network is given
 back by the overlay of the chosen profile (`compose.ingress.caddy.yaml`,
 `compose.ingress.cloudflared.yaml`); with the Tailscale profile the gateway publishes a
 port on the host's loopback and sits on the `funnel` network, which accepts incoming
 connections and lets nothing out.
 
-Three base networks, three distinct roles (H25):
-- **`backend`** is `internal: true` → world-isolated: whoever lives only here (`archive-mcp`) cannot exfiltrate anything.
+The networks have distinct roles (H25, H117):
+- **The internal networks** are `internal: true` → world-isolated: whoever lives only there (`archive-mcp`, the OCR) cannot exfiltrate anything. **One per service**, shared with the gateway alone (and, for the OCR, with `ingest`, which calls it): a compromised container does not see the other services (H117). Until 20/12/2026 they all sat on `backend`, and a compromised service could see the others.
 - **`ingress`** hosts **only** the proxy that publishes the gateway and, with the caddy or cloudflared profile, the gateway itself. Nothing else.
-- **`egress`** provides the Internet exit for the backends that need one (`nb1777-mcp` → NotebookLM, `bot` → Telegram) while **separating** them from the ingress network: a compromised ingress proxy does not sit on the same network as these services. It is a bridge with no published ports → it allows egress (NAT), not ingress.
+- **The exits** (`uscita-notebook`, `uscita-bot`) give the Internet to the services that need it (`nb1777-mcp` → NotebookLM, the bot → Telegram), **separating** them from the ingress network and **from each other**: they used to share `egress`, and the bot could have reached nb1777 from there. They are bridges with no published ports → they allow egress (NAT), not ingress.
+- **`backend` and `egress`** remain for the plugins, which the gateway reaches on `backend`.
 
 ## Persistent volumes
 
@@ -80,7 +87,7 @@ only by `nb1777-bot`.
 | Caller → Callee | Protocol | Path |
 |---|---|---|
 | Internet → gateway | HTTPS (ingress) | `/<SECRET>/<name>/mcp` |
-| gateway → MCP servers | HTTP on the `backend` network | `http://<service>:<port>/mcp` |
+| gateway → MCP servers | HTTP on the service's internal network (`interna-archivio`, `interna-notebook`; the plugins on `backend`) | `http://<service>:<port>/mcp` |
 | gateway → nb1777-mcp (nlm profile, Studio artifacts, signed links) | internal HTTP + shared secret | `/internal/nlm/{status,profile,artifacts,artifact,link,carica}` |
 | bot → nb1777-mcp (profile status) | internal HTTP + shared secret | `/internal/nlm/status` |
 | bot → nb1777-mcp (notifications #30) | internal HTTP + shared secret | `/internal/{notifications,canonico/ack}` |
@@ -201,16 +208,18 @@ it does not open — proven on the simplest case (no `gateway_secret` → the pr
 everything) by `services/gateway/tests/test_fail_closed_senza_config.py`. What follows is the summary of the hardening: first the defensive review (July 2026,
 `v0.19.1 → v0.33.0`, which at the closing of the dossier counted **35 closed · 7
 partial · 1 accepted · 0 open** out of 43), then what came after. Today the register
-holds 117 findings: 102 closed, 11 partial, 4 accepted, 0 open. The operational detail
+holds 118 findings: 102 closed, 12 partial, 4 accepted, 0 open. The operational detail
 lives in [../../SECURITY.md](../../SECURITY.md), which is the source of truth — here is
 the summary, there the register that CI verifies.
 
 ### Baseline (from the beginning)
 
 - Backends on an `internal: true` network — world-isolated. *(True for all of them at the
-  start; since v0.33.0 `nb1777-mcp` and the bot have a dedicated exit on the `egress`
-  network — see **Network** above. Whoever stays only on `backend`, like `archive-mcp`,
-  cannot exfiltrate anything: that is the point, and for it this still holds to the letter.)*
+  start; since v0.33.0 `nb1777-mcp` and the bot have a dedicated exit, since 20/12/2026 one
+  each — see **Network** above. Whoever stays only on its internal network, like
+  `archive-mcp`, cannot exfiltrate anything: that is the point, and for it this still holds
+  to the letter. And since 20/12/2026 every internal service has its own network with the
+  gateway (H117).)*
 - OAuth 2.1 + DCR + PKCE; JWTs with separate `typ` values (`access` ≠ `refresh` ≠ `admin` ≠ `miniapp` ≠ `csrf`).
 - `GATEWAY_SECRET` as the path-namespace of the MCP proxy.
 - Stack services non-root, `cap_drop: ALL`, `no-new-privileges`. The operational
@@ -318,7 +327,7 @@ gateway (esposto) ──┐
 bot               ──┘   X-Vps1777-Internal (constant-time)   (unico mount)
 ```
 
-| Endpoint (`backend` network only) | Caller | What it does |
+| Endpoint (`interna-notebook` network only) | Caller | What it does |
 |---|---|---|
 | `GET /internal/nlm/status` | gateway, bot | says **whether** a valid profile exists (`{ok, has_cookies, pending, sonda, sessione}`) — never the content |
 | `POST /internal/nlm/profile` | gateway | receives the tar.gz, **validates**, installs (staging → swap with rollback) |
@@ -335,7 +344,7 @@ secret configured, everything is denied".* The detail of the two memory endpoint
 they exist lives in [NB1777.md](NB1777.md) §6-§7.
 
 > **403 here, 404 from the proxy — and it is not an inconsistency.** They are two different
-> doors: *from inside* the `backend` network, without the secret, `nb1777-mcp` answers **403**
+> doors: *from inside* the `interna-notebook` network, without the secret, `nb1777-mcp` answers **403**
 > (declared fail-closed); *from outside*, the gateway's reverse-proxy refuses every
 > `internal/` sub-path with **404**, because a 403 would confirm the route's existence to
 > whoever is hunting for it (`proxy.py`, and the choice is written down in `routes.py`:

@@ -34,7 +34,7 @@ difetti_trovati:
   - "Il gestore delle password di Chrome propone di salvare la chiave di Tailscale scritta nel pannello: gli attributi della #761 fermano altri gestori, non quello del browser. Da curare nella #761 prima del merge."
   - "deploy.sh rilanciato su una macchina già installata tiene i segreti che trova ma indica una password admin nuova, che sulla macchina non scrive. Non curato."
   - "Il file con gli indirizzi dei connettori, scritto all'installazione, resta con l'indirizzo http di ripiego quando l'ingresso arriva dopo. Non curato."
-  - "Dopo l'update la rete egress resta, senza contenitori: innocua. Non curato."
+  - "Dopo l'update la rete egress resta senza contenitori: è voluto, resta per i plugin (lo dice la #782)."
   - "Il pannello scrive «1 valori salvati». Non curato."
 note: >-
   La macchina è stata reinstallata una volta durante il collaudo: un comando dell'operatore,
