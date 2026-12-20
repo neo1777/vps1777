@@ -100,7 +100,9 @@ The header lists nineteen. The first ten are the picture of the whole product, a
 above and below deal with them; these nine belong to single components, as
 [`applicabilita.yml`](../../applicabilita.yml) declares them. For each: where it is, what defends
 it, what stays outside. Written on 20/12/2026 on the code of main, with the facts taken from the
-code and not from the documents.
+code and not from the documents. They look at the services; where the declaration also names the
+repo's tools, the installer or the plugins, the entry says so: those parts have not yet been
+looked at with this model (below, "Not yet analysed").
 
 - **Our own authentication** (`auth.propria`, gateway). The gateway implements OAuth 2.1: PKCE
   with S256 only, a return address identical to the registered one, a single-use code valid for
@@ -115,7 +117,8 @@ code and not from the documents.
   algorithm (HS256, a key of at least 32 bytes), bcrypt for the password, age for the backups.
   Ours is the composition: the confirmation tokens for deletions and the signed links of nb1777
   (HMAC truncated to 128 bits, with a key born with the process, so a restart invalidates them)
-  and the constant-time comparisons, on bytes (`H116`). **Stays outside:** encryption of data at
+  and the constant-time comparisons, on bytes (`H116`). Also declared for the repo's tools and
+  the installer. **Stays outside:** encryption of data at
   rest, which does not exist, and post-quantum cryptography (below, "What we do NOT protect").
 - **Incoming HTTP** (`http.in`, gateway, archive, nb1777, OCR). Only the gateway is published.
   The others listen on the containers' internal network and **do not check who calls them**:
@@ -136,13 +139,16 @@ code and not from the documents.
   and the text that comes back is untrusted content (below).
 - **MCP servers** (`mcp.server`, archive and nb1777). What passes is decided by the gateway:
   three levels (read, questions, write), each a closed list of tools; a tool the gateway does not
-  know counts as a write; of the protocol methods only those that read pass. **Stays outside:**
+  know counts as a write; of the protocol methods only those that read pass. Also declared for the
+  repo's tools and the plugins. **Stays outside:**
   at the write level everything passes, including deletions in the notebooks (which ask for a
   confirmation token, but a deceived agent can ask for it and use it).
 - **Processes** (`processi`, nb1777 and OCR). nb1777 launches NotebookLM's command line, the OCR
   launches tesseract: always with a list of arguments and never through a shell, with the values
   chosen by the caller after `--`, and with a maximum time (at most 15 minutes for nb1777, 2 for
-  the OCR). The gateway launches no processes. **Stays outside:** the defects of the two programs
+  the OCR). The gateway service launches no processes: the declaration names it because of one of
+  its tests that launches one. Also declared for the repo's tools and the installer. **Stays
+  outside:** the defects of the two programs
   launched, which are not ours.
 - **Findings registry** (`registro.rilievi`). Every defect found has an entry in
   [`security/findings.yml`](../../security/findings.yml), with severity, evidence in the code and
@@ -151,8 +157,8 @@ code and not from the documents.
   is right; and it counts only what we found.
 - **SQL** (`sql`, gateway and archive). Values are always bound parameters. The table and column
   names composed in the code come from lists written in the code; the name of an archive chosen
-  by the caller is looked up in the list of archives, it does not become a path. **Stays
-  outside:** nothing we know of; the next re-reading of the code puts it to the test again.
+  by the caller is looked up in the list of archives, it does not become a path. Also declared for
+  the repo's tools. **Stays outside:** nothing we know of; the next re-reading of the code puts it to the test again.
 
 ## What we do NOT protect
 
@@ -207,6 +213,9 @@ are, we promise nothing about them.
   from there they can reach an agent.
 - **Images and dependencies at build time**: they are pinned by digest and watched, but the model
   does not yet say whom we trust and why.
+- **The repo's tools and the plugins** (the CLI on the machine, the backup and installation
+  scripts, the MCP plugins): the declaration says they have cryptography, processes, SQL or an MCP
+  server, but "The surfaces, one by one" looks only at the services.
 
 ## How it stays true
 

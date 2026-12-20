@@ -95,7 +95,9 @@ La testata ne elenca diciannove. Le prime dieci sono il quadro di tutto il prodo
 qui sopra e qui sotto le trattano; queste nove sono dei singoli componenti, come le dichiara
 [`applicabilita.yml`](../applicabilita.yml). Per ognuna: dove sta, che cosa la difende, che cosa
 resta fuori. Scritte il 20/12/2026 sul codice di main, con i fatti presi dal codice e non dai
-documenti.
+documenti. Guardano i servizi; dove la dichiarazione nomina anche gli strumenti del repo,
+l'installatore o i plugin, la voce lo dice: quelle parti non sono ancora state guardate con
+questo modello (sotto, «Non ancora analizzato»).
 
 - **Autenticazione nostra** (`auth.propria`, gateway). OAuth 2.1 lo implementa il gateway: solo
   PKCE con S256, indirizzo di ritorno identico a quello registrato, codice monouso che vale 5
@@ -110,7 +112,8 @@ documenti.
   di almeno 32 byte), bcrypt per la password, age per i backup. Nostra è la composizione: i
   gettoni di conferma delle cancellazioni e dei link firmati di nb1777 (HMAC troncato a 128 bit,
   con una chiave che nasce col processo, quindi un riavvio li invalida) e i confronti in tempo
-  costante, sui byte (`H116`). **Resta fuori:** la cifratura dei dati a riposo, che non c'è, e
+  costante, sui byte (`H116`). Dichiarata anche per gli strumenti del repo e l'installatore.
+  **Resta fuori:** la cifratura dei dati a riposo, che non c'è, e
   la crittografia post-quantum (sotto, «Cosa NON proteggiamo»).
 - **HTTP in ingresso** (`http.in`, gateway, archivio, nb1777, OCR). Solo il gateway è
   pubblicato. Gli altri ascoltano sulla rete interna dei contenitori e **non controllano chi li
@@ -132,12 +135,13 @@ documenti.
 - **Server MCP** (`mcp.server`, archivio e nb1777). Che cosa passa lo decide il gateway: tre
   livelli (lettura, domande, scrittura), ognuno un elenco chiuso di strumenti; uno strumento che
   il gateway non conosce conta come scrittura; dei metodi del protocollo passano solo quelli che
-  leggono. **Resta fuori:** al livello scrittura passa tutto, comprese le cancellazioni nei
+  leggono. Dichiarata anche per gli strumenti del repo e i plugin. **Resta fuori:** al livello scrittura passa tutto, comprese le cancellazioni nei
   notebook (che chiedono un gettone di conferma, ma un agente ingannato può chiederlo e usarlo).
 - **Processi** (`processi`, nb1777 e OCR). nb1777 lancia la riga di comando di NotebookLM, l'OCR
   lancia tesseract: sempre con una lista di argomenti e mai attraverso una shell, con i valori
   scelti da chi chiama dopo `--`, e con un tempo massimo (al più 15 minuti per nb1777, 2 per
-  l'OCR). Il gateway non lancia processi. **Resta fuori:** i difetti dei due programmi lanciati,
+  l'OCR). Il servizio del gateway non lancia processi: la dichiarazione lo nomina per una sua prova
+  che ne lancia uno. Dichiarata anche per gli strumenti del repo e l'installatore. **Resta fuori:** i difetti dei due programmi lanciati,
   che non sono nostri.
 - **Registro dei rilievi** (`registro.rilievi`). Ogni difetto trovato ha una voce in
   [`security/findings.yml`](../security/findings.yml), con gravità, evidenza nel codice e prova;
@@ -146,7 +150,8 @@ documenti.
   solo ciò che abbiamo trovato.
 - **SQL** (`sql`, gateway e archivio). I valori sono sempre parametri legati. I nomi di tabelle e
   colonne composti nel codice vengono da elenchi scritti nel codice; il nome di un archivio scelto
-  da chi chiama si cerca nell'elenco degli archivi, non diventa un percorso. **Resta fuori:**
+  da chi chiama si cerca nell'elenco degli archivi, non diventa un percorso. Dichiarata anche per
+  gli strumenti del repo. **Resta fuori:**
   niente che sappiamo; la prossima rilettura del codice lo rimette alla prova.
 
 ## Cosa NON proteggiamo
@@ -204,6 +209,9 @@ Finché non lo sono, non promettiamo niente su di loro.
   da lì possono arrivare a un agente.
 - **Le immagini e le dipendenze al momento della costruzione**: sono fissate per impronta e
   sorvegliate, ma il modello non dice ancora da chi ci si fida e perché.
+- **Gli strumenti del repo e i plugin** (la CLI sulla macchina, gli script di backup e di
+  installazione, i plugin MCP): la dichiarazione dice che hanno crittografia, processi, SQL o un
+  server MCP, ma «Le superfici, una per una» guarda solo i servizi.
 
 ## Come si tiene vero
 
