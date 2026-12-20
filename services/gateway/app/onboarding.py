@@ -290,8 +290,9 @@ async def setup_view(request: Request) -> Response:
             audit({"event": "onboarding_pending_scartati", "by": email, "fields": vecchi})
         audit({"event": "onboarding_pending_saved", "by": email, "fields": list(pending)})
         n = len([k for k in pending if k != "submitted_at"])
+        quanti = "1+valore+salvato" if n == 1 else f"{n}+valori+salvati"
         return RedirectResponse(
-            f"/admin/setup?msg={n}+valori+salvati.+Ora+lancia+./deploy.sh+--apply+dal+tuo+PC&kind=ok",
+            f"/admin/setup?msg={quanti}.+Ora+lancia+./deploy.sh+--apply+dal+tuo+PC&kind=ok",
             status_code=303,
         )
 
@@ -323,6 +324,10 @@ async def setup_view(request: Request) -> Response:
   </div>
 </section>
 
+<!-- I due segreti sono campi di TESTO per il browser, mascherati qui: con type="password" il
+     gestore delle password di Chrome proponeva di salvare la chiave come password del sito
+     (collaudo del 20/12). -webkit-text-security: Chrome, Safari, Firefox dalla 114. -->
+<style>.segreto{{-webkit-text-security:disc}}</style>
 <form method="POST" action="/admin/setup">
   <section>
     <h2>1 · Tailscale Funnel</h2>
@@ -331,7 +336,7 @@ async def setup_view(request: Request) -> Response:
       (Generate auth key, Reusable off). Serve a esporre il gateway su HTTPS pubblico.</p>
     <div class="row stack">
       <label>Tailscale auth-key</label>
-      <input type="password" name="tailscale_authkey" placeholder="tskey-auth-..." autocomplete="new-password" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore>
+      <input type="text" name="tailscale_authkey" class="segreto" placeholder="tskey-auth-..." autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore>
     </div>
   </section>
 
@@ -341,7 +346,7 @@ async def setup_view(request: Request) -> Response:
       (/newbot o Revoke). Owner ID da <a href="https://t.me/userinfobot" target="_blank">@userinfobot</a>.</p>
     <div class="row stack">
       <label>TELEGRAM_BOT_TOKEN</label>
-      <input type="password" name="telegram_bot_token" placeholder="123456:AAF..." autocomplete="new-password" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore>
+      <input type="text" name="telegram_bot_token" class="segreto" placeholder="123456:AAF..." autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore>
     </div>
     <div class="row stack">
       <label>TELEGRAM_OWNER_ID</label>

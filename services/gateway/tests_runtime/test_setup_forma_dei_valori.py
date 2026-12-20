@@ -144,6 +144,41 @@ def test_il_messaggio_dice_quale_campo_e_che_forma(setup):
     assert "TELEGRAM_OWNER_ID" in dove and "Niente è stato salvato" in dove
 
 
+def test_la_pagina_del_setup_si_disegna_coi_due_segreti_mascherati(setup, monkeypatch):
+    """Si disegna la pagina vera (GET), non il sorgente: il corpo è una f-string, e una graffa
+    del CSS non raddoppiata diventa un'espressione Python che rompe la pagina."""
+    monkeypatch.setattr(onboarding, "_csrf_token", lambda _email: "gettone-finto")
+    r = asyncio.run(onboarding.setup_view(SimpleNamespace(method="GET", query_params={})))
+    pagina = r.body.decode()
+    assert r.status_code == 200
+    assert ".segreto{-webkit-text-security:disc}" in pagina
+    for nome in ("tailscale_authkey", "telegram_bot_token"):
+        campo = re.search(rf'<input [^>]*name="{nome}"[^>]*>', pagina).group(0)
+        assert 'type="text"' in campo and 'class="segreto"' in campo, campo
+    modulo = pagina.split("<form", 1)[1].split("</form>", 1)[0]
+    assert 'type="password"' not in modulo
+
+
+def test_la_maschera_dei_segreti_arriva_davvero_al_browser():
+    """La maschera è uno stile in linea: se la CSP dell'admin smettesse di ammetterli, i due
+    segreti tornerebbero in chiaro a schermo senza che nessuna prova se ne accorga."""
+    from app import admin
+    r = admin._layout("setup", '<style>.segreto{-webkit-text-security:disc}</style>', current="setup")
+    stile = [d.strip() for d in r.headers["Content-Security-Policy"].split(";")
+             if d.strip().startswith("style-src")]
+    assert stile and "'unsafe-inline'" in stile[0] and "nonce-" not in stile[0], stile
+    assert b"-webkit-text-security:disc" in r.body
+
+
+@pytest.mark.parametrize("campi, atteso", [
+    ({"telegram_owner_id": "123456789"}, "1 valore salvato."),
+    ({"telegram_owner_id": "123456789", "public_base": "https://vps.example.invalid"}, "2 valori salvati."),
+])
+def test_il_messaggio_conta_al_singolare_e_al_plurale(setup, campi, atteso):
+    dove = unquote_plus(_salva(campi).headers["location"])
+    assert atteso in dove, dove
+
+
 def test_le_forme_sono_quelle_che_deploy_sh_controlla():
     """Una regola sola in due posti: se `deploy.sh` cambia una forma, questa prova lo dice."""
     radice = Path(__file__).resolve().parents[3]
@@ -165,11 +200,17 @@ def test_i_campi_dicono_al_browser_che_non_sono_credenziali():
                                                          sorgente)}
     assert set(campi) == set(BUONI)
     for nome in ("tailscale_authkey", "telegram_bot_token"):
-        assert 'type="password"' in campi[nome] and 'autocomplete="new-password"' in campi[nome]
-        # `new-password` da solo può far proporre di salvare il gettone come nuova password:
-        # questi tre attributi dicono a 1Password, LastPass e Bitwarden di lasciar stare il campo
+        # Collaudo del 20/12: con `type="password"` il gestore di Chrome proponeva di salvare la
+        # chiave come password del sito, gli attributi qui sotto non lo fermano. Per il browser il
+        # campo è testo; a schermo resta mascherato dalla classe `segreto` (-webkit-text-security,
+        # che hanno Chrome, Safari e Firefox dalla 114).
+        assert 'type="text"' in campi[nome] and 'autocomplete="off"' in campi[nome], nome
+        assert 'class="segreto"' in campi[nome], nome
+        # e 1Password, LastPass e Bitwarden, che guardano anche i campi di testo, li lasciano stare
         for attributo in ("data-1p-ignore", 'data-lpignore="true"', "data-bwignore"):
             assert attributo in campi[nome], (nome, attributo)
+    assert 'type="password"' not in sorgente.split("<form", 1)[1].split("</form>", 1)[0], (
+        "nel modulo del setup nessun campo deve essere una password per il browser")
     for nome in ("telegram_owner_id", "public_base"):
         assert 'type="text"' in campi[nome] and 'autocomplete="off"' in campi[nome]
     assert 'inputmode="numeric"' in campi["telegram_owner_id"]

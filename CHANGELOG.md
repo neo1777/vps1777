@@ -18,8 +18,13 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   ricopiato con una scadenza nuova; l'audit ne dice il solo nome (`onboarding_pending_scartati`).
   Il messaggio dice quale campo e che forma ci si
   aspetta; il valore rifiutato non compare né nel messaggio né nell'audit (evento
-  `onboarding_pending_rifiutato`, coi soli nomi dei campi). **Che cosa non è provato:** che gli
-  attributi bastino a fermare ogni gestore di password; per questo il controllo vero è il rifiuto.
+  `onboarding_pending_rifiutato`, coi soli nomi dei campi). I due campi segreti sono campi di
+  testo per il browser, mascherati a schermo (`-webkit-text-security`): nel collaudo del
+  20/12/2026, con `type="password"`, il gestore delle password di Chrome proponeva di salvare la
+  chiave di Tailscale come password del sito, e gli attributi qui sopra non lo fermano. Una prova
+  lega la maschera alla politica dei contenuti dell'admin, che deve ammettere lo stile in linea.
+  Il messaggio di conferma conta al singolare («1 valore salvato»). **Che cosa non è provato:** che
+  ogni gestore di password lasci stare i campi; per questo il controllo vero resta il rifiuto.
   **Un limite del rifiuto:** `TELEGRAM_OWNER_ID` accetta da 1 a 20 cifre, quindi una password
   fatta di sole cifre passerebbe. Un errore di scrittura non mette più il suo testo
   nell'indirizzo del rimando: va nell'audit (`onboarding_pending_write_err`).
