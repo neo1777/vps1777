@@ -296,7 +296,8 @@ services:
   # tutto. Misurato: 3,4 volte il file su uno sintetico (221 MB → 745 MB, 11/10), 4 volte
   # sull'export vero del 29/08 (297 MB → 1,2 GB, docs/ARCHIVE.md); 2g regge fin verso i
   # 500 MB, quasi il tetto di un membro (512). Oltre muore questo, non il gateway.
-  # Rete `backend` perché l'OCR delle immagini è un servizio (OCR_URL), come nel gateway.
+  # Rete `interna-ocr` perché l'OCR delle immagini è un servizio (OCR_URL), come nel gateway: la
+  # condivide solo con l'OCR e il gateway, non vede l'archivio né i notebook (H117).
   ingest:
     <<: [*logging, *security, *readonly]
     image: ${VPS1777_IMAGE_BASE:-ghcr.io/neo1777}/vps1777-gateway:${VPS1777_TAG:-dev}${VPS1777_DIGEST_GATEWAY:+@${VPS1777_DIGEST_GATEWAY}}

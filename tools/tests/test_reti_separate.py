@@ -25,7 +25,9 @@ ATTESE = {
     "ocr": {"interna-ocr"},
 }
 INTERNE = {"interna-archivio", "interna-notebook", "interna-ocr", "interna-bot"}
-# gli overlay che girano in produzione (compose.dev.yaml no: è per lo sviluppo sul PC)
+# gli overlay che girano in produzione. compose.dev.yaml è escluso di proposito: serve allo sviluppo
+# sul PC e rimette archive-mcp su `backend` col gateway (lo dice la prova qui sotto); lì non c'è
+# niente da proteggere, e su una macchina vera quel file non si usa.
 OVERLAY = sorted(p.name for p in _ROOT.glob("compose.*.yaml") if p.name != "compose.dev.yaml")
 
 
@@ -75,3 +77,11 @@ def test_i_servizi_interni_non_stanno_piu_su_backend_ne_su_egress():
         if nome == "gateway":
             continue
         assert not ({"backend", "egress"} & _reti(s)), f"{nome} è ancora su backend o egress"
+
+
+def test_l_eccezione_di_sviluppo_e_quella_dichiarata_e_nessun_altra():
+    """compose.dev.yaml rimette su `backend` il solo archive-mcp (più la rete `sviluppo`): se un giorno
+    ci aggiunge altri servizi interni, o se ne toglie l'eccezione, questa prova lo dice."""
+    dev = _carica("compose.dev.yaml").get("services") or {}
+    con_backend = {n for n, s in dev.items() if n != "gateway" and "backend" in _reti(s)}
+    assert con_backend == {"archive-mcp"}

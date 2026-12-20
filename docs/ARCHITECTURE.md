@@ -37,7 +37,7 @@
 | `interna-bot` | bridge | ✅ true | gateway e il bot (H117) |
 | `backend` | bridge | ✅ true | il gateway, i plugin (`GATEWAY_UPSTREAMS`) e Portainer; dal 20/12/2026 nessun servizio di `compose.yaml` oltre al gateway |
 | `ingress` | bridge | ❌ false | **solo** il proxy d'ingresso (caddy/cloudflared) e, col suo profilo, il gateway |
-| `uscita-notebook` | bridge | ❌ false | solo `nb1777-mcp`, che esce verso NotebookLM, **fuori** da `ingress` |
+| `uscita-notebook` | bridge | ❌ false | fra i servizi, `nb1777-mcp` e nessun altro: esce verso NotebookLM, **fuori** da `ingress` |
 | `uscita-bot` | bridge | ❌ false | solo il bot, che esce verso Telegram, **fuori** da `ingress` |
 | `egress` | bridge | ❌ false | i plugin che devono uscire su Internet; nessun servizio di `compose.yaml` |
 | `funnel` | bridge senza masquerade | ❌ false | solo col profilo Tailscale: il gateway. Ingresso sì, connessioni verso fuori no; i nomi esterni si risolvono (H50) |

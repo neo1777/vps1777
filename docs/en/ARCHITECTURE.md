@@ -39,7 +39,7 @@
 | `interna-bot` | bridge | ✅ true | the gateway and the bot (H117) |
 | `backend` | bridge | ✅ true | the gateway, the plugins (`GATEWAY_UPSTREAMS`) and Portainer; since 20/12/2026 no `compose.yaml` service other than the gateway |
 | `ingress` | bridge | ❌ false | **only** the ingress proxy (caddy/cloudflared) and, with its profile, the gateway |
-| `uscita-notebook` | bridge | ❌ false | only `nb1777-mcp`, which goes out to NotebookLM, **outside** of `ingress` |
+| `uscita-notebook` | bridge | ❌ false | among the services, `nb1777-mcp` and no other: it goes out to NotebookLM, **outside** of `ingress` |
 | `uscita-bot` | bridge | ❌ false | only the bot, which goes out to Telegram, **outside** of `ingress` |
 | `egress` | bridge | ❌ false | the plugins that need to go out to the Internet; no `compose.yaml` service |
 | `funnel` | bridge without masquerade | ❌ false | only with the Tailscale profile: the gateway. Ingress yes, no outbound connections; external names still resolve (H50) |
