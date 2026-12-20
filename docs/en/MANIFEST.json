@@ -13,8 +13,8 @@
     },
     "docs/en/ARCHITECTURE.md": {
       "sorgente": "docs/ARCHITECTURE.md",
-      "sorgente_sha256": "b6b8bcdd583816e892bd9424252d167fe49daf2d98ae59db8a716faff4158f66",
-      "traduzione_sha256": "7a005d9870c1bd4914bfe9b2efc32291492077edbcca1b65eeeba8ff988521a1"
+      "sorgente_sha256": "d0afa03ee725dbb45a8576a804e67b7222d11128b9d6c2fe15a402b4411b2abe",
+      "traduzione_sha256": "2fa4353f4cd2d6bf34ca5995d8a6b0b644de8ac44083e36aac7cf9fc4a6fdec4"
     },
     "docs/en/ARCHIVE.md": {
       "sorgente": "docs/ARCHIVE.md",
@@ -93,8 +93,8 @@
     },
     "docs/en/NB1777.md": {
       "sorgente": "docs/NB1777.md",
-      "sorgente_sha256": "14a9d0dc2ed2e203e388c0f16d97da849d445f61bf778d056548fb7c41de8fdf",
-      "traduzione_sha256": "f3fdecf6a439a24edb7c5746f4738d40e89b356d254f324494da02a9765e59a8"
+      "sorgente_sha256": "bf3da64b343ff1dd141b7cae4cc9743587236197525c2770b20ae201549ff39e",
+      "traduzione_sha256": "f06ef195aa61abf22c67816afe1ba00a83ee6522bb53bc39169e86cde57f5165"
     },
     "docs/en/TROUBLESHOOTING.md": {
       "sorgente": "docs/TROUBLESHOOTING.md",
