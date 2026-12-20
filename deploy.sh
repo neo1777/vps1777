@@ -748,6 +748,16 @@ forma_valida "$PUBLIC_BASE"       "$RE_URL_HTTPS" || die "URL pubblico non valid
 
 # GEN_PWD può essere pre-impostato dall'installer (auto). Altrimenti chiedi.
 GEN_PWD="${GEN_PWD:-}"
+# Una macchina già installata tiene la sua password admin, come tiene i segreti (20/12/2026): prima si
+# chiedeva e si generava lo stesso, e il PC consegnava una password che la VPS non scriveva. La domanda
+# è solo un anticipo: a decidere è il blocco remoto, che dice ADMIN_PWD_TENUTA o ADMIN_PWD_SCRITTA.
+_op_sonda="${OPERATOR_USER:-vps1777}"
+_pwd_vps="/home/$_op_sonda/vps1777/secrets/admin_password_bcrypt.txt"
+if SSH "[ \"\$(id -u)\" = 0 ] && test -s '$_pwd_vps' || sudo -n -u '$_op_sonda' test -s '$_pwd_vps'" 2>/dev/null; then
+  [ -n "${ADMIN_PWD_MANUAL:-}" ] && warn "La VPS ha già una password admin: quella indicata NON viene applicata. Per cambiarla, sulla VPS: ./tools/rotate-secret.sh admin_password"
+  ok "La VPS ha già una password admin: resta quella (per cambiarla, sulla VPS: ./tools/rotate-secret.sh admin_password)."
+  GEN_PWD="tenuta"
+fi
 if [ -z "$GEN_PWD" ]; then
   if confirm "Genero io una password admin sicura (24 char)?"; then
     GEN_PWD="auto"
@@ -773,11 +783,13 @@ fi
 # è installato allo step 3). In entrambi i casi il chiaro non RITORNA.
 if [ "$GEN_PWD" = "auto" ]; then
   ADMIN_PWD_PLAIN="$(gen_pwd_local)"
+elif [ "$GEN_PWD" = "tenuta" ]; then
+  ADMIN_PWD_PLAIN=""
 else
   ADMIN_PWD_PLAIN="$ADMIN_PWD_MANUAL"
 fi
 ADMIN_PWD_BCRYPT=""
-if command -v python3 >/dev/null 2>&1 && python3 -c 'import bcrypt' 2>/dev/null; then
+if [ -n "$ADMIN_PWD_PLAIN" ] && command -v python3 >/dev/null 2>&1 && python3 -c 'import bcrypt' 2>/dev/null; then
   ADMIN_PWD_BCRYPT="$(printf '%s' "$ADMIN_PWD_PLAIN" \
     | python3 -c 'import bcrypt,sys;print(bcrypt.hashpw(sys.stdin.buffer.read(),bcrypt.gensalt(12)).decode())' 2>/dev/null || true)"
 fi
@@ -1083,7 +1095,11 @@ chmod 600 secrets/gateway_secret.txt secrets/oauth_signing_secret.txt secrets/ar
 # poteva calcolarlo) o come chiaro base64 da hashare qui. Mai come chiaro di
 # ritorno. Il chiaro decodificato va in python via STDIN (builtin printf), non
 # in argv.
+# Dice al PC che cosa ha fatto (20/12/2026): una macchina già installata tiene la sua password, e il
+# PC deve consegnare una password solo se è stata scritta qui. Senza niente da scrivere si ferma: con
+# l'hash calcolato qui, scriverebbe l'impronta di una password vuota.
 if [ ! -s secrets/admin_password_bcrypt.txt ]; then
+  if [ -z "$ADMIN_PWD_BCRYPT_B64" ] && [ -z "$ADMIN_PWD_PLAIN_B64" ]; then echo "ADMIN_PWD_MANCANTE"; exit 1; fi
   if [ -n "$ADMIN_PWD_BCRYPT_B64" ]; then
     printf '%s' '$ADMIN_PWD_BCRYPT_B64' | base64 -d > secrets/admin_password_bcrypt.txt
   else
@@ -1091,6 +1107,9 @@ if [ ! -s secrets/admin_password_bcrypt.txt ]; then
       | python3 -c "import bcrypt,sys; print(bcrypt.hashpw(sys.stdin.buffer.read(), bcrypt.gensalt(12)).decode())" > secrets/admin_password_bcrypt.txt
   fi
   chmod 600 secrets/admin_password_bcrypt.txt
+  echo "ADMIN_PWD_SCRITTA"
+else
+  echo "ADMIN_PWD_TENUTA"
 fi
 
 # telegram token + chiave DERIVATA — SOLO se il token è stato fornito: un re-run
@@ -1150,10 +1169,15 @@ echo "$OUT" | grep -q ENV_OK || { echo "$OUT"; die "Setup .env/secrets fallito";
 # H16 — la password NON torna più dalla VPS: l'abbiamo generata sul PC, la
 # mostriamo da qui. GENERATED_PWD serve al riepilogo/UI installer (righe locali).
 GENERATED_PWD=""
-[ "$GEN_PWD" = "auto" ] && GENERATED_PWD="$ADMIN_PWD_PLAIN"
 ok ".env + secrets generati (.env 600, dir sensibili 700)"
-if [ -n "$GENERATED_PWD" ]; then
-  consegna_password "$GENERATED_PWD"
+if echo "$OUT" | grep -q ADMIN_PWD_SCRITTA; then
+  [ "$GEN_PWD" = "auto" ] && GENERATED_PWD="$ADMIN_PWD_PLAIN"
+  if [ -n "$GENERATED_PWD" ]; then
+    consegna_password "$GENERATED_PWD"
+  fi
+elif echo "$OUT" | grep -q ADMIN_PWD_TENUTA; then
+  # la domanda di prima non l'aveva vista (permessi, sudo assente): la password di qui NON è stata scritta
+  [ "$GEN_PWD" = "tenuta" ] || warn "La VPS aveva già una password admin e l'ha tenuta: quella generata o indicata qui NON è stata scritta. Usa quella di prima (per cambiarla, sulla VPS: ./tools/rotate-secret.sh admin_password)."
 fi
 
 # ═══════════════════════════════════════════ 6. IMMAGINI + UP

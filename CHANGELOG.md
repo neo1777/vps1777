@@ -57,6 +57,17 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [0.98.56] — 2026-12-20
 
 ### Corretto
+- **`deploy.sh` rilanciato su una macchina già installata non annuncia più una password che non
+  scrive.** Teneva, giustamente, la password admin già presente sulla VPS, ma sul PC ne aveva già
+  generata una nuova e la consegnava come «PASSWORD ADMIN GENERATA»: l'operatore salvava una password
+  che il pannello rifiutava. Trovato nel collaudo del 20/12/2026 sulla macchina a ore. Ora il PC chiede
+  prima alla VPS se una password c'è: in quel caso non ne genera e non ne chiede una, lo dice, e indica
+  come cambiarla (`tools/rotate-secret.sh admin_password`). Se è stata indicata una password, avvisa che
+  non verrà applicata. Il blocco che gira sulla VPS dice che cosa ha fatto (tenuta o scritta), e il PC
+  consegna una password solo se è stata scritta; se il blocco dovrebbe scrivere e non ha niente da
+  scrivere, si ferma invece di scrivere l'impronta di una password vuota. Le prove eseguono i due
+  blocchi estratti dal `deploy.sh` vero.
+
 - **Il bot Telegram raggiunge di nuovo nb1777, attraverso il gateway** (regressione della 0.98.54, voce
   `H117`). La separazione delle reti ha messo il bot sulla rete del solo gateway, ma il bot chiamava
   ancora nb1777 per nome, e quel nome dalla sua rete non si risolve. Da allora le notifiche di nb1777
