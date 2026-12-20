@@ -103,7 +103,8 @@ Cosa fa (via SSH):
 - `tailscale up` con la key → ricava l'URL `*.ts.net`, attiva il Funnel e
   controlla **da questo PC** che risponda davvero. Il nome del nodo è quello scritto
   nel `.env` della VPS dall'installazione; se sul PC è impostato `TS_HOSTNAME` vince
-  quello, e se è diverso lo dice prima di rinominare (cambia anche l'indirizzo)
+  quello, e se è diverso lo dice prima di rinominare (cambia anche l'indirizzo) e,
+  quando il nodo ha preso il nome nuovo, lo scrive nel `.env` della VPS
 - dopo un `tailscale up` riuscito azzera `TS_AUTHKEY` in `.env`: la key è
   monouso, e il nodo resta nel tailnet senza di lei (H15)
 - imposta `PUBLIC_BASE` con quell'URL (o con quello che hai dato nel pannello)

@@ -68,8 +68,8 @@
     },
     "docs/en/ONBOARDING.md": {
       "sorgente": "docs/ONBOARDING.md",
-      "sorgente_sha256": "7b5c40cc557f687b586ad4b2bd0875836f3b5f262a87dc48f62c3d0f805c8a44",
-      "traduzione_sha256": "3219616be84b8282d9f494c4765d3722670cb1554bdb8ef2b19dfc9b66bb687f"
+      "sorgente_sha256": "be0004dafbac2da66dea38f8fe88f8555fa7c2159f14215f32b138175c6ddfda",
+      "traduzione_sha256": "095f04dfbf1e961a453b58906dc76206e03f8fc3656e3ad68ca8c72a336f64f2"
     },
     "docs/en/MINIAPP.md": {
       "sorgente": "docs/MINIAPP.md",
