@@ -21,6 +21,12 @@ on:
 permissions:
   contents: read
 
+# Un rilascio alla volta per lo stesso tag, e un rilancio aspetta quello in corso invece di
+# fermarlo: due corse sulla stessa bozza potrebbero lasciarne due, e la pubblicazione ne sceglierebbe una.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   guard:
     runs-on: ubuntu-latest
@@ -284,10 +290,21 @@ jobs:
           PRERELEASE: ${{ needs.guard.outputs.prerelease }}
         run: |
           set -euo pipefail
-          if [ "$PRERELEASE" = "true" ]; then
-            gh release edit "v$VERSIONE" --repo "$GITHUB_REPOSITORY" --draft=false
-          else
-            gh release edit "v$VERSIONE" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          # Una sola release per il tag: due (una bozza lasciata da una corsa fallita e una nuova)
+          # vogliono uno sguardo umano, non una scelta a caso di gh.
+          bozze="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft \
+            -q "[.[] | select(.tagName == \"v$VERSIONE\")] | map(.isDraft | tostring) | join(\" \")")"
+          case "$bozze" in
+            true) ;;
+            false) echo "la release v$VERSIONE è già pubblicata da una corsa precedente: niente da pubblicare" ;;
+            *) echo "::error::per il tag v$VERSIONE ci sono più release o nessuna (bozza: «$bozze»): guardale a mano"; exit 1 ;;
+          esac
+          if [ "$bozze" = "true" ]; then
+            if [ "$PRERELEASE" = "true" ]; then
+              gh release edit "v$VERSIONE" --repo "$GITHUB_REPOSITORY" --draft=false
+            else
+              gh release edit "v$VERSIONE" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+            fi
           fi
           stato="$(gh release view "v$VERSIONE" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease -q '"\(.isDraft) \(.isPrerelease)"')"
           echo "bozza, prerelease: $stato"

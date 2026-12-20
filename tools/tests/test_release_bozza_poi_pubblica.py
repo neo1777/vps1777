@@ -60,6 +60,28 @@ def test_si_pubblica_solo_dopo_aver_riletto_i_quattro_allegati():
 def test_la_pubblicazione_tiene_prerelease_fuori_da_latest_e_rilegge_lo_stato():
     run = str(_passi()[_indice(_passi(), _pubblica)]["run"])
     # Una stable diventa «latest» in modo esplicito; una prerelease non lo diventa mai (lo esclude GitHub).
-    assert "--latest" in run and 'PRERELEASE' in run, "cura: --latest solo quando non è una prerelease"
+    # Si legge il ramo, non la presenza della parola: --latest nei due rami passerebbe un controllo sul testo.
+    righe = [r.strip() for r in run.splitlines()]
+    i_pre = righe.index('if [ "$PRERELEASE" = "true" ]; then')
+    i_else = righe.index("else", i_pre)
+    i_fi = righe.index("fi", i_else)
+    ramo_pre, ramo_stable = righe[i_pre + 1:i_else], righe[i_else + 1:i_fi]
+    assert any("--draft=false" in r for r in ramo_pre) and not any("--latest" in r for r in ramo_pre), (
+        "cura: la prerelease si pubblica senza --latest")
+    assert any("--draft=false" in r and "--latest" in r for r in ramo_stable), "cura: la stable con --latest"
     # «Pubblicata» lo dice l'API dopo la modifica, non l'esito del comando.
     assert "isDraft" in run and "isPrerelease" in run, "cura: rileggere isDraft e isPrerelease dopo la modifica"
+
+
+def test_si_pubblica_solo_se_per_il_tag_c_e_una_release_sola():
+    run = str(_passi()[_indice(_passi(), _pubblica)]["run"])
+    assert "gh release list" in run and "::error::" in run, (
+        "cura: prima dell'edit contare le release del tag; più di una, o nessuna, è un errore")
+    assert "già pubblicata" in run, "cura: dirlo quando una corsa precedente l'ha già pubblicata"
+
+
+def test_un_rilascio_alla_volta_per_lo_stesso_tag():
+    wf = yaml.safe_load(WF.read_text(encoding="utf-8"))
+    conc = wf.get("concurrency") or {}
+    assert "github.ref" in str(conc.get("group", "")) and conc.get("cancel-in-progress") is False, (
+        "cura: concurrency per tag, senza fermare la corsa in corso")
