@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import admin_core, archive_indexer, coda_ingest, nlm_client
+from . import admin_core, archive_indexer, coda_ingest, nlm_client, ratelimit
 from .admin_core import safe_next_url
 from .miniapp_core import version_gt
 
@@ -245,6 +245,17 @@ _LOGIN_LOCK: dict[str, float] = {}
 _LOGIN_WINDOW = 300.0
 _LOGIN_MAX = 5
 _LOGIN_LOCKOUT = 900.0
+# Il conto si tiene per `ratelimit.chiave(ip)`: l'indirizzo per IPv4, la rete /64 per IPv6. Fino al
+# 20/12/2026 era l'indirizzo esatto, e con IPv6 chi ha un /64 cambiava indirizzo a ogni tentativo: il
+# blocco non scattava mai (prima campagna di ricerca alla cieca). Gli altri limiti contavano già così.
+# E bcrypt (rounds 12, decine di millisecondi di CPU) gira fuori dal ciclo, in un thread, al più due
+# alla volta: dentro il ciclo, una raffica di tentativi con l'email giusta fermava tutto il gateway.
+_BCRYPT_POSTI = asyncio.Semaphore(2)
+
+
+async def _verifica_password(password: str) -> bool:
+    async with _BCRYPT_POSTI:
+        return await asyncio.to_thread(verify_admin_password, password)
 
 
 def _client_ip(request: Request) -> str:
@@ -507,8 +518,9 @@ async def login(request: Request) -> Response:
     next_url = str(form.get("next", "/admin/"))
     s = get_settings()
     ip = _client_ip(request)
+    chi = ratelimit.chiave(ip)          # IPv6: la rete /64, non l'indirizzo
 
-    locked = _login_lock_remaining(ip)
+    locked = _login_lock_remaining(chi)
     if locked > 0:
         audit({"event": "admin_login_locked", "ip": ip})
         await asyncio.sleep(0.5)
@@ -519,8 +531,8 @@ async def login(request: Request) -> Response:
             flash="Accesso temporaneamente bloccato per questo IP", flash_kind="err",
         )
 
-    if email != s.admin_email or not verify_admin_password(password):
-        _login_record_fail(ip)
+    if email != s.admin_email or not await _verifica_password(password):
+        _login_record_fail(chi)
         # NON loggare il valore digitato nel campo email: chi sbaglia campo può
         # averci scritto la PASSWORD. Basta sapere se l'utente esiste (per il
         # triage: raffica su email nota = credential stuffing; su ignota = scan).
@@ -535,7 +547,7 @@ async def login(request: Request) -> Response:
             flash="Email o password errati", flash_kind="err",
         )
 
-    _login_record_ok(ip)
+    _login_record_ok(chi)
     # `insecure` (H10): traccia se il login è avvenuto su canale NON cifrato
     # (fallback http). Così un accesso in chiaro lascia un segno nell'audit.
     _https = get_settings().gateway_public_base.startswith("https://")

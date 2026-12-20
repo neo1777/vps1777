@@ -31,6 +31,18 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   d'identità fra il gateway e i servizi), e la ricerca testuale semplice non ha un tetto di tempo
   suo. Prepara il requisito SIC-10 dello standard 1777.
 
+### Sicurezza
+- **Il blocco del login del pannello conta per rete, e la verifica della password non ferma più il
+  gateway.** Dopo cinque tentativi sbagliati il login blocca la sorgente per 15 minuti, ma contava
+  l'indirizzo esatto: con IPv6, chi ha una rete /64 cambiava indirizzo a ogni tentativo e il blocco non
+  scattava mai (i limiti degli altri endpoint contavano già per /64). E la verifica bcrypt (rounds 12)
+  girava dentro il ciclo asincrono: con l'email giusta, una raffica di tentativi fermava tutto il
+  gateway, connettori compresi. Ora il blocco conta come gli altri limiti (l'indirizzo per IPv4, la rete
+  /64 per IPv6), e bcrypt gira in un thread, al più due verifiche alla volta. Trovato dalla prima
+  campagna di ricerca alla cieca. Le prove chiamano il gestore vero: cinque errori da cinque indirizzi
+  della stessa /64 bloccano il sesto; durante una verifica lenta il ciclo continua a rispondere (prima
+  restava fermo 0,42 s su 0,4 s di verifica).
+
 ## [0.98.56] — 2026-12-20
 
 ### Corretto

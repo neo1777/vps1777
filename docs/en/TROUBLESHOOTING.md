@@ -585,7 +585,7 @@ share the threshold.
 - `/carica/<gettone>` (upload link): 20 every 5 min
 - `/scarica/<nome>` (signed links): 30 every 5 min
 - `/admin/login` login: 5 failures in 5 min → IP blocked for 15 min ("Too many failed
-  attempts")
+  attempts"; with IPv6 the /64 network is blocked, since 2026-12-20)
 
 It is not a fault: you exceeded the threshold (burst retries, scripts, or several clients
 behind the same IP). The counter is **in-memory** and resets at the **gateway
