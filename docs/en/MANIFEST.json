@@ -3,8 +3,8 @@
   "traduzioni": {
     "README.md": {
       "sorgente": "README.it.md",
-      "sorgente_sha256": "0b16744606306f47bd9d523f7a8a461f1a5988554c1787cc0a298e0da4663ff4",
-      "traduzione_sha256": "3706948952f9dd8326de51883cbceadf8c6ba4e50a08df2626203475d761ebb2"
+      "sorgente_sha256": "cf4fd19048b5543b38cfe8cf5e2463270343badfee89d97822a1bd652b09c8f2",
+      "traduzione_sha256": "1383797052a82cbdc167bb06dee39abac33deba99da48f47b774a0abcc6093f8"
     },
     "CONTRIBUTING.md": {
       "sorgente": "CONTRIBUTING.it.md",
