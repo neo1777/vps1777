@@ -98,10 +98,14 @@ def _domanda_alla_vps() -> str:
 
 
 def _gen_pwd_dopo_la_domanda(ssh_esce: int, manuale: str = "") -> subprocess.CompletedProcess:
+    # in una cartella sua: il finto SSH scrive «ricevuto» nella cartella corrente, e fino al 20/12/2026
+    # lo lasciava nel repo di chi lanciava le prove
     script = (f"SSH() {{ printf '%s\\n' \"$1\" > ricevuto; return {ssh_esce}; }}\n"
               "ok() { echo \"OK $*\"; }\nwarn() { echo \"WARN $*\"; }\n"
               f"GEN_PWD=''\nADMIN_PWD_MANUAL='{manuale}'\n" + _domanda_alla_vps() + "\necho \"GEN_PWD=$GEN_PWD\"\n")
-    return subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        return subprocess.run(["bash", "-c", script], cwd=tmp, capture_output=True, text=True)
 
 
 def test_se_la_vps_ha_la_password_non_se_ne_genera_ne_se_ne_chiede_una():
