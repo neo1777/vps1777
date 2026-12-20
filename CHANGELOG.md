@@ -31,6 +31,29 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   d'identità fra il gateway e i servizi), e la ricerca testuale semplice non ha un tetto di tempo
   suo. Prepara il requisito SIC-10 dello standard 1777.
 
+### Sicurezza
+- **Il blocco del login del pannello conta per rete, e la verifica della password non ferma più il
+  gateway.** Dopo cinque tentativi sbagliati il login blocca la sorgente per 15 minuti, ma contava
+  l'indirizzo esatto: con IPv6, chi ha una rete /64 cambiava indirizzo a ogni tentativo e il blocco non
+  scattava mai (i limiti degli altri endpoint contavano già per /64). E la verifica bcrypt (rounds 12)
+  girava dentro il ciclo asincrono: con l'email giusta, una raffica di tentativi fermava tutto il
+  gateway, connettori compresi. Ora il blocco conta come gli altri limiti (l'indirizzo per IPv4, la rete
+  /64 per IPv6), e bcrypt gira in un thread, al più due verifiche alla volta. Siccome fuori dal ciclo
+  i tentativi possono arrivare in parallelo, si contano anche quelli in corso (una sorgente non ne ha
+  più di cinque, compresi quelli in volo), il blocco si riguarda dopo aver preso il posto, e la coda
+  ha un tetto di dieci verifiche: oltre, il login risponde 503 «riprova fra qualche secondo» senza
+  verificare. Trovato dalla prima campagna di ricerca alla cieca; la corsa dei tentativi paralleli
+  l'ha vista la rilettura della cura. Le prove chiamano il gestore vero: cinque errori da cinque
+  indirizzi della stessa /64 bloccano il sesto; venti tentativi paralleli da una rete fanno al più
+  cinque verifiche; un tentativo in coda non verifica se intanto la sua sorgente è stata bloccata;
+  durante una verifica lenta il ciclo continua a rispondere (prima restava fermo 0,42 s su 0,4 s di
+  verifica). **Che cosa resta, dichiarato:** l'email sbagliata risponde subito e quella giusta dopo
+  bcrypt, quindi dal tempo si capisce se l'email è giusta (pareggiarlo costerebbe un bcrypt a ogni
+  anonimo); chi sta nella stessa /64 del proprietario, o dietro lo stesso IPv4, può bloccarlo per 15
+  minuti, il prezzo di un blocco per rete; con la coda piena il 503 arriva a tutti, proprietario
+  compreso, quindi chi ha molti indirizzi può tenere chiuso il login del pannello finché insiste
+  (prima fermava tutto il gateway); e il blocco sta in memoria, come prima.
+
 ## [0.98.56] — 2026-12-20
 
 ### Corretto

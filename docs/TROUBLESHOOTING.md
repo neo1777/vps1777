@@ -585,7 +585,7 @@ condividono la soglia.
 - `/carica/<gettone>` (link di caricamento): 20 ogni 5 min
 - `/scarica/<nome>` (link firmati): 30 ogni 5 min
 - login `/admin/login`: 5 errori in 5 min → IP bloccato per 15 min («Troppi tentativi
-  falliti»)
+  falliti»; con IPv6 si blocca la rete /64, dal 20/12/2026)
 
 Non è un guasto: hai superato la soglia (retry a raffica, script, o più client
 dietro lo stesso IP). Il contatore è **in-memory** e si azzera al **restart del
