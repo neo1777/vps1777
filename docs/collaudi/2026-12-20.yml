@@ -1,0 +1,41 @@
+# Referto del collaudo su macchina vergine. Uno per collaudo, in questa cartella: il più recente
+# è quello che conta. Il metodo è in docs/COLLAUDO-VERGINE.md.
+data: 2026-12-20
+versioni: "installata 0.98.53, aggiornata alla prerelease 0.98.54-rc.3 (main + #760, #761, #768, #782), poi rollback a 0.98.53"
+macchina: >-
+  VPS a ore di un fornitore diverso da quello di produzione, immagine ufficiale Debian 13,
+  2 vCPU, 4 GB di RAM, 80 GB di disco, x86_64. Ingresso Tailscale Funnel, configurato dopo
+  l'installazione. Connettori su claude.ai con un account gratuito (un connettore personalizzato
+  alla volta).
+scopo: >-
+  Provare dal vivo quattro PR che le prove automatiche non chiudono da sole: le reti separate
+  dei servizi interni (#782, voce H117 parziale), il consenso per servizio (#760), i campi del
+  pannello (#761) e `deploy.sh --apply` che riavvia con la CLI (#768).
+non_misura: >-
+  La macchina e la rete di produzione; dati veri (archivio vuoto); il bot Telegram (nessun
+  token); NotebookLM (nessun profilo caricato); due connettori collegati nello stesso momento
+  (l'account gratuito ne tiene uno); il ramo stable della pubblicazione delle release.
+passi:
+  - {passo: "installazione da host vuoto con deploy.sh, riavvio compreso", esito: riuscito, misura: "3 min 47 s, sei servizi sani; rilanciata sulla stessa macchina (vedi note): 1 min 40 s"}
+  - {passo: "Tailscale e Funnel dopo l'installazione, indirizzo pubblico scritto", esito: riuscito, misura: "issuer OAuth uguale all'indirizzo pubblico"}
+  - {passo: "connettore all'archivio sulla 0.98.53", esito: riuscito, misura: "lo strumento risponde; la pagina di consenso offriva anche i permessi di nb1777 (il prima della #760)"}
+  - {passo: "update 0.98.53 → 0.98.54-rc.3 (#782)", esito: riuscito, misura: "2 min 28 s, sei servizi sani, sei reti nuove"}
+  - {passo: "chi raggiunge chi, da dentro i contenitori (#782)", esito: riuscito, misura: "18 prove su 18 come atteso: OCR, bot, archivio e notebook non risolvono nemmeno il nome degli altri servizi; il gateway li raggiunge tutti; archivio e OCR non escono verso Internet"}
+  - {passo: "il connettore di prima dopo l'update (#782)", esito: riuscito, misura: "risponde come prima, senza un nuovo login"}
+  - {passo: "pannello /admin/setup, un valore sbagliato e uno giusto (#761)", esito: "riuscito in parte", misura: "il valore sbagliato è rifiutato senza ripeterlo; il giusto è salvato; il gestore delle password di Chrome propone però di salvare il contenuto del campo"}
+  - {passo: "deploy.sh --apply dal ramo (#768)", esito: riuscito, misura: "33 s; il nodo tiene il nome senza passarlo; porta solo su 127.0.0.1:8080; overlay dell'ingresso e del backup presenti; sonda rifatta; chiave azzerata; pending.json tolto; collaudo da fuori 4 su 4"}
+  - {passo: "connettore nuovo all'archivio e poi ai notebook (#760)", esito: riuscito, misura: "ogni pagina di consenso offre solo i permessi del servizio a cui punta e lo dice; il secondo non cade nel «niente da autorizzare»; claude.ai manda in resource l'indirizzo intero del connettore; nei registri il segreto è sempre oscurato"}
+  - {passo: "rollback a 0.98.53", esito: riuscito, misura: "1 min 31 s; reti e porta come prima, contenitori ricreati con gli stessi overlay; il connettore collegato sulla rc passa ancora dal gateway; collaudo da fuori 4 su 4"}
+  - {passo: "registri copiati e confrontati prima di distruggere la macchina", esito: riuscito, misura: "16 file uguali per nome e dimensione, nessuno col segreto in chiaro"}
+difetti_trovati:
+  - "Una versione di prova usciva senza allegati: con le release immutabili, l'azione che crea la release pubblicava subito una prerelease e GitHub rifiutava il pacchetto. Curato nella #787 (la release nasce in bozza)."
+  - "Il gestore delle password di Chrome propone di salvare la chiave di Tailscale scritta nel pannello: gli attributi della #761 fermano altri gestori, non quello del browser. Da curare nella #761 prima del merge."
+  - "deploy.sh rilanciato su una macchina già installata tiene i segreti che trova ma indica una password admin nuova, che sulla macchina non scrive. Non curato."
+  - "Il file con gli indirizzi dei connettori, scritto all'installazione, resta con l'indirizzo http di ripiego quando l'ingresso arriva dopo. Non curato."
+  - "Dopo l'update la rete egress resta, senza contenitori: innocua. Non curato."
+  - "Il pannello scrive «1 valori salvati». Non curato."
+note: >-
+  La macchina è stata reinstallata una volta durante il collaudo: un comando dell'operatore,
+  con virgolette annidate fra ssh e bash -c, aveva riscritto il .env quasi vuoto. Tutto ciò che
+  segue l'installazione è stato misurato dopo la seconda. I tag delle tre versioni di prova restano sul repo (una
+  regola li rende non cancellabili); le release sono state ritirate.
