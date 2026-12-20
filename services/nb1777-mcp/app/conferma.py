@@ -18,7 +18,7 @@ _CHIAVE = secrets.token_bytes(32)
 
 
 def _firma(azione: str, ids: tuple[str, ...], scade: int) -> str:
-    msg = "\x1f".join((azione, *ids, str(scade))).encode()
+    msg = "\x1f".join((azione, *ids, str(scade))).encode("utf-8", "surrogatepass")
     return hmac.new(_CHIAVE, msg, hashlib.sha256).hexdigest()[:32]   # 128 bit (erano 96)
 
 
@@ -34,7 +34,7 @@ def verifica(valore: str, azione: str, *ids: str, ora: float | None = None) -> s
         scade = int(scade_txt)
     except ValueError:
         return "il gettone di conferma non vale: richiedi l'anteprima senza `conferma`"
-    if not hmac.compare_digest(firma.encode(), _firma(azione, ids, scade).encode()):  # byte, non stringhe
+    if not hmac.compare_digest(firma.encode("utf-8", "surrogatepass"), _firma(azione, ids, scade).encode("utf-8", "surrogatepass")):  # byte, non stringhe; surrogatepass: gli argomenti arrivano da JSON (H116)
         return ("il gettone di conferma non vale per questa cancellazione (altri id, "
                 "altra azione, o il server è ripartito): richiedi l'anteprima senza `conferma`")
     if (time.time() if ora is None else ora) > scade:

@@ -5329,7 +5329,8 @@ findings:
       - file: services/gateway/app/admin.py
         contains:
           - "def _impronta_password() -> str:"
-          - 'if not hmac.compare_digest(str(claims.get("pw") or ""), _impronta_password()):'
+          # 20/12/2026 (VER-04, H116): lo stesso confronto, ora sui byte
+          - 'if not hmac.compare_digest(str(claims.get("pw") or "").encode("utf-8", "surrogatepass"),'
           - "def _chiudi_se_la_password_e_cambiata("
       - file: services/gateway/app/admin_core.py
         contains:
@@ -5651,3 +5652,76 @@ findings:
         output: "8 passed; sul codice di prima 2 erano rosse; sette mutazioni su una copia, sei viste e una equivalente"
         exit: 0
         quando: "2026-12-13"
+  - id: H116
+    severity: low
+    title: "La verifica della Mini App confrontava due stringhe con `hmac.compare_digest`: un `hash` con un carattere non ASCII, mandato da chiunque, era un 500 invece del rifiuto"
+    status: closed
+    natura: comportamento
+    residuo: >
+      La prova del meccanismo guarda gli argomenti di `compare_digest` nel codice dei servizi
+      (`services/*/app`), non negli strumenti di `tools/` e `security/`, e accetta come byte la
+      chiamata di un `.encode(…, "surrogatepass")` o di un `.digest()`: un argomento già byte
+      passato per nome la fa diventare rossa, e la cura è scriverlo nella stessa riga. Non guarda
+      gli `encode` fatti PRIMA di arrivare al confronto (come nelle due `_firma` di nb1777,
+      curate a mano): lì un surrogato farebbe ancora cadere la funzione, se qualcuno ne scrive
+      una nuova senza `surrogatepass`. Non abbiamo cercato altri
+      punti in cui un'eccezione della libreria standard su un input anonimo diventa un 500: è
+      la stessa classe, presa da questa funzione sola.
+    scoperta:
+      quando: "2026-12-20"
+      come: lettura
+      nota: >
+        Raccogliendo dal codice i fatti delle nove superfici da aggiungere al modello delle
+        minacce: chi legge `miniapp_core.verify_init_data` ha visto il confronto fra due `str`.
+        Misurato: un `hash` di 64 «à» fa sollevare TypeError, e `/app/auth` non lo intercetta.
+        La stessa cura c'era già in sei posti (OAuth, le rotte interne, il proxy, i link
+        firmati, la conferma, l'endpoint interno di nb1777), mai a registro, sempre un posto
+        alla volta. `low`: il confronto fallisce comunque chiuso (nessun accesso), la rotta ha
+        un freno di 20 richieste ogni cinque minuti per indirizzo, e il danno è una risposta
+        sbagliata e una traccia nel registro.
+    since: v0.98.52
+    why: >
+      Su due `str`, `hmac.compare_digest` solleva TypeError se una ha un carattere non ASCII.
+      Il campo `hash` di `initData` arriva da chiunque, prima di ogni credenziale.
+    evidence:
+      - file: services/gateway/app/miniapp_core.py
+        contains:
+          - 'if not hmac.compare_digest(expected.encode("utf-8", "surrogatepass"),'
+          - 'received_hash.encode("utf-8", "surrogatepass")):'
+      - file: services/nb1777-mcp/app/conferma.py
+        contains:
+          - 'msg = "\x1f".join((azione, *ids, str(scade))).encode("utf-8", "surrogatepass")'
+      - file: services/nb1777-mcp/tests/test_conferma_delete.py
+        contains:
+          - "def test_una_firma_con_un_surrogato_o_un_non_ascii_e_un_rifiuto_non_un_errore(valore):"
+      - file: services/gateway/tests_runtime/test_miniapp_auth_risposte.py
+        contains:
+          - "def test_un_hash_non_ascii_o_storto_e_un_401_non_un_500(monkeypatch, hash_):"
+      - file: tools/tests/test_compare_digest_sui_byte.py
+        contains:
+          - "def test_ogni_compare_digest_dei_servizi_confronta_byte():"
+    fix: >
+      Il confronto della Mini App avviene sui byte (`surrogatepass`, perché il corpo è JSON e
+      ammette un surrogato solitario): un `hash` storto è il 401 di una firma che non torna. Lo
+      stesso in tutti i sette confronti dei servizi (l'impronta della password nel pannello, il
+      PKCE, il segreto del proxy, la conferma e i link firmati di nb1777, l'endpoint interno), e
+      nelle due funzioni di nb1777 che firmano un testo arrivato dagli argomenti di uno strumento:
+      lì, rilettura di chi cura lo standard, un surrogato negli id faceva cadere la verifica con
+      un errore invece del rifiuto. Una prova cerca ogni `compare_digest`, anche importato col
+      suo nome, e vuole `.digest()` o `.encode(…, "surrogatepass")`.
+    prova:
+      - comando: "uv run --locked --python 3.12 --directory services/gateway --with pytest==9.2.0 pytest -q tests_runtime/test_miniapp_auth_risposte.py"
+        dove: "PC"
+        output: "13 passed; sul codice di prima 5 dei 6 casi nuovi erano rossi (il sesto, «ZZ», è ASCII e dava già 401); quattro mutazioni della cura su una copia, tutte viste"
+        exit: 0
+        quando: "2026-12-20"
+      - comando: "python3 -m pytest -q tools/tests/test_compare_digest_sui_byte.py"
+        dove: "PC"
+        output: "7 passed; nella prima forma era rossa sul codice di prima su admin.py:152 e miniapp_core.py:123"
+        exit: 0
+        quando: "2026-12-20"
+      - comando: "uv run --locked --python 3.12 --directory services/nb1777-mcp --with pytest==9.2.0 pytest -q tests/test_conferma_delete.py tests/test_link_firmati.py"
+        dove: "PC"
+        output: "20 passed; sul codice di prima 4 dei 5 casi nuovi erano rossi (il quinto, una «à», `encode()` lo regge)"
+        exit: 0
+        quando: "2026-12-20"
