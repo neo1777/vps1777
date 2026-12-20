@@ -445,8 +445,9 @@ tutti i default. Ogni voce cita la versione in cui è entrata.
   flag prerelease: il ritiro di una release sbagliata durante la quarantena dell'auto-update
   funziona come prima. `release.yml` pubblica con `action-gh-release` 3.x, che crea la
   release in bozza, carica gli asset e solo dopo la pubblica. **I tag git non si firmano**
-  (decisione dello stesso giorno): la firma che protegge chi installa è quella cosign del
-  bundle, legata al workflow.
+  (decisione dello stesso giorno): la firma che protegge chi aggiorna è quella cosign del
+  bundle, legata al workflow. Chi installa da zero non la verifica ancora: gli installer
+  scaricano per tag (`H22`, parziale), e la catena verificata comincia dal primo update.
 - **Permessi dei workflow nel job** (`v0.61.0`, Scorecard Token-Permissions): nessun
   workflow dichiara scritture a livello di workflow. `rebuild-mensile.yml` e `trivy.yml`
   le avevano in cima, e ora le dichiara il job che le usa.

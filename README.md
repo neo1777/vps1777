@@ -76,8 +76,9 @@ the routing. You think about your MCP; the rest is already here.
 ## Installation
 
 All you need is a **fresh Linux VPS** with an IP and a root password: **Debian 12 or 13**,
-both proven by a full clean-machine acceptance test (Debian 12 on 2026-08-27, Debian 13 on
-2026-11-23: the report is in [docs/collaudi/](docs/collaudi/)). Disks were unencrypted: Debian 13
+both proven by a full clean-machine acceptance test (Debian 12 on 2026-08-27, in
+[docs/COLLAUDO-VERGINE.md](docs/COLLAUDO-VERGINE.md); Debian 13 on 2026-11-23 and again on
+2026-12-20, with the reports in [docs/collaudi/](docs/collaudi/)). Disks were unencrypted: Debian 13
 with encrypted volumes, in August and on a single provider, proved unstable (see `H56` in
 `security/findings.yml`). Three ways, same repo.
 
@@ -144,7 +145,7 @@ docker compose -f compose.yaml -f compose.ingress.tailscale.yaml -f compose.ops.
 >    `manifest unknown`.
 
 For public HTTPS (Tailscale / Caddy / Cloudflare) and the prerequisites, see
-[docs/INGRESS.md](docs/INGRESS.md) (Italian). To hook the connectors to claude.ai and
+[docs/en/INGRESS.md](docs/en/INGRESS.md). To hook the connectors to claude.ai and
 load the NotebookLM auth, [docs/en/INSTALL.md](docs/en/INSTALL.md).
 
 ## What's inside
@@ -153,18 +154,18 @@ load the NotebookLM auth, [docs/en/INSTALL.md](docs/en/INSTALL.md).
 |---|---|---|
 | **gateway** | OAuth 2.1 + DCR + MCP reverse proxy + `/admin/*` panel + `/app/*` Mini App | 8080 |
 | **archive-mcp** | Search across multiple DBs — FTS5 and hybrid by meaning, FTS5 + vectors — of claude.ai exports, Claude Code sessions, Session Recovery bundles, Telegram exports (JSON or HTML) and plain-text documents (images read through OCR), with session cards and lineages (`get_session`, `get_stirpe`) and the reading of several messages at once (`get_many`, `precedenti`) and the delta between two snapshots (`delta`): **19 tools**. See [docs/en/ARCHIVE.md](docs/en/ARCHIVE.md) and [docs/en/RICERCA-IBRIDA.md](docs/en/RICERCA-IBRIDA.md) | 8002 |
-| **nb1777-mcp** | Gemini Notebook (formerly NotebookLM) via the `nlm` CLI — **55 tools** (notebooks, sources, chat, 9 studio artifacts, doctor, canonico/memory). Also serves the **1777 memory canon** ([docs/en/MEMORIA-1777.md](docs/en/MEMORIA-1777.md)). See [docs/NB1777.md](docs/NB1777.md) (Italian) | 8003 |
+| **nb1777-mcp** | Gemini Notebook (formerly NotebookLM) via the `nlm` CLI — **55 tools** (notebooks, sources, chat, 9 studio artifacts, doctor, canonico/memory). Also serves the **1777 memory canon** ([docs/en/MEMORIA-1777.md](docs/en/MEMORIA-1777.md)). See [docs/en/NB1777.md](docs/en/NB1777.md) | 8003 |
 | **nb1777-bot** | Owner-only Telegram bot + Mini App launcher | (long-poll) |
 | **ocr** | Tesseract in an internal container: the ingest's eyes (images → `[ocr]` text). The `ingest` job calls it over HTTP; nothing spawns processes | 8004 |
 | **ingest** | On-demand job, not started by `up`: since 0.84.0 it indexes the files that `/admin/archive` puts in a queue, launched by `vps1777-ingest.path` with its own 2 GB memory cap, so a huge export kills the job, not the gateway. Same image as the gateway, no secrets, only the archive volume. Its sibling **indice-notturno** is the nightly incremental update of the semantic index | — |
 
 Plus the **plugins** you add — an MCP server or a bot in a few files, without touching
-the core. See [docs/PLUGINS.md](docs/PLUGINS.md) (Italian).
+the core. See [docs/en/PLUGINS.md](docs/en/PLUGINS.md).
 
 And the **Telegram Mini App** — the mobile bridge: opens from the bot (*Pannello*
 button), no password (auth via Telegram identity, owner-only server-side). RAG
 questions to your notebooks from your phone, archive search, copyable connector URLs,
-secret expirations, one-tap update. See [docs/MINIAPP.md](docs/MINIAPP.md) (Italian).
+secret expirations, one-tap update. See [docs/en/MINIAPP.md](docs/en/MINIAPP.md).
 
 ## Updates
 
@@ -181,11 +182,11 @@ rollback**. Full manual: [docs/en/UPDATE.md](docs/en/UPDATE.md).
 
 And by default **it takes care of itself**: `vps1777-auto-update.timer` applies the
 same update (signature verified; if the stack does not come back healthy after the update, automatic rollback to the previous version) on its own, **as soon as a release is 48 hours old** (it looks every day) — feature `autoupdate` in `VPS1777_FEATURES`, on by
-default; to turn it off see [docs/OPS.md](docs/OPS.md) (Italian).
+default; to turn it off see [docs/en/OPS.md](docs/en/OPS.md).
 
 ## Security by design
 
-- Backend on an `internal: true` Docker network — **only the gateway** faces the outside
+- Backend services on `internal: true` Docker networks, **one per service**, shared only with the gateway: a compromised container cannot see the others, and **only the gateway** faces the outside. `nb1777-mcp` and the bot also have an outbound network each, with no published ports (they can reach out, nobody can reach in); the nightly index job runs with no network at all ([SECURITY.md](SECURITY.md), Italian)
 - The gateway has **no** access to the Docker socket or the host filesystem
   (unprivileged container; the one exception is the bind-mounted `onboarding/` folder,
   the narrow channel through which it leaves update and indexing requests for the
@@ -230,7 +231,7 @@ default; to turn it off see [docs/OPS.md](docs/OPS.md) (Italian).
   overlays; the backup key lives **off the VPS** (only
   the public recipient on the server)
 - Optional visual management (Portainer) **loopback-only** + SSH tunnel — see
-  [docs/OPS.md](docs/OPS.md) (Italian)
+  [docs/en/OPS.md](docs/en/OPS.md)
 - The public endpoint is HTTPS; if the Tailscale ingress does not come up at install
   time, the installers fall back to plain HTTP on port 8080 on all interfaces and say so
   on screen: a declared fallback, meant to be closed (see SECURITY.md)
@@ -323,7 +324,8 @@ themselves in any language.
 Pre-1.0: the core works and is **validated end-to-end on a real VPS** — installation →
 Docker + Tailscale Funnel HTTPS → reboot-survival → OAuth+MCP connector attached from
 claude.ai. What backs that sentence, with dates: the clean-machine tests (Debian 12 on
-2026-08-27, Debian 13 on 2026-11-23, report in [docs/collaudi/](docs/collaudi/)) were run
+2026-08-27, in [docs/COLLAUDO-VERGINE.md](docs/COLLAUDO-VERGINE.md); Debian 13 on 2026-11-23
+and 2026-12-20, reports in [docs/collaudi/](docs/collaudi/)) were run
 **from the command line**; the cross-OS graphical installer, **native Windows** included, was
 tested all the way through in June 2026, on the version of that time and without a report:
 it is a test to redo. News is tracked in the [CHANGELOG.md](CHANGELOG.md) (Italian — it's

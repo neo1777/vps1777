@@ -53,7 +53,8 @@ Guarantees:
   [BACKUP-RESTORE.md](BACKUP-RESTORE.md), "The two tiers").
   The snapshot exists because auto-rollback **cannot depend on the age key**
   (which often lives only on your PC); the latest snapshot of versions n and n-1 is
-  kept and, always, that of the version in service (the only one `rollback --with-data`
+  kept, plus the most recent one (the return point, protected even if it falls outside n
+  and n-1) and, always, that of the version in service (the only one `rollback --with-data`
   uses), pruned by the successful update and by the daily check (see the table at the
   bottom).
 - **Supply chain**: the release bundle carries `images.lock` with the immutable
@@ -315,7 +316,7 @@ updating is the `autoupdate` feature (the timer, with quarantine and the safety 
 | Deployed version | `.env` → `VPS1777_TAG` (written ONLY by update/rollback/bootstrap/installer) |
 | Channel state (previous, history, nonce…) | `var/state.json` (`var/` directory in 0700) |
 | Staged releases (bundle + rollback-files) | `releases/vX.Y.Z/` (kept: current + previous) |
-| Pre-update snapshots | `backups/pre-update/` (kept: the latest of the last **2 versions** — n and n-1 — and always that of the version in service; the rest is pruned immediately. Owner decision of 29/08: the old 72h+3-versions rule didn't look at the WEIGHT, and 7 releases in 36h × 10 GB volumes filled the disk) |
+| Pre-update snapshots | `backups/pre-update/` (kept: the latest of the last **2 versions** — n and n-1 —, the most recent one and always that of the version in service; the rest is pruned immediately. Owner decision of 29/08: the old 72h+3-versions rule didn't look at the WEIGHT, and 7 releases in 36h × 10 GB volumes filled the disk) |
 | Check / intent / progress state (for the admin card) | `onboarding/update_{status,pending_update,progress}.json` |
 | Step history (one line per step, successful and overnight updates included; last 2,000 lines) | `onboarding/update_journal.ndjson` — `tail -n 20 onboarding/update_journal.ndjson` |
 | Migration registry | volume `gateway-data` → `state/migrations.json` |
