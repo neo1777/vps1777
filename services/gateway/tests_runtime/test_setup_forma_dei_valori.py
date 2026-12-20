@@ -160,10 +160,10 @@ def test_la_pagina_del_setup_si_disegna_coi_due_segreti_mascherati(setup, monkey
 
 
 def test_la_maschera_dei_segreti_arriva_davvero_al_browser():
-    """La maschera è uno stile in linea: se la CSP dell'admin smettesse di ammetterli, i due
-    segreti tornerebbero in chiaro a schermo senza che nessuna prova se ne accorga."""
+    """La maschera sta nel _CSS dell'admin, uno stile in linea: se la CSP smettesse di ammetterli,
+    i due segreti tornerebbero in chiaro a schermo (insieme a tutto lo stile del pannello)."""
     from app import admin
-    r = admin._layout("setup", '<style>.segreto{-webkit-text-security:disc}</style>', current="setup")
+    r = admin._layout("setup", "<p>corpo</p>", current="setup")
     stile = [d.strip() for d in r.headers["Content-Security-Policy"].split(";")
              if d.strip().startswith("style-src")]
     assert stile and "'unsafe-inline'" in stile[0] and "nonce-" not in stile[0], stile
@@ -206,6 +206,8 @@ def test_i_campi_dicono_al_browser_che_non_sono_credenziali():
         # che hanno Chrome, Safari e Firefox dalla 114).
         assert 'type="text"' in campi[nome] and 'autocomplete="off"' in campi[nome], nome
         assert 'class="segreto"' in campi[nome], nome
+        # le tastiere che imparano ciò che si scrive (Safari) non lo correggono né lo ricordano
+        assert 'autocapitalize="off"' in campi[nome] and 'autocorrect="off"' in campi[nome], nome
         # e 1Password, LastPass e Bitwarden, che guardano anche i campi di testo, li lasciano stare
         for attributo in ("data-1p-ignore", 'data-lpignore="true"', "data-bwignore"):
             assert attributo in campi[nome], (nome, attributo)

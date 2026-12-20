@@ -23,6 +23,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   20/12/2026, con `type="password"`, il gestore delle password di Chrome proponeva di salvare la
   chiave di Tailscale come password del sito, e gli attributi qui sopra non lo fermano. Una prova
   lega la maschera alla politica dei contenuti dell'admin, che deve ammettere lo stile in linea.
+  **Il compromesso, detto:** un campo di testo può finire nella cronologia dei moduli del browser
+  (`autocomplete="off"` di solito lo evita, non ovunque); le tastiere del telefono possono
+  imparare ciò che ci si scrive (`autocapitalize` e `autocorrect` spenti frenano Safari, non
+  Gboard); dove `-webkit-text-security` manca (Firefox prima della 114) il valore si vede, e un
+  lettore di schermo lo legge. Nessuno dei tre è peggio della chiave salvata come password del
+  sito.
   Il messaggio di conferma conta al singolare («1 valore salvato»). **Che cosa non è provato:** che
   ogni gestore di password lasci stare i campi; per questo il controllo vero resta il rifiuto.
   **Un limite del rifiuto:** `TELEGRAM_OWNER_ID` accetta da 1 a 20 cifre, quindi una password
