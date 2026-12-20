@@ -17,6 +17,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   se manca. Registro: 118 voci, 12 parziali. **Per chi ha già installato:** l'aggiornamento crea
   le reti nuove e ci sposta i contenitori; la rete `backend` resta, per i plugin. Provato su una
   macchina a ore il 20/12/2026: update, chi raggiunge chi (18 prove su 18) e rollback.
+- **Immagine `caddy-dns01` (feature opzionale): `klauspost/compress` alzato alla 1.20.2.** Il
+  binario di Caddy 2.11.9 della base porta la 1.20.1, con una vulnerabilità che un input zstd
+  costruito apposta usa per un denial of service (`CVE-2026-116591`, segnalata da Trivy il
+  15/12/2026). Il modulo entra nell'elenco `ALZATI` della build, lo stesso meccanismo della
+  #717: la build si ferma se la base lo porta già uguale o più nuovo, e se il binario costruito
+  non porta la 1.20.2. Misurato sul PC il 20/12/2026: base 1.20.1, binario costruito 1.20.2.
 - **Il registro di audit non si svuota più da fuori** (voce `H118`, media). Il login del pannello
   (fallito o bloccato), i rifiuti della Mini App, la registrazione aperta dei client e i link
   firmati scrivevano una riga a richiesta senza il tetto al minuto degli eventi che si provocano
