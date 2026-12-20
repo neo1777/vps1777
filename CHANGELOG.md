@@ -79,6 +79,16 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [0.98.56] — 2026-12-20
 
 ### Corretto
+- **nb1777: con NotebookLM lento, il resto del servizio risponde.** Le chiamate a NotebookLM (la
+  riga di comando `nlm`, che aspetta Google) usavano l'esecutore di difetto di asyncio, lo stesso degli
+  strumenti che con Google non parlano: il canonico, l'elenco degli artefatti, lo stato del profilo
+  che chiedono il gateway e il bot. Sulla VPS, con 2 vCPU, quell'esecutore ha 6 thread: sei chiamate
+  lente lo riempivano e tutto il resto aspettava (nella prova, 0,95 s per una chiamata locale). Ora le
+  chiamate a `nlm` hanno 8 thread loro, i lavori lunghi e le domande compresi: oltre, fanno la coda fra
+  loro e non davanti al resto. È anche la seconda dipendenza che la prova di STA-13 dello standard
+  potrà rallentare.
+
+### Corretto
 - **Il bot Telegram raggiunge di nuovo nb1777, attraverso il gateway** (regressione della 0.98.54, voce
   `H117`). La separazione delle reti ha messo il bot sulla rete del solo gateway, ma il bot chiamava
   ancora nb1777 per nome, e quel nome dalla sua rete non si risolve. Da allora le notifiche di nb1777
