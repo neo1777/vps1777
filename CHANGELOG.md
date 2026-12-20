@@ -11,9 +11,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   ogni credenziale. Il confronto falliva comunque chiuso (nessun accesso), ma ogni richiesta così
   era un errore interno e una traccia nel registro, invece del 401 di una firma che non torna. Ora
   il confronto è sui byte. Era la stessa cura già fatta in sei posti, un posto alla volta: una
-  prova nuova cerca ogni `compare_digest` nel codice dei servizi e li vuole tutti sui byte (ha
-  trovato anche il confronto dell'impronta della password nel pannello, che oggi non arriva da
-  fuori, curato allo stesso modo). Registro: 116 voci, 101 chiuse.
+  prova nuova cerca ogni `compare_digest` nel codice dei servizi e li vuole tutti sui byte, con
+  `surrogatepass` (il JSON ammette un surrogato solitario). Allo stesso modo il confronto
+  dell'impronta della password nel pannello, il PKCE, il segreto del proxy e, in nb1777, la
+  conferma delle cancellazioni e i link firmati: lì un surrogato negli argomenti di uno strumento
+  faceva cadere la verifica con un errore invece del rifiuto. Registro: 116 voci, 101 chiuse.
 
 ### Cambiato
 - **Il rosso dei controlli del repo dice quale requisito prova e come si cura.** Lo standard 1777

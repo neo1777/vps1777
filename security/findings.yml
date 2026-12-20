@@ -5660,8 +5660,11 @@ findings:
     residuo: >
       La prova del meccanismo guarda gli argomenti di `compare_digest` nel codice dei servizi
       (`services/*/app`), non negli strumenti di `tools/` e `security/`, e accetta come byte la
-      chiamata di un `.encode(…)` o di un `.digest()`: un argomento già byte passato per nome la
-      fa diventare rossa, e la cura è scriverlo nella stessa riga. Non abbiamo cercato altri
+      chiamata di un `.encode(…, "surrogatepass")` o di un `.digest()`: un argomento già byte
+      passato per nome la fa diventare rossa, e la cura è scriverlo nella stessa riga. Non guarda
+      gli `encode` fatti PRIMA di arrivare al confronto (come nelle due `_firma` di nb1777,
+      curate a mano): lì un surrogato farebbe ancora cadere la funzione, se qualcuno ne scrive
+      una nuova senza `surrogatepass`. Non abbiamo cercato altri
       punti in cui un'eccezione della libreria standard su un input anonimo diventa un 500: è
       la stessa classe, presa da questa funzione sola.
     scoperta:
@@ -5683,8 +5686,14 @@ findings:
     evidence:
       - file: services/gateway/app/miniapp_core.py
         contains:
-          - 'if not hmac.compare_digest(expected.encode("ascii"),'
+          - 'if not hmac.compare_digest(expected.encode("utf-8", "surrogatepass"),'
           - 'received_hash.encode("utf-8", "surrogatepass")):'
+      - file: services/nb1777-mcp/app/conferma.py
+        contains:
+          - 'msg = "\x1f".join((azione, *ids, str(scade))).encode("utf-8", "surrogatepass")'
+      - file: services/nb1777-mcp/tests/test_conferma_delete.py
+        contains:
+          - "def test_una_firma_con_un_surrogato_o_un_non_ascii_e_un_rifiuto_non_un_errore(valore):"
       - file: services/gateway/tests_runtime/test_miniapp_auth_risposte.py
         contains:
           - "def test_un_hash_non_ascii_o_storto_e_un_401_non_un_500(monkeypatch, hash_):"
@@ -5694,8 +5703,12 @@ findings:
     fix: >
       Il confronto della Mini App avviene sui byte (`surrogatepass`, perché il corpo è JSON e
       ammette un surrogato solitario): un `hash` storto è il 401 di una firma che non torna. Lo
-      stesso per l'impronta della password in `admin.py`, che oggi non arriva da fuori. Una prova
-      cerca ogni `compare_digest` nel codice dei servizi e vuole byte per costruzione.
+      stesso in tutti i sette confronti dei servizi (l'impronta della password nel pannello, il
+      PKCE, il segreto del proxy, la conferma e i link firmati di nb1777, l'endpoint interno), e
+      nelle due funzioni di nb1777 che firmano un testo arrivato dagli argomenti di uno strumento:
+      lì, rilettura di chi cura lo standard, un surrogato negli id faceva cadere la verifica con
+      un errore invece del rifiuto. Una prova cerca ogni `compare_digest`, anche importato col
+      suo nome, e vuole `.digest()` o `.encode(…, "surrogatepass")`.
     prova:
       - comando: "uv run --locked --python 3.12 --directory services/gateway --with pytest==9.2.0 pytest -q tests_runtime/test_miniapp_auth_risposte.py"
         dove: "PC"
@@ -5704,6 +5717,11 @@ findings:
         quando: "2026-12-20"
       - comando: "python3 -m pytest -q tools/tests/test_compare_digest_sui_byte.py"
         dove: "PC"
-        output: "2 passed; sul codice di prima rossa su admin.py:152 e miniapp_core.py:123"
+        output: "7 passed; nella prima forma era rossa sul codice di prima su admin.py:152 e miniapp_core.py:123"
+        exit: 0
+        quando: "2026-12-20"
+      - comando: "uv run --locked --python 3.12 --directory services/nb1777-mcp --with pytest==9.2.0 pytest -q tests/test_conferma_delete.py tests/test_link_firmati.py"
+        dove: "PC"
+        output: "20 passed; sul codice di prima 4 dei 5 casi nuovi erano rossi (il quinto, una «à», `encode()` lo regge)"
         exit: 0
         quando: "2026-12-20"

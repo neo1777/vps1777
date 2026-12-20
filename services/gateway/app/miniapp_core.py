@@ -123,7 +123,7 @@ def verify_init_data(
     # Sui byte (H116, 20/12/2026): su due `str` `compare_digest` solleva TypeError se una ha un
     # carattere non ASCII, e `hash` arriva da chiunque, prima di ogni credenziale. Era un 500 a
     # richiesta invece del rifiuto. `surrogatepass`: anche un surrogato solitario si codifica.
-    if not hmac.compare_digest(expected.encode("ascii"),
+    if not hmac.compare_digest(expected.encode("utf-8", "surrogatepass"),
                                received_hash.encode("utf-8", "surrogatepass")):
         return None
 

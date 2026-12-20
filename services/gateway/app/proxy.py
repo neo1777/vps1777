@@ -605,5 +605,5 @@ def _constant_eq(a: str, b: str) -> bool:
     non è un caso da considerare). Sui byte perché `compare_digest` non accetta str non ASCII."""
     import hashlib
     import hmac
-    return hmac.compare_digest(hashlib.sha256(a.encode("utf-8")).digest(),
-                               hashlib.sha256(b.encode("utf-8")).digest())
+    return hmac.compare_digest(hashlib.sha256(a.encode("utf-8", "surrogatepass")).digest(),
+                               hashlib.sha256(b.encode("utf-8", "surrogatepass")).digest())

@@ -331,7 +331,7 @@ def _internal_ok(request: "Request") -> bool:
         return False
     got = request.headers.get("x-vps1777-internal", "")
     # in byte: su stringhe, un header con un carattere non ASCII solleva TypeError
-    return hmac.compare_digest(got.encode("utf-8", "surrogatepass"), secret.encode())
+    return hmac.compare_digest(got.encode("utf-8", "surrogatepass"), secret.encode("utf-8", "surrogatepass"))
 
 
 @mcp.custom_route("/internal/nlm/status", methods=["GET"])

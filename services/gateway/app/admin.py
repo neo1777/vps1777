@@ -150,7 +150,7 @@ def _admin_claims(request: Request) -> dict | None:
     # La sessione è nata con QUESTA password? Una sessione senza impronta è di prima di questa
     # cura: un nuovo login, una volta, come fu per i cookie senza `jti`.
     if not hmac.compare_digest(str(claims.get("pw") or "").encode("utf-8", "surrogatepass"),
-                               _impronta_password().encode("utf-8")):
+                               _impronta_password().encode("utf-8", "surrogatepass")):
         return None
     return claims
 
