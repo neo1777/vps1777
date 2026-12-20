@@ -16,6 +16,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   dell'impronta della password nel pannello, il PKCE, il segreto del proxy e, in nb1777, la
   conferma delle cancellazioni e i link firmati: lì un surrogato negli argomenti di uno strumento
   faceva cadere la verifica con un errore invece del rifiuto. Registro: 116 voci, 101 chiuse.
+  **Per chi ha già installato:** niente da rifare. I byte cambiano solo per un surrogato
+  solitario, che prima faceva cadere tutto: i gettoni di conferma, i link firmati e gli scambi
+  PKCE già in corso restano validi, e i refresh token salvati non sono toccati.
 
 ### Cambiato
 - **Il rosso dei controlli del repo dice quale requisito prova e come si cura.** Lo standard 1777
