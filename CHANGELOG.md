@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.54] — 2026-12-20
+
 ### Sicurezza
 - **Ogni servizio interno sta su una rete sua, condivisa col solo gateway** (voce `H117`, media,
   parziale). Archivio, notebook, OCR, `ingest` e il bot stavano tutti sulla rete interna
