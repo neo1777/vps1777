@@ -5,6 +5,22 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Documentazione
+- **Rilettura completa dei documenti contro il codice (20/12/2026), la prima dal 28/11.** Ogni
+  frase segnalata è stata riletta nel codice prima di cambiarla. Le principali: le pagine che
+  descrivevano ancora una rete interna sola (SECURITY, i commenti di `compose.yaml`, PLUGINS,
+  `features.yaml`) dicono le reti per servizio di `H117`, e PLUGINS dice che cosa vede oggi un plugin
+  sulla rete `backend` (il gateway, ed eventualmente Portainer); la tabella delle reti ha `gestione`;
+  SECURITY conta 12 voci parziali e non 11, con `H117` nell'elenco, e una regola nuova di
+  `fatti-nei-doc.py` tiene quel numero; la potatura dell'audit si fa al primo evento dopo l'avvio e
+  poi ogni 24 ore, non «al primo evento della giornata»; ARCHIVE dice che
+  `ARCHIVE_TUTTI_APRE_I_RISERVATI` si applica con `vps1777 up`, e che `get_many` senza `db_name` non
+  apre i riservati; tre descrizioni dei tool dell'archivio, che il modello legge, erano rimaste
+  indietro (`set_ruolo`, `get_conversation`, `check_integrity`); CLI dice che `unit-installa` è stato
+  provato su una macchina vera e che il rollback esce 2 anche quando un passo fallisce a stack sano;
+  BACKUP-RESTORE dice che il restore controlla l'input prima di fermare lo stack, e che anche ruoli e
+  marchi dei temi si esportano solo nel container (lo dice ora anche l'avviso di `backup.sh`);
+  CONTRIBUTING dà la data giusta della semina di QUA-04; il piano storico del self-update dice che le
+  sue note non sono esaustive.
 - **Il modello delle minacce dice che cosa sa di ogni superficie dei componenti**
   ([docs/THREAT-MODEL.md](docs/THREAT-MODEL.md), «Le superfici, una per una»). La testata
   elencava le dieci superfici di tutto il prodotto; mancavano le nove dei singoli componenti
@@ -39,22 +55,6 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   seconda difesa di `H117`.
 
 ### Documentazione
-- **Rilettura completa dei documenti contro il codice (20/12/2026), la prima dal 28/11.** Ogni
-  frase segnalata è stata riletta nel codice prima di cambiarla. Le principali: le pagine che
-  descrivevano ancora una rete interna sola (SECURITY, i commenti di `compose.yaml`, PLUGINS,
-  `features.yaml`) dicono le reti per servizio di `H117`, e PLUGINS dice che cosa vede oggi un plugin
-  sulla rete `backend` (il gateway, ed eventualmente Portainer); la tabella delle reti ha `gestione`;
-  SECURITY conta 12 voci parziali e non 11, con `H117` nell'elenco, e una regola nuova di
-  `fatti-nei-doc.py` tiene quel numero; la potatura dell'audit si fa al primo evento dopo l'avvio e
-  poi ogni 24 ore, non «al primo evento della giornata»; ARCHIVE dice che
-  `ARCHIVE_TUTTI_APRE_I_RISERVATI` si applica con `vps1777 up`, e che `get_many` senza `db_name` non
-  apre i riservati; tre descrizioni dei tool dell'archivio, che il modello legge, erano rimaste
-  indietro (`set_ruolo`, `get_conversation`, `check_integrity`); CLI dice che `unit-installa` è stato
-  provato su una macchina vera e che il rollback esce 2 anche quando un passo fallisce a stack sano;
-  BACKUP-RESTORE dice che il restore controlla l'input prima di fermare lo stack, e che anche ruoli e
-  marchi dei temi si esportano solo nel container (lo dice ora anche l'avviso di `backup.sh`);
-  CONTRIBUTING dà la data giusta della semina di QUA-04; il piano storico del self-update dice che le
-  sue note non sono esaustive.
 - **Frasi dei documenti superate dal codice, trovate da una lettura esterna del repo.** Il
   README diceva ancora che i servizi interni stanno su una sola rete `internal: true`: dalla
   0.98.54 ne hanno una ciascuno, condivisa col solo gateway, e nb1777 e il bot hanno anche
