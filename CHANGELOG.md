@@ -4,6 +4,18 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Documentazione
+- **Frasi dei documenti superate dal codice, trovate da una lettura esterna del repo.** Il
+  README diceva ancora che i servizi interni stanno su una sola rete `internal: true`: dalla
+  0.98.54 ne hanno una ciascuno, condivisa col solo gateway, e nb1777 e il bot hanno anche
+  un'uscita (`H117`). Il collaudo su Debian 12 rimandava a `docs/collaudi/`, che non lo contiene:
+  sta in `docs/COLLAUDO-VERGINE.md`; e mancava il collaudo del 20/12. Il README italiano elencava
+  9 pagine inglesi su 18, e quello inglese mandava alla versione italiana di cinque pagine che
+  hanno la traduzione. `docs/UPDATE.md` taceva lo snapshot più recente, che la potatura tiene
+  sempre come punto di ritorno (lo diceva già `docs/BACKUP-RESTORE.md`). `SECURITY.md` diceva che
+  la firma cosign protegge «chi installa»: protegge chi aggiorna, perché gli installer scaricano
+  per tag e la catena verificata comincia dal primo update (`H22`, parziale).
+
 ## [0.98.55] — 2026-12-20
 
 ### Sicurezza

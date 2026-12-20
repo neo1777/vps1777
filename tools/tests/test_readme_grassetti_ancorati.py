@@ -27,6 +27,7 @@ INIZIO, FINE = "## Sicurezza per design", "\n## "
 # `non-promessa`: il grassetto mette in evidenza una parola, non garantisce niente.
 ANCORE: dict[str, tuple[str, ...]] = {
     "solo il gateway": ("prova", "tools/tests/test_porte_con_bind.py"),
+    "una per servizio": ("prova", "tools/tests/test_reti_separate.py"),
     "non": ("prova", "tools/tests/test_gateway_non_tocca_docker.py"),
     "né ai cookie Google": ("prova", "tools/tests/test_nlm_auth_montaggi.py"),
     "5 secret Docker a lui assegnati": ("presente", "compose.yaml",

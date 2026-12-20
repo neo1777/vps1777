@@ -3,8 +3,8 @@
   "traduzioni": {
     "README.md": {
       "sorgente": "README.it.md",
-      "sorgente_sha256": "cf4fd19048b5543b38cfe8cf5e2463270343badfee89d97822a1bd652b09c8f2",
-      "traduzione_sha256": "1383797052a82cbdc167bb06dee39abac33deba99da48f47b774a0abcc6093f8"
+      "sorgente_sha256": "93606a300708d3867e7e191a15818b0fbd692e831eb4f6e4eaa477a5ba68f267",
+      "traduzione_sha256": "77544154a3695c2000311dcbf0830f165a152ee1ba3cec30916e17d7e0b3aaca"
     },
     "CONTRIBUTING.md": {
       "sorgente": "CONTRIBUTING.it.md",
@@ -28,8 +28,8 @@
     },
     "docs/en/UPDATE.md": {
       "sorgente": "docs/UPDATE.md",
-      "sorgente_sha256": "2295023a80039b96c0f190c2822c05e95f1bba4d403aaac484c5c2271ca7e2a9",
-      "traduzione_sha256": "30b6d1156fafe7a54b6a768d9bcf596a7c619a5375807c2fdd81ab7b4733d4ab"
+      "sorgente_sha256": "0597d68ddafcb39d807b4f702b14a73bb38c6fafcf369e3434233186cfb9d112",
+      "traduzione_sha256": "a887df1153391c5cac262ef2e35665f4e795116cf3df7d45903a1bd9a076168f"
     },
     "docs/en/BACKUP-RESTORE.md": {
       "sorgente": "docs/BACKUP-RESTORE.md",

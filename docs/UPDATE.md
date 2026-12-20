@@ -50,7 +50,8 @@ Garanzie:
   L'archivio cifrato ha il suo passo settimanale dal cron notturno — qui lo copre
   lo snapshot (vedi [BACKUP-RESTORE.md](BACKUP-RESTORE.md), «I due livelli»).
   Lo snapshot esiste perché l'auto-rollback **non può dipendere dalla age-key**
-  (che spesso vive solo sul tuo PC); restano l'ultimo snapshot delle versioni n e n-1 e,
+  (che spesso vive solo sul tuo PC); restano l'ultimo snapshot delle versioni n e n-1, il più
+  recente (il punto di ritorno, protetto anche se fosse fuori da n e n-1) e,
   sempre, quello della versione in esercizio (l'unico che `rollback --with-data` usa),
   potati dall'update riuscito e dal check giornaliero (vedi la tabella in fondo).
 - **Supply-chain**: il bundle di release porta `images.lock` con i digest
@@ -307,7 +308,7 @@ costruiscono un `docker compose`; non `status` senza `--probe`) e la ignora: tog
 | Versione deployata | `.env` → `VPS1777_TAG` (scritta SOLO da update/rollback/bootstrap/installer) |
 | Stato del canale (previous, history, nonce…) | `var/state.json` (cartella `var/` in 0700) |
 | Release staged (bundle + rollback-files) | `releases/vX.Y.Z/` (tenute: corrente + precedente) |
-| Snapshot pre-update | `backups/pre-update/` (tenuti: l'ultimo delle ultime **2 versioni** — n e n-1 — e sempre quello della versione in esercizio; il resto si pota subito. Decisione owner del 29/08: la vecchia regola 72h+3-versioni non guardava il PESO, e 7 release in 36h × volumi da 10 GB hanno riempito il disco) |
+| Snapshot pre-update | `backups/pre-update/` (tenuti: l'ultimo delle ultime **2 versioni** — n e n-1 —, il più recente e sempre quello della versione in esercizio; il resto si pota subito. Decisione owner del 29/08: la vecchia regola 72h+3-versioni non guardava il PESO, e 7 release in 36h × volumi da 10 GB hanno riempito il disco) |
 | Stato check / intent / progress (per la card admin) | `onboarding/update_{status,pending_update,progress}.json` |
 | Storia degli step (una riga per step, anche degli update riusciti e di quelli notturni; ultime 2.000 righe) | `onboarding/update_journal.ndjson` — `tail -n 20 onboarding/update_journal.ndjson` |
 | Registro migrazioni | volume `gateway-data` → `state/migrations.json` |

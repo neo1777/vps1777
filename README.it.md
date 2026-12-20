@@ -74,8 +74,9 @@ servizio diventa una voce nel routing. Tu pensi al tuo MCP; il resto è già qui
 ## Installazione
 
 Ti serve solo una **VPS Linux fresh** con IP e password root: **Debian 12 o 13**, entrambe
-provate con un collaudo completo su macchina vergine (Debian 12 il 27/08/2026, Debian 13 il
-23/11/2026: il referto è in [docs/collaudi/](docs/collaudi/)). I dischi erano in chiaro: Debian 13
+provate con un collaudo completo su macchina vergine (Debian 12 il 27/08/2026, in
+[docs/COLLAUDO-VERGINE.md](docs/COLLAUDO-VERGINE.md); Debian 13 il 23/11/2026 e di nuovo il
+20/12/2026, coi referti in [docs/collaudi/](docs/collaudi/)). I dischi erano in chiaro: Debian 13
 con volumi cifrati, ad agosto e su un solo fornitore, risultava instabile (vedi `H56` in
 `security/findings.yml`). Tre modi, dallo stesso repo.
 
@@ -186,7 +187,7 @@ update (firma verificata; se dopo l'aggiornamento lo stack non torna in salute, 
 
 ## Sicurezza per design
 
-- Backend su rete Docker `internal: true` — **solo il gateway** è esposto verso l'esterno
+- Backend su reti Docker `internal: true`, **una per servizio** e condivisa col solo gateway: un contenitore compromesso non vede gli altri, e **solo il gateway** è esposto verso l'esterno. `nb1777-mcp` e il bot hanno anche un'uscita ciascuno, senza porte pubblicate (possono uscire, non essere raggiunti); il job dell'indice notturno gira senza rete ([SECURITY.md](SECURITY.md))
 - Il gateway **non** ha accesso al Docker socket né al filesystem dell'host (container non privilegiato; l'unica eccezione è la cartella `onboarding/` in bind-mount, il canale stretto con cui lascia alle unit systemd dell'host le richieste di update e di indicizzazione), **né ai cookie Google** di NotebookLM: fra i servizi del core quel volume lo monta solo `nb1777-mcp`, quello che li usa (in sola lettura lo montano anche il container di backup, sempre acceso con la feature `backup` di default, che li cifra, e il check scadenze, che ne legge solo la data — vedi [SECURITY.md](SECURITY.md)). Vede però i **5 secret Docker a lui assegnati** — `gateway_secret`, `oauth_signing_secret`, `admin_password_bcrypt`, `archive_desc_secret` e `telegram_webapp_secret`, la chiave *derivata* dal token con cui verifica la Mini App ([docs/SECRETS.md](docs/SECRETS.md)); il token del bot, `telegram_bot_token`, lo monta solo `nb1777-bot`: un gateway compromesso li legge (e con la chiave derivata può forgiare un `initData` per la Mini App, non parlare con la voce del bot), ed è per questo che il suo perimetro è il più difeso
 - Secrets sensibili (password, signing key, token) via Docker `secrets:` (file montati in sola lettura in `/run/secrets/`: con compose è un bind-mount del file dell'host, non una tmpfs): i file compose del prodotto non li passano in variabili d'ambiente (il codice le accetta, per lo sviluppo in locale); il `GATEWAY_SECRET` è redatto dagli access-log
 - OAuth 2.1 con PKCE + refresh; JWT con `typ` separati (no cross-token-use); bcrypt rounds=12; il proxy lega anche il token al **proprietario** (il suo `sub` deve essere fra le email ammesse); ogni connettore è legato a un servizio solo e a un permesso solo (leggere, leggere e fare domande, o scrivere), scelti sulla pagina di consenso e fatti rispettare dal proxy a ogni chiamata; il gettone in sé non porta un'audience nel senso di RFC 8707, per scelta dichiarata in [SECURITY.md](SECURITY.md)
@@ -253,7 +254,7 @@ colpo d'occhio:
 | [ONBOARDING.md](docs/ONBOARDING.md) | Setup post-deploy dal pannello web |
 | [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Quando qualcosa va storto |
 
-> In inglese ([docs/en/](docs/en/)): ARCHITECTURE, INSTALL, UPDATE, BACKUP-RESTORE, CLI, MEMORIA-1777, ARCHIVE, RICERCA-IBRIDA, PRIMI-15-MINUTI — freschezza garantita da `tools/tests/test_traduzioni_fresche.py`.
+> In inglese ([docs/en/](docs/en/)): ARCHITECTURE, INSTALL, UPDATE, BACKUP-RESTORE, CLI, MEMORIA-1777, ARCHIVE, RICERCA-IBRIDA, PRIMI-15-MINUTI, THREAT-MODEL, INGRESS, PLUGINS, SECRETS, OPS, NB1777, MINIAPP, ONBOARDING, TROUBLESHOOTING — freschezza garantita da `tools/tests/test_traduzioni_fresche.py`.
 
 ## Sviluppo locale
 
