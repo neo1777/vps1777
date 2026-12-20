@@ -15,6 +15,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   di ricerca alla cieca. Una prova esistente sugli eventi anonimi passava solo nella suite intera
   (lanciata da sola, era rossa anche prima): ora non dipende dall'ordine.
 ### Documentazione
+- **La dichiarazione dello standard 1777 dice i due ascolti HTTP che mancavano**
+  (`applicabilita.yml`): l'installer grafico serve la sua pagina su 127.0.0.1, e lo strumento
+  delle schermate fa da finto nb1777 su 127.0.0.1 (componente suo, `schermate`, perché gli
+  strumenti di `tools/` non ascoltano in rete). Li trova il rilevatore che arriva con lo standard 0.8.
+
+### Documentazione
 - **La dichiarazione dello standard 1777 dice due superfici che mancavano** (`applicabilita.yml`):
   l'OCR ascolta HTTP (con il server della libreria standard, sulla rete interna) e nb1777 manda
   le domande a un modello linguistico (NotebookLM, attraverso la sua riga di comando). Le ha
