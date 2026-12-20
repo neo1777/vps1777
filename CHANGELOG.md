@@ -5,6 +5,18 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Sicurezza
+- **Ogni servizio interno sta su una rete sua, condivisa col solo gateway** (voce `H117`, media,
+  parziale). Archivio, notebook, OCR, `ingest` e il bot stavano tutti sulla rete interna
+  `backend`, e nb1777 e il bot condividevano anche l'uscita su Internet: siccome i servizi interni
+  non controllano chi li chiama, un contenitore compromesso raggiungeva gli altri servizi, archivio
+  compreso, senza OAuth. Ora ci sono quattro reti
+  interne (archivio, notebook, OCR con `ingest`, bot), ciascuna col gateway, e due uscite, una per
+  nb1777 e una per il bot. `backend` ed `egress` restano per i plugin. Una prova tiene la tabella
+  di chi sta dove, anche con gli overlay di produzione. Resta da aggiungere la seconda difesa,
+  scelta dal proprietario insieme a questa: un segreto per destinazione, che l'aggiornamento crea
+  se manca. Registro: 118 voci, 12 parziali. **Per chi ha già installato:** l'aggiornamento crea
+  le reti nuove e ci sposta i contenitori; la rete `backend` resta, per i plugin. Provato su una
+  macchina a ore il 20/12/2026: update, chi raggiunge chi (18 prove su 18) e rollback.
 - **Immagine `caddy-dns01` (feature opzionale): `klauspost/compress` alzato alla 1.20.2.** Il
   binario di Caddy 2.11.9 della base porta la 1.20.1, con una vulnerabilità che un input zstd
   costruito apposta usa per un denial of service (`CVE-2026-116591`, segnalata da Trivy il
