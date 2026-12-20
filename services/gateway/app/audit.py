@@ -139,9 +139,12 @@ _TIENI_DOPO_TAGLIO = 0.6            # dopo un taglio per dimensione resta il 60%
 # native `/internal/*` del gateway: Caddy inoltra tutto, quindi da fuori si raggiungono (e cadono
 # sull'IP non interno), una riga a richiesta. `oauth_refresh_revoked_client` è `/token` con un
 # client_id qualunque. `proxy_upstream_busy` vuole un bearer, ma sotto carico è una riga a rifiuto.
+# `proxy_scoperta_servizio` vuole il segreto ma nessun gettone: chi ha l'indirizzo di un connettore
+# (lo conosce chiunque l'abbia visto) ne scrive una a richiesta, come `proxy_auth_fail`.
 _ANONIMI = frozenset({"proxy_secret_mismatch", "proxy_internal_blocked", "proxy_unknown_service",
                       "proxy_auth_fail", "archive_desc_denied", "archive_ruolo_denied",
-                      "notifiche_denied", "oauth_refresh_revoked_client", "proxy_upstream_busy"})
+                      "notifiche_denied", "oauth_refresh_revoked_client", "proxy_upstream_busy",
+                      "proxy_scoperta_servizio"})
 _ANONIMI_AL_MINUTO = 60
 # Una finestra PER TIPO di evento: con una sola per tutti, 60 richieste a un indirizzo qualunque
 # (un tipo) esaurivano il minuto e nascondevano gli eventi degli altri tipi, per esempio i

@@ -38,7 +38,8 @@ def gateway(tmp_path, monkeypatch):
     impostazioni = SimpleNamespace(
         gateway_public_base=BASE, oauth_trusted_redirect_hosts=["claude.ai"],
         gateway_upstreams={"archive": "archive-mcp:8002", "nb1777": "nb1777-mcp:8001"},
-        effective_signing_secret="s" * 48, oauth_admin_cookie_lifetime=28800,
+        effective_signing_secret="s" * 48, effective_gateway_secret=SEGRETO,
+        oauth_admin_cookie_lifetime=28800,
         oauth_access_token_lifetime=900, oauth_refresh_token_lifetime=2592000,
         audit_log_path=str(tmp_path / "audit.log"))
     for modulo in (oauth, admin, jwt_helpers):

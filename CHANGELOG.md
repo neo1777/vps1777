@@ -4,6 +4,52 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Cambiato
+- **La pagina di consenso mostra i permessi del solo servizio a cui punta il connettore.**
+  Collegando un connettore all'archivio, la pagina offriva anche i permessi dei notebook (visto
+  il 12/12/2026 col primo connettore vero su una macchina di prova). La causa stava un passo
+  prima: il gateway pubblicava un solo documento di scoperta, quello della radice, mentre un
+  client chiede prima quello sotto il percorso del connettore
+  (`/.well-known/oauth-protected-resource/<segreto>/<servizio>/mcp`, RFC 9728); riceveva un 404,
+  ripiegava sulla radice, e la pagina, non sapendo per quale servizio, li offriva tutti. Ora quel
+  documento esiste, per ogni servizio dietro il gateway (quanti ne dice `GATEWAY_UPSTREAMS`, non
+  due), e risponde solo a chi manda il segreto giusto e un servizio vero: ogni altro caso riceve
+  il 404 di prima, identico. Quando la richiesta nomina un servizio, la pagina mostra solo le sue
+  righe; dice che il connettore «punta» a quel servizio solo se l'indirizzo arrivato è davvero
+  quello di un connettore di questo gateway, segreto compreso, e altrimenti dice che è
+  l'applicazione a nominarlo (un link di consenso scritto a mano non deve sembrare verificato).
+  Per un altro servizio si collega un altro connettore, col suo indirizzo. Quando
+  non ne nomina nessuno (un client che manda la radice), le mostra tutte, un gruppo per servizio.
+  Niente è già segnato, come prima. Un connettore già legato a un servizio che ne nomina un
+  altro non ha niente da autorizzare: la pagina lo dice e non offre «Autorizza» (autorizzando,
+  il connettore non si collegherebbe comunque). Chi usa il documento di scoperta di un
+  connettore lascia una riga nell'audit (`proxy_scoperta_servizio`, col nome del servizio), con
+  il tetto di 60 righe al minuto degli eventi che si provocano senza un gettone. Le righe dei
+  permessi prendono tutta la larghezza della scheda
+  (stavano in una colonna di 160 pixel e andavano a capo ogni tre parole).
+  **Che cosa non cambia:** restringere non concede niente. Il nome del servizio lo dichiara il
+  client; decide il proprietario, e a far rispettare il legame restano la scheda del connettore
+  e il proxy. **Per chi ha già installato:** i connettori già collegati continuano a funzionare
+  senza rifare niente.
+- **`/token` rifiuta una richiesta fatta per un altro servizio.** Se `resource` nomina un
+  servizio diverso da quello per cui vale il connettore, la risposta è `invalid_target`
+  (RFC 8707), allo scambio del codice e al rinnovo (dove il refresh non viene consumato). Chi
+  manda la radice, o niente, passa come prima: è ciò che fanno i connettori collegati finora.
+
+### Sicurezza
+- **L'indirizzo del connettore non viaggia verso il login.** Con il documento di scoperta per
+  percorso, un client manda in `resource` l'indirizzo del connettore, che contiene il segreto del
+  gateway. Il rimando al login portava l'URL della richiesta com'era: il segreto sarebbe finito
+  nella query del login e nel campo nascosto della sua pagina. Ora il ritorno si ricostruisce
+  coi sei parametri che il consenso legge e, al posto di `resource`, il solo nome del servizio
+  (una parola di un elenco chiuso); `scope`, dove alcuni client ripetono lo stesso indirizzo,
+  non viaggia. Lo stesso nome, e non `resource`, sta nel modulo della pagina di consenso.
+  `/authorize`, `/token` e il documento di scoperta di un connettore rispondono con
+  `Cache-Control: no-store`. **Che cosa resta, dichiarato:** la richiesta di consenso si apre nel
+  browser del proprietario, quindi l'indirizzo del connettore (col segreto) passa dalla barra
+  degli indirizzi e resta nella cronologia di quel browser; è lo stesso indirizzo che il
+  proprietario ha incollato nel connettore.
+
 ### Documentazione
 - **La dichiarazione dello standard 1777 dice due superfici che mancavano** (`applicabilita.yml`):
   l'OCR ascolta HTTP (con il server della libreria standard, sulla rete interna) e nb1777 manda
