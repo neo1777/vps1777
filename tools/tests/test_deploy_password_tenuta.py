@@ -129,18 +129,23 @@ def _funzione(nome: str) -> str:
     return "\n".join(righe[inizio:fine + 1])
 
 
-def _url_connettori(tmp: Path, pub: str) -> subprocess.CompletedProcess:
+def _impronta(segreto: str) -> str:
+    import hashlib
+    return hashlib.sha256(segreto.encode()).hexdigest()[:16]
+
+
+def _url_connettori(tmp: Path, pub: str, impronta: str = "", cfg: str = "cfg") -> subprocess.CompletedProcess:
     script = ("warn() { echo \"WARN $*\"; }\nok() { echo \"OK $*\"; }\nC_B=''; C_R=''\n"
               + _funzione("consegna_gateway_secret") + "\n" + _funzione("apply_url_connettori")
-              + f"\nVPS_IP=203.0.113.5\napply_url_connettori '{pub}' > uscita.txt\ncat uscita.txt\n")
-    ambiente = {"PATH": "/usr/bin:/bin", "HOME": str(tmp), "XDG_CONFIG_HOME": str(tmp / "cfg")}
+              + f"\nVPS_IP=203.0.113.5\napply_url_connettori '{pub}' '{impronta}' > uscita.txt\ncat uscita.txt\n")
+    ambiente = {"PATH": "/usr/bin:/bin", "HOME": str(tmp), "XDG_CONFIG_HOME": str(tmp / cfg)}
     return subprocess.run(["bash", "-c", script], cwd=tmp, env=ambiente, capture_output=True, text=True)
 
 
-def _file_segreto(tmp: Path, nome: str, segreto: str, base: str, eta: int) -> None:
+def _file_segreto(tmp: Path, nome: str, segreto: str, base: str, eta: int, cfg: str = "cfg") -> None:
     import os
     import time
-    d = tmp / "cfg" / "vps1777"
+    d = tmp / cfg / "vps1777"
     d.mkdir(parents=True, exist_ok=True)
     f = d / f"gateway-secret-{nome}.txt"
     f.write_text(f"gateway_secret: {segreto}\nconnettore archive1777: {base}/{segreto}/archive/mcp\n"
@@ -151,7 +156,7 @@ def _file_segreto(tmp: Path, nome: str, segreto: str, base: str, eta: int) -> No
 def test_apply_riscrive_gli_indirizzi_col_segreto_di_questa_vps_e_non_di_un_altra(tmp_path):
     _file_segreto(tmp_path, "20261220-120000", "SegretoDiQuestaVps_0123456789", "http://203.0.113.5:8080", 600)
     _file_segreto(tmp_path, "20261220-130000", "SegretoDiUnAltraVps_987654321", "http://198.51.100.9:8080", 60)
-    r = _url_connettori(tmp_path, "https://vps.example.invalid")
+    r = _url_connettori(tmp_path, "https://vps.example.invalid", _impronta("SegretoDiQuestaVps_0123456789"))
     nuovi = [f for f in (tmp_path / "cfg" / "vps1777").glob("gateway-secret-*.txt")
              if "https://vps.example.invalid" in f.read_text()]
     assert len(nuovi) == 1, r.stdout + r.stderr
@@ -171,4 +176,33 @@ def test_senza_il_file_di_questa_vps_dice_dove_trovare_il_segreto_e_non_inventa(
 
 def test_apply_chiama_la_riscrittura_quando_l_url_e_https():
     fine = _SRC[_SRC.index('  ok "Apply completato."'):]
-    assert 'case "$PUB" in https://*) apply_url_connettori "$PUB" ;; esac' in fine[:600]
+    assert 'case "$PUB" in https://*)' in fine[:900] and 'apply_url_connettori "$PUB" "$IMPRONTA_VPS"' in fine[:900]
+
+
+def test_dopo_una_rotazione_il_segreto_vecchio_del_pc_non_si_consegna(tmp_path):
+    _file_segreto(tmp_path, "20261220-120000", "SegretoVecchioDelPc_0123456789", "http://203.0.113.5:8080", 600)
+    r = _url_connettori(tmp_path, "https://vps.example.invalid", _impronta("SegretoNuovoDellaVps_987654321"))
+    assert "è cambiato dopo l'installazione" in r.stdout
+    assert not [f for f in (tmp_path / "cfg" / "vps1777").glob("gateway-secret-*.txt")
+                if "https://vps.example.invalid" in f.read_text()]
+
+
+def test_senza_l_impronta_della_vps_non_si_consegna(tmp_path):
+    _file_segreto(tmp_path, "20261220-120000", "SegretoDiQuestaVps_0123456789", "http://203.0.113.5:8080", 600)
+    r = _url_connettori(tmp_path, "https://vps.example.invalid", "")
+    assert "<segreto>" in r.stdout
+
+
+def test_una_cartella_con_uno_spazio_nel_nome_si_legge(tmp_path):
+    _file_segreto(tmp_path, "20261220-120000", "SegretoDiQuestaVps_0123456789", "http://203.0.113.5:8080", 600,
+                  cfg="con spazio")
+    r = _url_connettori(tmp_path, "https://vps.example.invalid", _impronta("SegretoDiQuestaVps_0123456789"),
+                        cfg="con spazio")
+    assert [f for f in (tmp_path / "con spazio" / "vps1777").glob("gateway-secret-*.txt")
+            if "https://vps.example.invalid" in f.read_text()], r.stdout + r.stderr
+
+
+def test_la_password_mancante_ha_un_messaggio_suo():
+    dopo = _tra('OUT=$(printf \'%s\\n\' "$REMOTE_SETUP"', 'step "6/8')
+    assert 'grep -q ADMIN_PWD_MANCANTE && die "La VPS doveva scrivere la password admin' in dopo
+    assert dopo.index("ADMIN_PWD_MANCANTE") < dopo.index("grep -q ENV_OK")

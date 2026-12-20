@@ -495,11 +495,22 @@ PY
 # li riscriveva. Il segreto non viaggia dalla VPS: lo ha già questo PC, nel file dell'installazione.
 # Si usa solo un file che nomina QUESTA VPS (il suo indirizzo, o già l'URL pubblico): con più
 # installazioni, il più recente in assoluto potrebbe essere di un'altra macchina.
-apply_url_connettori() {   # $1 = l'URL pubblico https
-  local dir="${XDG_CONFIG_HOME:-$HOME/.config}/vps1777" f segreto=""
-  f="$(grep -lF -e "//$VPS_IP:8080/" -e "$1/" "$dir"/gateway-secret-*.txt 2>/dev/null | xargs -r ls -t 2>/dev/null | head -1)"
+# E il segreto del file deve essere ancora quello della VPS: dopo `rotate-secret.sh gateway_secret` il
+# file del PC ha il vecchio. La VPS manda solo un'impronta corta (16 caratteri di SHA-256, che non
+# aiutano a indovinare un segreto lungo) e si consegna solo se coincide (rilettura di Sagoma).
+apply_url_connettori() {   # $1 = l'URL pubblico https · $2 = l'impronta del segreto sulla VPS
+  local dir="${XDG_CONFIG_HOME:-$HOME/.config}/vps1777" f="" c segreto="" impronta=""
+  for c in "$dir"/gateway-secret-*.txt; do      # un ciclo: i nomi con spazi restano interi
+    [ -f "$c" ] || continue
+    grep -qF -e "//$VPS_IP:8080/" -e "$1/" "$c" 2>/dev/null || continue
+    if [ -z "$f" ] || [ "$c" -nt "$f" ]; then f="$c"; fi
+  done
   [ -n "$f" ] && segreto="$(sed -n 's/^gateway_secret: //p' "$f" | head -1)"
-  if [ -n "$segreto" ] && [[ "$segreto" =~ ^[A-Za-z0-9_-]{16,}$ ]]; then
+  [ -n "$segreto" ] && impronta="$(printf '%s' "$segreto" | python3 -c 'import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest()[:16])' 2>/dev/null)"
+  if [ -n "$segreto" ] && [ -n "$2" ] && [ "$impronta" != "$2" ]; then
+    warn "Il segreto della VPS è cambiato dopo l'installazione: gli indirizzi dei connettori si fanno col segreto nuovo,"
+    warn "  → che sta sulla VPS (secrets/gateway_secret.txt): $1/<segreto>/archive/mcp e $1/<segreto>/nb1777/mcp."
+  elif [ -n "$segreto" ] && [ -n "$2" ] && [[ "$segreto" =~ ^[A-Za-z0-9_-]{16,}$ ]]; then
     consegna_gateway_secret "$segreto" "$1"
   else
     warn "Gli indirizzi dei connettori ora cominciano con $1: $1/<segreto>/archive/mcp e $1/<segreto>/nb1777/mcp."
@@ -687,7 +698,11 @@ rm -f secrets/ts_authkey.txt"
   echo
   ok "Apply completato."
   [ -n "$PUB" ] && log "URL: ${C_B}$PUB${C_R}  →  /admin/login · /admin/nlm · /<SECRET>/<service>/mcp"
-  case "$PUB" in https://*) apply_url_connettori "$PUB" ;; esac
+  case "$PUB" in https://*)
+    IMPRONTA_VPS="$(printf '%s\n' "tr -d '\\n' < '$REMOTE_DIR/secrets/gateway_secret.txt' | sha256sum | cut -c1-16" \
+      | SSH "sudo -u $OPERATOR_USER bash -s" 2>/dev/null || true)"
+    apply_url_connettori "$PUB" "$IMPRONTA_VPS" ;;
+  esac
   # ── ULTIMA RIGA: LA VERIFICA DA FUORI ───────────────────────────────────────────────
   # 🔑 Qui l'installazione FINISCE davvero (l'URL HTTPS esiste, il Funnel ha risposto,
   #   la 8080 si è chiusa) e — cosa che sulla VPS non è vera — questo script gira già
@@ -1183,6 +1198,7 @@ RSETUP
 # Lo script (con i segreti interpolati) viaggia via STDIN di `bash -s`, MAI
 # come argv di `bash -lc` (dove `ps` lo mostrerebbe a ogni utente locale).
 OUT=$(printf '%s\n' "$REMOTE_SETUP" | SSH "sudo -u $OPERATOR_USER bash -s")
+echo "$OUT" | grep -q ADMIN_PWD_MANCANTE && die "La VPS doveva scrivere la password admin ma non ne ha ricevuta nessuna (la credeva già presente): non ho scritto né la password né il .env. Rilancia ./deploy.sh: se la password manca, questa volta la genera."
 echo "$OUT" | grep -q ENV_OK || { echo "$OUT"; die "Setup .env/secrets fallito"; }
 # H16 — la password NON torna più dalla VPS: l'abbiamo generata sul PC, la
 # mostriamo da qui. GENERATED_PWD serve al riepilogo/UI installer (righe locali).

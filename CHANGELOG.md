@@ -63,8 +63,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   20/12/2026. Ora, se l'URL pubblico è `https`, `--apply` scrive un file nuovo con gli indirizzi giusti
   (o li mostra, davanti a un terminale). Il segreto non viaggia dalla VPS: lo prende dal file
   dell'installazione su questo PC, e solo da uno che nomina questa VPS, perché con più installazioni il
-  più recente potrebbe essere di un'altra macchina. Se non lo trova, dice come sono fatti gli
-  indirizzi e dove sta il segreto.
+  più recente potrebbe essere di un'altra macchina. E consegna solo se quel segreto è ancora quello
+  della VPS: la VPS manda un'impronta corta (16 caratteri di SHA-256) e il PC la confronta, così dopo
+  una rotazione del segreto non si consegnano indirizzi vecchi. Se non lo trova, o è cambiato, dice
+  come sono fatti gli indirizzi e dove sta il segreto.
 - **`deploy.sh` rilanciato su una macchina già installata non annuncia più una password che non
   scrive.** Teneva, giustamente, la password admin già presente sulla VPS, ma sul PC ne aveva già
   generata una nuova e la consegnava come «PASSWORD ADMIN GENERATA»: l'operatore salvava una password
