@@ -5679,7 +5679,7 @@ findings:
         alla volta. `low`: il confronto fallisce comunque chiuso (nessun accesso), la rotta ha
         un freno di 20 richieste ogni cinque minuti per indirizzo, e il danno è una risposta
         sbagliata e una traccia nel registro.
-    since: v0.98.52
+    since: v0.98.53
     why: >
       Su due `str`, `hmac.compare_digest` solleva TypeError se una ha un carattere non ASCII.
       Il campo `hash` di `initData` arriva da chiunque, prima di ogni credenziale.
