@@ -3,7 +3,7 @@ avversario: A2
 versione: 0.98.52
 commit: aaf9cb6
 superfici: [esposizione, segreti.runtime, dati.personali, llm.contenuto-non-fidato, aggiorna.se.stesso, distribuisce, container, host, ci, repo.pubblico, auth.propria, crittografia.propria, http.in, linguaggio.query, llm, mcp.server, processi, registro.rilievi, sql]
-riletto_da: Sagoma
+riletto_da: "la sessione Claude che cura lo standard 1777, diversa da quella che scrive il codice"
 riletto_il: 2026-12-18
 ---
 
@@ -118,16 +118,18 @@ questo modello (sotto, «Non ancora analizzato»).
 - **HTTP in ingresso** (`http.in`, gateway, archivio, nb1777, OCR). Solo il gateway è
   pubblicato. Gli altri ascoltano sulla rete interna dei contenitori e **non controllano chi li
   chiama**: si fidano della rete. Solo le rotte `/internal/*` di nb1777 chiedono il segreto
-  interno, e il gateway non le inoltra mai. **Resta fuori:** un contenitore compromesso sulla
-  stessa rete parlerebbe con archivio, notebook e OCR senza OAuth. Sulla rete ci sono solo i
-  nostri contenitori, senza privilegi: è questo che oggi la chiude.
+  interno, e il gateway non le inoltra mai. Dalla 0.98.54 ogni servizio interno sta su una rete
+  sua, condivisa col solo gateway (l'OCR anche con `ingest`): un contenitore compromesso non
+  raggiunge più gli altri servizi. **Resta fuori, ed è la voce `H117` del registro (parziale):**
+  il confine è solo la rete. Un overlay o un plugin che rimettesse un servizio sulla rete di un
+  altro riaprirebbe il varco, e lo prenderebbe solo la prova delle reti. La seconda difesa scelta
+  è un segreto per destinazione, che il servizio chiamato verifica e che l'aggiornamento crea se
+  manca.
 - **Linguaggio di query** (`linguaggio.query`, archivio). La ricerca passa la query di un agente
   al motore di ricerca testuale di SQLite (FTS5), anche nella sua sintassi completa, sempre come
   parametro legato: non diventa mai SQL. Al più 2.000 caratteri e 200 risultati, archivi aperti
   in sola lettura; le ricerche su più archivi hanno un tetto di tempo (40 secondi, 30 per quella
-  ibrida). **Resta fuori:** `search` non ha un tetto suo (misurata al più in 3,6 secondi, ma una
-  query costruita apposta per essere lenta non è stata misurata): chi ha già un connettore
-  potrebbe rallentare il servizio.
+  ibrida). La ricerca semplice, `search`, non ha un tetto suo: è sotto, «Non ancora analizzato».
 - **Modelli linguistici** (`llm`, archivio e nb1777). L'archivio non chiama modelli: calcola in
   locale i vettori della ricerca per senso. nb1777 manda le domande a NotebookLM, cioè a Google.
   **Resta fuori:** ciò che si chiede ai notebook e le risposte passano da Google, e il testo che
@@ -209,6 +211,10 @@ Finché non lo sono, non promettiamo niente su di loro.
   da lì possono arrivare a un agente.
 - **Le immagini e le dipendenze al momento della costruzione**: sono fissate per impronta e
   sorvegliate, ma il modello non dice ancora da chi ci si fida e perché.
+- **La ricerca semplice dell'archivio senza un tetto di tempo** (`search`): misurata al più in 3,6
+  secondi, ma una query costruita apposta per essere lenta non è stata misurata. Chi ha già un
+  connettore potrebbe rallentare il servizio; la cura vista è lo stesso tetto delle ricerche su
+  più archivi.
 - **Gli strumenti del repo e i plugin** (la CLI sulla macchina, gli script di backup e di
   installazione, i plugin MCP): la dichiarazione dice che hanno crittografia, processi, SQL o un
   server MCP, ma «Le superfici, una per una» guarda solo i servizi.

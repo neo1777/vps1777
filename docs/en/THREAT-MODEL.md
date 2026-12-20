@@ -3,7 +3,7 @@ avversario: A2
 versione: 0.98.52
 commit: aaf9cb6
 superfici: [esposizione, segreti.runtime, dati.personali, llm.contenuto-non-fidato, aggiorna.se.stesso, distribuisce, container, host, ci, repo.pubblico, auth.propria, crittografia.propria, http.in, linguaggio.query, llm, mcp.server, processi, registro.rilievi, sql]
-riletto_da: Sagoma
+riletto_da: "la sessione Claude che cura lo standard 1777, diversa da quella che scrive il codice"
 riletto_il: 2026-12-18
 ---
 
@@ -123,16 +123,18 @@ looked at with this model (below, "Not yet analysed").
 - **Incoming HTTP** (`http.in`, gateway, archive, nb1777, OCR). Only the gateway is published.
   The others listen on the containers' internal network and **do not check who calls them**:
   they trust the network. Only nb1777's `/internal/*` routes ask for the internal secret, and the
-  gateway never forwards them. **Stays outside:** a compromised container on the same network
-  would talk to the archive, the notebooks and the OCR without OAuth. Only our own containers,
-  without privileges, are on that network: that is what closes it today.
+  gateway never forwards them. Since 0.98.54 each internal service sits on a network of its own,
+  shared only with the gateway (the OCR also with `ingest`): a compromised container no longer
+  reaches the other services. **Stays outside, and it is entry `H117` of the register
+  (partial):** the boundary is only the network. An overlay or a plugin that put a service back
+  on another one's network would reopen the gap, and only the network test would catch it. The
+  second defence chosen is a secret per destination, which the called service checks and which
+  the update creates if missing.
 - **Query language** (`linguaggio.query`, archive). Search passes an agent's query to SQLite's
   full-text engine (FTS5), including its complete syntax, always as a bound parameter: it never
   becomes SQL. At most 2,000 characters and 200 results, archives opened read-only; searches
-  across several archives have a time limit (40 seconds, 30 for the hybrid one). **Stays
-  outside:** `search` has no limit of its own (measured at 3.6 seconds at most, but a query built
-  to be slow has not been measured): whoever already has a connector could slow the service
-  down.
+  across several archives have a time limit (40 seconds, 30 for the hybrid one). Plain search,
+  `search`, has no limit of its own: it is below, "Not yet analysed".
 - **Language models** (`llm`, archive and nb1777). The archive does not call models: it computes
   locally the vectors of the search by meaning. nb1777 sends questions to NotebookLM, that is to
   Google. **Stays outside:** what is asked to the notebooks and the answers pass through Google,
@@ -213,6 +215,9 @@ are, we promise nothing about them.
   from there they can reach an agent.
 - **Images and dependencies at build time**: they are pinned by digest and watched, but the model
   does not yet say whom we trust and why.
+- **The archive's plain search without a time limit** (`search`): measured at 3.6 seconds at
+  most, but a query built to be slow has not been measured. Whoever already has a connector could
+  slow the service down; the cure in view is the same limit as the searches across archives.
 - **The repo's tools and the plugins** (the CLI on the machine, the backup and installation
   scripts, the MCP plugins): the declaration says they have cryptography, processes, SQL or an MCP
   server, but "The surfaces, one by one" looks only at the services.
