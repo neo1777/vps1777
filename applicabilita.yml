@@ -155,7 +155,7 @@ prove:
       - {classe: dipendenze, comando: "bash tools/scanner.sh dipendenze {cartella}", lockfile: services/gateway/uv.lock}
       - {classe: segreti, comando: "bash tools/scanner.sh segreti {cartella}"}
       - {classe: segreti, comando: "python3 security/check_no_leaks.py"}
-      - {classe: codice, comando: "uvx ruff@0.15.22 check services/ tools/ security/ installer/ plugins/", dove: tools}
+      - {classe: codice, comando: "bash tools/analisi-codice.sh", dove: tools}
   SIC-14:
     prepara: "printf '{\"gateway\": \"ghcr.io/example/vps1777-gateway@sha256:%064d\"}\\n' 0 > images.lock"
     build: "bash tools/assembla-pacchetto.sh 9.9.9 {uscita}"
