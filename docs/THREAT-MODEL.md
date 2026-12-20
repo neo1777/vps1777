@@ -111,7 +111,7 @@ questo modello (sotto, «Non ancora analizzato»).
   PKCE con S256, indirizzo di ritorno identico a quello registrato, codice monouso che vale 5
   minuti, gettoni di accesso di 15 minuti, rinnovi di 30 giorni che cambiano a ogni uso (riusarne
   uno vecchio revoca tutta la catena). Il pannello: password conservata con bcrypt, un gettone
-  CSRF in ogni modulo, un blocco per indirizzo, sessione di 8 ore che cade se la
+  CSRF in ogni modulo, un blocco per indirizzo (per rete /64 con IPv6), sessione di 8 ore che cade se la
   password cambia. La Mini App: la firma di Telegram, valida 12 ore. **Resta fuori:** un gettone
   di accesso rubato vale fino alla sua scadenza, a meno di revocare tutto il connettore (non c'è
   la revoca del singolo gettone); il blocco del pannello sta in memoria, e un riavvio lo azzera.

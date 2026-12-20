@@ -116,7 +116,7 @@ looked at with this model (below, "Not yet analysed").
   with S256 only, a return address identical to the registered one, a single-use code valid for
   5 minutes, access tokens of 15 minutes, 30-day renewals that change at every use (reusing an
   old one revokes the whole chain). The panel: password stored with bcrypt, a CSRF token in every
-  form, a per-address lock, an 8-hour session that ends if the password
+  form, a per-address lock (per /64 network with IPv6), an 8-hour session that ends if the password
   changes. The Mini App: Telegram's signature, valid for 12 hours. **Stays outside:** a stolen
   access token is valid until it expires, unless the whole connector is revoked (there is no
   revocation of a single token); the panel lock lives in memory, and a restart resets it.

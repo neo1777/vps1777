@@ -58,8 +58,8 @@
     },
     "docs/en/THREAT-MODEL.md": {
       "sorgente": "docs/THREAT-MODEL.md",
-      "sorgente_sha256": "5a97a209c21643ab9ff9b2f7a1832f36556c619200a41bf79370d858043a8653",
-      "traduzione_sha256": "3d6c067a4d01c9d7d64cbc9ed4813612715ae13484c74547f7c76777177d6258"
+      "sorgente_sha256": "c30c86a27e930c78613c18573cff9b82170e2e3e316c0a44bbf3568542179424",
+      "traduzione_sha256": "6f32b7fb102c20d30508fce0fc514f1ec4ccf91f85e79a89e9c0564d3265b515"
     },
     "docs/en/PLUGINS.md": {
       "sorgente": "docs/PLUGINS.md",
