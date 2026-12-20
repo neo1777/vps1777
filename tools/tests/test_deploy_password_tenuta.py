@@ -118,3 +118,57 @@ def test_una_password_indicata_che_non_verra_applicata_lo_si_dice():
 def test_se_la_vps_non_ce_l_ha_si_procede_come_prima():
     r = _gen_pwd_dopo_la_domanda(1)
     assert "GEN_PWD=" in r.stdout and "GEN_PWD=tenuta" not in r.stdout
+
+
+# ───── gli indirizzi dei connettori dopo un --apply che accende l'ingresso (collaudo del 20/12/2026) ─────
+
+def _funzione(nome: str) -> str:
+    righe = _SRC.splitlines()
+    inizio = next(i for i, r in enumerate(righe) if r.startswith(f"{nome}() {{") or r.startswith(f"{nome}() {{ "))
+    fine = next(i for i in range(inizio + 1, len(righe)) if righe[i] == "}")
+    return "\n".join(righe[inizio:fine + 1])
+
+
+def _url_connettori(tmp: Path, pub: str) -> subprocess.CompletedProcess:
+    script = ("warn() { echo \"WARN $*\"; }\nok() { echo \"OK $*\"; }\nC_B=''; C_R=''\n"
+              + _funzione("consegna_gateway_secret") + "\n" + _funzione("apply_url_connettori")
+              + f"\nVPS_IP=203.0.113.5\napply_url_connettori '{pub}' > uscita.txt\ncat uscita.txt\n")
+    ambiente = {"PATH": "/usr/bin:/bin", "HOME": str(tmp), "XDG_CONFIG_HOME": str(tmp / "cfg")}
+    return subprocess.run(["bash", "-c", script], cwd=tmp, env=ambiente, capture_output=True, text=True)
+
+
+def _file_segreto(tmp: Path, nome: str, segreto: str, base: str, eta: int) -> None:
+    import os
+    import time
+    d = tmp / "cfg" / "vps1777"
+    d.mkdir(parents=True, exist_ok=True)
+    f = d / f"gateway-secret-{nome}.txt"
+    f.write_text(f"gateway_secret: {segreto}\nconnettore archive1777: {base}/{segreto}/archive/mcp\n"
+                 f"connettore nb1777: {base}/{segreto}/nb1777/mcp\n")
+    os.utime(f, (time.time() - eta, time.time() - eta))
+
+
+def test_apply_riscrive_gli_indirizzi_col_segreto_di_questa_vps_e_non_di_un_altra(tmp_path):
+    _file_segreto(tmp_path, "20261220-120000", "SegretoDiQuestaVps_0123456789", "http://203.0.113.5:8080", 600)
+    _file_segreto(tmp_path, "20261220-130000", "SegretoDiUnAltraVps_987654321", "http://198.51.100.9:8080", 60)
+    r = _url_connettori(tmp_path, "https://vps.example.invalid")
+    nuovi = [f for f in (tmp_path / "cfg" / "vps1777").glob("gateway-secret-*.txt")
+             if "https://vps.example.invalid" in f.read_text()]
+    assert len(nuovi) == 1, r.stdout + r.stderr
+    testo = nuovi[0].read_text()
+    assert "https://vps.example.invalid/SegretoDiQuestaVps_0123456789/archive/mcp" in testo
+    assert "SegretoDiUnAltraVps" not in testo
+    assert "SegretoDiQuestaVps" not in r.stdout, "fuori da un terminale il segreto non si stampa"
+
+
+def test_senza_il_file_di_questa_vps_dice_dove_trovare_il_segreto_e_non_inventa(tmp_path):
+    _file_segreto(tmp_path, "20261220-130000", "SegretoDiUnAltraVps_987654321", "http://198.51.100.9:8080", 60)
+    r = _url_connettori(tmp_path, "https://vps.example.invalid")
+    assert "https://vps.example.invalid/<segreto>/archive/mcp" in r.stdout
+    assert not [f for f in (tmp_path / "cfg" / "vps1777").glob("gateway-secret-*.txt")
+                if "https://vps.example.invalid" in f.read_text()]
+
+
+def test_apply_chiama_la_riscrittura_quando_l_url_e_https():
+    fine = _SRC[_SRC.index('  ok "Apply completato."'):]
+    assert 'case "$PUB" in https://*) apply_url_connettori "$PUB" ;; esac' in fine[:600]

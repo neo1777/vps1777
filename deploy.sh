@@ -490,6 +490,23 @@ PY
     return 1
   }
 
+# Gli indirizzi dei connettori dopo un `--apply` che ha acceso l'ingresso (collaudo del 20/12/2026):
+# l'installazione li aveva scritti col ripiego http://<IP>:8080, che claude.ai rifiuta, e --apply non
+# li riscriveva. Il segreto non viaggia dalla VPS: lo ha già questo PC, nel file dell'installazione.
+# Si usa solo un file che nomina QUESTA VPS (il suo indirizzo, o già l'URL pubblico): con più
+# installazioni, il più recente in assoluto potrebbe essere di un'altra macchina.
+apply_url_connettori() {   # $1 = l'URL pubblico https
+  local dir="${XDG_CONFIG_HOME:-$HOME/.config}/vps1777" f segreto=""
+  f="$(grep -lF -e "//$VPS_IP:8080/" -e "$1/" "$dir"/gateway-secret-*.txt 2>/dev/null | xargs -r ls -t 2>/dev/null | head -1)"
+  [ -n "$f" ] && segreto="$(sed -n 's/^gateway_secret: //p' "$f" | head -1)"
+  if [ -n "$segreto" ] && [[ "$segreto" =~ ^[A-Za-z0-9_-]{16,}$ ]]; then
+    consegna_gateway_secret "$segreto" "$1"
+  else
+    warn "Gli indirizzi dei connettori ora cominciano con $1: $1/<segreto>/archive/mcp e $1/<segreto>/nb1777/mcp."
+    warn "  → il segreto è quello di prima, nel file gateway-secret-*.txt del PC da cui hai installato (qui non l'ho trovato)."
+  fi
+}
+
 # ═══════════════════════════════════════════ MODALITÀ --apply
 # Legge onboarding/pending.json (scritto dal pannello /admin/setup) e applica:
 # tailscale up, secret bot, PUBLIC_BASE, restart servizi.
@@ -670,6 +687,7 @@ rm -f secrets/ts_authkey.txt"
   echo
   ok "Apply completato."
   [ -n "$PUB" ] && log "URL: ${C_B}$PUB${C_R}  →  /admin/login · /admin/nlm · /<SECRET>/<service>/mcp"
+  case "$PUB" in https://*) apply_url_connettori "$PUB" ;; esac
   # ── ULTIMA RIGA: LA VERIFICA DA FUORI ───────────────────────────────────────────────
   # 🔑 Qui l'installazione FINISCE davvero (l'URL HTTPS esiste, il Funnel ha risposto,
   #   la 8080 si è chiusa) e — cosa che sulla VPS non è vera — questo script gira già

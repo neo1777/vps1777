@@ -57,6 +57,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [0.98.56] — 2026-12-20
 
 ### Corretto
+- **`deploy.sh --apply` riscrive gli indirizzi dei connettori quando accende l'ingresso.** Chi
+  installava senza ingresso e lo accendeva dopo, dal pannello, restava col file degli indirizzi scritto
+  all'installazione, col ripiego `http://<IP>:8080` che claude.ai rifiuta. Trovato nel collaudo del
+  20/12/2026. Ora, se l'URL pubblico è `https`, `--apply` scrive un file nuovo con gli indirizzi giusti
+  (o li mostra, davanti a un terminale). Il segreto non viaggia dalla VPS: lo prende dal file
+  dell'installazione su questo PC, e solo da uno che nomina questa VPS, perché con più installazioni il
+  più recente potrebbe essere di un'altra macchina. Se non lo trova, dice come sono fatti gli
+  indirizzi e dove sta il segreto.
 - **`deploy.sh` rilanciato su una macchina già installata non annuncia più una password che non
   scrive.** Teneva, giustamente, la password admin già presente sulla VPS, ma sul PC ne aveva già
   generata una nuova e la consegnava come «PASSWORD ADMIN GENERATA»: l'operatore salvava una password
