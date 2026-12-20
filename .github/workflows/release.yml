@@ -21,6 +21,12 @@ on:
 permissions:
   contents: read
 
+# Un rilascio alla volta per lo stesso tag, e un rilancio aspetta quello in corso invece di
+# fermarlo: due corse sulla stessa bozza potrebbero lasciarne due, e la pubblicazione ne sceglierebbe una.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   guard:
     runs-on: ubuntu-latest
@@ -246,9 +252,14 @@ jobs:
             ' CHANGELOG.md > release-notes.md
             [ -s release-notes.md ] || printf 'Release v%s (vedi CHANGELOG.md).\n' "$VERSION" > release-notes.md
           fi
+      # La release nasce in BOZZA, stable o prerelease che sia: il repo ha le release immutabili e
+      # GitHub accetta allegati solo prima della pubblicazione. Senza `draft: true` l'azione (3.0.5)
+      # pubblica subito una prerelease e gli allegati vengono rifiutati: il 20/12/2026 la
+      # v0.98.54-rc.2 è uscita vuota, e non si ripara più. La pubblica il passo dopo la rilettura.
       - name: Create GitHub Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
+          draft: true
           prerelease: ${{ needs.guard.outputs.prerelease == 'true' }}
           body_path: release-notes.md
           files: |
@@ -259,7 +270,7 @@ jobs:
       # La release si RILEGGE dall'API: «creata» lo dice ciò che GitHub serve adesso, non il
       # fatto che l'azione qui sopra non abbia sollevato. Senza uno dei quattro allegati
       # l'updater delle macchine installate non può verificare né scaricare.
-      - name: La release pubblicata ha i quattro allegati
+      - name: La bozza della release ha i quattro allegati
         env:
           GH_TOKEN: ${{ github.token }}
           VERSIONE: ${{ needs.guard.outputs.version }}
@@ -270,6 +281,35 @@ jobs:
           for atteso in "vps1777-runtime-v$VERSIONE.tar.gz" SHA256SUMS SHA256SUMS.sig SHA256SUMS.pem; do
             grep -qxF "$atteso" <<<"$nomi" || { echo "::error::nella release v$VERSIONE manca l'allegato $atteso"; exit 1; }
           done
+      # Solo adesso la release diventa pubblica (e immutabile). Una stable diventa «latest» in modo
+      # esplicito; una prerelease mai (GitHub la esclude). «Pubblicata» lo dice l'API riletta.
+      - name: Pubblica la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSIONE: ${{ needs.guard.outputs.version }}
+          PRERELEASE: ${{ needs.guard.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          # Una sola release per il tag: due (una bozza lasciata da una corsa fallita e una nuova)
+          # vogliono uno sguardo umano, non una scelta a caso di gh. Si leggono le cento release più
+          # recenti: il rilancio sul tag di una più vecchia si ferma con «nessuna» (la parte sicura).
+          bozze="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft \
+            -q "[.[] | select(.tagName == \"v$VERSIONE\")] | map(.isDraft | tostring) | join(\" \")")"
+          case "$bozze" in
+            true) ;;
+            false) echo "la release v$VERSIONE è già pubblicata da una corsa precedente: niente da pubblicare" ;;
+            *) echo "::error::per il tag v$VERSIONE ci sono più release o nessuna (bozza: «$bozze»): guardale a mano"; exit 1 ;;
+          esac
+          if [ "$bozze" = "true" ]; then
+            if [ "$PRERELEASE" = "true" ]; then
+              gh release edit "v$VERSIONE" --repo "$GITHUB_REPOSITORY" --draft=false
+            else
+              gh release edit "v$VERSIONE" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+            fi
+          fi
+          stato="$(gh release view "v$VERSIONE" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease -q '"\(.isDraft) \(.isPrerelease)"')"
+          echo "bozza, prerelease: $stato"
+          [ "$stato" = "false $PRERELEASE" ] || { echo "::error::la release v$VERSIONE non risulta pubblicata come attesa: $stato"; exit 1; }
 
   # SIC-15: appena la release è pubblicata si rinfresca il canale firmato, così il puntatore
   # dice subito la versione nuova (il giro settimanale di canale.yml lo farebbe entro lunedì).

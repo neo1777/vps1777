@@ -196,8 +196,8 @@ VALID_SEVERITY = {"critical", "high", "medium", "low"}
 # + 2 (H111 e H112 low, 04/12/2026) = 112: da un revisore esterno che ha confrontato README e
 # SECURITY col codice; due scadenze dichiarate (24 ore per le registrazioni mai autorizzate, 90
 # giorni per l'audit) che il codice applicava solo quando succedeva qualcos'altro.
-EXPECTED_TOTAL = 115
-EXPECTED_BY_SEVERITY = {"critical": 2, "high": 16, "medium": 61, "low": 36}
+EXPECTED_TOTAL = 118
+EXPECTED_BY_SEVERITY = {"critical": 2, "high": 16, "medium": 63, "low": 37}
 
 RED, GRN, YEL, DIM, OFF = "\033[31m", "\033[32m", "\033[33m", "\033[2m", "\033[0m"
 if not sys.stdout.isatty():
@@ -483,6 +483,7 @@ COME_SCOPERTA = {
     "misura",         # qualcuno ha eseguito qualcosa e guardato il risultato
     "incidente",      # si è rotto in produzione e l'abbiamo capito riparando
     "audio-esterno",  # l'ha nominata l'analisi esterna di un round
+    "campagna",       # l'ha trovata una campagna di ricerca alla cieca (security/campagne/), 20/12/2026
 }
 
 
@@ -1152,6 +1153,11 @@ def _esito(errors: list[str]) -> int:
         # È la stessa classe del `|| true` in CI, presa dall'altro capo: là un
         # gate che non poteva dire di no, qui un gate che dice di no e poi si
         # smentisce da solo nella riga dopo.
+        # LEG-02 dello standard 1777: il requisito che il checker prova e la strada, in righe sue,
+        # PRIMA della regola: l'ultima riga di un rosso resta la regola (vedi sotto).
+        print("\nRequisito: VER-05 (standard 1777, ogni voce chiusa del registro ha la sua evidenza).\n"
+              "  cura: per ogni • qui sopra, riporta l'evidenza che la voce nomina (il file, la riga, la prova)\n"
+              "        o, se la cura non c'è più, riapri la voce in security/findings.yml; poi rilancia.")
         print(f"\n{DIM}La regola che questo registro deve reggere: nessun claim "
               f"senza coordinata, nessun residuo taciuto. Sopra c'è dove non regge.{OFF}")
         return 1

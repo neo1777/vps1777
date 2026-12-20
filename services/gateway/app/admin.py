@@ -149,7 +149,8 @@ def _admin_claims(request: Request) -> dict | None:
         return None
     # La sessione è nata con QUESTA password? Una sessione senza impronta è di prima di questa
     # cura: un nuovo login, una volta, come fu per i cookie senza `jti`.
-    if not hmac.compare_digest(str(claims.get("pw") or ""), _impronta_password()):
+    if not hmac.compare_digest(str(claims.get("pw") or "").encode("utf-8", "surrogatepass"),
+                               _impronta_password().encode("utf-8", "surrogatepass")):
         return None
     return claims
 
@@ -322,11 +323,19 @@ section{background:var(--bg-card);border:1px solid var(--line);padding:24px;bord
 p{color:var(--fg)}
 form .row{display:grid;grid-template-columns:160px 1fr;gap:18px;align-items:center;margin-bottom:16px}
 form .row.stack{grid-template-columns:1fr;gap:8px}
+form .gruppo{color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:.14em;font-family:var(--mono);margin:20px 0 10px;padding-top:14px;border-top:1px solid var(--line-soft)}
+form p.nota{color:var(--muted);font-size:13px;line-height:1.55;margin:0 0 14px;padding-left:12px;border-left:2px solid var(--accent-dim)}
+label.scelta{display:flex;gap:12px;align-items:flex-start;color:var(--fg);font-size:14px;line-height:1.5;padding:12px 14px;border:1px solid var(--line);border-radius:7px;background:var(--bg-soft);cursor:pointer}
+label.scelta:hover{border-color:var(--accent-dim)}
+label.scelta input{margin-top:4px;accent-color:var(--accent);flex:none}
 label{color:var(--muted);font-size:13px}
 input[type=email],input[type=password],input[type=text],input[type=file],textarea{
   background:var(--bg-soft);color:var(--fg);border:1px solid var(--line);padding:11px 13px;
   border-radius:7px;font-family:var(--mono);font-size:13px;width:100%}
 input:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(217,119,87,.12)}
+/* I segreti del setup sono campi di TESTO per il browser (il gestore delle password di Chrome
+   proponeva di salvare la chiave come password del sito, 20/12/2026), mascherati qui. */
+.segreto{-webkit-text-security:disc}
 .hint{color:var(--faint);font-size:12px;margin-top:4px}
 .hint a{color:var(--accent-dim)}
 .toolbar{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap;align-items:center}

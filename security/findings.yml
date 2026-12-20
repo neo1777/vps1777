@@ -664,7 +664,8 @@ findings:
       del proxy internet-facing. Un proxy compromesso si trovava accanto a loro.
     evidence:
       - file: compose.yaml
-        contains: ["egress:", "- egress"]
+        # 20/12/2026 (VER-04, H117): le uscite sono una per servizio; `egress` resta per i plugin
+        contains: ["egress:", "- uscita-notebook", "- uscita-bot"]
       - file: docs/PLUGINS.md
         contains: ["fiducia piena"]
     note: >
@@ -1801,9 +1802,17 @@ findings:
           #     avrebbe gridato a ogni Dependabot, qui a ogni cura. Resta la sola
           #     parte che è l'INVARIANTE: la lista viene da git, non da una mano.
           - "git ls-files"
-          - "ruff check services/ tools/ security/"
+          # 20/12/2026 (VER-04): i percorsi di ruff sono passati in tools/analisi-codice.sh, che la
+          # CI lancia, perché il rosso di ruff dica il requisito e la cura (LEG-02). L'invariante è
+          # la stessa: la CI lancia l'analisi, e l'analisi copre services/, tools/ e security/.
+          - "RUFF=ruff bash tools/analisi-codice.sh"
         not_contains:
           - "shellcheck setup.sh tools/*.sh || true"
+      - file: tools/analisi-codice.sh
+        contains:
+          - "check services/ tools/ security/"
+          # lo script rifiuta un RUFF che non lancia ruff: senza, `RUFF=true` soddisferebbe la riga sopra
+          - "ruff|ruff@*) ammesso=1"
       - file: tools/backup.sh
         contains: ["if ! week=$(date -d \"$ymd\" +%G-%V 2>/dev/null); then"]
     missing: >
@@ -5321,7 +5330,8 @@ findings:
       - file: services/gateway/app/admin.py
         contains:
           - "def _impronta_password() -> str:"
-          - 'if not hmac.compare_digest(str(claims.get("pw") or ""), _impronta_password()):'
+          # 20/12/2026 (VER-04, H116): lo stesso confronto, ora sui byte
+          - 'if not hmac.compare_digest(str(claims.get("pw") or "").encode("utf-8", "surrogatepass"),'
           - "def _chiudi_se_la_password_e_cambiata("
       - file: services/gateway/app/admin_core.py
         contains:
@@ -5643,3 +5653,164 @@ findings:
         output: "8 passed; sul codice di prima 2 erano rosse; sette mutazioni su una copia, sei viste e una equivalente"
         exit: 0
         quando: "2026-12-13"
+  - id: H116
+    severity: low
+    title: "La verifica della Mini App confrontava due stringhe con `hmac.compare_digest`: un `hash` con un carattere non ASCII, mandato da chiunque, era un 500 invece del rifiuto"
+    status: closed
+    natura: comportamento
+    residuo: >
+      La prova del meccanismo guarda gli argomenti di `compare_digest` nel codice dei servizi
+      (`services/*/app`), non negli strumenti di `tools/` e `security/`, e accetta come byte la
+      chiamata di un `.encode(…, "surrogatepass")` o di un `.digest()`: un argomento già byte
+      passato per nome la fa diventare rossa, e la cura è scriverlo nella stessa riga. Non guarda
+      gli `encode` fatti PRIMA di arrivare al confronto (come nelle due `_firma` di nb1777,
+      curate a mano): lì un surrogato farebbe ancora cadere la funzione, se qualcuno ne scrive
+      una nuova senza `surrogatepass`. Non abbiamo cercato altri
+      punti in cui un'eccezione della libreria standard su un input anonimo diventa un 500: è
+      la stessa classe, presa da questa funzione sola.
+    scoperta:
+      quando: "2026-12-20"
+      come: lettura
+      nota: >
+        Raccogliendo dal codice i fatti delle nove superfici da aggiungere al modello delle
+        minacce: chi legge `miniapp_core.verify_init_data` ha visto il confronto fra due `str`.
+        Misurato: un `hash` di 64 «à» fa sollevare TypeError, e `/app/auth` non lo intercetta.
+        La stessa cura c'era già in sei posti (OAuth, le rotte interne, il proxy, i link
+        firmati, la conferma, l'endpoint interno di nb1777), mai a registro, sempre un posto
+        alla volta. `low`: il confronto fallisce comunque chiuso (nessun accesso), la rotta ha
+        un freno di 20 richieste ogni cinque minuti per indirizzo, e il danno è una risposta
+        sbagliata e una traccia nel registro.
+    since: v0.98.53
+    why: >
+      Su due `str`, `hmac.compare_digest` solleva TypeError se una ha un carattere non ASCII.
+      Il campo `hash` di `initData` arriva da chiunque, prima di ogni credenziale.
+    evidence:
+      - file: services/gateway/app/miniapp_core.py
+        contains:
+          - 'if not hmac.compare_digest(expected.encode("utf-8", "surrogatepass"),'
+          - 'received_hash.encode("utf-8", "surrogatepass")):'
+      - file: services/nb1777-mcp/app/conferma.py
+        contains:
+          - 'msg = "\x1f".join((azione, *ids, str(scade))).encode("utf-8", "surrogatepass")'
+      - file: services/nb1777-mcp/tests/test_conferma_delete.py
+        contains:
+          - "def test_una_firma_con_un_surrogato_o_un_non_ascii_e_un_rifiuto_non_un_errore(valore):"
+      - file: services/gateway/tests_runtime/test_miniapp_auth_risposte.py
+        contains:
+          - "def test_un_hash_non_ascii_o_storto_e_un_401_non_un_500(monkeypatch, hash_):"
+      - file: tools/tests/test_compare_digest_sui_byte.py
+        contains:
+          - "def test_ogni_compare_digest_dei_servizi_confronta_byte():"
+    fix: >
+      Il confronto della Mini App avviene sui byte (`surrogatepass`, perché il corpo è JSON e
+      ammette un surrogato solitario): un `hash` storto è il 401 di una firma che non torna. Lo
+      stesso in tutti i sette confronti dei servizi (l'impronta della password nel pannello, il
+      PKCE, il segreto del proxy, la conferma e i link firmati di nb1777, l'endpoint interno), e
+      nelle due funzioni di nb1777 che firmano un testo arrivato dagli argomenti di uno strumento:
+      lì, rilettura di chi cura lo standard, un surrogato negli id faceva cadere la verifica con
+      un errore invece del rifiuto. Una prova cerca ogni `compare_digest`, anche importato col
+      suo nome, e vuole `.digest()` o `.encode(…, "surrogatepass")`.
+    prova:
+      - comando: "uv run --locked --python 3.12 --directory services/gateway --with pytest==9.2.0 pytest -q tests_runtime/test_miniapp_auth_risposte.py"
+        dove: "PC"
+        output: "13 passed; sul codice di prima 5 dei 6 casi nuovi erano rossi (il sesto, «ZZ», è ASCII e dava già 401); quattro mutazioni della cura su una copia, tutte viste"
+        exit: 0
+        quando: "2026-12-20"
+      - comando: "python3 -m pytest -q tools/tests/test_compare_digest_sui_byte.py"
+        dove: "PC"
+        output: "7 passed; nella prima forma era rossa sul codice di prima su admin.py:152 e miniapp_core.py:123"
+        exit: 0
+        quando: "2026-12-20"
+      - comando: "uv run --locked --python 3.12 --directory services/nb1777-mcp --with pytest==9.2.0 pytest -q tests/test_conferma_delete.py tests/test_link_firmati.py"
+        dove: "PC"
+        output: "20 passed; sul codice di prima 4 dei 5 casi nuovi erano rossi (il quinto, una «à», `encode()` lo regge)"
+        exit: 0
+        quando: "2026-12-20"
+  - id: H117
+    severity: medium
+    title: "Archivio, notebook e OCR stavano sulla stessa rete interna e non controllano chi li chiama: un contenitore compromesso li raggiungeva senza OAuth"
+    status: partial
+    natura: decisione
+    scoperta:
+      quando: "2026-12-20"
+      come: lettura
+      nota: >
+        Scrivendo nel modello delle minacce le superfici dei componenti: i servizi interni
+        stavano su una rete sola e non controllano chi li chiama. Il primo testo lo diceva come
+        una scelta («sulla rete ci sono solo i nostri contenitori»); chi cura lo standard ha
+        notato che il modello dichiara A2, che comprende chi sta dentro. `medium`: serve prima
+        eseguire codice in un contenitore senza privilegi; ma da lì si raggiungeva l'archivio.
+    since: unreleased
+    why: >
+      Il confine dei servizi interni era una rete sola, condivisa da tutti: chi era sulla rete
+      era creduto. Un difetto in un programma che legge dati non fidati dentro un nostro
+      contenitore diventava accesso all'archivio.
+    resta_aperto: >
+      Il confine è solo la rete. Manca la seconda difesa scelta dal proprietario: un segreto per
+      destinazione, che il servizio chiamato verifica per impronta e che l'update crea se manca.
+    missing: >
+      Il segreto per destinazione (la serratura): il gateway e ingest lo portano, archivio,
+      notebook e OCR lo verificano per impronta e rifiutano chi non lo porta. Finché non c'è,
+      una configurazione sbagliata di compose (un overlay o un plugin che rimette un servizio
+      sulla rete di un altro) riaprirebbe il varco, e lo prenderebbe solo la prova delle reti.
+    evidence:
+      - file: compose.yaml
+        contains:
+          - "  interna-archivio:"
+          - "      - interna-archivio        # H117: solo col gateway"
+          - "      - uscita-bot   # (H25) esce verso api.telegram.org, fuori da ingress; sua, non condivisa (H117)"
+      - file: tools/tests/test_reti_separate.py
+        contains:
+          - "def test_nel_file_base_ogni_servizio_sta_solo_sulle_sue_reti():"
+          - "def test_nessun_overlay_aggiunge_reti_ai_servizi_interni(overlay):"
+  - id: H118
+    severity: medium
+    title: "Il login del pannello, la Mini App, la registrazione aperta e i link firmati scrivevano una riga di audit a richiesta senza il tetto degli eventi anonimi: si poteva spingere fuori dal registro la storia vecchia"
+    status: closed
+    natura: comportamento
+    residuo: >
+      La classificazione degli eventi è un elenco nella prova, scritto leggendo il codice il
+      20/12/2026: se un evento cambia natura (un rifiuto spostato prima di un controllo di
+      credenziali) l'elenco non se ne accorge da sé; se ne accorge solo un evento NUOVO. La prova
+      vede gli eventi scritti come `"event": "nome"` (con apici singoli o doppi) nei file di app/,
+      non in eventuali sottocartelle. Il tetto è per tipo di evento, 60 righe al minuto: chi alterna
+      tipi diversi scrive fino a 60 righe al minuto per ciascuno. E il tetto ha un prezzo, scelto:
+      chi inonda un tipo nasconde, in quel minuto, il dettaglio dei tentativi veri dello stesso tipo
+      (indirizzo ed email di un login, il client di un gettone di rinnovo rubato): restano contati,
+      non scritti. Prima chi inondava cancellava la storia vecchia; ora oscura solo quel minuto.
+    scoperta:
+      quando: "2026-12-20"
+      come: campagna
+      nota: >
+        Dalla campagna di ricerca alla cieca di dicembre (D15). Il tetto al minuto degli eventi
+        che si provocano senza credenziali c'era dal 21/11, ma l'elenco era scritto a mano e chi
+        aggiungeva un rifiuto anonimo doveva ricordarsi di aggiornarlo. Mancavano il login
+        fallito e bloccato, i rifiuti della Mini App (anche un utente di Telegram qualunque con
+        una firma valida), la registrazione aperta dei client e la sua scadenza, i link firmati,
+        un gettone di rinnovo revocato ripresentato, l'errore di salvataggio dei client. Avevano
+        un freno per indirizzo, che con IPv6 non frena. `medium`: senza credenziali si cancella
+        la storia vecchia del registro, non si legge e non si scrive altro.
+    since: unreleased
+    why: >
+      Il registro tiene la coda (al più 20 MB): chi scrive righe senza tetto spinge fuori quelle
+      vecchie, cioè le tracce di ciò che è successo prima.
+    evidence:
+      - file: services/gateway/app/audit.py
+        contains:
+          - '"admin_login_fail", "admin_login_locked", "miniapp_auth_fail",'
+          - '"oauth_register", "oauth_register_scaduta", "oauth_refresh_reuse",'
+      - file: services/gateway/tests/test_prova_a_fetta01.py
+        contains:
+          - "def test_ogni_evento_di_audit_del_gateway_e_classificato():"
+          - "def test_gli_eventi_che_provoca_un_anonimo_sono_frenati():"
+    fix: >
+      I dodici eventi entrano nel tetto al minuto degli anonimi. E il meccanismo che doveva
+      vederli cambia forma: ogni evento di audit del gateway deve stare O fra i frenati O in un
+      elenco di eventi che vogliono credenziali o che il gateway scrive da sé; un evento nuovo non
+      classificato fa diventare rossa la prova, e chi lo scrive deve scegliere.
+    prova:
+      - comando: "uvx pytest@9.2.0 -q tests/test_prova_a_fetta01.py  (da services/gateway)"
+        dove: "PC"
+        output: "11 passed; tre mutazioni su una copia (un evento tolto dai frenati, un altro tolto, un evento nuovo non classificato), tutte viste"
+        exit: 0
+        quando: "2026-12-20"

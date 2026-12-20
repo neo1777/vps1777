@@ -4,11 +4,83 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **Ogni servizio interno sta su una rete sua, condivisa col solo gateway** (voce `H117`, media,
+  parziale). Archivio, notebook, OCR, `ingest` e il bot stavano tutti sulla rete interna
+  `backend`, e nb1777 e il bot condividevano anche l'uscita su Internet: siccome i servizi interni
+  non controllano chi li chiama, un contenitore compromesso raggiungeva gli altri servizi, archivio
+  compreso, senza OAuth. Ora ci sono quattro reti
+  interne (archivio, notebook, OCR con `ingest`, bot), ciascuna col gateway, e due uscite, una per
+  nb1777 e una per il bot. `backend` ed `egress` restano per i plugin. Una prova tiene la tabella
+  di chi sta dove, anche con gli overlay di produzione. Resta da aggiungere la seconda difesa,
+  scelta dal proprietario insieme a questa: un segreto per destinazione, che l'aggiornamento crea
+  se manca. Registro: 118 voci, 12 parziali. **Per chi ha già installato:** l'aggiornamento crea
+  le reti nuove e ci sposta i contenitori; la rete `backend` resta, per i plugin. Provato su una
+  macchina a ore il 20/12/2026: update, chi raggiunge chi (18 prove su 18) e rollback.
+- **Immagine `caddy-dns01` (feature opzionale): `klauspost/compress` alzato alla 1.20.2.** Il
+  binario di Caddy 2.11.9 della base porta la 1.20.1, con una vulnerabilità che un input zstd
+  costruito apposta usa per un denial of service (`CVE-2026-116591`, segnalata da Trivy il
+  15/12/2026). Il modulo entra nell'elenco `ALZATI` della build, lo stesso meccanismo della
+  #717: la build si ferma se la base lo porta già uguale o più nuovo, e se il binario costruito
+  non porta la 1.20.2. Misurato sul PC il 20/12/2026: base 1.20.1, binario costruito 1.20.2.
+- **Il registro di audit non si svuota più da fuori** (voce `H118`, media). Il login del pannello
+  (fallito o bloccato), i rifiuti della Mini App, la registrazione aperta dei client e i link
+  firmati scrivevano una riga a richiesta senza il tetto al minuto degli eventi che si provocano
+  senza credenziali; il freno per indirizzo, con IPv6, non frena. Siccome il registro tiene la coda,
+  chi scriveva abbastanza righe spingeva fuori la storia vecchia. Ora quegli eventi hanno il tetto
+  (oltre, si contano in una riga), e ogni evento di audit del gateway è classificato in una prova:
+  frenato, o con credenziali; uno nuovo non classificato è un rosso. Trovato dalla prima campagna
+  di ricerca alla cieca. Una prova esistente sugli eventi anonimi passava solo nella suite intera
+  (lanciata da sola, era rossa anche prima): ora non dipende dall'ordine.
+- **L'indirizzo del connettore non viaggia verso il login.** Con il documento di scoperta per
+  percorso, un client manda in `resource` l'indirizzo del connettore, che contiene il segreto del
+  gateway. Il rimando al login portava l'URL della richiesta com'era: il segreto sarebbe finito
+  nella query del login e nel campo nascosto della sua pagina. Ora il ritorno si ricostruisce
+  coi sei parametri che il consenso legge e, al posto di `resource`, il solo nome del servizio
+  (una parola di un elenco chiuso); `scope`, dove alcuni client ripetono lo stesso indirizzo,
+  non viaggia. Lo stesso nome, e non `resource`, sta nel modulo della pagina di consenso.
+  `/authorize`, `/token` e il documento di scoperta di un connettore rispondono con
+  `Cache-Control: no-store`. **Che cosa resta, dichiarato:** la richiesta di consenso si apre nel
+  browser del proprietario, quindi l'indirizzo del connettore (col segreto) passa dalla barra
+  degli indirizzi e resta nella cronologia di quel browser; è lo stesso indirizzo che il
+  proprietario ha incollato nel connettore.
 ### Aggiunto
 - **`vps1777 up`**: riavvia lo stack che c'è con gli overlay di compose delle feature
   dichiarate, per la stessa strada di `update` e `rollback`. Non scarica immagini e non cambia
   versione; prende lo stesso lucchetto di `update`; il codice d'uscita è quello di compose
   ([docs/CLI.md](docs/CLI.md)).
+
+### Cambiato
+- **La pagina di consenso mostra i permessi del solo servizio a cui punta il connettore.**
+  Collegando un connettore all'archivio, la pagina offriva anche i permessi dei notebook (visto
+  il 12/12/2026 col primo connettore vero su una macchina di prova). La causa stava un passo
+  prima: il gateway pubblicava un solo documento di scoperta, quello della radice, mentre un
+  client chiede prima quello sotto il percorso del connettore
+  (`/.well-known/oauth-protected-resource/<segreto>/<servizio>/mcp`, RFC 9728); riceveva un 404,
+  ripiegava sulla radice, e la pagina, non sapendo per quale servizio, li offriva tutti. Ora quel
+  documento esiste, per ogni servizio dietro il gateway (quanti ne dice `GATEWAY_UPSTREAMS`, non
+  due), e risponde solo a chi manda il segreto giusto e un servizio vero: ogni altro caso riceve
+  il 404 di prima, identico. Quando la richiesta nomina un servizio, la pagina mostra solo le sue
+  righe; dice che il connettore «punta» a quel servizio solo se l'indirizzo arrivato è davvero
+  quello di un connettore di questo gateway, segreto compreso, e altrimenti dice che è
+  l'applicazione a nominarlo (un link di consenso scritto a mano non deve sembrare verificato).
+  Per un altro servizio si collega un altro connettore, col suo indirizzo. Quando
+  non ne nomina nessuno (un client che manda la radice), le mostra tutte, un gruppo per servizio.
+  Niente è già segnato, come prima. Un connettore già legato a un servizio che ne nomina un
+  altro non ha niente da autorizzare: la pagina lo dice e non offre «Autorizza» (autorizzando,
+  il connettore non si collegherebbe comunque). Chi usa il documento di scoperta di un
+  connettore lascia una riga nell'audit (`proxy_scoperta_servizio`, col nome del servizio), con
+  il tetto di 60 righe al minuto degli eventi che si provocano senza un gettone. Le righe dei
+  permessi prendono tutta la larghezza della scheda
+  (stavano in una colonna di 160 pixel e andavano a capo ogni tre parole).
+  **Che cosa non cambia:** restringere non concede niente. Il nome del servizio lo dichiara il
+  client; decide il proprietario, e a far rispettare il legame restano la scheda del connettore
+  e il proxy. **Per chi ha già installato:** i connettori già collegati continuano a funzionare
+  senza rifare niente.
+- **`/token` rifiuta una richiesta fatta per un altro servizio.** Se `resource` nomina un
+  servizio diverso da quello per cui vale il connettore, la risposta è `invalid_target`
+  (RFC 8707), allo scambio del codice e al rinnovo (dove il refresh non viene consumato). Chi
+  manda la radice, o niente, passa come prima: è ciò che fanno i connettori collegati finora.
 
 ### Corretto
 - **`deploy.sh --apply` riavvia con gli overlay delle feature dichiarate.** Dopo un salvataggio
@@ -40,6 +112,94 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   controllo quando l'ingresso è configurato (a fine installazione e dopo `--apply`): il primo
   controllo gira prima che Tailscale sia installato, e ciò che scriveva restava nel pannello
   fino al giorno dopo.
+- **`/admin/setup` non salva un valore che non ha la forma del campo.** Su una macchina di prova
+  il gestore delle password del browser ha compilato da sé «Tailscale auth-key» con la password
+  dell'admin e «TELEGRAM_OWNER_ID» con l'email (12/12/2026): un «Salva» distratto avrebbe scritto
+  la password in chiaro in `onboarding/pending.json`, dove resta fino a `deploy.sh --apply`. Ora
+  i quattro campi dicono al browser che non sono credenziali (`autocomplete`, e sui due campi
+  segreti `data-1p-ignore`, `data-lpignore`, `data-bwignore` per i gestori più diffusi), e il gateway
+  rifiuta ciò che non ha la forma attesa, con le stesse forme che `deploy.sh` controlla prima di
+  usare quei valori (una prova le tiene uguali). Se un campo è sbagliato non si salva niente, e
+  ciò che era già in attesa resta com'era. Al salvataggio successivo, un valore già in attesa
+  che non ha la sua forma (scritto prima di questo controllo) si scarta invece di essere
+  ricopiato con una scadenza nuova; l'audit ne dice il solo nome (`onboarding_pending_scartati`).
+  Il messaggio dice quale campo e che forma ci si
+  aspetta; il valore rifiutato non compare né nel messaggio né nell'audit (evento
+  `onboarding_pending_rifiutato`, coi soli nomi dei campi). I due campi segreti sono campi di
+  testo per il browser, mascherati a schermo (`-webkit-text-security`): nel collaudo del
+  20/12/2026, con `type="password"`, il gestore delle password di Chrome proponeva di salvare la
+  chiave di Tailscale come password del sito, e gli attributi qui sopra non lo fermano. Una prova
+  lega la maschera alla politica dei contenuti dell'admin, che deve ammettere lo stile in linea.
+  **Il compromesso, detto:** un campo di testo può finire nella cronologia dei moduli del browser
+  (`autocomplete="off"` di solito lo evita, non ovunque); le tastiere del telefono possono
+  imparare ciò che ci si scrive (`autocapitalize` e `autocorrect` spenti frenano Safari, non
+  Gboard); dove `-webkit-text-security` manca (Firefox prima della 114) il valore si vede, e un
+  lettore di schermo lo legge. Nessuno dei tre è peggio della chiave salvata come password del
+  sito.
+  Il messaggio di conferma conta al singolare («1 valore salvato»). **Che cosa non è provato:** che
+  ogni gestore di password lasci stare i campi; per questo il controllo vero resta il rifiuto.
+  **Un limite del rifiuto:** `TELEGRAM_OWNER_ID` accetta da 1 a 20 cifre, quindi una password
+  fatta di sole cifre passerebbe. Un errore di scrittura non mette più il suo testo
+  nell'indirizzo del rimando: va nell'audit (`onboarding_pending_write_err`).
+- **Una versione di prova esce con i suoi allegati** (`release.yml`). Il repo ha le release
+  immutabili, e GitHub accetta allegati solo prima che una release sia pubblicata; dalla versione
+  3.0.5 dell'azione che crea la release, una prerelease nasceva già pubblicata e il pacchetto con
+  `SHA256SUMS` veniva rifiutato: `vps1777 update --version` non poteva installarla. Le stable non
+  erano toccate. Ora ogni release nasce in bozza, i quattro allegati si rileggono, e solo dopo la
+  release si pubblica (una stable come «latest», una prerelease mai). Trovato preparando un
+  collaudo su una macchina a ore.
+### Documentazione
+- **La dichiarazione dello standard 1777 dice i due ascolti HTTP che mancavano**
+  (`applicabilita.yml`): l'installer grafico serve la sua pagina su 127.0.0.1, e lo strumento
+  delle schermate fa da finto nb1777 su 127.0.0.1 (componente suo, `schermate`, perché gli
+  strumenti di `tools/` non ascoltano in rete). Li trova il rilevatore che arriva con lo standard 0.8.
+
+### Documentazione
+- **La dichiarazione dello standard 1777 dice due superfici che mancavano** (`applicabilita.yml`):
+  l'OCR ascolta HTTP (con il server della libreria standard, sulla rete interna) e nb1777 manda
+  le domande a un modello linguistico (NotebookLM, attraverso la sua riga di comando). Le ha
+  trovate una lettura del codice, non i rilevatori; con lo standard che arriva, il rilevatore
+  di HTTP vede anche quel server, e senza questa riga la dichiarazione sarebbe in contraddizione.
+
+## [0.98.53] — 2026-12-20
+
+### Sicurezza
+- **La verifica della Mini App non risponde più 500 a un `hash` con un carattere non ASCII**
+  (voce `H116`, bassa). Il confronto della firma usava `hmac.compare_digest` su due stringhe, che
+  con un carattere non ASCII solleva un'eccezione; il campo `hash` lo sceglie chiunque, prima di
+  ogni credenziale. Il confronto falliva comunque chiuso (nessun accesso), ma ogni richiesta così
+  era un errore interno e una traccia nel registro, invece del 401 di una firma che non torna. Ora
+  il confronto è sui byte. Era la stessa cura già fatta in sei posti, un posto alla volta: una
+  prova nuova cerca ogni `compare_digest` nel codice dei servizi e li vuole tutti sui byte, con
+  `surrogatepass` (il JSON ammette un surrogato solitario). Allo stesso modo il confronto
+  dell'impronta della password nel pannello, il PKCE, il segreto del proxy e, in nb1777, la
+  conferma delle cancellazioni e i link firmati: lì un surrogato negli argomenti di uno strumento
+  faceva cadere la verifica con un errore invece del rifiuto. Registro: 116 voci, 101 chiuse.
+  **Per chi ha già installato:** niente da rifare. I byte cambiano solo per un surrogato
+  solitario, che prima faceva cadere tutto: i gettoni di conferma, i link firmati e gli scambi
+  PKCE già in corso restano validi, e i refresh token salvati non sono toccati.
+
+### Cambiato
+- **Il rosso dei controlli del repo dice quale requisito prova e come si cura.** Lo standard 1777
+  (LEG-02) chiede che un controllo che va rosso nomini l'id del requisito e abbia una riga che
+  comincia con «cura:». Il riscontro del 19/12/2026 trovava sei comandi senza: il registro dei
+  rilievi (`security/check_findings.py`, VER-05), la complessità (`tools/complessita.py`, QUA-04),
+  il gate dei segreti (`security/check_no_leaks.py`), ruff e due classi di `tools/scanner.sh`
+  (VER-08). Ora ognuno le ha; nella complessità ogni rosso ha la sua cura, perché ognuno chiede una
+  strada diversa. Ruff, che non scriviamo noi, passa da `tools/analisi-codice.sh`, che aggiunge le
+  due righe al suo rosso: lo lanciano la dichiarazione, `tools/check.sh` e la CI, così il rosso è
+  lo stesso dappertutto. La voce H53 del registro, che provava i percorsi di ruff sulla riga della
+  CI, ora li prova nello script (nota datata nella voce). Una prova fa diventare rosso ognuno dei
+  sei e legge l'uscita con la stessa espressione dello standard.
+
+### Aggiunto
+- **Il registro dei tempi delle segnalazioni di sicurezza** (`security/tempi-segnalazioni.yml`).
+  SECURITY.md promette di confermare una segnalazione privata entro 48 ore, ma nessuno lo
+  registrava: una promessa sul tempo che non si può verificare. Ora ogni segnalazione ha una voce,
+  con l'id dell'advisory, quando è arrivata e quando è stata confermata (niente del suo contenuto).
+  Una prova va rossa se una conferma è oltre le 48 ore, se manca da più di 48 ore, o se il numero
+  del registro e quello di SECURITY.md si separano. Al 20/12/2026 il registro è vuoto: nessuna
+  segnalazione privata è mai arrivata. Prepara il requisito SIC-18 dello standard 1777.
 
 ### Documentazione
 - **Otto pagine in più in inglese**: `docs/en/` ha ora anche PLUGINS, ONBOARDING, MINIAPP, INGRESS,

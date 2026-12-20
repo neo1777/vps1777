@@ -125,15 +125,16 @@ def _data(testo: object) -> datetime.date | None:
 def _misura_contro_riga(chiave: str, dichiarata: int, n: int | None) -> list[str]:
     if n is None:
         return [
-            f"RIGA MORTA: {chiave} non è più oltre la soglia (o non esiste più): "
-            "togli la riga dal censimento."
+            f"RIGA MORTA: {chiave} non è più oltre la soglia (o non esiste più).\n"
+            "cura: togli la riga dal censimento (tools/complessita.json)."
         ]
     if n > dichiarata:
-        return [f"CRESCIUTA: {chiave} misura {n}, il censimento dice {dichiarata}."]
+        return [f"CRESCIUTA: {chiave} misura {n}, il censimento dice {dichiarata}.\n"
+                f"cura: spezza la funzione finché torna a {dichiarata} o meno; le censite non crescono."]
     if n < dichiarata:
         return [
-            f"SCESA: {chiave} misura {n}, il censimento dice {dichiarata}: "
-            "abbassa il numero nel censimento."
+            f"SCESA: {chiave} misura {n}, il censimento dice {dichiarata}.\n"
+            f"cura: abbassa il numero nel censimento a {n}."
         ]
     return []
 
@@ -142,15 +143,18 @@ def _deroga(chiave: str, riga: dict, finita: str | None) -> tuple[list[str], lis
     rossi: list[str] = []
     note: list[str] = []
     if _data(riga.get("data")) is None:
-        rossi.append(f"{chiave}: una deroga vuole la «data» in cui è stata scritta (AAAA-MM-GG).")
+        rossi.append(f"{chiave}: una deroga senza la «data» in cui è stata scritta.\n"
+                     "cura: aggiungi alla riga «data»: AAAA-MM-GG.")
     if len((riga.get("motivo") or "").strip()) < MOTIVO_MINIMO:
         rossi.append(
-            f"{chiave}: una deroga vuole il «motivo» scritto (almeno {MOTIVO_MINIMO} caratteri)."
+            f"{chiave}: una deroga senza un «motivo» di almeno {MOTIVO_MINIMO} caratteri.\n"
+            "cura: scrivi nel «motivo» perché spezzarla darebbe pezzi senza senso."
         )
     if not (riga.get("riletta_da") or "").strip():
         if finita:
             # Senza questo il censimento si svuoterebbe scrivendo deroghe che nessuno rilegge.
-            rossi.append(f"SEMINA FINITA il {finita}: la deroga di {chiave} non è stata riletta.")
+            rossi.append(f"SEMINA FINITA il {finita}: la deroga di {chiave} non è stata riletta.\n"
+                         "cura: falla rileggere a chi non ha scritto il codice, e scrivi il suo nome in «riletta_da».")
         else:
             note.append(f"deroga in attesa di rilettura: {chiave} ({riga.get('complessita')})")
     return rossi, note
@@ -161,15 +165,16 @@ def _riga(chiave: str, riga: dict, n: int | None, finita: str | None) -> tuple[l
     stato = riga.get("stato")
     dichiarata = riga.get("complessita")
     if stato not in STATI:
-        return [f"{chiave}: stato {stato!r} non ammesso (ammessi: {', '.join(STATI)})"], []
+        return [f"{chiave}: stato {stato!r} non ammesso.\ncura: usa uno degli stati ammessi: {', '.join(STATI)}."], []
     if not isinstance(dichiarata, int):
-        return [f"{chiave}: «complessita» dev'essere un numero intero"], []
+        return [f"{chiave}: «complessita» non è un numero intero.\ncura: scrivi il numero che misura ruff."], []
     rossi = _misura_contro_riga(chiave, dichiarata, n)
     if stato == "deroga":
         r, note = _deroga(chiave, riga, finita)
         return rossi + r, note
     if finita:
-        rossi.append(f"SEMINA FINITA il {finita}: {chiave} è ancora da esaminare.")
+        rossi.append(f"SEMINA FINITA il {finita}: {chiave} è ancora da esaminare.\n"
+                     "cura: spezzala, o scrivi una deroga col motivo e falla rileggere.")
     return rossi, []
 
 
@@ -180,7 +185,7 @@ def _semina(censimento: dict, oggi: datetime.date) -> tuple[list[str], list[str]
         return [], ["la semina non ha ancora una data di fine («fine_semina» nel censimento)"], None
     giorno = _data(fine)
     if giorno is None:
-        return [f"«fine_semina» non è una data AAAA-MM-GG: {fine!r}"], [], None
+        return [f"«fine_semina» non è una data: {fine!r}.\ncura: scrivila come AAAA-MM-GG."], [], None
     return [], [], (str(fine) if oggi > giorno else None)
 
 
@@ -193,8 +198,8 @@ def confronta(
     for chiave, n in sorted(misurate.items()):
         if chiave not in righe:
             rossi.append(
-                f"NUOVA oltre la soglia: {chiave} misura {n}. Spezzala; se spezzarla dà "
-                "pezzi senza senso, aggiungi la riga al censimento col motivo."
+                f"NUOVA oltre la soglia: {chiave} misura {n}.\n"
+                "cura: spezzala; se spezzarla dà pezzi senza senso, aggiungi la riga al censimento col motivo."
             )
     for chiave, riga in sorted(righe.items()):
         r, nn = _riga(chiave, riga, misurate.get(chiave), finita)
@@ -295,8 +300,10 @@ def main(argv: list[str]) -> int:
     attesa = sum(1 for r in deroghe if not (r.get("riletta_da") or "").strip())
     for n in note:
         print(f"nota — {n}")
+    # LEG-02 dello standard 1777: il rosso dice il requisito che prova (QUA-04) e, in una riga sua che
+    # comincia con «cura:», la strada.
     for r in rossi:
-        print(f"ROSSO — {r}")
+        print("ROSSO (QUA-04) — " + r.replace("\n", "\n   "))
     print(
         f"complessita: soglia {soglia}; {len(misurate)} funzioni oltre; "
         f"{len(righe) - len(deroghe)} da esaminare, {len(deroghe)} derogate "

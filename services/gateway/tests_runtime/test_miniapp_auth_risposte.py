@@ -108,3 +108,23 @@ def test_proprietario_assente_503_con_la_sua_causa(monkeypatch):
 def test_chiave_assente_503_con_la_sua_causa(monkeypatch):
     _prepara(monkeypatch, chiave="")
     assert _auth(_init_data()) == (503, {"error": "bot_token_not_configured"})
+
+
+def _con_hash(hash_: str) -> str:
+    campi = dict(pair.split("=", 1) for pair in _init_data().split("&"))
+    campi["hash"] = hash_
+    return "&".join(f"{k}={v}" for k, v in campi.items())
+
+
+import pytest  # noqa: E402
+
+
+@pytest.mark.parametrize("hash_", ["à" * 64, "%C3%A0" * 32, "é", "0" * 63 + "ÿ", "ZZ" * 32,
+                                   "\ud800" * 64])   # il JSON del corpo ammette un surrogato solitario
+def test_un_hash_non_ascii_o_storto_e_un_401_non_un_500(monkeypatch, hash_):
+    """H116 (20/12/2026): `hmac.compare_digest` su due `str` solleva TypeError se una non è
+    ASCII. Il campo `hash` arriva da chiunque, prima di ogni credenziale: era un 500 a richiesta,
+    con la traccia nel registro, invece del rifiuto. Ora è il 401 di una firma che non torna."""
+    eventi = _prepara(monkeypatch)
+    assert _auth(_con_hash(hash_)) == (401, {"error": "invalid_init_data"})
+    assert eventi == [{"event": "miniapp_auth_fail", "ip": "203.0.113.7", "reason": "firma"}]
