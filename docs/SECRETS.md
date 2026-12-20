@@ -58,7 +58,8 @@ stesso a fine installazione (`RESULT_SECRET_FILE=` invece di `RESULT_SECRET=`).
 
 > **Perché tre servizi e non solo il gateway.** Dalla v0.30.0 il `gateway_secret`
 > non è più solo il namespace dell'URL: è **anche** il segreto con cui gateway e
-> bot si autenticano verso gli endpoint interni di `nb1777-mcp` (il profilo
+> bot si autenticano verso gli endpoint interni di `nb1777-mcp` (il bot, dalla cura del 20/12/2026,
+> passando dal gateway: `/internal/nb1777/*`, H117) (il profilo
 > NotebookLM — vedi [SECURITY.md](../SECURITY.md)). Riavviare il solo gateway lo
 > lascerebbe col segreto nuovo mentre gli altri due hanno ancora il vecchio: il
 > canale interno di nb1777-mcp risponderebbe **403** (quello del gateway **404**), `/admin/nlm` direbbe "nb1777-mcp non

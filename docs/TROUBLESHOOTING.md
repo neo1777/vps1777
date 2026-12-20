@@ -173,6 +173,10 @@ Se dopo l'install resta "not found": `uv` mette i binari in `~/.local/bin` →
 
 È atteso al primo avvio. Carica il **profilo nlm** (tar.gz) da `<PUBLIC_BASE>/admin/nlm` (vedi sotto).
 
+Se il profilo è caricato e il messaggio resta, guarda i registri del bot: con «nb1777-mcp
+irraggiungibile» il bot non arriva a nb1777. Dalla 0.98.54 alla cura del 20/12/2026 succedeva a
+tutti (il bot chiamava nb1777 per nome da una rete dove quel nome non c'è): basta l'aggiornamento.
+
 ## Un tool di nb1777 fallisce sul client, ma la VPS sembra sana
 
 Il `200` nei log del gateway non dice niente: la risposta MCP viaggia in streaming, e

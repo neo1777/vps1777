@@ -13,8 +13,8 @@
     },
     "docs/en/ARCHITECTURE.md": {
       "sorgente": "docs/ARCHITECTURE.md",
-      "sorgente_sha256": "ea7fc25651767127a2b74d642125fba379fec84da3edb371ab024b080e499b88",
-      "traduzione_sha256": "0b98659d7b807be74a5636c0094b4579b500a4eb9857354da6c0ce521dbfa703"
+      "sorgente_sha256": "f4f96b1034e519a890cb87a6ca7143e70037147063579f3a6bf58e21fb91ce04",
+      "traduzione_sha256": "4d81e9d236c0e6ac70694af053cf6509ae2df563caa069648bc0976bdb1e3734"
     },
     "docs/en/ARCHIVE.md": {
       "sorgente": "docs/ARCHIVE.md",
@@ -88,18 +88,18 @@
     },
     "docs/en/SECRETS.md": {
       "sorgente": "docs/SECRETS.md",
-      "sorgente_sha256": "ab93536d3454508fc9251421525b225fc39493f7f260b830053b184fa731fa29",
-      "traduzione_sha256": "4a05981b94e51f4623b4dc36f063cb2f0b16171fe7c957e81f91632381bc13b3"
+      "sorgente_sha256": "756cc89010bd20a79b907cc1e7243a38b9cde215ecfe5ed00240c32efebd1f4b",
+      "traduzione_sha256": "36e567021b784ffae984a0851186a32ba772a982177de71108a84f3b6bfe592d"
     },
     "docs/en/NB1777.md": {
       "sorgente": "docs/NB1777.md",
-      "sorgente_sha256": "bf3da64b343ff1dd141b7cae4cc9743587236197525c2770b20ae201549ff39e",
-      "traduzione_sha256": "f06ef195aa61abf22c67816afe1ba00a83ee6522bb53bc39169e86cde57f5165"
+      "sorgente_sha256": "b91aded10363895075b3c828fa915d7806c2acc24a93793662cb114c19efaaeb",
+      "traduzione_sha256": "9a41e8eddfc9dd37d0b2720293f38b852da944ffe0e7fd405faebe9d18df1e07"
     },
     "docs/en/TROUBLESHOOTING.md": {
       "sorgente": "docs/TROUBLESHOOTING.md",
-      "sorgente_sha256": "b53cbfcb491a16839c984e9ea442369b3eeec2e83c8c8c069d17ae26aae88562",
-      "traduzione_sha256": "36ca76db782c0db99895c2c368709dd926bc685c77f7d85f20b4d2a6ca518b84"
+      "sorgente_sha256": "0b6b2486f72fc4623484d9a4642f43ec9f49525e35623882a44c8d6d815e6b90",
+      "traduzione_sha256": "ac7d5e8fae41c6c2fd8ed4e11a370383352e2d25e4bd4383ff36d4d7ef6b5eed"
     }
   },
   "solo_italiano": {

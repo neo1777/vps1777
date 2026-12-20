@@ -78,10 +78,14 @@ def test_ogni_rotta_interna_passa_dalla_guardia_come_prima_cosa():
     e che la chiami PRIMA di leggere il corpo della richiesta: un parsing fatto
     prima del portone è lavoro svolto per conto di chi non è ancora entrato.
     """
-    for nome in ROTTE_INTERNE:
+    # dal 20/12/2026 anche le tre rotte con cui il bot raggiunge nb1777 (H117): una regola sola
+    for nome in ROTTE_INTERNE + ROTTE_NB1777:
         codice = _solo_codice(_corpo(nome))
         assert "_guardia_interna(request" in codice, f"{nome} non passa dalla guardia"
-        assert codice.index("_guardia_interna") < codice.index("await request.json"), \
+        assert codice.split("\n", 1)[1].lstrip().startswith("negato = _guardia_interna(request"), \
+            f"{nome}: la guardia non è la prima istruzione"
+        lettura = "await request.json" if "await request.json" in codice else "_inoltra_a_nb1777("
+        assert codice.index("_guardia_interna") < codice.index(lettura), \
             f"{nome} legge il corpo prima di aver verificato chi chiama"
 
 
@@ -289,9 +293,8 @@ def test_le_rotte_del_bot_verso_nb1777_passano_dalla_guardia_e_hanno_una_destina
     Ognuna chiama la guardia comune per PRIMA cosa (rete, poi segreto, poi 404), e la destinazione è una
     costante scritta nella rotta: se diventasse un pezzo del percorso scelto da chi chiama, da questa
     strada si arriverebbe al profilo Google o agli artefatti di nb1777."""
-    for nome in ROTTE_NB1777:
+    for nome in ROTTE_NB1777:          # la guardia per prima: la regola di classe, più sopra
         codice = _solo_codice(_corpo(nome))
-        assert codice.split("\n", 1)[1].lstrip().startswith("negato = _guardia_interna(request"), f"{nome}: la guardia non è la prima cosa"
         assert 'header="x-vps1777-internal"' in codice
         assert re.search(r'_inoltra_a_nb1777\(request, "/internal/[a-z/]+"\)', codice), \
             f"{nome}: la destinazione non è una costante"

@@ -370,7 +370,7 @@ tutti i default. Ogni voce cita la versione in cui è entrata.
     app.stato_sessione`) la nascita della sessione e l'ultimo refresh, solo date.
 
   Gateway e bot hanno **accesso zero** — né lettura né scrittura — e gli
-  chiedono su rete interna (`/internal/nlm/status` dice solo *se* c'è un profilo,
+  chiedono su rete interna, il bot passando dal gateway (H117) (`/internal/nlm/status` dice solo *se* c'è un profilo,
   mai il contenuto; `/internal/nlm/profile` riceve il tar e lo installa),
   autenticandosi con un segreto condiviso e fail-closed.
   - **Il proxy non attraversa `internal/`**: il reverse proxy MCP è un catch-all,

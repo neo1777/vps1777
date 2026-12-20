@@ -89,8 +89,7 @@ only by `nb1777-bot`.
 | Internet → gateway | HTTPS (ingress) | `/<SECRET>/<name>/mcp` |
 | gateway → MCP servers | HTTP on the service's internal network (`interna-archivio`, `interna-notebook`; the plugins on `backend`) | `http://<service>:<port>/mcp` |
 | gateway → nb1777-mcp (nlm profile, Studio artifacts, signed links) | internal HTTP + shared secret | `/internal/nlm/{status,profile,artifacts,artifact,link,carica}` |
-| bot → nb1777-mcp (profile status) | internal HTTP + shared secret | `/internal/nlm/status` |
-| bot → nb1777-mcp (notifications #30) | internal HTTP + shared secret | `/internal/{notifications,canonico/ack}` |
+| bot → gateway → nb1777-mcp (profile status, notifications #30, ack) | internal HTTP + shared secret; the bot sits on the gateway-only network, and the gateway forwards three fixed paths (H117) | `/internal/nb1777/{nlm/status,notifications,canonico/ack}` → `/internal/{nlm/status,notifications,canonico/ack}` |
 | bot → gateway (notices of newly authorized OAuth connectors, 0.93.0) | internal HTTP + the same secret | the gateway's `/internal/notifications`: the gateway queues, the bot fetches and sends; the gateway never talks to Telegram |
 | archive-mcp → gateway (DB card: `set_description`, `set_ruolo`) | internal HTTP + shared secret | `/internal/archive/{description,ruolo}` — archive-mcp's only writes, since it has the volume read-only |
 | ingest (job, since 0.84; before that the gateway) → ocr (images to index) | internal HTTP, bytes→text | `http://ocr:8004/ocr` (env `OCR_URL`; neither the gateway nor the job runs processes — guarded by `test_gateway_non_tocca_docker`) |
@@ -322,21 +321,20 @@ and only as a fallback reads the mtime of the cookies file from a `busybox --net
 **zero access**: they ask it.
 
 ```
-gateway (esposto) ──┐
-                    ├─ HTTP interno + segreto condiviso ─► nb1777-mcp ─► [ nlm-auth ]
-bot               ──┘   X-Vps1777-Internal (constant-time)   (unico mount)
+bot ── /internal/nb1777/* ──► gateway (esposto) ── HTTP interno + segreto condiviso ─► nb1777-mcp ─► [ nlm-auth ]
+      (three fixed paths, H117)          X-Vps1777-Internal (constant-time)   (unico mount)
 ```
 
 | Endpoint (`interna-notebook` network only) | Caller | What it does |
 |---|---|---|
-| `GET /internal/nlm/status` | gateway, bot | says **whether** a valid profile exists (`{ok, has_cookies, pending, sonda, sessione}`) — never the content |
+| `GET /internal/nlm/status` | gateway (also for the bot) | says **whether** a valid profile exists (`{ok, has_cookies, pending, sonda, sessione}`) — never the content |
 | `POST /internal/nlm/profile` | gateway | receives the tar.gz, **validates**, installs (staging → swap with rollback) |
 | `GET /internal/nlm/artifacts` | gateway | the list of downloaded Studio artifacts (`nlm-artifacts`) |
 | `GET /internal/nlm/artifact?name=` | gateway | one artifact, for `/admin/nlm/artifact/{name}` |
 | `GET /internal/nlm/link?name=&t=` | gateway | one artifact for `/scarica/{name}`: nb1777-mcp checks the token before looking at the file |
 | `PUT/POST /internal/nlm/carica?t=&nome=` | gateway | the file of `/carica/{t}`, streamed: nb1777-mcp consumes the token and adds it as a source |
-| `GET /internal/notifications` | bot | fetches the notification queue (memory drift + canonico reminders, v0.36.0) |
-| `POST /internal/canonico/ack` | bot | records the ack of the «✓ Fatto» button (v0.36.0) |
+| `GET /internal/notifications` | the bot, through the gateway | fetches the notification queue (memory drift + canonico reminders, v0.36.0) |
+| `POST /internal/canonico/ack` | the bot, through the gateway | records the ack of the «✓ Fatto» button (v0.36.0) |
 
 Without a configured `gateway_secret` → **403**: fail-closed here too. *These eight
 endpoints are served by `nb1777-mcp`, and the guard is `_internal_ok` (`server.py`): "with no

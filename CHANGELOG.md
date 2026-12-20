@@ -20,7 +20,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   nel codice e nell'ambiente di compose e pretende che chi lo scrive abbia una rete in comune con lui:
   sul codice di prima era rossa proprio sul bot. **Per chi ha già installato:** basta l'aggiornamento.
   Il campo del bot `NLM_INTERNAL_BASE` diventa `NB1777_VIA_GATEWAY` (nessun file del prodotto lo
-  impostava).
+  impostava). **Limite dichiarato:** le tre rotte usano il segreto del gateway, che il bot aveva già:
+  la cura non gli dà niente di nuovo, e anzi il bot raggiunge nb1777 solo per quei tre percorsi. Un
+  segreto suo, valido solo per queste rotte e per la coda degli avvisi del gateway, arriverà con la
+  seconda difesa di `H117`.
 
 ### Documentazione
 - **Frasi dei documenti superate dal codice, trovate da una lettura esterna del repo.** Il
