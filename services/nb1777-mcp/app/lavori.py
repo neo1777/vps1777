@@ -15,11 +15,28 @@ notebook potrebbero scambiarsi gli id. Il registro sta in memoria: un riavvio lo
 from __future__ import annotations
 
 import asyncio
+import contextvars
+import functools
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
 
 POSTI = 3
+# I thread delle chiamate a `nlm`, separati dall'esecutore di difetto (20/12/2026). Prima tutte le
+# chiamate a NotebookLM usavano quello di asyncio, che sulla VPS (2 vCPU) ha 6 thread: con Google
+# lento sei chiamate lo riempivano, e aspettavano anche gli strumenti che non parlano con Google
+# (canonico, artefatti, lo stato del profilo per gateway e bot). Un thread qui aspetta un sottoprocesso:
+# costa poco, e oltre gli 8 le chiamate a nlm fanno la coda fra loro, non davanti al resto.
+NLM_THREAD = 8
+_ESECUTORE_NLM = ThreadPoolExecutor(max_workers=NLM_THREAD, thread_name_prefix="nlm")
+
+
+async def in_nlm(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+    """Come `asyncio.to_thread`, contesto compreso, ma nei thread riservati a `nlm`."""
+    ctx = contextvars.copy_context()
+    return await asyncio.get_running_loop().run_in_executor(
+        _ESECUTORE_NLM, functools.partial(ctx.run, fn, *args, **kwargs))
 TTL_S = 1800.0                 # un risultato non ritirato 30 minuti dopo la FINE si butta
 ATTESA_MAX_TETTO = 270.0
 
@@ -69,7 +86,7 @@ def avvia(nome: str, chiave: tuple, nb_id: str, fn: Callable[..., Any], *args, *
     async def corsa():
         async with _semaforo():
             async with lucchetto(nb_id):
-                return await asyncio.to_thread(fn, *args, **kw)
+                return await in_nlm(fn, *args, **kw)
 
     jid = uuid.uuid4().hex[:12]
     task = asyncio.create_task(corsa())

@@ -296,7 +296,7 @@ async def _esito(nome: str, coro):
 async def _aio(fn, *args, **kwargs):
     async def _corpo():
         _check_auth_or_raise()
-        return await asyncio.to_thread(fn, *args, **kwargs)
+        return await lavori.in_nlm(fn, *args, **kwargs)
     return await _esito(getattr(fn, "__name__", "?"), _corpo())
 
 
@@ -499,8 +499,8 @@ async def _carica_e_aggiungi(request: "Request", nb_id: str, titolo: str, nome: 
         # stesso lucchetto delle altre scritture del notebook (P6): l'id della fonte
         # nuova si ricava per differenza, e due aggiunte parallele lo confonderebbero
         async with lavori.lucchetto(nb_id):
-            sid = await asyncio.to_thread(core.source_add_file, nb_id, dest,
-                                          title=titolo or nome)
+            sid = await lavori.in_nlm(core.source_add_file, nb_id, dest,
+                                      title=titolo or nome)
     except core.NLMError as exc:
         log.warning("caricamento monouso in %s non riuscito: %s", nb_id, _su_una_riga(exc))
         motivo = _motivo_del_rifiuto(exc)
@@ -934,7 +934,7 @@ async def notebook_query(notebook_id: str, question: str,
                 raise core.NLMError(
                     f"ci sono già {vive} domande in corso (il tetto è {QUERY_MAX_INSIEME}): ritira "
                     "un esito con notebook_query_esito, o riprova fra poco.")
-            task = asyncio.create_task(asyncio.to_thread(
+            task = asyncio.create_task(lavori.in_nlm(
                 core.notebook_query, notebook_id, question, source_ids=source_ids,
                 conversation_id=conversation_id, verbose=verbose))
             qid = uuid.uuid4().hex[:12]
