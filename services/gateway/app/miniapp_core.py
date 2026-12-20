@@ -120,7 +120,11 @@ def verify_init_data(
     # piedi il calcolo che quel ramo doveva sostituire — il difetto più banale che
     # esista, invisibile a chi guarda solo il pezzo che ha appena scritto.
     expected = hmac.new(secret_key, data_check.encode("utf-8"), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected, received_hash):
+    # Sui byte (H116, 20/12/2026): su due `str` `compare_digest` solleva TypeError se una ha un
+    # carattere non ASCII, e `hash` arriva da chiunque, prima di ogni credenziale. Era un 500 a
+    # richiesta invece del rifiuto. `surrogatepass`: anche un surrogato solitario si codifica.
+    if not hmac.compare_digest(expected.encode("utf-8", "surrogatepass"),
+                               received_hash.encode("utf-8", "surrogatepass")):
         return None
 
     # Freshness: auth_date è secondi epoch. 0/mancante o troppo vecchio → scarta.

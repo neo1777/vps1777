@@ -41,6 +41,11 @@ Mi impegno a:
 - Valutare e rispondere con un piano entro **7 giorni**
 - Patchare e disclosure coordinata: 90 giorni se la severity lo richiede, prima se è semplice
 
+I tempi si registrano in [`security/tempi-segnalazioni.yml`](security/tempi-segnalazioni.yml): per
+ogni segnalazione, quando è arrivata e quando è stata confermata (solo l'id dell'advisory, niente
+del suo contenuto). Una conferma oltre le 48 ore, o che manca da più di 48 ore, fa diventare rossa
+la CI (`tools/tests/test_tempi_segnalazioni.py`).
+
 ## Security model
 
 vps1777 espone su Internet **solo** il gateway (porta 443 via Tailscale Funnel / Caddy /
@@ -542,7 +547,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 
 ## Residui noti — cosa NON è ancora chiuso
 
-> **Questo conteggio è verificato dalla CI.** I 115 rilievi vivono in
+> **Questo conteggio è verificato dalla CI.** I 117 rilievi vivono in
 > [`security/findings.yml`](security/findings.yml): ognuno con il suo stato e, se
 > chiuso, con l'**evidenza puntuale** nel codice.
 > [`security/check_findings.py`](security/check_findings.py) gira a ogni PR e
@@ -557,7 +562,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 > aperto» quando i chiusi erano 8 su 43. Un claim senza coordinata è
 > infalsificabile: marcisce in silenzio. Ora non può più.
 
-Il registro conta **115 voci** (2 critiche, 16 alte, 61 medie, 36 basse): 43 dalla
+Il registro conta **117 voci** (2 critiche, 16 alte, 62 medie, 37 basse): 43 dalla
 campagna originaria (`v0.19.1 → v0.33.0`, affrontate tutte), 7 (`H44`-`H50`) dal
 ciclo di audit con misure sul sistema vivo culminato nella `v0.40.3`, 4 che non
 vengono da una review ma da quello che è successo dopo (`H51` da un guasto in
@@ -656,11 +661,20 @@ filtro che toglie i segreti riscriveva il messaggio di ogni riga e non la tracci
 e un gettone di caricamento con un «a capo» finiva nel testo di un errore scritto nei registri.
 Ora la traccia passa dalla stessa redazione, e un gettone senza la forma di un gettone è
 rifiutato prima di partire.
+E una (`H116`, 20/12) da una raccolta di fatti sul codice per il modello delle minacce: la
+verifica della Mini App confrontava due stringhe con `hmac.compare_digest`, che su un carattere non
+ASCII solleva un'eccezione, e il campo `hash` lo sceglie chiunque: un 500 a richiesta invece del
+rifiuto. Era la stessa cura fatta sei volte, un posto alla volta; ora una prova le cerca tutte.
+E una (`H118`, 20/12) dalla prima campagna di ricerca alla cieca: il login del pannello, la Mini
+App, la registrazione aperta dei client e i link firmati scrivevano una riga di audit a richiesta
+senza il tetto degli eventi anonimi, e con IPv6 il freno per indirizzo non frena: si poteva
+spingere fuori dal registro la storia vecchia. Ora ogni evento di audit è classificato, frenato o
+con credenziali, e uno nuovo non classificato è un rosso.
 Nessuna è aperta. Il conteggio, verificato contro il codice dal gate in CI:
 
 | | |
 |---|---|
-| **chiusi** | 100 |
+| **chiusi** | 102 |
 | **parziali** | 11 |
 | **accettati** | 4 |
 | **aperti** | 0 |

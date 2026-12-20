@@ -41,7 +41,9 @@ jobs:
           # Le regole oltre il default stanno in ruff.toml (dal 22/11/2026: i comandi passati alla shell).
           # installer/ e plugins/ erano fuori (24/11/2026): puliti, quindi nessuno se n'era
           # accorto. Stessa forma del 27/07 qui sopra.
-          ruff check services/ tools/ security/ installer/ plugins/
+          # I percorsi stanno in tools/analisi-codice.sh (20/12/2026): lo stesso rosso della dichiarazione
+          # e di check.sh, col requisito e la riga di cura (LEG-02).
+          RUFF=ruff bash tools/analisi-codice.sh
       - name: Complessità — nessuna funzione nuova oltre 10, nessuna censita che cresce
         run: |
           # QUA-04. Il censimento è tools/complessita.json: una semina con la sua data di

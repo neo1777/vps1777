@@ -95,3 +95,12 @@ def test_studio_download_porta_il_link(monkeypatch, tmp_path):
     assert out["download_url"] == "/admin/nlm/artifact/pod.m4a"
     assert out["link"]["url"].startswith("https://vps.example.invalid/scarica/pod.m4a?t=")
     assert out["link"]["scade_il"]
+
+
+def test_una_firma_o_un_nome_con_un_surrogato_sono_un_rifiuto_non_un_errore():
+    """H116 (20/12/2026): stessa classe della conferma; qui il valore arriva dalla query, che si
+    decodifica con «replace», ma la funzione non deve dipendere da chi la chiama."""
+    from app import link_firmati
+    assert "non vale" in link_firmati.verifica("9999999999.\ud800", "file.pdf")
+    g = link_firmati.gettone("file-\ud800.pdf")
+    assert link_firmati.verifica(g, "file-\ud800.pdf") is None

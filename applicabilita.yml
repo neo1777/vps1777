@@ -98,6 +98,7 @@ componenti:
       mcp.server: sì
       processi: sì                # services/nb1777-mcp/app/core.py (la CLI nlm)
       crittografia.propria: sì    # services/nb1777-mcp/app/conferma.py, link_firmati.py: HMAC dei gettoni di conferma e dei link firmati
+      llm: sì                     # services/nb1777-mcp/app/core.py: le domande vanno a NotebookLM (`nlm query notebook`)
   - id: nb1777-bot
     percorso: services/nb1777-bot/
     superfici:
@@ -107,6 +108,7 @@ componenti:
     superfici:
       container: sì
       processi: sì                # services/ocr/app/__main__.py, argomenti fissi
+      http.in: sì                 # services/ocr/app/__main__.py: http.server sulla rete interna, senza autenticazione
   - id: strumenti
     percorso: [tools/, security/]
     superfici:
@@ -115,11 +117,20 @@ componenti:
       registro.rilievi: sì        # security/findings.yml
       mcp.server: sì              # falso positivo: tools/fatti-nei-doc.py nomina la stringa
       crittografia.propria: sì    # falso positivo: tools/tests/test_installer_age.py
+  # Strumento di sviluppo per le schermate dei documenti: un finto nb1777 solo su 127.0.0.1, che non
+  # entra nel pacchetto. Un componente suo perché il rilevatore di http.in lo trova (20/12/2026), e gli
+  # strumenti veri di tools/ non ascoltano in rete.
+  - id: schermate
+    percorso: tools/schermate/
+    superfici:
+      http.in: sì                 # tools/schermate/finto_upstream.py, su 127.0.0.1:18003
+      crittografia.propria: sì    # tools/schermate/scatta.py: firma con HMAC-SHA256 l'initData finto delle schermate
   - id: installatore
     percorso: installer/
     superfici:
       processi: sì                # installer/engine.py
       crittografia.propria: sì    # installer/engine.py
+      http.in: sì                 # installer/installer.py: la pagina dell'installer grafico su 127.0.0.1:8777, coi controlli su Host e Origin
   - id: plugin
     percorso: plugins/
     superfici:
@@ -155,7 +166,7 @@ prove:
       - {classe: dipendenze, comando: "bash tools/scanner.sh dipendenze {cartella}", lockfile: services/gateway/uv.lock}
       - {classe: segreti, comando: "bash tools/scanner.sh segreti {cartella}"}
       - {classe: segreti, comando: "python3 security/check_no_leaks.py"}
-      - {classe: codice, comando: "uvx ruff@0.15.22 check services/ tools/ security/ installer/ plugins/", dove: tools}
+      - {classe: codice, comando: "bash tools/analisi-codice.sh", dove: tools}
   SIC-14:
     prepara: "printf '{\"gateway\": \"ghcr.io/example/vps1777-gateway@sha256:%064d\"}\\n' 0 > images.lock"
     build: "bash tools/assembla-pacchetto.sh 9.9.9 {uscita}"
