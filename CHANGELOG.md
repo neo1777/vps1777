@@ -4,6 +4,15 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Aggiunto
+- **Il registro dei tempi delle segnalazioni di sicurezza** (`security/tempi-segnalazioni.yml`).
+  SECURITY.md promette di confermare una segnalazione privata entro 48 ore, ma nessuno lo
+  registrava: una promessa sul tempo che non si può verificare. Ora ogni segnalazione ha una voce,
+  con l'id dell'advisory, quando è arrivata e quando è stata confermata (niente del suo contenuto).
+  Una prova va rossa se una conferma è oltre le 48 ore, se manca da più di 48 ore, o se il numero
+  del registro e quello di SECURITY.md si separano. Al 20/12/2026 il registro è vuoto: nessuna
+  segnalazione privata è mai arrivata. Prepara il requisito SIC-18 dello standard 1777.
+
 ### Documentazione
 - **Otto pagine in più in inglese**: `docs/en/` ha ora anche PLUGINS, ONBOARDING, MINIAPP, INGRESS,
   OPS, SECRETS, NB1777 e TROUBLESHOOTING, che erano «in coda di traduzione». Come le altre, la CI le

@@ -1,0 +1,20 @@
+# Il registro dei tempi delle segnalazioni di sicurezza (dal 20/12/2026).
+#
+# SECURITY.md promette di confermare la ricezione di una segnalazione privata entro 48 ore. Una
+# promessa sul tempo che nessuno registra non si può verificare: qui si scrive, per ogni
+# segnalazione privata ricevuta (GitHub Security Advisory), quando è arrivata e quando è stata
+# confermata a chi l'ha mandata. tools/tests/test_tempi_segnalazioni.py legge questo file e va
+# rossa se una conferma è arrivata oltre le 48 ore, o manca da più di 48 ore.
+#
+# Che cosa NON c'è: il testo della segnalazione, il nome di chi l'ha mandata, la vulnerabilità.
+# Il repo è pubblico; la segnalazione resta nell'advisory privata. L'id è quello dell'advisory
+# (GHSA-…), che da solo non dice niente.
+#
+# Forma di una voce (ore in UTC, ISO 8601):
+#   - id: GHSA-xxxx-xxxx-xxxx
+#     ricevuta: "2027-01-02T10:00:00Z"
+#     confermata: "2027-01-02T18:30:00Z"   # vuota finché non è confermata
+#
+# Al 20/12/2026 non è arrivata nessuna segnalazione privata (l'elenco delle advisory del repo è vuoto).
+conferma_h: 48
+segnalazioni: []

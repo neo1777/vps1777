@@ -41,6 +41,11 @@ Mi impegno a:
 - Valutare e rispondere con un piano entro **7 giorni**
 - Patchare e disclosure coordinata: 90 giorni se la severity lo richiede, prima se è semplice
 
+I tempi si registrano in [`security/tempi-segnalazioni.yml`](security/tempi-segnalazioni.yml): per
+ogni segnalazione, quando è arrivata e quando è stata confermata (solo l'id dell'advisory, niente
+del suo contenuto). Una conferma oltre le 48 ore, o che manca da più di 48 ore, fa diventare rossa
+la CI (`tools/tests/test_tempi_segnalazioni.py`).
+
 ## Security model
 
 vps1777 espone su Internet **solo** il gateway (porta 443 via Tailscale Funnel / Caddy /
