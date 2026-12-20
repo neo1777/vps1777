@@ -105,7 +105,7 @@ finestra 8080 dell'onboarding, l'eccezione nota di questa riga).
 > 🖐️ *Il pannello resta dietro autenticazione: `setup_view` chiama `_require_admin` come prima istruzione — non c'è una finestra in cui chiunque arrivi possa configurarlo.*
 
 Threat model dichiarato:
-- Backend (archive-mcp, nb1777-mcp, bot, ocr e il lavoro a profilo `ingest`) su rete Docker `internal: true` — non raggiungibili dall'esterno; il job `indice-notturno` gira senza rete (`network_mode: none`) (nb1777-mcp e bot hanno anche l'uscita `egress`, senza porte pubblicate: possono uscire, non essere raggiunti — [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)); nessun servizio pubblica `ports` in `compose.yaml` (`H48`)
+- Backend (archive-mcp, nb1777-mcp, bot, ocr e il lavoro a profilo `ingest`) su reti Docker `internal: true`, **una per servizio** e condivisa col solo gateway (l'OCR anche con `ingest`, `H117`) — non raggiungibili dall'esterno, e un contenitore compromesso non vede gli altri; il job `indice-notturno` gira senza rete (`network_mode: none`) (nb1777-mcp e bot hanno anche un'uscita ciascuno, senza porte pubblicate: possono uscire, non essere raggiunti — [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)); nessun servizio pubblica `ports` in `compose.yaml` (`H48`)
 - OAuth 2.1 + DCR + PKCE per i client OAuth (claude.ai e gli altri client MCP). La Mini App di Telegram **non** passa da OAuth: verifica la firma dell'`initData` di Telegram, controlla che sia il proprietario e gli dà un suo gettone di un'ora
 - La DCR è aperta (claude.ai registra un client a ogni connettore), quindi il consenso è la difesa: accetta solo
   redirect_uri https, loopback o schemi privati (RFC 8252), dice a quale host va il permesso e, se non è
@@ -177,7 +177,7 @@ Threat model dichiarato:
   drop-in e cancella i DB), tracciato invece di taciuto — e `:rw` anche il job `indice-notturno`,
   che aggiorna gli indici `.vec.db` (senza rete, con un tetto di memoria; vedi
   [docs/RICERCA-IBRIDA.md](docs/RICERCA-IBRIDA.md)), e dalla `0.84.0` il lavoro `ingest`, che
-  indicizza i file in coda e scrive i `.db` (rete `backend` solo per l'OCR, nessun secret,
+  indicizza i file in coda e scrive i `.db` (rete `interna-ocr` solo per l'OCR, nessun secret,
   `mem_limit` 2g; vedi *Canale di aggiornamento*, la coda d'indicizzazione)
 - Hardening host automatico all'install, nel suo perimetro: `unattended-upgrades` + `fail2ban` con la
   jail `sshd` (`H45`). I tre installer **non** toccano `sshd_config` (login con password e di root
@@ -476,7 +476,7 @@ stesso invariante: **il gateway non esegue nulla di privilegiato**.
   DB e formato sono rivalidati con regex proprie (`valida_intent_ingest`), progetto e
   descrizione hanno un tetto di lunghezza — lo consuma prima di agire e fa girare il
   servizio `ingest` con `docker compose run`: immagine del gateway, `cap_drop: ALL`,
-  rootfs read-only, `mem_limit` 2g, `pids_limit` 256, una CPU, solo rete `backend`,
+  rootfs read-only, `mem_limit` 2g, `pids_limit` 256, una CPU, solo rete `interna-ocr`,
   nessun secret, solo il volume dell'archivio. Un gateway compromesso può accodare
   lavori d'indicizzazione su file suoi, non scegliere il comando. Cosa **non** copre: la
   unit gira come l'operatore, con `NoNewPrivileges` e `ProtectHome=read-only` ma
@@ -524,7 +524,7 @@ Dettaglio completo: [docs/UPDATE.md](docs/UPDATE.md) e [docs/SELF_UPDATE_PLAN.md
 vps1777 non è un'isola: per erogare le sue funzioni fa transitare dati verso due
 servizi esterni (tre, se l'ingresso è `cloudflared`). Nessuno è telemetria, ma è bene
 sapere **cosa esce verso chi** — e il confine che lo applica, fra i servizi di
-`compose.yaml`, è la rete `egress`: fra loro chi non ci sta sopra non esce. Il confine
+`compose.yaml`, sono le due reti d'uscita (`uscita-notebook`, `uscita-bot`): fra loro chi non ci sta sopra non esce. Il confine
 non copre tutto: escono anche il container `backup` (rete di default del progetto, per
 l'`apk add` a ogni avvio), i proxy `caddy` e `cloudflared` (rete `ingress`) e, con quei
 due ingressi, il gateway stesso (`H50`, parziale). La tabella dice cosa esce *per
@@ -547,7 +547,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 
 ## Residui noti — cosa NON è ancora chiuso
 
-> **Questo conteggio è verificato dalla CI.** I 116 rilievi vivono in
+> **Questo conteggio è verificato dalla CI.** I 117 rilievi vivono in
 > [`security/findings.yml`](security/findings.yml): ognuno con il suo stato e, se
 > chiuso, con l'**evidenza puntuale** nel codice.
 > [`security/check_findings.py`](security/check_findings.py) gira a ogni PR e
@@ -562,7 +562,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 > aperto» quando i chiusi erano 8 su 43. Un claim senza coordinata è
 > infalsificabile: marcisce in silenzio. Ora non può più.
 
-Il registro conta **116 voci** (2 critiche, 16 alte, 61 medie, 37 basse): 43 dalla
+Il registro conta **117 voci** (2 critiche, 16 alte, 62 medie, 37 basse): 43 dalla
 campagna originaria (`v0.19.1 → v0.33.0`, affrontate tutte), 7 (`H44`-`H50`) dal
 ciclo di audit con misure sul sistema vivo culminato nella `v0.40.3`, 4 che non
 vengono da una review ma da quello che è successo dopo (`H51` da un guasto in
@@ -665,12 +665,16 @@ E una (`H116`, 20/12) da una raccolta di fatti sul codice per il modello delle m
 verifica della Mini App confrontava due stringhe con `hmac.compare_digest`, che su un carattere non
 ASCII solleva un'eccezione, e il campo `hash` lo sceglie chiunque: un 500 a richiesta invece del
 rifiuto. Era la stessa cura fatta sei volte, un posto alla volta; ora una prova le cerca tutte.
+E una (`H117`, 20/12, **parziale**) scrivendo il modello delle minacce: archivio, notebook, OCR,
+`ingest` e il bot stavano sulla stessa rete interna, e i servizi non controllano chi li chiama.
+Ora ognuno ha una rete sua col solo gateway, e le uscite su Internet non sono più condivise;
+resta da aggiungere la seconda difesa, un segreto per destinazione.
 Nessuna è aperta. Il conteggio, verificato contro il codice dal gate in CI:
 
 | | |
 |---|---|
 | **chiusi** | 101 |
-| **parziali** | 11 |
+| **parziali** | 12 |
 | **accettati** | 4 |
 | **aperti** | 0 |
 

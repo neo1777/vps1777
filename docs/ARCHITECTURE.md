@@ -17,37 +17,44 @@
 │  - Reverse proxy: /<SECRET>/<name>/<path>            │
 │  - Plugin registry: legge GATEWAY_UPSTREAMS da env   │
 └─────────────────┬────────────────────────────────────┘
-                  ▼  (rete backend, internal: true)
+                  ▼  (una rete interna per servizio, internal: true; i plugin su backend)
 ┌─ archive-mcp ─┬─ nb1777-mcp ──┬─ nb1777-bot ──┬─ ocr ────────┬─ PLUGIN ──┐
 │ FTS5 multi-DB │ nlm (CLI)     │ Telegram poll │ immagini →   │ il tuo MCP│
 │ + vettori     │ senza browser │ nessuna porta │ testo        │ o bot     │
 │ :8002 /mcp    │ :8003 /mcp    │               │ :8004 /ocr   │ :8010…    │
 └───────────────┴───────────────┴───────────────┴──────────────┴───────────┘
   job a richiesta o a timer (dall'host, compose run):
-  ingest (coda di /admin/archive → db/, rete backend, 2g) · indice-notturno (vettori, nessuna rete)
+  ingest (coda di /admin/archive → db/, rete interna-ocr, 2g) · indice-notturno (vettori, nessuna rete)
 ```
 
 ## Rete
 
 | Rete | Driver | `internal` | Servizi connessi |
 |---|---|---|---|
-| `backend` | bridge | ✅ true | tutti i servizi di `compose.yaml` (comunicazione interna) e Portainer; non il job `indice-notturno` (nessuna rete), non i proxy d'ingresso (solo `ingress`), non il container `backup` |
+| `interna-archivio` | bridge | ✅ true | gateway e `archive-mcp` (H117) |
+| `interna-notebook` | bridge | ✅ true | gateway e `nb1777-mcp` (H117) |
+| `interna-ocr` | bridge | ✅ true | gateway, `ingest` e `ocr`: l'OCR lo chiamano loro due (H117) |
+| `interna-bot` | bridge | ✅ true | gateway e il bot (H117) |
+| `backend` | bridge | ✅ true | il gateway, i plugin (`GATEWAY_UPSTREAMS`) e Portainer; dal 20/12/2026 nessun servizio di `compose.yaml` oltre al gateway |
 | `ingress` | bridge | ❌ false | **solo** il proxy d'ingresso (caddy/cloudflared) e, col suo profilo, il gateway |
-| `egress` | bridge | ❌ false | nb1777-mcp, bot — escono su Internet, **fuori** da `ingress` |
+| `uscita-notebook` | bridge | ❌ false | solo `nb1777-mcp`, che esce verso NotebookLM, **fuori** da `ingress` |
+| `uscita-bot` | bridge | ❌ false | solo il bot, che esce verso Telegram, **fuori** da `ingress` |
+| `egress` | bridge | ❌ false | i plugin che devono uscire su Internet; nessun servizio di `compose.yaml` |
 | `funnel` | bridge senza masquerade | ❌ false | solo col profilo Tailscale: il gateway. Ingresso sì, connessioni verso fuori no; i nomi esterni si risolvono (H50) |
 | `default` (implicita) | bridge | ❌ false | solo il container `backup` (profilo `ops.backup`): gli serve l'uscita per `apk add` a ogni avvio; nessun altro servizio ci sta |
 
-In `compose.yaml` il gateway sta **solo** su `backend` (H50): dichiarargli `ingress` gli
+In `compose.yaml` il gateway sta **solo** sulle reti interne (H50): dichiarargli `ingress` gli
 dava un'uscita NAT verso qualunque host, misurata sul vivo il 26/07. La rete d'ingresso
 gliela ridà l'overlay del profilo scelto (`compose.ingress.caddy.yaml`,
 `compose.ingress.cloudflared.yaml`); col profilo Tailscale il gateway pubblica una porta
 sul loopback dell'host e sta sulla rete `funnel`, che accetta connessioni in entrata e non
 fa uscire niente.
 
-Tre reti base, tre ruoli distinti (H25):
-- **`backend`** è `internal: true` → world-isolated: chi sta solo qui (`archive-mcp`) non può esfiltrare nulla.
+Le reti hanno ruoli distinti (H25, H117):
+- **Le reti interne** sono `internal: true` → isolate dal mondo: chi sta solo lì (`archive-mcp`, l'OCR) non può esfiltrare nulla. **Una per servizio**, condivisa col solo gateway (e, per l'OCR, con `ingest` che lo chiama): un contenitore compromesso non vede gli altri servizi (H117). Fino al 20/12/2026 stavano tutti su `backend`, e un OCR compromesso vedeva l'archivio.
 - **`ingress`** ospita **solo** il proxy che pubblica il gateway e, col profilo caddy o cloudflared, il gateway stesso. Nient'altro.
-- **`egress`** dà l'uscita a Internet ai backend che ne hanno bisogno (`nb1777-mcp` → NotebookLM, `bot` → Telegram) **separandoli** dalla rete d'ingresso: un proxy d'ingresso compromesso non si trova sulla stessa rete di questi servizi. È un bridge senza porte pubblicate → consente l'uscita (NAT), non l'ingresso.
+- **Le uscite** (`uscita-notebook`, `uscita-bot`) danno Internet ai servizi che ne hanno bisogno (`nb1777-mcp` → NotebookLM, il bot → Telegram), **separandoli** dalla rete d'ingresso e **fra loro**: prima condividevano `egress`, e il bot avrebbe raggiunto nb1777 da lì. Sono bridge senza porte pubblicate → consentono l'uscita (NAT), non l'ingresso.
+- **`backend` ed `egress`** restano per i plugin, che il gateway raggiunge su `backend`.
 
 ## Volumi persistenti
 
@@ -78,7 +85,7 @@ solo `nb1777-bot`.
 | Caller → Callee | Protocollo | Path |
 |---|---|---|
 | Internet → gateway | HTTPS (ingress) | `/<SECRET>/<name>/mcp` |
-| gateway → MCP servers | HTTP sulla rete `backend` | `http://<service>:<port>/mcp` |
+| gateway → MCP servers | HTTP sulla rete interna del servizio (`interna-archivio`, `interna-notebook`; i plugin su `backend`) | `http://<service>:<port>/mcp` |
 | gateway → nb1777-mcp (profilo nlm, artefatti Studio, link firmati) | HTTP interno + segreto condiviso | `/internal/nlm/{status,profile,artifacts,artifact,link,carica}` |
 | bot → nb1777-mcp (stato del profilo) | HTTP interno + segreto condiviso | `/internal/nlm/status` |
 | bot → nb1777-mcp (notifiche #30) | HTTP interno + segreto condiviso | `/internal/{notifications,canonico/ack}` |
@@ -199,16 +206,17 @@ apre — provato sul caso più semplice (nessun `gateway_secret` → il proxy ne
 tutto) da `services/gateway/tests/test_fail_closed_senza_config.py`. Segue la sintesi degli hardening: prima la review difensiva (luglio 2026,
 `v0.19.1 → v0.33.0`, che alla chiusura del dossier contava **35 chiusi · 7 parziali ·
 1 accettato · 0 aperti** su 43), poi quello che è venuto dopo. Oggi il registro ha
-116 rilievi: 101 chiusi, 11 parziali, 4 accettati, 0 aperti. Il dettaglio operativo sta in
+117 rilievi: 101 chiusi, 12 parziali, 4 accettati, 0 aperti. Il dettaglio operativo sta in
 [SECURITY.md](../SECURITY.md), che è la fonte di verità — qui c'è la sintesi, là il
 registro che la CI verifica.
 
 ### Baseline (dall'inizio)
 
 - Backend su rete `internal: true` — world-isolated. *(Vero per tutti all'inizio;
-  dalla v0.33.0 `nb1777-mcp` e il bot hanno un'uscita dedicata sulla rete `egress`
-  — vedi **Rete** sopra. Chi resta solo su `backend`, come `archive-mcp`, non può
-  esfiltrare nulla: è quello il punto, e per lui vale ancora alla lettera.)*
+  dalla v0.33.0 `nb1777-mcp` e il bot hanno un'uscita dedicata, dal 20/12/2026 una
+  ciascuno — vedi **Rete** sopra. Chi resta solo sulla sua rete interna, come
+  `archive-mcp`, non può esfiltrare nulla: è quello il punto, e per lui vale ancora alla
+  lettera. E dal 20/12/2026 ogni servizio interno ha la sua rete col gateway (H117).)*
 - OAuth 2.1 + DCR + PKCE; JWT con `typ` separati (`access` ≠ `refresh` ≠ `admin` ≠ `miniapp` ≠ `csrf`).
 - `GATEWAY_SECRET` come path-namespace del proxy MCP.
 - Servizi dello stack non-root, `cap_drop: ALL`, `no-new-privileges`. Gli overlay
@@ -315,7 +323,7 @@ gateway (esposto) ──┐
 bot               ──┘   X-Vps1777-Internal (constant-time)   (unico mount)
 ```
 
-| Endpoint (solo rete `backend`) | Chi chiama | Cosa fa |
+| Endpoint (solo rete `interna-notebook`) | Chi chiama | Cosa fa |
 |---|---|---|
 | `GET /internal/nlm/status` | gateway, bot | dice **se** c'è un profilo valido (`{ok, has_cookies, pending, sonda, sessione}`) — mai il contenuto |
 | `POST /internal/nlm/profile` | gateway | riceve il tar.gz, **valida**, installa (staging → swap con rollback) |
@@ -332,7 +340,7 @@ segreto configurato si nega tutto».* Il dettaglio dei due endpoint memoria e de
 esistono sta in [NB1777.md](NB1777.md) §6-§7.
 
 > **403 qui, 404 dal proxy — e non è un'incoerenza.** Sono due porte diverse:
-> *da dentro* la rete `backend`, senza segreto, `nb1777-mcp` risponde **403**
+> *da dentro* la rete `interna-notebook`, senza segreto, `nb1777-mcp` risponde **403**
 > (fail-closed dichiarato); *da fuori*, il reverse-proxy del gateway rifiuta ogni
 > sotto-path `internal/` con **404**, perché un 403 confermerebbe l'esistenza della
 > rotta a chi la sta cercando (`proxy.py`, e la scelta è scritta in `routes.py`:

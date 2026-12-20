@@ -664,7 +664,8 @@ findings:
       del proxy internet-facing. Un proxy compromesso si trovava accanto a loro.
     evidence:
       - file: compose.yaml
-        contains: ["egress:", "- egress"]
+        # 20/12/2026 (VER-04, H117): le uscite sono una per servizio; `egress` resta per i plugin
+        contains: ["egress:", "- uscita-notebook", "- uscita-bot"]
       - file: docs/PLUGINS.md
         contains: ["fiducia piena"]
     note: >
@@ -5725,3 +5726,46 @@ findings:
         output: "20 passed; sul codice di prima 4 dei 5 casi nuovi erano rossi (il quinto, una «à», `encode()` lo regge)"
         exit: 0
         quando: "2026-12-20"
+  - id: H117
+    severity: medium
+    title: "Archivio, notebook e OCR stavano sulla stessa rete interna e non controllano chi li chiama: un contenitore compromesso li raggiungeva senza OAuth"
+    status: partial
+    natura: decisione
+    scoperta:
+      quando: "2026-12-20"
+      come: lettura
+      nota: >
+        Scrivendo nel modello delle minacce le superfici dei componenti: archive-mcp spegne la
+        protezione dal DNS rebinding e non guarda chi chiama («dietro gateway, rete interna»),
+        nb1777-mcp dice che «la sicurezza è al gateway» (solo le rotte `/internal/*` chiedono il
+        segreto interno), l'OCR ascolta HTTP senza autenticazione; e tutti, con ingest e il bot,
+        stavano sulla rete `backend`, mentre nb1777 e il bot condividevano anche l'uscita
+        `egress`. Il primo testo lo diceva come una scelta («sulla rete ci sono solo i nostri
+        contenitori»); chi cura lo standard ha notato che il modello dichiara A2, che comprende
+        chi sta dentro, e che quel motivo è proprio l'ipotesi che un contenitore compromesso
+        rompe (l'OCR passa immagini non fidate a tesseract, ingest legge gli export caricati).
+        `medium`: serve prima eseguire codice in un contenitore senza privilegi; ma da lì si
+        raggiungeva l'archivio intero.
+    since: unreleased
+    why: >
+      Il confine dei servizi interni era una rete sola, condivisa da tutti: chi era sulla rete
+      era creduto. Un difetto in un programma che legge dati non fidati dentro un nostro
+      contenitore diventava accesso all'archivio.
+    resta_aperto: >
+      Il confine è solo la rete. Manca la seconda difesa scelta dal proprietario: un segreto per
+      destinazione, che il servizio chiamato verifica per impronta e che l'update crea se manca.
+    missing: >
+      Il segreto per destinazione (la serratura): il gateway e ingest lo portano, archivio,
+      notebook e OCR lo verificano per impronta e rifiutano chi non lo porta. Finché non c'è,
+      una configurazione sbagliata di compose (un overlay o un plugin che rimette un servizio
+      sulla rete di un altro) riaprirebbe il varco, e lo prenderebbe solo la prova delle reti.
+    evidence:
+      - file: compose.yaml
+        contains:
+          - "  interna-archivio:"
+          - "      - interna-archivio        # H117: solo col gateway"
+          - "      - uscita-bot   # (H25) esce verso api.telegram.org, fuori da ingress; sua, non condivisa (H117)"
+      - file: tools/tests/test_reti_separate.py
+        contains:
+          - "def test_nel_file_base_ogni_servizio_sta_solo_sulle_sue_reti():"
+          - "def test_nessun_overlay_aggiunge_reti_ai_servizi_interni(overlay):"
