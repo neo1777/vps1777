@@ -49,7 +49,7 @@ SHELL ["/bin/ash", "-euo", "pipefail", "-c"]
 # SC2086: $ALZATI e $sostituzioni si spezzano sugli spazi DI PROPOSITO (sono elenchi di parole
 # scritte qui sopra, senza caratteri speciali: la prova senza docker ne tiene la forma).
 # hadolint ignore=SC2086
-RUN ALZATI="golang.org/x/net@v0.62.0 go.opentelemetry.io/otel@v1.47.0 go.opentelemetry.io/otel/trace@v1.47.0 go.opentelemetry.io/otel/metric@v1.47.0 go.opentelemetry.io/otel/sdk@v1.47.0 go.opentelemetry.io/otel/sdk/log@v1.47.0 github.com/klauspost/compress@v1.20.2"; \
+RUN ALZATI="golang.org/x/net@v0.64.0 go.opentelemetry.io/otel@v1.47.0 go.opentelemetry.io/otel/trace@v1.47.0 go.opentelemetry.io/otel/metric@v1.47.0 go.opentelemetry.io/otel/sdk@v1.47.0 go.opentelemetry.io/otel/sdk/log@v1.47.0 github.com/klauspost/compress@v1.20.2"; \
     di_confronto="$(/tmp/caddy-base version | cut -d' ' -f1)"; \
     if [ "$di_confronto" != "$CADDY_VERSION" ]; then echo "ERRORE: il caddy di confronto è $di_confronto ma il builder costruisce $CADDY_VERSION: i due digest (builder e runtime) vanno alzati insieme"; exit 1; fi; \
     sostituzioni=""; \
