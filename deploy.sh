@@ -507,10 +507,16 @@ apply_url_connettori() {   # $1 = l'URL pubblico https · $2 = l'impronta del se
   done
   [ -n "$f" ] && segreto="$(sed -n 's/^gateway_secret: //p' "$f" | head -1)"
   [ -n "$segreto" ] && impronta="$(printf '%s' "$segreto" | python3 -c 'import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest()[:16])' 2>/dev/null)"
-  if [ -n "$segreto" ] && [ -n "$2" ] && [ "$impronta" != "$2" ]; then
+  if [ -n "$segreto" ] && [ -z "$2" ]; then
+    warn "La VPS non ha detto l'impronta del segreto: non consegno indirizzi che non so se valgono."
+    warn "  → $1/<segreto>/archive/mcp e $1/<segreto>/nb1777/mcp, col segreto di $f se non l'hai ruotato."
+  elif [ -n "$segreto" ] && [ -z "$impronta" ]; then
+    warn "Non ho potuto confrontare il segreto con la VPS (manca python3 su questo PC): non consegno gli indirizzi."
+    warn "  → $1/<segreto>/archive/mcp e $1/<segreto>/nb1777/mcp, col segreto di $f se non l'hai ruotato."
+  elif [ -n "$segreto" ] && [ "$impronta" != "$2" ]; then
     warn "Il segreto della VPS è cambiato dopo l'installazione: gli indirizzi dei connettori si fanno col segreto nuovo,"
     warn "  → che sta sulla VPS (secrets/gateway_secret.txt): $1/<segreto>/archive/mcp e $1/<segreto>/nb1777/mcp."
-  elif [ -n "$segreto" ] && [ -n "$2" ] && [[ "$segreto" =~ ^[A-Za-z0-9_-]{16,}$ ]]; then
+  elif [ -n "$segreto" ] && [[ "$segreto" =~ ^[A-Za-z0-9_-]{16,}$ ]]; then
     consegna_gateway_secret "$segreto" "$1"
   else
     warn "Gli indirizzi dei connettori ora cominciano con $1: $1/<segreto>/archive/mcp e $1/<segreto>/nb1777/mcp."

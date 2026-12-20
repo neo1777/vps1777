@@ -187,10 +187,27 @@ def test_dopo_una_rotazione_il_segreto_vecchio_del_pc_non_si_consegna(tmp_path):
                 if "https://vps.example.invalid" in f.read_text()]
 
 
-def test_senza_l_impronta_della_vps_non_si_consegna(tmp_path):
+def test_senza_l_impronta_della_vps_non_si_consegna_e_lo_si_dice_giusto(tmp_path):
     _file_segreto(tmp_path, "20261220-120000", "SegretoDiQuestaVps_0123456789", "http://203.0.113.5:8080", 600)
     r = _url_connettori(tmp_path, "https://vps.example.invalid", "")
-    assert "<segreto>" in r.stdout
+    assert "La VPS non ha detto l'impronta" in r.stdout
+    assert "qui non l'ho trovato" not in r.stdout and "è cambiato" not in r.stdout
+
+
+def test_senza_python3_sul_pc_non_dice_che_il_segreto_e_cambiato(tmp_path):
+    _file_segreto(tmp_path, "20261220-120000", "SegretoDiQuestaVps_0123456789", "http://203.0.113.5:8080", 600)
+    finto = tmp_path / "bin"
+    finto.mkdir()
+    (finto / "python3").write_text("#!/bin/sh\nexit 127\n")
+    (finto / "python3").chmod(0o755)
+    script = ("warn() { echo \"WARN $*\"; }\nok() { echo \"OK $*\"; }\nC_B=''; C_R=''\n"
+              + _funzione("consegna_gateway_secret") + "\n" + _funzione("apply_url_connettori")
+              + "\nVPS_IP=203.0.113.5\napply_url_connettori 'https://vps.example.invalid' '"
+              + _impronta("SegretoDiQuestaVps_0123456789") + "' > u.txt\ncat u.txt\n")
+    r = subprocess.run(["bash", "-c", script], cwd=tmp_path, capture_output=True, text=True,
+                       env={"PATH": f"{finto}:/usr/bin:/bin", "HOME": str(tmp_path),
+                            "XDG_CONFIG_HOME": str(tmp_path / "cfg")})
+    assert "manca python3" in r.stdout and "è cambiato" not in r.stdout, r.stdout + r.stderr
 
 
 def test_una_cartella_con_uno_spazio_nel_nome_si_legge(tmp_path):
