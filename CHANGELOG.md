@@ -14,6 +14,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   frenato, o con credenziali; uno nuovo non classificato è un rosso. Trovato dalla prima campagna
   di ricerca alla cieca. Una prova esistente sugli eventi anonimi passava solo nella suite intera
   (lanciata da sola, era rossa anche prima): ora non dipende dall'ordine.
+### Corretto
+- **Una versione di prova esce con i suoi allegati** (`release.yml`). Il repo ha le release
+  immutabili, e GitHub accetta allegati solo prima che una release sia pubblicata; dalla versione
+  3.0.5 dell'azione che crea la release, una prerelease nasceva già pubblicata e il pacchetto con
+  `SHA256SUMS` veniva rifiutato: `vps1777 update --version` non poteva installarla. Le stable non
+  erano toccate. Ora ogni release nasce in bozza, i quattro allegati si rileggono, e solo dopo la
+  release si pubblica (una stable come «latest», una prerelease mai). Trovato preparando un
+  collaudo su una macchina a ore.
 ### Documentazione
 - **La dichiarazione dello standard 1777 dice i due ascolti HTTP che mancavano**
   (`applicabilita.yml`): l'installer grafico serve la sua pagina su 127.0.0.1, e lo strumento
