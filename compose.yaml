@@ -409,7 +409,8 @@ services:
       TELEGRAM_BOT_TOKEN_FILE: /run/secrets/telegram_bot_token
       TELEGRAM_OWNER_ID: ${TELEGRAM_OWNER_ID}
       GATEWAY_PUBLIC_BASE: ${PUBLIC_BASE:-http://gateway:8080}
-      # Segreto condiviso per chiedere a nb1777-mcp se il profilo nlm c'è (H6).
+      # Segreto condiviso per chiedere a nb1777-mcp se il profilo nlm c'è (H6), per la sua coda degli
+      # avvisi e per l'ack: passa dal gateway, che inoltra a nb1777-mcp (H117, /internal/nb1777/*).
       # (Dal 12/10/2026 il bot non chiama più i tool di nb1777: niente NB1777_MCP_URL, e
       #  BOT_RAG_COMMANDS non c'è più, perché i comandi che passavano da Telegram sono tolti.)
       GATEWAY_SECRET_FILE: /run/secrets/gateway_secret
@@ -417,7 +418,7 @@ services:
       - telegram_bot_token
       - gateway_secret
     # NIENTE nlm-auth (H6): il bot non deve poter leggere i cookie Google. Per
-    # sapere se l'auth manca chiede lo stato a nb1777-mcp su rete interna.
+    # sapere se l'auth manca chiede lo stato a nb1777-mcp, attraverso il gateway (H117).
     networks:
       - interna-bot             # H117: chiama solo il gateway
       - uscita-bot   # (H25) esce verso api.telegram.org, fuori da ingress; sua, non condivisa (H117)

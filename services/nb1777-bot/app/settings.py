@@ -47,9 +47,13 @@ class Settings(BaseSettings):
     telegram_owner_id: IntOrZero = 0
     gateway_public_base: str = ""
     # Il profilo NotebookLM (cookie Google) NON è più montato qui (H6): lo
-    # possiede nb1777-mcp. Il bot chiede solo «c'è un profilo?» su rete interna,
-    # autenticandosi col segreto condiviso.
-    nlm_internal_base: str = "http://nb1777-mcp:8003"
+    # possiede nb1777-mcp. Il bot gli chiede «c'è un profilo?», preleva la sua coda
+    # degli avvisi e manda l'ack del bottone, col segreto condiviso. Dalla #782 (H117)
+    # il bot sta sulla rete del solo gateway: le tre chiamate passano dal gateway, che
+    # le inoltra (`/internal/nb1777/*` in services/gateway/app/routes.py). Fino al
+    # 20/12/2026 qui c'era `http://nb1777-mcp:8003`, che dalla rete del bot non si
+    # risolveva più.
+    nb1777_via_gateway: str = "http://gateway:8080/internal/nb1777"
     # la coda degli avvisi del gateway (un connettore OAuth appena autorizzato): stesso
     # contratto e stesso segreto di quella di nb1777-mcp. Vuoto = non la si legge.
     gateway_internal_base: str = "http://gateway:8080"

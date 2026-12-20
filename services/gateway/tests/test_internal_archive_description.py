@@ -63,6 +63,9 @@ PATH_DB = _solo_codice(_corpo("_path_del_db"))
 # qui sotto girano su tutte, così la prossima non nasce scoperta. Dal 07/09 sono
 # due — ed è la ragione per cui queste guardie sono diventate cicli.
 ROTTE_INTERNE = ("internal_archive_description", "internal_archive_ruolo")
+# H117 (20/12/2026): le tre rotte con cui il bot raggiunge nb1777-mcp attraverso il gateway.
+ROTTE_NB1777 = ("internal_nb1777_nlm_status", "internal_nb1777_notifications",
+                "internal_nb1777_canonico_ack")
 
 
 def test_ogni_rotta_interna_passa_dalla_guardia_come_prima_cosa():
@@ -275,5 +278,28 @@ def test_la_coda_degli_avvisi_passa_dalla_stessa_guardia():
     assert "_guardia_interna(request" in codice
     assert codice.index("_guardia_interna") < codice.index("notifiche.preleva")
     assert 'header="x-vps1777-internal"' in codice
-    assert '"/internal/notifications"' in SRC
-    assert 'methods=["GET"]' in SRC[SRC.index('"/internal/notifications"'):][:120]
+    # la riga del registro, non la prima stringa uguale nel file: dal 20/12 anche l'inoltro a nb1777
+    # (H117) nomina "/internal/notifications" come sua destinazione, più in alto.
+    assert 'Route("/internal/notifications"' in SRC
+    assert 'methods=["GET"]' in SRC[SRC.index('Route("/internal/notifications"'):][:120]
+
+
+def test_le_rotte_del_bot_verso_nb1777_passano_dalla_guardia_e_hanno_una_destinazione_fissa():
+    """H117: il bot sta sulla rete del solo gateway, e le sue tre chiamate a nb1777-mcp passano da qui.
+    Ognuna chiama la guardia comune per PRIMA cosa (rete, poi segreto, poi 404), e la destinazione è una
+    costante scritta nella rotta: se diventasse un pezzo del percorso scelto da chi chiama, da questa
+    strada si arriverebbe al profilo Google o agli artefatti di nb1777."""
+    for nome in ROTTE_NB1777:
+        codice = _solo_codice(_corpo(nome))
+        assert codice.split("\n", 1)[1].lstrip().startswith("negato = _guardia_interna(request"), f"{nome}: la guardia non è la prima cosa"
+        assert 'header="x-vps1777-internal"' in codice
+        assert re.search(r'_inoltra_a_nb1777\(request, "/internal/[a-z/]+"\)', codice), \
+            f"{nome}: la destinazione non è una costante"
+        assert "403" not in codice
+    inoltro = _solo_codice(_corpo("_inoltra_a_nb1777"))
+    assert "request.path_params" not in inoltro and "request.url" not in inoltro, \
+        "l'inoltro non deve costruire la destinazione da ciò che manda chi chiama"
+    for percorso, metodo in (("/internal/nb1777/nlm/status", "GET"), ("/internal/nb1777/notifications", "GET"),
+                             ("/internal/nb1777/canonico/ack", "POST")):
+        riga = SRC[SRC.index(f'Route("{percorso}"'):][:140]
+        assert f'methods=["{metodo}"]' in riga, percorso

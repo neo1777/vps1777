@@ -155,7 +155,7 @@ _ANONIMI = frozenset({"proxy_secret_mismatch", "proxy_internal_blocked", "proxy_
                       "miniapp_auth_bad_user", "miniapp_auth_denied", "miniapp_auth_no_owner",
                       "oauth_register", "oauth_register_scaduta", "oauth_refresh_reuse",
                       "oauth_clients_persist_error", "link_scarica", "link_carica",
-                      "proxy_scoperta_servizio"})
+                      "proxy_scoperta_servizio", "nb1777_inoltro_denied"})
 _ANONIMI_AL_MINUTO = 60
 # Una finestra PER TIPO di evento: con una sola per tutti, 60 richieste a un indirizzo qualunque
 # (un tipo) esaurivano il minuto e nascondevano gli eventi degli altri tipi, per esempio i
