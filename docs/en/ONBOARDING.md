@@ -103,11 +103,21 @@ What it does (via SSH):
   key `secrets/telegram_webapp_secret.txt`, with which the gateway
   verifies the Mini App without having the token ([MINIAPP.md](MINIAPP.md))
 - `tailscale up` with the key → derives the `*.ts.net` URL, enables the Funnel and
-  checks **from this PC** that it really responds
+  checks **from this PC** that it really responds. The node name is the one written
+  in the VPS `.env` by the installation; if `TS_HOSTNAME` is set on the PC that one wins,
+  and if it differs it says so before renaming (the address changes too) and, once the
+  node has taken the new name, writes it to the VPS `.env`
 - after a successful `tailscale up` it clears `TS_AUTHKEY` in `.env`: the key is
   single-use, and the node stays in the tailnet without it (H15)
 - sets `PUBLIC_BASE` to that URL (or to the one you gave in the panel)
-- restarts the services (`docker compose up -d`). With Caddy or Cloudflared the
+- restarts the services with `vps1777 up` on the VPS ([CLI.md](CLI.md)): the same compose
+  files and profiles that `update` and `rollback` use, so also the overlays of the
+  declared features (backup, portainer, caddy-dns01). If the CLI on the VPS is from a
+  version that does not have that command yet: with no overlays declared it restarts
+  with the old command and says so; with overlays declared it **stops before writing
+  anything** and asks you to update the VPS. If `vps1777 up` fails it stops with the
+  reason, with no fallbacks. Then it runs `vps1777 check` again, so the panel shows the
+  probe with the new address right away. With Caddy or Cloudflared the
   restart is without `compose.onboarding.yaml`, so port 8080 on the host closes
   completely. With the Tailscale profile the gateway stays on `127.0.0.1:8080`,
   reached only by the Funnel. If the Funnel does **not** respond, as a fallback it writes
