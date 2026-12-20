@@ -86,7 +86,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   lente lo riempivano e tutto il resto aspettava (nella prova, 0,95 s per una chiamata locale). Ora le
   chiamate a `nlm` hanno 8 thread loro, i lavori lunghi e le domande compresi: oltre, fanno la coda fra
   loro e non davanti al resto. È anche la seconda dipendenza che la prova di STA-13 dello standard
-  potrà rallentare.
+  potrà rallentare. **Che cosa resta, dichiarato:** la coda davanti agli 8 thread non ha un tetto suo;
+  il tetto è il freno per servizio del gateway, che a nb1777 lascia al più 40 richieste insieme (0,4
+  del limite di 100).
 
 ## [0.98.56] — 2026-12-20
 
