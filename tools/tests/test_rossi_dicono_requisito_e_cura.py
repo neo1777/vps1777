@@ -131,17 +131,31 @@ def test_scanner_verde_non_dice_cura(tmp_path):
     assert r.returncode == 0 and not RIGA_CURA.search(r.stdout)
 
 
-@pytest.mark.parametrize("ruff, esito", [("false", 1), ("true", 0)])
-def test_analisi_codice_nomina_ver08_e_la_cura_solo_sul_rosso(ruff, esito):
-    """`false` e `true` al posto di ruff: conta che cosa lo script aggiunge, non che cosa trova ruff."""
+@pytest.mark.parametrize("esito", [1, 0])
+def test_analisi_codice_nomina_ver08_e_la_cura_solo_sul_rosso(tmp_path, esito):
+    """Un ruff finto nel PATH: conta che cosa lo script aggiunge, non che cosa trova ruff."""
     import os
+    finti = tmp_path / "bin"
+    finti.mkdir()
+    (finti / "ruff").write_text(f"#!/usr/bin/env bash\nexit {esito}\n")
+    (finti / "ruff").chmod(0o755)
     r = subprocess.run(["bash", str(_ROOT / "tools" / "analisi-codice.sh")], capture_output=True,
-                       text=True, timeout=60, env={**os.environ, "RUFF": ruff})
+                       text=True, timeout=60,
+                       env={**os.environ, "RUFF": "ruff", "PATH": f"{finti}:{os.environ['PATH']}"})
     assert r.returncode == esito
     if esito:
         _dice(r.stdout, "VER-08")
     else:
         assert not RIGA_CURA.search(r.stdout)
+
+
+@pytest.mark.parametrize("ruff", ["true", "false", "echo ruff", "/bin/true ruff", "uvx true", "uvx"])
+def test_analisi_codice_rifiuta_un_ruff_che_non_e_ruff(ruff):
+    """`RUFF=true` farebbe uscire 0 la CI senza aver analizzato niente: è un «non misurato»."""
+    import os
+    r = subprocess.run(["bash", str(_ROOT / "tools" / "analisi-codice.sh")], capture_output=True,
+                       text=True, timeout=60, env={**os.environ, "RUFF": ruff})
+    assert r.returncode == 2 and "RUFF deve lanciare ruff" in r.stderr
 
 
 def test_la_dichiarazione_la_ci_e_check_sh_lanciano_lo_stesso_script_di_ruff():

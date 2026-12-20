@@ -1804,12 +1804,14 @@ findings:
           # 20/12/2026 (VER-04): i percorsi di ruff sono passati in tools/analisi-codice.sh, che la
           # CI lancia, perché il rosso di ruff dica il requisito e la cura (LEG-02). L'invariante è
           # la stessa: la CI lancia l'analisi, e l'analisi copre services/, tools/ e security/.
-          - "bash tools/analisi-codice.sh"
+          - "RUFF=ruff bash tools/analisi-codice.sh"
         not_contains:
           - "shellcheck setup.sh tools/*.sh || true"
       - file: tools/analisi-codice.sh
         contains:
           - "check services/ tools/ security/"
+          # lo script rifiuta un RUFF che non lancia ruff: senza, `RUFF=true` soddisferebbe la riga sopra
+          - "ruff|ruff@*) ammesso=1"
       - file: tools/backup.sh
         contains: ["if ! week=$(date -d \"$ymd\" +%G-%V 2>/dev/null); then"]
     missing: >

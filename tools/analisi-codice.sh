@@ -9,12 +9,24 @@
 #
 # Uso:   bash tools/analisi-codice.sh [opzioni di ruff check]
 #        RUFF="ruff" bash tools/analisi-codice.sh    (la CI, che ha già installato ruff col pin)
-# Esce:  quello che esce ruff: 0 pulito · 1 ha trovato qualcosa · 2 non ha potuto guardare.
+# Esce:  quello che esce ruff: 0 pulito · 1 ha trovato qualcosa · 2 non ha potuto guardare
+#        (anche quando RUFF non lancia ruff).
 set -uo pipefail
 RUFF_VERSIONE="0.15.22"   # la stessa di ci.yml e di tools/check.sh: l'aggiornamento si fa apposta
 QUI="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$QUI" || exit 2
 read -r -a ruff <<<"${RUFF:-uvx ruff@$RUFF_VERSIONE}"
+# RUFF deve lanciare ruff: con `RUFF=true` la CI uscirebbe 0 senza aver analizzato niente, e
+# l'evidenza di H53 (la riga che lancia questo script) resterebbe soddisfatta (Sagoma, 20/12/2026).
+ammesso=0
+case "$(basename "${ruff[0]:-}")" in
+  ruff) ammesso=1 ;;
+  uvx) case "${ruff[1]:-}" in ruff|ruff@*) ammesso=1 ;; esac ;;   # uvx sì, ma solo per ruff
+esac
+if [ "$ammesso" -ne 1 ]; then
+  echo "⚪ NON MISURATO — RUFF deve lanciare ruff (o uvx ruff@…), non «${RUFF:-}»" >&2
+  exit 2
+fi
 "${ruff[@]}" check services/ tools/ security/ installer/ plugins/ "$@"
 rc=$?
 if [ "$rc" -eq 1 ]; then
