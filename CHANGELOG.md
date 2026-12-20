@@ -14,6 +14,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   frenato, o con credenziali; uno nuovo non classificato è un rosso. Trovato dalla prima campagna
   di ricerca alla cieca. Una prova esistente sugli eventi anonimi passava solo nella suite intera
   (lanciata da sola, era rossa anche prima): ora non dipende dall'ordine.
+### Documentazione
+- **La dichiarazione dello standard 1777 dice due superfici che mancavano** (`applicabilita.yml`):
+  l'OCR ascolta HTTP (con il server della libreria standard, sulla rete interna) e nb1777 manda
+  le domande a un modello linguistico (NotebookLM, attraverso la sua riga di comando). Le ha
+  trovate una lettura del codice, non i rilevatori; con lo standard che arriva, il rilevatore
+  di HTTP vede anche quel server, e senza questa riga la dichiarazione sarebbe in contraddizione.
 
 ## [0.98.53] — 2026-12-20
 
