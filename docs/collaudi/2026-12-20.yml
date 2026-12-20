@@ -7,6 +7,8 @@ macchina: >-
   2 vCPU, 4 GB di RAM, 80 GB di disco, x86_64. Ingresso Tailscale Funnel, configurato dopo
   l'installazione. Connettori su claude.ai con un account gratuito (un connettore personalizzato
   alla volta).
+rto: "non misurato in questo collaudo (nessun ripristino): vale quello del 23/11, 79 secondi dall'inizio del restore a sei servizi sani e dato ritrovato, con dati minimi"
+rpo: "non misurato in questo collaudo: vale quello del 23/11, fino a 24 ore per il livello core e fino a 7 giorni per l'archivio (la cadenza dei backup)"
 scopo: >-
   Provare dal vivo quattro PR che le prove automatiche non chiudono da sole: le reti separate
   dei servizi interni (#782, voce H117 parziale), il consenso per servizio (#760), i campi del
