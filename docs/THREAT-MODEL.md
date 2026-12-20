@@ -5,7 +5,8 @@ commit: 741bf34
 superfici: [esposizione, segreti.runtime, dati.personali, llm.contenuto-non-fidato, aggiorna.se.stesso, distribuisce, container, host, ci, repo.pubblico, auth.propria, crittografia.propria, http.in, linguaggio.query, llm, mcp.server, processi, registro.rilievi, sql]
 scritto_da: "la sessione Claude che scrive il codice di vps1777"
 riletto_da: "la sessione Claude che cura lo standard 1777, diversa da quella che scrive il codice"
-riletto_il: 2026-12-18
+riletto_il: 2026-12-20
+riletto_impronta: 7f86a0a8633a4839
 ---
 
 # Il modello delle minacce di vps1777
