@@ -1152,6 +1152,11 @@ def _esito(errors: list[str]) -> int:
         # È la stessa classe del `|| true` in CI, presa dall'altro capo: là un
         # gate che non poteva dire di no, qui un gate che dice di no e poi si
         # smentisce da solo nella riga dopo.
+        # LEG-02 dello standard 1777: il requisito che il checker prova e la strada, in righe sue,
+        # PRIMA della regola: l'ultima riga di un rosso resta la regola (vedi sotto).
+        print("\nRequisito: VER-05 (standard 1777, ogni voce chiusa del registro ha la sua evidenza).\n"
+              "  cura: per ogni • qui sopra, riporta l'evidenza che la voce nomina (il file, la riga, la prova)\n"
+              "        o, se la cura non c'è più, riapri la voce in security/findings.yml; poi rilancia.")
         print(f"\n{DIM}La regola che questo registro deve reggere: nessun claim "
               f"senza coordinata, nessun residuo taciuto. Sopra c'è dove non regge.{OFF}")
         return 1

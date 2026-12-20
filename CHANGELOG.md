@@ -4,6 +4,19 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Cambiato
+- **Il rosso dei controlli del repo dice quale requisito prova e come si cura.** Lo standard 1777
+  (LEG-02) chiede che un controllo che va rosso nomini l'id del requisito e abbia una riga che
+  comincia con «cura:». Il riscontro del 19/12/2026 trovava sei comandi senza: il registro dei
+  rilievi (`security/check_findings.py`, VER-05), la complessità (`tools/complessita.py`, QUA-04),
+  il gate dei segreti (`security/check_no_leaks.py`), ruff e due classi di `tools/scanner.sh`
+  (VER-08). Ora ognuno le ha; nella complessità ogni rosso ha la sua cura, perché ognuno chiede una
+  strada diversa. Ruff, che non scriviamo noi, passa da `tools/analisi-codice.sh`, che aggiunge le
+  due righe al suo rosso: lo lanciano la dichiarazione, `tools/check.sh` e la CI, così il rosso è
+  lo stesso dappertutto. La voce H53 del registro, che provava i percorsi di ruff sulla riga della
+  CI, ora li prova nello script (nota datata nella voce). Una prova fa diventare rosso ognuno dei
+  sei e legge l'uscita con la stessa espressione dello standard.
+
 ### Aggiunto
 - **Il registro dei tempi delle segnalazioni di sicurezza** (`security/tempi-segnalazioni.yml`).
   SECURITY.md promette di confermare una segnalazione privata entro 48 ore, ma nessuno lo

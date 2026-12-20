@@ -829,6 +829,10 @@ def _referto(problems: list[str], avvisi: list[str], letture: _Letture) -> int:
             "da subito, e rimuoverlo dopo non lo disfa — resta nella storia, nei diff delle\n"
             "PR e in ogni clone. Il momento per fermarlo è adesso, non al prossimo audit."
         )
+        # LEG-02 dello standard 1777: il rosso dice il requisito che prova e la strada.
+        print("\nRequisito: VER-08 (standard 1777, scanner dei segreti e dei dati che non escono).\n"
+              "  cura: togli il valore dal file, o mettine uno finto composto per concatenazione, o un\n"
+              "        indirizzo example.invalid; se era una credenziale vera, ruotala: è già uscita dal disco.")
         return 1
 
     if avvisi:
