@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.55] — 2026-12-20
+
 ### Sicurezza
 - **Immagine `caddy-dns01` (feature opzionale): `golang.org/x/net` alzato alla 0.64.0.** La
   scansione delle immagini pubblicate della 0.98.54 ha trovato nel binario di Caddy due
