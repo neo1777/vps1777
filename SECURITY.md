@@ -1,8 +1,8 @@
 # Security Policy
 
 > **English overview.** vps1777 is a self-hosted OAuth 2.1 gateway for MCP servers.
-> Security posture in brief: only the gateway faces the network (backend on an
-> `internal:true` Docker network); non-root containers with `cap_drop: ALL` (exceptions:
+> Security posture in brief: only the gateway faces the network (backend on
+> `internal:true` Docker networks, one per service, shared only with the gateway: `H117`); non-root containers with `cap_drop: ALL` (exceptions:
 > the backup job, root with only three capabilities and the repo read-only, `H82`; the optional Caddy
 > proxy, root with `NET_BIND_SERVICE` only (plus `DAC_OVERRIDE` with the `caddy-dns01` feature, to read its token); the optional Portainer, root with the Docker socket, loopback-only);
 > secrets via Docker `secrets:` (files mounted read-only in `/run/secrets/`), never env vars; releases are
@@ -386,8 +386,8 @@ tutti i default. Ogni voce cita la versione in cui è entrata.
   `ops.backup` ora monta i volumi dati **direttamente in sola lettura** e li tara
   da lì — niente `docker.sock`, niente `docker-cli`.
 - Container dei servizi **non-root** (UID 1000), `cap_drop: ALL`, `no-new-privileges`
-  (il container `backup` gira come root, con `no-new-privileges` e tre sole capability: vedi *Threat model dichiarato*), backend su rete
-  `internal: true`, gateway senza accesso al socket Docker né al filesystem
+  (il container `backup` gira come root, con `no-new-privileges` e tre sole capability: vedi *Threat model dichiarato*), backend su reti
+  `internal: true`, una per servizio, gateway senza accesso al socket Docker né al filesystem
   dell'host salvo `onboarding/`, dove scrive gli intent (baseline). I 5 secret Docker assegnati al gateway, però,
   lui li **vede** — fra cui `telegram_webapp_secret`, la chiave derivata che verifica
   (e quindi può forgiare) l'`initData` della Mini App; il token del bot non più, dal
@@ -462,8 +462,9 @@ tutti i default. Ogni voce cita la versione in cui è entrata.
 ### Privacy & osservabilità
 
 - **Retention dell'audit** (`v0.24.0`): `AUDIT_RETENTION_DAYS` (default 90). La potatura
-  per età si fa una volta al giorno, al primo evento della giornata, e in più quando il file
-  cresce — l'audit non cresce all'infinito e non tiene righe oltre la retention.
+  per età si fa al primo evento dopo l'avvio e poi ogni 24 ore, e in più quando il file
+  cresce — l'audit non cresce all'infinito, e una riga resta oltre la retention al più un giorno
+  (di più se il gateway resta acceso senza eventi).
 - **Niente comandi RAG nel bot** (dalla `v0.86.0`; prima, dalla `v0.24.0`, erano
   disattivabili con `BOT_RAG_COMMANDS=0`): `/lista` e `/chiedi`, che facevano passare
   titoli e risposte dai server di Telegram, sono tolti. Il bot ha solo `/start`; i
@@ -1039,7 +1040,7 @@ difetto non è nel lettore.*
 
 Ora ogni voce parziale porta **una riga sola** che dice cosa resta aperto oggi, separata dal
 racconto — con un tetto di lunghezza, *perché se serve un paragrafo quello che hai scritto è
-un altro racconto e il problema torna identico*. Tutte e quattordici (quante erano quel giorno; oggi i parziali sono 11) sono state compilate
+un altro racconto e il problema torna identico*. Tutte e quattordici (quante erano quel giorno; oggi i parziali sono 12) sono state compilate
 rileggendo la loro storia, non a memoria. ⚠️ *Limite dichiarato: questo cura le voci
 parziali. Una voce chiusa il cui titolo nomina una cosa sola di un insieme che ne ha due
 resta illeggibile allo stesso modo — ed è una forma che abbiamo già incontrato due volte.*
@@ -1078,7 +1079,7 @@ a ogni giro** invece di lasciarlo dedurre, che è tutto quello che poteva fare.
 📌 E su `H60`, «chiuso» significa **il controllo**, non il dato: l'indirizzo resta nella
 storia del repo e nelle tre versioni, per decisione del proprietario.
 
-Gli altri **8 parziali** non sono lavoro a metà: sono **scelte** o **rinvii dichiarati**, con
+Gli altri **9 parziali** non sono lavoro a metà: sono **scelte** o **rinvii dichiarati**, con
 il loro *perché* nel registro:
 
 - **Scelte deliberate** (resteranno tali): il *contatore globale* di `H4` (auto-lockout
@@ -1096,6 +1097,9 @@ il loro *perché* nel registro:
   i servizi girano come uid 1000 fisso e altrimenti non partirebbero. Sulle macchine con
   l'operatore a uid 1000 (una VPS vuota) non cambia niente. Si toglie quando i servizi
   gireranno col numero dell'operatore.
+- **Parziale, con la seconda difesa da fare** (`H117`, 20/12/2026): ogni servizio interno sta su
+  una rete sua, condivisa col solo gateway, ma il confine è ancora solo la rete. Manca il segreto per
+  destinazione che il servizio chiamato verifica, scelto dal proprietario insieme alle reti.
 - **Parziale per come è fatta l'immagine** (`H82`): il container dei backup resta root, col
   rootfs scrivibile e una rete che esce su Internet, perché a ogni avvio installa i suoi
   strumenti. Toglierli vuol dire costruire un'immagine di backup del progetto.
@@ -1166,7 +1170,7 @@ un'intenzione; dove non c'è una scadenza è scritto.
 | Che cosa | Perché | Fino a quando |
 |---|---|---|
 | I database dell'archivio (le tue conversazioni) | è il prodotto: ritrovarle | **nessuna scadenza**: restano finché non cancelli tu il database, intero, dal pannello. Non si cancella una conversazione sola |
-| Il log di audit del gateway (chi ha chiamato quale strumento, da quale IP; mai i contenuti) | ricostruire un accesso sospetto | 90 giorni (`AUDIT_RETENTION_DAYS`), e comunque un tetto in dimensione. Le righe più vecchie si tolgono una volta al giorno, al primo evento della giornata (fino alla 0.98.45 solo quando il file superava i 5 MB: un registro piccolo le teneva oltre) |
+| Il log di audit del gateway (chi ha chiamato quale strumento, da quale IP; mai i contenuti) | ricostruire un accesso sospetto | 90 giorni (`AUDIT_RETENTION_DAYS`), e comunque un tetto in dimensione. Le righe più vecchie si tolgono al primo evento dopo l'avvio e poi ogni 24 ore (fino alla 0.98.45 solo quando il file superava i 5 MB: un registro piccolo le teneva oltre) |
 | I log dei container (stdout) | diagnosi | 10 MB × 5 file per servizio, poi i più vecchi si perdono |
 | L'access-log di Caddy, solo col profilo Caddy (IP del client, percorso col segreto mascherato) | diagnosi dell'ingresso | rotazione per dimensione; **nessuna scadenza in giorni** |
 | Gli snapshot pre-update (i volumi, **in chiaro**) | poter tornare indietro dopo un aggiornamento | l'ultimo delle ultime due versioni; il resto si cancella a ogni update, rollback o controllo giornaliero |
@@ -1246,7 +1250,7 @@ questa fase i rilasci sono frequenti e aggiungerebbero attrito:
   consenso, e che i server MCP dietro il gateway non validano il token in
   proprio: il controllo sta tutto nel gateway. È difendibile **in questo
   assetto**: installazione single-owner (il token è legato al `sub`
-  dell'owner), backend su rete Docker `internal` non raggiungibile da fuori,
+  dell'owner), backend su reti Docker `internal` (una per servizio) non raggiungibili da fuori,
   container non-root con `cap_drop ALL` e rootfs read-only, path-secret sul
   gateway. Le condizioni che riaprono la voce sono due, e vanno prese sul
   serio: **più utenti/tenant** sullo stesso gateway, o **un backend esposto

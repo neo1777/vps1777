@@ -30,8 +30,8 @@ services:
     secrets:
       - example_bot_token
     # egress: il long-poll deve USCIRE verso api.telegram.org, e `backend` è
-    # internal (nessuna uscita). Come nb1777-bot in compose.yaml (H25): egress,
-    # mai ingress.
+    # internal (nessuna uscita). `egress` è l'uscita dei plugin (H25; i servizi di serie
+    # ne hanno una propria ciascuno, H117), mai ingress.
     networks: [backend, egress]
     restart: unless-stopped
     # Chi resta acceso dichiara come si vede che è vivo (SIC-06): il bot tocca un file ogni 30 s,

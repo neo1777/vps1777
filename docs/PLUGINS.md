@@ -71,11 +71,12 @@ GATEWAY_UPSTREAMS=archive=archive-mcp:8002,nb1777=nb1777-mcp:8003,mio-mcp=mio-mc
 > dell'update.
 
 > **Onestà sulla fiducia.** Un plugin sulla rete `backend` gode di **fiducia piena**
-> verso gli altri servizi interni: il modello di sicurezza isola i backend
-> *dall'esterno* (solo il gateway è esposto), non l'uno dall'altro. Un plugin
-> compromesso può parlare con `nb1777-mcp`, `archive-mcp`, ecc. sulla rete interna.
-> Se il tuo plugin deve **uscire** su Internet, mettilo sulla rete `egress` (come
-> `nb1777-mcp`), non su `ingress`. E se non deve uscire affatto, lascialo su
+> verso ciò che sta su quella rete: il gateway e, se il suo profilo è acceso, Portainer
+> (dietro il suo login). Dalla 0.98.54 archivio, notebook e OCR non ci sono più: ognuno ha
+> una rete sua col solo gateway (`H117`). Il gateway considera interno ogni indirizzo privato,
+> quindi da `backend` un plugin raggiunge le sue rotte interne (ognuna dietro il suo segreto)
+> e `/health?deep`. Se il tuo plugin deve **uscire** su Internet, mettilo sulla rete `egress`,
+> che è quella dei plugin (i servizi di serie hanno ciascuno un'uscita propria), non su `ingress`. E se non deve uscire affatto, lascialo su
 > `backend` (internal) e basta — non potrà esfiltrare nulla.
 
 ### Step 4: avvia
@@ -112,8 +113,9 @@ Aggiungilo come connector su claude.ai.
 > **tranne** quelli che iniziano per `internal/`: quelli li rifiuta con 404
 > **prima** del controllo del secret e del token. Vuol dire che un endpoint
 > `/internal/...` del tuo plugin **non è raggiungibile da Internet**, mai: è il
-> canale privato per parlare con gli altri servizi sulla rete `backend`. È così
-> che il gateway installa il profilo NotebookLM senza montarne i cookie
+> canale privato fra il tuo servizio e il gateway, sulla rete che condividete. È la stessa
+> strada, sulla rete propria di nb1777, con cui il gateway installa il profilo NotebookLM
+> senza montarne i cookie
 > (vedi [ARCHITECTURE.md](ARCHITECTURE.md)). Corollario da ricordare: **ogni
 > altro path del tuo servizio è esposto** (dietro secret + OAuth) — se hai
 > un'operazione che non deve uscire, mettila sotto `internal/`.
@@ -129,7 +131,7 @@ cp -r plugins/example-bot plugins/mio-bot
 ```
 
 Il bot deve però **uscire** verso `api.telegram.org`, e la rete `backend` è `internal: true`: da lì
-non si esce. Mettilo anche sulla rete `egress`, come `nb1777-bot` in `compose.yaml` e come fa già
+non si esce. Mettilo anche sulla rete `egress`, come fa già
 `plugins/example-bot/compose.example-bot.yaml` (`networks: [backend, egress]`). Con il solo
 `backend` il container parte ma il long-poll non raggiunge mai Telegram.
 

@@ -38,12 +38,12 @@ separated by the nature of the data — because 99.99% of the weight is regenera
 >   `caddy-config` are **not there**, on purpose: the overlay applies to every ingress.
 >   With Caddy the host backup (below) saves them, and if they are missing Caddy obtains
 >   the certificates again by itself at startup. Don't edit `compose.ops.backup.yaml` by
->   hand: it is managed, and the first update rewrites the change. It is **only here** that `descrizioni/<db>.txt` are
->   exported;
+>   hand: it is managed, and the first update rewrites the change. It is **only here** that `descrizioni/<db>.txt`,
+>   `ruoli/<db>.txt` and the theme marks (`temi/`) are exported;
 > - **on the host** (`./tools/backup.sh` by hand, and the backup `vps1777 update` takes)
 >   it asks `docker compose config --volumes` for the volumes and, since 29/09, Docker too,
 >   by project label: that way it really follows the active overlays (before, it read only
->   `compose.yaml`, and the Caddy and Portainer volumes got into no backup at all); but **`descrizioni/` are not exported**: the script reads them only from directly
+>   `compose.yaml`, and the Caddy and Portainer volumes got into no backup at all); but **`descrizioni/`, `ruoli/` and `temi/` are not exported**: the script reads them only from directly
 >   mounted volumes (`BACKUP_VOLUMES_DIR`, the container context), while on the host the
 >   archive volume is copied by a busybox container. It says so in the log, and the ones
 >   in the latest archive backup remain.
@@ -163,10 +163,13 @@ touches its own volumes):
 > pre-update snapshot asks for no key.
 
 Steps:
+0. Before stopping the stack it checks that the input can be read (the right key, a file that
+   is not truncated, the `.tar` files of a snapshot): if not, it stops without touching anything
 1. `docker compose down --remove-orphans` — the `--remove-orphans` matters: without it,
    the ingress container isn't in the model (it lives in an overlay) and **stays up**,
    serving traffic on top of volumes that are being restored. The `backup` container
-   stops too (it lives in an overlay as well)
+   stops too (it lives in an overlay as well). If a container is still up after the `down`, it
+   does not touch the volumes and stops
 2. Decrypts the archive with your age key and recognizes the format from the bytes
    (zstd / gzip / bare tar — backups older than `0.43.13` are bare tar)
 3. Restores volumes + secrets + **configuration** (the core: it also overwrites `.env`,

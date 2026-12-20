@@ -272,8 +272,8 @@ patti della comunità in [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 Pre-1.0: il cuore è funzionante e **validato end-to-end su VPS reale** —
 installazione → Docker + Tailscale Funnel HTTPS → reboot-survival → connector OAuth+MCP
 agganciato da claude.ai. Che cosa regge questa frase, con le date: i collaudi su macchina
-vergine (Debian 12 il 27/08/2026, Debian 13 il 23/11/2026, referto in
-[docs/collaudi/](docs/collaudi/)) sono fatti **dalla riga di comando**; l'installatore grafico
+vergine (Debian 12 il 27/08/2026, in [docs/COLLAUDO-VERGINE.md](docs/COLLAUDO-VERGINE.md); Debian 13
+il 23/11/2026 e il 20/12/2026, referti in [docs/collaudi/](docs/collaudi/)) sono fatti **dalla riga di comando**; l'installatore grafico
 cross-OS, **Windows nativo** compreso, è stato provato fino in fondo a giugno 2026, sulla
 versione di allora e senza un referto: è una prova da rifare. Le novità sono tracciate nel
 [CHANGELOG.md](CHANGELOG.md).

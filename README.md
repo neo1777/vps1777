@@ -139,7 +139,7 @@ docker compose -f compose.yaml -f compose.ingress.tailscale.yaml -f compose.ops.
 > 1. **If you install as root**, `secrets/*.txt` stay `root:root` and the containers —
 >    which run as UID 1000 — cannot read them: `gateway` and `nb1777-mcp` stay in
 >    `Restarting`. Fix with `chown 1000:1000 secrets/*.txt`
->    ([docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md), Italian).
+>    ([docs/en/TROUBLESHOOTING.md](docs/en/TROUBLESHOOTING.md)).
 > 2. **The `docker compose` line must run after `setup.sh`**, which writes `VPS1777_TAG`
 >    into `.env`: on its own, with no `.env`, the default is `dev` and GHCR answers
 >    `manifest unknown`.
@@ -198,7 +198,7 @@ default; to turn it off see [docs/en/OPS.md](docs/en/OPS.md).
   secrets assigned to it** — `gateway_secret`, `oauth_signing_secret`,
   `admin_password_bcrypt`, `archive_desc_secret` and `telegram_webapp_secret`, the key
   *derived* from the token that it uses to verify the Mini App
-  ([docs/SECRETS.md](docs/SECRETS.md), Italian); the bot token, `telegram_bot_token`, is
+  ([docs/en/SECRETS.md](docs/en/SECRETS.md)); the bot token, `telegram_bot_token`, is
   mounted only by `nb1777-bot`: a compromised gateway can read them (and with the derived
   key it can forge an `initData` for the Mini App, not speak with the bot's voice), which
   is why its perimeter is the most defended

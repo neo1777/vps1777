@@ -40,8 +40,8 @@ lock → preflight → changelog+conferma → download bundle (sha256 + cosign)
 Garanzie:
 
 - **Prima di toccare qualunque cosa**: backup cifrato age del livello **core**
-  (`tools/backup.sh --senza-archivio`: volumi piccoli, secret, config; le description
-  e i ruoli dei DB li esporta solo il backup notturno, vedi
+  (`tools/backup.sh --senza-archivio`: volumi piccoli, secret, config; le description,
+  i ruoli dei DB e i marchi dei temi li esporta solo il backup notturno, vedi
   [BACKUP-RESTORE.md](BACKUP-RESTORE.md)) + snapshot locale non cifrato di 2 volumi dati, `gateway-data` e
   `archive-data` (`backups/pre-update/`). Il terzo, `nlm-auth`, resta fuori di
   proposito (`H14`): sono i cookie di sessione Google, e uno snapshot in chiaro li

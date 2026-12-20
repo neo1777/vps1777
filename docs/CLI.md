@@ -153,7 +153,9 @@ la salta solo `--yes`.
 
 Esce **75** se un update, un bootstrap o un altro rollback è in corso (lo stesso lock di
 `update`), oppure se il controllo giornaliero tiene quel lock da più di due minuti, e
-**2** se il rollback è applicato ma l'health-gate non torna verde (avviso su Telegram).
+**2** se il rollback è applicato ma l'health-gate non torna verde, oppure se un passo del rollback
+è fallito anche con lo stack sano: dice quali, e che cosa resta da fare a mano (avviso su Telegram;
+vedi [UPDATE.md](UPDATE.md)).
 
 ```bash
 vps1777 rollback
@@ -218,7 +220,7 @@ vps1777 migrate --run       # applica
 
 Cutover one-shot da un'installazione legacy (pre-canale-update) al canale
 gestito: importa lo stato, fa il primo backup completo, aggancia le unit.
-Si usa una volta sola, seguendo [INSTALL.md](INSTALL.md). Il bundle lo cerca da sé
+Si usa una volta sola, seguendo [UPDATE.md](UPDATE.md#ho-uninstallazione-vecchia-pre-canale-update). Il bundle lo cerca da sé
 quando la CLI gira dal bundle estratto; altrimenti gli si indica con `--bundle`.
 
 ```bash
@@ -455,8 +457,9 @@ riprende**, e accende anche le unit che aveva installato nel giro caduto (se le 
 | `--sposta-da-altro-repo` | procede anche se le unit installate appartengono a un'altra cartella, o non dicono a quale |
 
 Non rimette `fail2ban` e `unattended-upgrades` (li installa `setup.sh`) né la chiave pubblica
-dei backup: se manca lo ricorda. **Provato solo con sudo e systemd finti**: su una macchina vera
-non è ancora stato eseguito.
+dei backup: se manca lo ricorda. Provato su una macchina vera il 12/12/2026 ([COLLAUDO-VERGINE.md](COLLAUDO-VERGINE.md)): rimette
+CLI, unit e timer; rilanciato non riaccende ciò che era stato spento; da una seconda cartella si
+ferma dicendo a chi appartengono le unit.
 
 ```bash
 python3 tools/vps1777.py unit-installa      # dalla cartella del prodotto, dopo un ripristino

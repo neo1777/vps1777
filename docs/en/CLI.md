@@ -158,8 +158,9 @@ confirmation**, with or without `--with-data`: only `--yes` skips it.
 
 It exits **75** if an update, a bootstrap or another rollback is running (the same lock as
 `update`), or if the daily check has been holding that lock for more than two minutes,
-and **2** if the rollback is applied but the health gate doesn't turn green (alert on
-Telegram).
+and **2** if the rollback is applied but the health gate doesn't turn green, or if a step of the
+rollback failed even with the stack healthy: it says which, and what is left to do by hand (alert
+on Telegram; see [UPDATE.md](UPDATE.md)).
 
 ```bash
 vps1777 rollback
@@ -226,7 +227,7 @@ vps1777 migrate --run       # applica
 
 One-shot cutover from a legacy installation (pre-update-channel) to the managed
 channel: it imports the state, takes the first full backup, hooks up the units.
-It is used exactly once, following [INSTALL.md](INSTALL.md). It finds the bundle on its
+It is used exactly once, following [UPDATE.md](UPDATE.md#i-have-an-old-installation-pre-update-channel). It finds the bundle on its
 own when the CLI runs from the extracted bundle; otherwise you point it there with
 `--bundle`.
 
@@ -467,8 +468,10 @@ remembers them in `var/unit-da-accendere.json`, removed when it is done).
 | `--sposta-da-altro-repo` | proceeds even if the installed units belong to another folder, or do not say which |
 
 It does not bring back `fail2ban` and `unattended-upgrades` (`setup.sh` installs them) nor the
-backup public key: if it is missing it reminds you. **Tested only with fake sudo and systemd**:
-it has not yet been run on a real machine.
+backup public key: if it is missing it reminds you. Tested on a real machine on 2026-12-12
+([COLLAUDO-VERGINE.md](../COLLAUDO-VERGINE.md), Italian): it puts back the CLI, units and timers;
+rerun, it does not turn back on what had been turned off; from a second folder it stops, saying
+whom the units belong to.
 
 ```bash
 python3 tools/vps1777.py unit-installa      # from the product folder, after a restore

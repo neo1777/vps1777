@@ -376,7 +376,7 @@ def get_conversation(uuid: str, db_name: str = "", limit: int = 200,
     si arriva alla stessa chat.
 
     Dove l'albero manca — documenti chunked (pdf/telegram/memory) e db storici —
-    ricade sull'ordine lineare dello stesso `project` (di solito dalla prima riga).
+    ricade sull'ordine lineare dello stesso `project`, in una finestra attorno all'uuid.
     Ogni riga: {db, uuid, project, ts, content, sender, speaker, voice, is_match, snapshot}, più
     `tools` sulle righe senza testo, come in get_context.
 
@@ -588,8 +588,8 @@ def check_integrity(db_name: str = "") -> dict[str, Any]:
 
     Serve a rispondere a UNA domanda che nessun altro tool risponde: **questo
     archivio è in uno stato leggibile, o sto servendo dati di una transazione mai
-    committata?** Un archivio `sporco` ha un journal caldo — lo scrittore (il
-    gateway) è morto a metà — e da qui **non è riparabile**: il volume è montato
+    committata?** Un archivio `sporco` ha un journal caldo — uno scrittore (il
+    gateway, il servizio `ingest` o `indice-notturno`) è morto a metà — e da qui **non è riparabile**: il volume è montato
     in sola lettura di proposito. Il rimedio è dal lato che scrive.
 
     Costa una scansione per DB (`PRAGMA quick_check`): chiamalo quando un
@@ -625,7 +625,7 @@ def set_ruolo(db_name: str, ruolo: str) -> dict[str, Any]:
                      search_ibrida, count, check_term, precedenti) lo lasciano
                      fuori: si interroga solo nominandolo (db_name o ruoli).
                      get_context, get_conversation e get_many lo leggono
-                     comunque, se gli dai un suo uuid.
+                     solo se gli passi il suo db_name (H108).
       · `""` (vuoto) ritira la dichiarazione: il DB torna `non dichiarato`.
 
     Quando usarla: ogni volta che cambia il primario di un versante (arriva un

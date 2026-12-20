@@ -73,11 +73,13 @@ GATEWAY_UPSTREAMS=archive=archive-mcp:8002,nb1777=nb1777-mcp:8003,mio-mcp=mio-mc
 > update.
 
 > **Honesty about trust.** A plugin on the `backend` network enjoys **full trust**
-> toward the other internal services: the security model isolates the backends
-> *from the outside* (only the gateway is exposed), not from one another. A compromised
-> plugin can talk to `nb1777-mcp`, `archive-mcp`, etc. on the internal network.
-> If your plugin needs to **reach out** to the Internet, put it on the `egress` network (like
-> `nb1777-mcp`), not on `ingress`. And if it does not need to reach out at all, leave it on
+> toward what sits on that network: the gateway and, if its profile is on, Portainer
+> (behind its login). Since 0.98.54 the archive, the notebooks and the OCR are no longer there:
+> each has a network of its own, shared only with the gateway (`H117`). The gateway treats
+> every private address as internal, so from `backend` a plugin reaches its internal routes
+> (each behind its own secret) and `/health?deep`. If your plugin needs to **reach out** to the
+> Internet, put it on the `egress` network, which is the plugins' one (the stock services each
+> have an outbound network of their own), not on `ingress`. And if it does not need to reach out at all, leave it on
 > `backend` (internal) and that's it — it won't be able to exfiltrate anything.
 
 ### Step 4: start
@@ -114,8 +116,9 @@ Add it as a connector on claude.ai.
 > **except** those starting with `internal/`: it rejects those with a 404
 > **before** the secret and token check. This means that an `/internal/...` endpoint
 > of your plugin is **not reachable from the Internet**, ever: it is the private
-> channel for talking to the other services on the `backend` network. This is how
-> the gateway installs the NotebookLM profile without mounting its cookies
+> channel between your service and the gateway, on the network you share. It is the same
+> road, on nb1777's own network, by which the gateway installs the NotebookLM profile
+> without mounting its cookies
 > (see [ARCHITECTURE.md](ARCHITECTURE.md)). A corollary to remember: **every
 > other path of your service is exposed** (behind secret + OAuth) — if you have
 > an operation that must not get out, put it under `internal/`.
@@ -131,7 +134,7 @@ cp -r plugins/example-bot plugins/mio-bot
 ```
 
 The bot must however **reach out** to `api.telegram.org`, and the `backend` network is `internal: true`: from there
-there is no way out. Put it on the `egress` network too, like `nb1777-bot` in `compose.yaml` and as
+there is no way out. Put it on the `egress` network too, as
 `plugins/example-bot/compose.example-bot.yaml` already does (`networks: [backend, egress]`). With only
 `backend` the container starts but the long-poll never reaches Telegram.
 

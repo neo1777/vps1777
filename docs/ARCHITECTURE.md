@@ -40,6 +40,7 @@
 | `uscita-notebook` | bridge | ❌ false | fra i servizi, `nb1777-mcp` e nessun altro: esce verso NotebookLM, **fuori** da `ingress` |
 | `uscita-bot` | bridge | ❌ false | solo il bot, che esce verso Telegram, **fuori** da `ingress` |
 | `egress` | bridge | ❌ false | i plugin che devono uscire su Internet; nessun servizio di `compose.yaml` |
+| `gestione` | bridge senza masquerade | ❌ false | solo Portainer (profilo `ops.portainer`, dalla 0.98.46): serve a pubblicare la 9443 sul loopback, senza uscita verso Internet |
 | `funnel` | bridge senza masquerade | ❌ false | solo col profilo Tailscale: il gateway. Ingresso sì, connessioni verso fuori no; i nomi esterni si risolvono (H50) |
 | `default` (implicita) | bridge | ❌ false | solo il container `backup` (profilo `ops.backup`): gli serve l'uscita per `apk add` a ogni avvio; nessun altro servizio ci sta |
 

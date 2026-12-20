@@ -8,7 +8,9 @@
 > pulsante admin sono usciti in **v0.9.0** lo stesso giorno, validati end-to-end sulla VPS
 > reale (incluso un fallimento forzato → auto-rollback + restore dati). Il documento resta
 > come **traccia del ragionamento** — le decisioni, i bivi, il perché di ogni scelta — non
-> come descrizione dello stato.
+> come descrizione dello stato. Le note «aggiornamento» sparse nel testo non sono esaustive:
+> una frase senza nota non è per questo ancora vera (per esempio gli snapshot di tre volumi, il
+> watchtower, le quattro unit systemd).
 >
 > Per lo stato attuale: [UPDATE.md](UPDATE.md) (uso) e
 > [ARCHITECTURE.md](ARCHITECTURE.md) (*Canale di aggiornamento*).
