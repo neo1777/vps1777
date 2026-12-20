@@ -117,11 +117,19 @@ componenti:
       registro.rilievi: sì        # security/findings.yml
       mcp.server: sì              # falso positivo: tools/fatti-nei-doc.py nomina la stringa
       crittografia.propria: sì    # falso positivo: tools/tests/test_installer_age.py
+  # Strumento di sviluppo per le schermate dei documenti: un finto nb1777 solo su 127.0.0.1, che non
+  # entra nel pacchetto. Un componente suo perché il rilevatore di http.in lo trova (20/12/2026), e gli
+  # strumenti veri di tools/ non ascoltano in rete.
+  - id: schermate
+    percorso: tools/schermate/
+    superfici:
+      http.in: sì                 # tools/schermate/finto_upstream.py, su 127.0.0.1:18003
   - id: installatore
     percorso: installer/
     superfici:
       processi: sì                # installer/engine.py
       crittografia.propria: sì    # installer/engine.py
+      http.in: sì                 # installer/installer.py: la pagina dell'installer grafico su 127.0.0.1:8777, coi controlli su Host e Origin
   - id: plugin
     percorso: plugins/
     superfici:
