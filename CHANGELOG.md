@@ -4,6 +4,15 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **Immagine `caddy-dns01` (feature opzionale): `golang.org/x/net` alzato alla 0.64.0.** La
+  scansione delle immagini pubblicate della 0.98.54 ha trovato nel binario di Caddy due
+  vulnerabilità di `x/net` 0.62.0, corrette nella 0.64.0 (`CVE-2026-97044`, un DoS con nomi DNS
+  troppo lunghi; `CVE-2026-97047`, un backend che manda moltissimi trailer). La voce era già
+  nell'elenco `ALZATI`: cambia solo la versione. Misurato sul PC il 20/12/2026: il binario porta
+  `x/net` 0.64.0 e `compress` 1.20.2, e Trivy sull'immagine costruita trova 0 vulnerabilità con
+  una correzione disponibile.
+
 ## [0.98.54] — 2026-12-20
 
 ### Sicurezza
