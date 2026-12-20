@@ -5740,7 +5740,7 @@ findings:
         una scelta («sulla rete ci sono solo i nostri contenitori»); chi cura lo standard ha
         notato che il modello dichiara A2, che comprende chi sta dentro. `medium`: serve prima
         eseguire codice in un contenitore senza privilegi; ma da lì si raggiungeva l'archivio.
-    since: unreleased
+    since: v0.98.54
     why: >
       Il confine dei servizi interni era una rete sola, condivisa da tutti: chi era sulla rete
       era creduto. Un difetto in un programma che legge dati non fidati dentro un nostro
@@ -5790,7 +5790,7 @@ findings:
         un gettone di rinnovo revocato ripresentato, l'errore di salvataggio dei client. Avevano
         un freno per indirizzo, che con IPv6 non frena. `medium`: senza credenziali si cancella
         la storia vecchia del registro, non si legge e non si scrive altro.
-    since: unreleased
+    since: v0.98.54
     why: >
       Il registro tiene la coda (al più 20 MB): chi scrive righe senza tetto spinge fuori quelle
       vecchie, cioè le tracce di ciò che è successo prima.
