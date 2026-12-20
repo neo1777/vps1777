@@ -10,8 +10,9 @@
 #   - ingest:      job del profilo `ingest`: indicizza i file che /admin/archive mette in
 #                  coda (path unit vps1777-ingest) e quelli di archive-migra/-retag
 #
-# Backend su rete `backend` (internal: true) — NIENTE è raggiungibile da fuori,
-# e nessun servizio di questo file può USCIRE su Internet: la rete `ingress` non
+# Backend su reti `internal: true`, una per servizio e condivisa col solo gateway (H117) — NIENTE
+# è raggiungibile da fuori, e nessun servizio di questo file può USCIRE su Internet se non
+# nb1777-mcp e il bot, ciascuno dalla sua uscita (`uscita-*`): la rete `ingress` non
 # è dichiarata qui per nessuno, nemmeno per il gateway. La dichiara il profilo
 # che ne ha bisogno (compose.ingress.<provider>.yaml: Caddy e Cloudflared la
 # ri-mettono sul gateway, Tailscale non le serve perché pubblica una porta su
@@ -463,13 +464,13 @@ services:
       start_period: 10s
 
 # ──────────────────────────────────────────────────────────────────────
-# Reti — backend (interna), ingress (il proxy davanti), egress (l'uscita dei
-# backend che ne hanno bisogno). Col profilo Tailscale c'è anche `funnel`
+# Reti — una interna per servizio col gateway (H117), le uscite `uscita-*` di nb1777 e del bot,
+# ingress (il proxy davanti), backend ed egress per i plugin. Col profilo Tailscale c'è anche `funnel`
 # (compose.ingress.tailscale.yaml). Vedi docs/ARCHITECTURE.md, «Rete».
 # ──────────────────────────────────────────────────────────────────────
 networks:
-  # Comunicazione interna fra i servizi. internal: true → nessuna uscita a
-  # Internet: chi sta SOLO qui (archive-mcp) non può esfiltrare nulla.
+  # La rete interna dei plugin (GATEWAY_UPSTREAMS), col gateway. internal: true → nessuna
+  # uscita a Internet: chi sta SOLO qui non può esfiltrare nulla.
   backend:
     driver: bridge
     internal: true
@@ -477,8 +478,8 @@ networks:
   # proxy d'ingresso (caddy/cloudflared). NON i backend che devono uscire.
   ingress:
     driver: bridge
-  # Uscita verso Internet per i backend che ne hanno bisogno (nb1777-mcp →
-  # NotebookLM, bot → Telegram), SEPARATA da `ingress` (H25). Bridge senza porte
+  # Uscita verso Internet per i plugin che ne hanno bisogno (fino alla 0.98.53 anche nb1777-mcp
+  # e il bot, che ora hanno la loro), SEPARATA da `ingress` (H25). Bridge senza porte
   # pubblicate: consente l'uscita (NAT), non l'ingresso. Un proxy d'ingresso
   # compromesso non si trova sulla stessa rete di questi servizi.
   egress:

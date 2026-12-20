@@ -42,6 +42,7 @@
 | `uscita-notebook` | bridge | ❌ false | among the services, `nb1777-mcp` and no other: it goes out to NotebookLM, **outside** of `ingress` |
 | `uscita-bot` | bridge | ❌ false | only the bot, which goes out to Telegram, **outside** of `ingress` |
 | `egress` | bridge | ❌ false | the plugins that need to go out to the Internet; no `compose.yaml` service |
+| `gestione` | bridge without masquerade | ❌ false | only Portainer (`ops.portainer` profile, since 0.98.46): it publishes 9443 on the loopback, with no way out to the Internet |
 | `funnel` | bridge without masquerade | ❌ false | only with the Tailscale profile: the gateway. Ingress yes, no outbound connections; external names still resolve (H50) |
 | `default` (implicit) | bridge | ❌ false | only the `backup` container (`ops.backup` profile): it needs egress for `apk add` at every start; no other service sits on it |
 

@@ -3,23 +3,23 @@
   "traduzioni": {
     "README.md": {
       "sorgente": "README.it.md",
-      "sorgente_sha256": "93606a300708d3867e7e191a15818b0fbd692e831eb4f6e4eaa477a5ba68f267",
-      "traduzione_sha256": "77544154a3695c2000311dcbf0830f165a152ee1ba3cec30916e17d7e0b3aaca"
+      "sorgente_sha256": "f0f0ff5d8be15974b251a4510f5bff5cde282a982dbb9b1efe21127236ee7b02",
+      "traduzione_sha256": "bb27d131cc5ca0957007abe5254b6786acb89473bbaa458971d944bd2733696f"
     },
     "CONTRIBUTING.md": {
       "sorgente": "CONTRIBUTING.it.md",
-      "sorgente_sha256": "223622f283ed7b7808053cce28487f23678b8d6332f99317c78834b8153f3a1c",
-      "traduzione_sha256": "5294dfdfdf4e41fa048030e0853fe371f309416e047e1be863ab169a2330a396"
+      "sorgente_sha256": "4e649ac80f5a67ffaa7d8c3785e3430ca776ef2ce87f29865e2b2e1758060705",
+      "traduzione_sha256": "4da51b814cf08d6047a3767103b8c0551a1b222a69289c73a4803afe73378305"
     },
     "docs/en/ARCHITECTURE.md": {
       "sorgente": "docs/ARCHITECTURE.md",
-      "sorgente_sha256": "f4f96b1034e519a890cb87a6ca7143e70037147063579f3a6bf58e21fb91ce04",
-      "traduzione_sha256": "4d81e9d236c0e6ac70694af053cf6509ae2df563caa069648bc0976bdb1e3734"
+      "sorgente_sha256": "c113d9de65b932e1ca8ef4508808fe381986c950552e98aa468757721fe3727a",
+      "traduzione_sha256": "ca5c8186d3699c8b3df15ac93fd16209875c483dec896dd05b31d6723b4ece8f"
     },
     "docs/en/ARCHIVE.md": {
       "sorgente": "docs/ARCHIVE.md",
-      "sorgente_sha256": "9c70b095e4e83dc41434d65d5da91555118c7e8ee7d74f0e5e653a1a3da2da75",
-      "traduzione_sha256": "8441390914603c1fdbd5828879eab72ef4e2f58883576401a4c624dfdd342423"
+      "sorgente_sha256": "8447b2e8087fc22aa6424cf7563e2860308b793219b6890137ad5bf416b6ffec",
+      "traduzione_sha256": "7e1f6ee55ada470633340bd0d85254b7e9c90e92f64cbf385f1122f0020d3082"
     },
     "docs/en/INSTALL.md": {
       "sorgente": "docs/INSTALL.md",
@@ -28,18 +28,18 @@
     },
     "docs/en/UPDATE.md": {
       "sorgente": "docs/UPDATE.md",
-      "sorgente_sha256": "0597d68ddafcb39d807b4f702b14a73bb38c6fafcf369e3434233186cfb9d112",
-      "traduzione_sha256": "a887df1153391c5cac262ef2e35665f4e795116cf3df7d45903a1bd9a076168f"
+      "sorgente_sha256": "47153eccd1c61ca28af83365d69b99a4cf06d6b269096e4a039add00a5c52113",
+      "traduzione_sha256": "d70071295d62cb34e305df4a32ff4425fe087768165fbd464c4fc978716da0d1"
     },
     "docs/en/BACKUP-RESTORE.md": {
       "sorgente": "docs/BACKUP-RESTORE.md",
-      "sorgente_sha256": "f3e41556db2d7c9bbce2f9ebb0b011a640dc9c095a459092add60f498554eeb7",
-      "traduzione_sha256": "03eabf2efaf06e8a09f15983bd1677f5c51236a979f4a6472fc975d268427a6a"
+      "sorgente_sha256": "551c4294dd8efb401b52fb85a35489393e1b175af7ec417dd86e32af0dba2e35",
+      "traduzione_sha256": "30697445745d1b72f41650572115c68b478d9dd45bf470c2d79a6822475a7a02"
     },
     "docs/en/CLI.md": {
       "sorgente": "docs/CLI.md",
-      "sorgente_sha256": "cec39025fe2585999541d0932fa8f39f85f9d5cd2101e2724b7cc261105cb42f",
-      "traduzione_sha256": "a60ee036532618d0e82df5e37d95946e37cdb7e5ae03d59dbd953872338b1ac5"
+      "sorgente_sha256": "16c6830fdf64f6d1a1a2c6230adededf686cb45858a37a17ad204f6a4b03d405",
+      "traduzione_sha256": "b3cf62653826a041b437089f813a56fee06c71894fa3eb4462c02b4ddffb26b5"
     },
     "docs/en/MEMORIA-1777.md": {
       "sorgente": "docs/MEMORIA-1777.md",
@@ -63,8 +63,8 @@
     },
     "docs/en/PLUGINS.md": {
       "sorgente": "docs/PLUGINS.md",
-      "sorgente_sha256": "30f5314e673d750500916db30f4364ea46cf493ef4c6b8c571c1ecd5172cb6d1",
-      "traduzione_sha256": "0d269339499a293c62cb242b7ba8f98ec858b7959df9f0c719f07b11e9545192"
+      "sorgente_sha256": "1e154f15334f3a0c5e25a36daa147953a96fb8afa623a384a0c360c993f48826",
+      "traduzione_sha256": "7ec3d26c28bf26d9c08ca80fb5626c008d4e7b6d47155790fd4879f50806ce16"
     },
     "docs/en/ONBOARDING.md": {
       "sorgente": "docs/ONBOARDING.md",

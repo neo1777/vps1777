@@ -33,15 +33,16 @@ separati per natura del dato — perché il 99,99% del peso è rigenerabile e lo
 >   `caddy-config` **non ci sono**, di proposito: l'overlay vale per tutti gli ingress. Con
 >   Caddy li salva il backup dall'host (sotto), e se mancano Caddy riottiene i certificati
 >   da solo all'avvio. Non modificare a mano `compose.ops.backup.yaml`: è gestito, e il
->   primo update riscrive la modifica. È **solo qui** che si esportano le `descrizioni/<db>.txt`;
+>   primo update riscrive la modifica. È **solo qui** che si esportano le `descrizioni/<db>.txt`, i `ruoli/<db>.txt` e i marchi dei temi
+>   (`temi/`);
 > - **sull'host** (`./tools/backup.sh` a mano, e il backup che fa `vps1777 update`)
 >   chiede i volumi a `docker compose config --volumes` e, dal 29/09, anche a Docker per
 >   etichetta di progetto: così segue davvero gli overlay attivi (prima leggeva solo
 >   `compose.yaml`, e i volumi di Caddy e Portainer non entravano in nessun backup);
->   ma le **`descrizioni/` non vengono esportate**: lo script le legge solo dai volumi
+>   ma **`descrizioni/`, `ruoli/` e `temi/` non vengono esportati**: lo script li legge solo dai volumi
 >   montati direttamente (`BACKUP_VOLUMES_DIR`, il contesto container), mentre sull'host
 >   il volume dell'archivio lo copia un container busybox. Lo dice nel log, e restano
->   quelle dell'ultimo backup archivio.
+>   quelli dell'ultimo backup archivio.
 
 Il nome resta `.tar.age` per entrambi anche se dentro c'è **zstd** (o gzip, se zstd
 manca): il suffisso è un contratto letto da ritenzione, CLI, `restore.sh` e test. Il
@@ -154,10 +155,13 @@ tocca solo i propri volumi):
 > poi tolta (`shred -u`). Uno snapshot pre-update in chiaro non chiede nessuna chiave.
 
 Step:
+0. Prima di fermare lo stack guarda se l'input si legge (la chiave giusta, un file non troncato,
+   i `.tar` di uno snapshot): se no si ferma senza aver toccato niente
 1. `docker compose down --remove-orphans` — l'`--remove-orphans` serve: senza, il
    container dell'ingress non è nel modello (sta in un overlay) e **resta acceso**,
    servendo traffico sopra volumi che si stanno ripristinando. Si ferma anche il
-   container `backup` (è in un overlay anche lui)
+   container `backup` (è in un overlay anche lui). Se dopo il `down` resta acceso un container,
+   non tocca i volumi e si ferma
 2. Decifra l'archivio con la tua chiave age e riconosce il formato dai byte
    (zstd / gzip / tar nudo — i backup precedenti al `0.43.13` sono tar nudo)
 3. Ripristina volumi + secrets + **configurazione** (il core: sovrascrive anche `.env`,

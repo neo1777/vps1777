@@ -162,6 +162,8 @@ FRASI = [
     Frase("docs/PRIMI-15-MINUTI.md", r"i (?P<container_default>{N}) container rimossi"),
     # ── il registro dei rilievi, fuori dalla tabella che controlla check_findings ──
     Frase("SECURITY.md", r"(?:I|Gli) (?P<rilievi>{N}) rilievi vivono in"),
+    # 20/12/2026: diceva 11 con 12 parziali nel registro (rilettura completa dei documenti)
+    Frase("SECURITY.md", r"oggi i parziali sono (?P<rilievi_parziali>{N})"),
     Frase("REVIEW.md", r"(?P<rilievi>{N}) voci, \*\*(?P<rilievi_chiusi>{N}) chiuse\*\*, e le "
                        r"\*\*(?P<rilievi_non_chiusi>{N}) qui sotto non chiuse\*\* "
                        r"\((?P<rilievi_parziali>{N}) parziali, "

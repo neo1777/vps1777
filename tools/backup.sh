@@ -412,7 +412,8 @@ elif [ "$n_db" -eq 0 ] && [ -n "${BACKUP_VOLUMES_DIR:-}" ] && command -v sqlite3
   # un'installazione nuova non ha ancora nessun DB: non c'è niente da esportare, e non è un avviso
   ok "nessun DB nell'archivio: nessuna description da esportare"
 else
-  warn "description dei DB NON esportate (volume non leggibile in questo contesto o sqlite3 assente): restano quelle dentro l'ultimo backup archivio"
+  # anche ruoli e marchi dei temi stanno nello stesso giro (20/12/2026: l'avviso nominava solo le description)
+  warn "description, ruoli dei DB e marchi dei temi NON esportati (volume non leggibile in questo contesto o sqlite3 assente): restano quelli dentro l'ultimo backup archivio"
 fi
 
 # ───── 2. config + secrets ─────

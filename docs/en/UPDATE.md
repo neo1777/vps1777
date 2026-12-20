@@ -43,7 +43,7 @@ Guarantees:
 
 - **Before touching anything**: an age-encrypted backup of the **core** tier
   (`tools/backup.sh --senza-archivio`: small volumes, secrets, config; the DB
-  descriptions and roles are exported only by the nightly backup, see
+  descriptions and roles and the theme marks are exported only by the nightly backup, see
   [BACKUP-RESTORE.md](BACKUP-RESTORE.md)) + an unencrypted local snapshot of 2 data volumes,
   `gateway-data` and `archive-data` (`backups/pre-update/`). The third, `nlm-auth`, is
   left out on purpose (`H14`): it holds the Google session cookies, and an unencrypted
