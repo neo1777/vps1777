@@ -55,6 +55,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   (prima fermava tutto il gateway); e il blocco sta in memoria, come prima.
 
 ### Corretto
+- **Le domande della CLI senza un terminale dicono il rimedio.** `vps1777 update` (e `rollback`,
+  `bootstrap`) lanciato senza terminale e senza `--yes`, per esempio da `ssh … "vps1777 update"`,
+  usciva con un traceback: non toccava niente, ma non diceva che bastava `--yes`. Visto aggiornando la
+  VPS alla 0.98.56. Ora le quattro domande passano da una funzione sola, che senza terminale esce con
+  «annullato: nessun terminale a cui chiedere la conferma, niente è stato toccato. Rilancia con --yes».
+  Una prova tiene che ogni domanda nuova passi di lì.
 - **nb1777: con NotebookLM lento, il resto del servizio risponde.** Le chiamate a NotebookLM (la
   riga di comando `nlm`, che aspetta Google) usavano l'esecutore di difetto di asyncio, lo stesso degli
   strumenti che con Google non parlano: il canonico, l'elenco degli artefatti, lo stato del profilo
