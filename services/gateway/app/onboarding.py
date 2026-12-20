@@ -221,6 +221,15 @@ def _senza_forma(valori: dict[str, Any]) -> list[str]:
             and not (isinstance(valori[k], str) and re.fullmatch(_FORME[k], valori[k]))]
 
 
+def _senza_i_malformati(existing: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """Ciò che era già in attesa, tolti i campi senza la loro forma, e i nomi di quelli tolti.
+    Un valore salvato prima che il controllo esistesse (la password dell'admin messa dal
+    browser nel campo sbagliato) resterebbe nel file, e ogni «Salva» gli allungherebbe la vita
+    (`submitted_at`, H36)."""
+    vecchi = _senza_forma(existing)
+    return {k: v for k, v in existing.items() if k not in vecchi}, vecchi
+
+
 async def setup_view(request: Request) -> Response:
     email, redirect = await _require_admin(request)
     if redirect:
@@ -249,14 +258,10 @@ async def setup_view(request: Request) -> Response:
                            "password del browser: svuotali e riprova.")
             return RedirectResponse(f"/admin/setup?msg={quote_plus(messaggio)}&kind=err",
                                     status_code=303)
-        # Ciò che era già in attesa passa dallo stesso controllo. Un valore salvato prima che il
-        # controllo esistesse (la password dell'admin messa dal browser nel campo sbagliato)
-        # resterebbe nel file, e ogni «Salva» gli allungherebbe la vita (`submitted_at`, H36).
-        # Si scarta, e l'audit ne dice il solo nome, DOPO la scrittura riuscita: prima, una
-        # scrittura fallita avrebbe lasciato nel registro «scartati» e nel file i valori.
-        vecchi = _senza_forma(existing)
-        if vecchi:
-            existing = {k: v for k, v in existing.items() if k not in vecchi}
+        # Ciò che era già in attesa passa dallo stesso controllo; l'audit dei campi scartati si
+        # scrive DOPO la scrittura riuscita: prima, una scrittura fallita avrebbe lasciato nel
+        # registro «scartati» e nel file i valori.
+        existing, vecchi = _senza_i_malformati(existing)
         merged = {**existing, **pending}
         merged["submitted_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
         # Tutto o niente, e mai leggibile da altri: il temporaneo NASCE a 0600 (con `write_text`
