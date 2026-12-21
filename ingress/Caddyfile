@@ -12,10 +12,24 @@
 
 {
 	# Global options
-	email {env.CADDY_EMAIL}
+	email {$CADDY_EMAIL}
 }
 
-{env.CADDY_DOMAIN} {
+# ⚠️ `{$NOME}` E NON `{env.NOME}`. Il primo si risolve quando Caddy LEGGE questo file, il secondo
+#   a configurazione già caricata: come indirizzo di un sito il secondo è rifiutato («subject does
+#   not qualify for certificate: '{env.CADDY_DOMAIN}'») e Caddy esce subito. È stato così dal
+#   23/06/2026 al 21/12/2026: questo ingresso non partiva, nemmeno con Caddy 2.8.
+#
+# Il sito qui sotto serve SOLO al controllo di salute del compose (wget su 127.0.0.1:80, da
+# dentro il contenitore). Senza, quella richiesta veniva rimandata a https://127.0.0.1, che non ha
+# un certificato: «unhealthy» per sempre, e un update torna indietro se un servizio non è sano.
+# La sfida HTTP-01 passa dalla stessa porta 80 e funziona (provato con Pebble il 21/12/2026).
+http://127.0.0.1 {
+	respond /health 200
+	respond 404
+}
+
+{$CADDY_DOMAIN} {
 	encode zstd gzip
 
 	# Health check Caddy stesso
