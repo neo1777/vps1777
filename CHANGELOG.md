@@ -10,7 +10,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   log dell'update; il job sabotato era rosso anche su main (corsa del 21/12), e la corsa a calendario del 1°
   gennaio lo sarebbe stata. Ora la prova cerca la firma della routine («AUTO-ROLLBACK: »), e `rollback.yml`
   lancia la prova del checkout invece di quella installata con la release, così una correzione delle sue
-  attese vale subito.
+  attese vale subito. La copia della prova tiene il percorso `tools/prove-empiriche/…` che il controllo
+  STA-06 dello standard cerca nel workflow: con la copia in `/tmp/prova-9-…` il bollino era diventato rosso.
 - **`tools/backup-pull.sh` non esce più con 1 a copia riuscita.** Se sul disco di destinazione non
   c'era ancora la cartella `archivio/` (una macchina senza backup d'archivio), il conteggio finale
   falliva e, con `pipefail`, lo script usciva in silenzio prima di registrare sulla macchina la data
