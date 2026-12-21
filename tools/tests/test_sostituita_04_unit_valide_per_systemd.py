@@ -95,5 +95,9 @@ def test_le_unit_installate_sono_valide_per_systemd_analyze(monkeypatch, tmp_pat
                          capture_output=True, text=True, timeout=120,
                          env={**os.environ, "LC_ALL": "C"})
     righe = [r for r in (res.stdout + res.stderr).splitlines() if r.strip()]
-    sospette = [r for r in righe if not INNOCUO.search(r)]
+    # verify carica anche le unit di sistema da cui le nostre dipendono, e ne riporta gli avvisi
+    # (sul runner della CI: «xfs_scrub_all.service: CPUAccounting= removed»): non sono nostre.
+    # Contano solo le righe che nominano una delle unit installate.
+    nostre = [r for r in righe if str(unit_dir) in r or any(r.startswith(n) for n in arrivate)]
+    sospette = [r for r in nostre if not INNOCUO.search(r)]
     assert sospette == [], "systemd-analyze verify ha da dire:\n" + "\n".join(sospette)
