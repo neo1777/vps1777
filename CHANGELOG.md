@@ -4,6 +4,22 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- **Il comando di sviluppo con `--watch` ricarica davvero il codice** (rilievo A4 della rilettura
+  del 28/11). I servizi del file base hanno il filesystem in sola lettura, e la sincronia di Compose
+  Watch copia i file dentro il contenitore: a ogni modifica falliva con «container rootfs is marked
+  read-only». Provato il 21/12 su un banco minimo. `compose.dev.yaml` ora spegne `read_only` sui
+  quattro servizi che sincronizza, solo in sviluppo; la produzione resta in sola lettura. Una prova
+  nuova (`test_watch_di_sviluppo_scrive.py`) controlla le due cose.
+- **La state card di NotebookLM non dice più «non aggiornata» quando lo è** (rilievo A11). La card si
+  aggiunge senza aspettare l'indicizzazione, quindi subito dopo l'invio il suo id spesso non si vede
+  ancora; `app.statecard` lo trattava come un errore, usciva con 1, e l'update avvisava «state card
+  non aggiornata». Ora la card inviata conta come riuscita; il giro dopo toglie comunque le copie
+  col suo titolo. Un errore vero resta un errore.
+- **Le schermate del README escono già col nome giusto** (rilievo A10). `tools/schermate/scatta.py`
+  scrive i nomi di `docs/img/schermate.json`, al posto di due nomi da cambiare a mano, e una prova li
+  confronta col registro; tolta da `avvia.sh` la variabile `VETRINA_GATEWAY`, che nessuno leggeva.
+
 ## [0.98.57] — 2026-12-20
 
 ### Documentazione

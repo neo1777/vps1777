@@ -64,3 +64,16 @@ def test_gli_script_che_le_rifanno_ci_sono_e_usano_dati_inventati():
     testi = "".join((cartella / n).read_text(encoding="utf-8") for n in ("avvia.sh", "scatta.py", "finto_upstream.py"))
     assert "example.invalid" in testi and "203.0.113.10" in testi
     assert "@gmail" not in testi and ".ts.net" not in testi
+
+
+def test_lo_script_che_le_scatta_usa_i_nomi_del_registro():
+    """Rilievo A10 della rilettura del 28/11/2026: `scatta.py` produceva `pannello-update.png` e
+    `miniapp.png`, il registro e il README vogliono altri nomi, e il cambio stava solo in una
+    nota del LEGGIMI da ricordarsi a mano. Ora lo script scrive i nomi del registro."""
+    src = (RADICE / "tools" / "schermate" / "scatta.py").read_text(encoding="utf-8")
+    nomi = set(re.findall(r'scatti/([a-z-]+\.png)', src))
+    for _scheda, nome in re.findall(r'\("(\w+)", "([a-z-]+)"\)', src):
+        nomi.add(f"pannello-{nome}.png")
+    nomi.discard("pannello-.png")  # il modello f"pannello-{nome}.png" letto alla lettera
+    assert nomi == set(REGISTRO["immagini"]), \
+        f"scatta.py produce {sorted(nomi)}, il registro vuole {sorted(REGISTRO['immagini'])}"
