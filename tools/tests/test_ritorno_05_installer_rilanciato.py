@@ -30,7 +30,7 @@ _spec = importlib.util.spec_from_file_location(
 eng = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(eng)
 
-SEGRETI = ("gateway_secret", "oauth_signing_secret", "archive_desc_secret",
+SEGRETI = ("admin_password_bcrypt", "gateway_secret", "oauth_signing_secret", "archive_desc_secret",
            "telegram_bot_token", "telegram_webapp_secret")
 
 
@@ -71,12 +71,20 @@ def test_il_secondo_giro_dell_installer_lascia_segreti_e_recipient(monkeypatch, 
 
     list(d.step_config(p))
     prima = _foto(remota)
+    # la password consegnata alla fine è quella il cui hash sta sulla VPS
+    bcrypt = pytest.importorskip("bcrypt")
+    assert bcrypt.checkpw(d.result["ADMIN_PWD"].encode(), prima["admin_password_bcrypt"].strip())
+    assert not d.result.get("ADMIN_PWD_TENUTA")
     assert all(prima.values()), "al primo giro un segreto è vuoto"
     assert (remota / "secrets" / "gateway_secret.txt").stat().st_mode & 0o777 == 0o600
 
     # secondo giro: il pannello, senza il token di Telegram (non deve svuotare quello installato)
     p2 = {**p, "telegram_bot_token": ""}
-    list(d.step_config(p2))
+    d.result = {}
+    righe = list(d.step_config(p2))
+    # la password resta (nella foto qui sotto), e nessuno ne consegna una che non funziona
+    assert d.result["ADMIN_PWD"] == "" and d.result["ADMIN_PWD_TENUTA"] is True
+    assert any("resta quella" in r for r in righe) and not any("generata" in r for r in righe)
     dopo = _foto(remota)
     for nome, dati in prima.items():
         assert dopo[nome] == dati, f"{nome} è cambiato al secondo giro dell'installer"

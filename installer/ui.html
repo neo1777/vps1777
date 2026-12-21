@@ -223,7 +223,7 @@ input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(21
       <div class="card"><span class="copy" onclick="cp(this,'r-email')">copia</span>
         <div class="k">Email admin</div><div class="v" id="r-email">—</div></div>
       <div class="card"><span class="copy" onclick="cp(this,'r-pwd')">copia</span>
-        <div class="k">Password admin — SALVALA</div><div class="v big" id="r-pwd">—</div></div>
+        <div class="k" id="r-pwd-k">Password admin — SALVALA</div><div class="v big" id="r-pwd">—</div></div>
       <div id="https-warn" class="warnbox" style="display:none">
         ⚠ L'URL è <strong>HTTP</strong> (IP diretto): claude.ai accetta solo connector <strong>HTTPS</strong>.
         Con <strong>Tailscale</strong> vuol dire che il Funnel non si è attivato. Cause tipiche: l'OAuth client non ha il tag <code>tag:vps1777</code>,
@@ -463,7 +463,11 @@ function finishDeploy(code){
   $('r-url').textContent = url || '—';
   $('r-setup').textContent = R.SETUP_URL || (url+'/admin/setup');
   $('r-email').textContent = R.ADMIN_EMAIL || '—';
-  $('r-pwd').textContent = R.ADMIN_PWD || '⚠ non ricevuta — vedi TROUBLESHOOTING per il reset';
+  // macchina già installata: la password è rimasta quella di prima, qui non c'è niente da salvare
+  if (R.ADMIN_PWD_TENUTA) $('r-pwd-k').textContent = 'Password admin';
+  $('r-pwd').textContent = R.ADMIN_PWD || (R.ADMIN_PWD_TENUTA
+    ? 'non è cambiata: usa quella di prima (per cambiarla, sulla VPS: ./tools/rotate-secret.sh admin_password)'
+    : '⚠ non ricevuta — vedi TROUBLESHOOTING per il reset');
   $('r-arch').textContent = url+'/'+sec+'/archive/mcp';
   $('r-nb').textContent = url+'/'+sec+'/nb1777/mcp';
   // avviso HTTPS per i connector
