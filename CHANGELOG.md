@@ -4,6 +4,26 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- **`tools/backup-pull.sh` non esce più con 1 a copia riuscita.** Se sul disco di destinazione non
+  c'era ancora la cartella `archivio/` (una macchina senza backup d'archivio), il conteggio finale
+  falliva e, con `pipefail`, lo script usciva in silenzio prima di registrare sulla macchina la data
+  della copia: la sorveglianza avrebbe avvisato di una copia fuori macchina vecchia, appena fatta.
+  L'ha trovato la prova nuova delle strade del ritorno qui sotto.
+
+### Aggiunto
+- **Dodici prove nuove per le «strade del ritorno»**, cioè i punti che riportano indietro dati, segreti o
+  stato e che nessuna prova eseguiva (lettura del 20/12): il restore di `.env`, compose, `ingress/` e
+  segreti, byte per byte e coi permessi; `rollback --with-data` fino a `restore.sh`; `deploy.sh`, `setup.sh`
+  e l'installatore grafico lanciati una seconda volta; `--volumes-only` che esclude e la cartella di snapshot
+  senza filtro; il restore lanciato da root; il backup dal contesto host; `backup-pull.sh`; le rotazioni di
+  `gateway_secret`, `oauth_signing_secret` e `admin_password`; `tools/bootstrap.sh`; i comandi di
+  disinstallazione della guida contro `collaudo-resti.sh`. Eseguono gli script veri, con finti solo ai bordi
+  (docker, ssh, rsync, sudo, systemctl), e controllano il dato. Ognuna è stata vista rossa su un sabotaggio
+  del pezzo che prova (25 sabotaggi su 25, compreso il difetto del rollback del 06/12). Scritte da un modello
+  con i crediti API, eseguite e verificate qui. Nella CI le tre che cifrano davvero girano anche dopo
+  l'installazione di age, e lì un salto conta rosso.
+
 ## [0.98.57] — 2026-12-20
 
 ### Documentazione

@@ -588,6 +588,18 @@ jobs:
       #   c'è (il test fa `docker volume` e `docker run busybox`, non serve systemd).
       - name: age (per il ciclo backup → restore, che cifra sul serio)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq age
+      # 🔑 Le strade del ritorno che cifrano davvero (restore di .env e segreti, --volumes-only,
+      #   backup dal contesto host) nel passo pytest qui sopra si SALTANO: age arriva solo ora.
+      #   Qui girano con age, e un salto è un rosso: un verde fatto di salti è il verde finto
+      #   da cui sono nate (21/12/2026).
+      - name: Strade del ritorno con age (un salto è un rosso)
+        run: |
+          set -o pipefail
+          uvx --with bcrypt --with pyyaml==6.0.4 pytest@9.2.0 -rs \
+            tools/tests/test_ritorno_01_restore_env_e_secrets.py \
+            tools/tests/test_ritorno_06_restore_volumes_only_esclude.py \
+            tools/tests/test_ritorno_08_backup_contesto_host.py | tee /tmp/ritorno.txt
+          if grep -q SKIPPED /tmp/ritorno.txt; then echo "::error::una strada del ritorno si è saltata"; exit 1; fi
       - name: Test bash di tools/tests — tutti, e il runner sa fallire
         run: |
           bash tools/esegui-test-bash.sh --autoprova
