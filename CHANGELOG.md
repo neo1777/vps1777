@@ -23,6 +23,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   del pezzo che prova (25 sabotaggi su 25, compreso il difetto del rollback del 06/12). Scritte da un modello
   con i crediti API, eseguite e verificate qui. Nella CI le tre che cifrano davvero girano anche dopo
   l'installazione di age, e lì un salto conta rosso.
+- **Otto prove per le strade «sostituite»**, quelle che avevano una prova ma col pezzo che conta
+  sostituito da un finto: `snapshot_create` → `snapshot_restore` → `restore.sh` in andata e ritorno (ciò
+  che lo snapshot scrive è ciò che il ripristino legge), il ritorno automatico di `update` coi dati, la
+  ripresa di un update interrotto, le unit rese verificate da `systemd-analyze verify`, `update
+  --from-intent`, `backup.sh --senza-archivio`, i digest non verificati e il ripristino del bootstrap.
+  Anche queste sono scritte da un modello ed eseguite qui: 14 sabotaggi su 14 visti rossi.
 
 ## [0.98.57] — 2026-12-20
 
