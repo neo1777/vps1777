@@ -2,7 +2,7 @@
 
 ## MANIFEST
 - generato da `strumenti/soa.py` dello standard 1777-0.7.3 (commit e5aca67), per la dichiarazione che dice «1777-0.7», mai scritto a mano
-- repo: vps1777 @ f0db044 · eseguito il 2026-12-21T22:44Z (data dei controlli: 2026-12-21)
+- repo: vps1777 @ f0db044 · eseguito il 2026-12-21T22:48Z (data dei controlli: 2026-12-21)
 - livello: 1777-L2, deciso da neo1777 (2026-11-21-vps1777-livello-L2)
 - righe: 128 · NON MISURATO 5 · coperto 16 · n.a. per superficie 3 · proposto 104
 - rossi: 0 · segnali: 4
