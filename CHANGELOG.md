@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.58] — 2026-12-21
+
 ### Sicurezza
 - **Le immagini di terzi degli ingressi e di Portainer sono portate avanti a mano.** Erano ferme dal 1°
   ottobre (Caddy) o prima: le vulnerabilità con una correzione già uscita, contate con Trivy il 21/12,
