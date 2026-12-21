@@ -227,7 +227,7 @@ default; to turn it off see [docs/en/OPS.md](docs/en/OPS.md).
   (`images.lock`); age-encrypted backups + snapshots + **automatic rollback**
   ([docs/en/UPDATE.md](docs/en/UPDATE.md))
 - CI with GitHub Actions **pinned to SHAs** + Dependabot on three fronts (actions, base
-  images, Python dependencies) and Renovate on the third-party images of the compose
+  images, Python dependencies) and a weekly check on the third-party images of the compose
   overlays; the backup key lives **off the VPS** (only
   the public recipient on the server)
 - Optional visual management (Portainer) **loopback-only** + SSH tunnel — see

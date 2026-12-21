@@ -66,9 +66,9 @@ def test_registro_che_non_risponde_non_e_un_verde(tmp_path, monkeypatch, capsys)
     assert "rete assente" in capsys.readouterr().out
 
 
-def test_un_immagine_non_ufficiale_non_si_indovina():
+def test_un_altro_registro_non_si_indovina():
     with pytest.raises(ValueError):
-        cadenza.digest_corrente("qualcuno/immagine", "1")
+        cadenza.digest_corrente("ghcr.io/qualcuno/immagine", "1")
 
 
 def test_rebuild_mensile_lo_lancia_e_il_non_misurato_e_rosso():
@@ -76,3 +76,47 @@ def test_rebuild_mensile_lo_lancia_e_il_non_misurato_e_rosso():
     assert "python3 tools/base-cadenza.py > basi.txt || RC=$?" in wf
     passo = wf.split("python3 tools/base-cadenza.py > basi.txt")[1].split("- name:")[0]
     assert 'if [ "$RC" = 2 ]' in passo and "exit 1" in passo and "gh issue" in passo
+
+
+# ─────────────────────── --overlay: le immagini di terzi (21/12/2026)
+
+def test_le_immagini_di_terzi_vere_si_trovano_tutte():
+    """Ogni `image:` di terzi scritta negli overlay è vista: una riga che la forma non prende
+    resterebbe indietro in silenzio, che è il difetto da cui nasce questo controllo."""
+    trovate = {n for n, _, _ in cadenza.basi(_RADICE, overlay=True)}
+    assert {"caddy", "cloudflare/cloudflared", "alpine", "portainer/portainer-ce"} <= trovate
+    for f in _RADICE.glob("compose.*.yaml"):
+        for riga in f.read_text(encoding="utf-8").splitlines():
+            if not riga.strip().startswith("image:") or "${" in riga or "vps1777/" in riga:
+                continue                              # le nostre: le versiona il rilascio
+            assert riga.split()[1].split(":")[0] in trovate, f"{f.name}: non la vedo: {riga.strip()}"
+
+
+def _overlay(tmp_path, riga):
+    (tmp_path / "compose.ingress.prova.yaml").write_text(f"services:\n  x:\n    image: {riga}\n")
+    return cadenza.basi(tmp_path, overlay=True)
+
+
+def test_un_tag_di_versione_piena_si_confronta_con_latest(tmp_path):
+    chiesti = []
+    rc, righe = cadenza.verdetto(_overlay(tmp_path, f"chi/cosa:2026.9.3@{A}"),
+                                 lambda n, t: chiesti.append((n, t)) or B,
+                                 lambda d, f: OGGI - dt.timedelta(days=31), oggi=OGGI,
+                                 soglia=cadenza.SOGLIA_OVERLAY, cosa="overlay")
+    assert chiesti == [("chi/cosa", "latest")] and rc == 1 and "(tag latest)" in righe[0]
+
+
+def test_un_tag_di_ramo_si_confronta_con_se_stesso(tmp_path):
+    chiesti = []
+    rc, _ = cadenza.verdetto(_overlay(tmp_path, f"caddy:2.11-alpine@{A}"), lambda n, t: chiesti.append(t) or B,
+                             lambda d, f: OGGI - dt.timedelta(days=30), oggi=OGGI,
+                             soglia=cadenza.SOGLIA_OVERLAY, cosa="overlay")
+    assert chiesti == ["2.11-alpine"] and rc == 0, "al trentesimo giorno la soglia non è ancora passata"
+
+
+def test_il_giro_settimanale_lo_lancia_e_il_non_misurato_e_rosso():
+    wf = (_RADICE / ".github" / "workflows" / "immagini-di-terzi.yml").read_text(encoding="utf-8")
+    assert "python3 tools/base-cadenza.py --overlay > terzi.txt || RC=$?" in wf
+    assert 'if [ "$RC" = 2 ]' in wf and "exit 1" in wf and "gh issue create" in wf
+    assert "fetch-depth: 0" in wf, "l'età si legge dalla storia: con un clone corto non si misura"
+    assert '* * 1"' in wf, "ogni settimana, di lunedì"
