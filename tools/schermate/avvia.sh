@@ -7,7 +7,7 @@ cd "$R/services/gateway" || exit 1
 PWD_PROVA='Schermata-di-Prova-1777'
 HASH="$(uv run --locked python -c "import bcrypt,sys;print(bcrypt.hashpw(sys.argv[1].encode(),bcrypt.gensalt(4)).decode())" "$PWD_PROVA")"
 printf '%s' '{"current": "0.98.12", "latest": "0.98.13", "checked_at": "2026-11-24T06:00:02Z", "published_at": "2026-11-24T14:05:21Z", "changelog": "Il canale di aggiornamento firmato e con scadenza: se il canale scade, l'"'"'aggiornamento automatico si ferma e avvisa.", "error": null}' > "$L/dati/onb/update_status.json"
-VETRINA_GATEWAY=1 GATEWAY_HOST=127.0.0.1 GATEWAY_PORT=18080 GATEWAY_PUBLIC_BASE=https://la-mia-vps.example.invalid \
+GATEWAY_HOST=127.0.0.1 GATEWAY_PORT=18080 GATEWAY_PUBLIC_BASE=https://la-mia-vps.example.invalid \
  GATEWAY_SECRET=segreto-di-prova-per-le-schermate-0001 OAUTH_SIGNING_SECRET=firma-di-prova-per-le-schermate-000000000000000000001 \
  OAUTH_PWD_HASH="$HASH" OAUTH_ALLOWED_EMAILS=tu@example.invalid OAUTH_REQUIRED=true \
  TELEGRAM_WEBAPP_SECRET=$(printf 'a%.0s' $(seq 64)) TELEGRAM_OWNER_ID=424242 \

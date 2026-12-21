@@ -6,8 +6,7 @@ indirizzo, nome o notebook di qualcuno. Si rifanno così, da un PC con Docker no
 ```bash
 bash tools/schermate/avvia.sh /tmp/schermate            # gateway, installatore e un nb1777-mcp FINTO, in locale
 CHROME=$(command -v google-chrome) uv run --python 3.12 --with playwright python tools/schermate/scatta.py /tmp/schermate
-# le immagini escono in /tmp/schermate/scatti/: si riducono e si copiano in docs/img/
-# (due cambiano nome: pannello-update.png → pannello-aggiornamenti.png, miniapp.png → miniapp-notebook.png)
+# le immagini escono in /tmp/schermate/scatti/, coi nomi di docs/img/schermate.json: si riducono e si copiano in docs/img/
 ```
 
 - `avvia.sh` lancia il gateway col suo codice (`python -m app`) e segreti di prova scritti lì dentro, in

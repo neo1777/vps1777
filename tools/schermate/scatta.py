@@ -42,8 +42,9 @@ with sync_playwright() as p:
     pg.press("input[name=password]", "Enter")
     pg.wait_for_load_state("networkidle")
     print("dopo il login:", pg.url)
-    for nome in ("update",):
-        pg.goto(f"http://127.0.0.1:18080/admin/{nome}")
+    # il nome del file è quello di docs/img/schermate.json, non quello della scheda
+    for scheda, nome in (("update", "aggiornamenti"),):
+        pg.goto(f"http://127.0.0.1:18080/admin/{scheda}")
         pg.wait_for_load_state("networkidle")
         pg.wait_for_timeout(500)
         pg.screenshot(path=f"{V}/scatti/pannello-{nome}.png", full_page=True)
@@ -63,7 +64,7 @@ with sync_playwright() as p:
     pg.click("button[data-tab=notebook]")
     pg.wait_for_load_state("networkidle")
     pg.wait_for_timeout(1500)
-    pg.screenshot(path=f"{V}/scatti/miniapp.png")
+    pg.screenshot(path=f"{V}/scatti/miniapp-notebook.png")
     # 4. l'immagine di anteprima dei link (1280x640), da tools/schermate/anteprima.html
     pg = b.new_page(viewport={"width": 1280, "height": 640}, device_scale_factor=1)
     pg.goto("file://" + str(Path(__file__).with_name("anteprima.html")))
