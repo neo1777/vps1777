@@ -12,6 +12,12 @@
 #     nata per un altro overlay. Il masquerade è spento come su `funnel`: si entra, e le connessioni verso fuori non tornano
 #     (i nomi esterni si risolvono lo stesso).
 #     (nb1777-mcp ha già `egress` nel file base.) Non riprovato con lo stack vero in locale.
+#   - `read_only: false` sui quattro servizi del watch: nel file base hanno il filesystem in sola
+#     lettura, e la sincronia di Compose Watch copia i file DENTRO il contenitore, quindi falliva
+#     a ogni modifica con «container rootfs is marked read-only»: il codice non si ricaricava.
+#     Provato il 21/12/2026 su un banco minimo (Compose v5.8.1): con read_only la copia è
+#     rifiutata, con read_only spento in questo overlay arriva. Rilievo A4 della rilettura del
+#     28/11. Vale solo in sviluppo: il file base, cioè la produzione, resta in sola lettura.
 #
 # Uso (serve anche compose.build.yaml: compose.yaml è pull-only):
 #   docker compose -f compose.yaml -f compose.build.yaml -f compose.dev.yaml up --watch
@@ -19,6 +25,7 @@
 services:
 
   gateway:
+    read_only: false   # Compose Watch scrive in /app/app: vedi l'intestazione
     environment:
       LOG_LEVEL: DEBUG
     ports:
@@ -35,6 +42,7 @@ services:
           path: ./services/gateway/pyproject.toml
 
   archive-mcp:
+    read_only: false   # Compose Watch scrive in /app/app: vedi l'intestazione
     environment:
       LOG_LEVEL: DEBUG
     ports:
@@ -51,6 +59,7 @@ services:
           path: ./services/archive-mcp/pyproject.toml
 
   nb1777-mcp:
+    read_only: false   # Compose Watch scrive in /app/app: vedi l'intestazione
     environment:
       LOG_LEVEL: DEBUG
     ports:
@@ -64,6 +73,7 @@ services:
           path: ./services/nb1777-mcp/pyproject.toml
 
   nb1777-bot:
+    read_only: false   # Compose Watch scrive in /app/app: vedi l'intestazione
     environment:
       LOG_LEVEL: DEBUG
     develop:

@@ -42,3 +42,39 @@ def test_doctor_version_e_una_riga_sola(monkeypatch) -> None:
     monkeypatch.setattr(core, "_run", finto)
     monkeypatch.setattr(core, "_run_json", lambda *a, **k: [])
     assert core.doctor()["version"] == "nlm version 0.12.0"
+
+
+def test_card_inviata_senza_id_visibile_non_e_un_fallimento(monkeypatch, capsys) -> None:
+    """Rilievo A11 della rilettura del 28/11/2026. `upsert` aggiunge la card con
+    `wait=False`: subito dopo l'invio la fonte di solito non compare ancora fra quelle
+    del notebook, e `source_add_text` solleva `IdNonDeterminato` («inviata, l'id no»).
+    `main` lo trattava come un errore qualunque: usciva con 1 e l'update avvisava
+    «state card non aggiornata» proprio quando l'aveva aggiornata. La card è inviata, e
+    il giro dopo toglie comunque le copie col suo titolo: non è un fallimento."""
+    from app import core, statecard
+
+    tolte: list[str] = []
+    monkeypatch.setattr(core, "source_list", lambda nb: [{"title": CARD_TITLE, "id": "vecchia"}])
+    monkeypatch.setattr(core, "source_delete", lambda nb, sid: tolte.append(sid))
+
+    def inviata_senza_id(*a, **k):
+        raise core.IdNonDeterminato("la fonte è stata inviata ma non compare ancora")
+
+    monkeypatch.setattr(core, "source_add_text", inviata_senza_id)
+    assert statecard.main(["--notebook", "nb-prova", "--version", "1.2.3", "--nlm-pin", "0.8.0"]) == 0
+    assert tolte == ["vecchia"]
+    out = capsys.readouterr()
+    assert "failed" not in out.err
+    assert "inviata" in out.out
+
+
+def test_un_errore_vero_resta_un_errore(monkeypatch) -> None:
+    from app import core, statecard
+
+    monkeypatch.setattr(core, "source_list", lambda nb: [])
+
+    def rotto(*a, **k):
+        raise core.NLMError("auth scaduta")
+
+    monkeypatch.setattr(core, "source_add_text", rotto)
+    assert statecard.main(["--notebook", "nb-prova", "--version", "1.2.3", "--nlm-pin", "0.8.0"]) == 1

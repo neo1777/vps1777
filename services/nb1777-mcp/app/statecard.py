@@ -60,12 +60,16 @@ def render_card(version: str, *, nlm_pin: str | None = None, date: str | None = 
 
 
 def upsert(notebook_id: str, version: str, *, nlm_pin: str | None = None) -> str:
-    """Rimpiazza la card nel notebook. Ritorna l'id della nuova fonte.
+    """Rimpiazza la card nel notebook. Ritorna l'id della nuova fonte, o "" se la
+    card è stata inviata ma il suo id non si vede ancora.
 
     Rimuove prima tutte le fonti col titolo della card (idempotenza: mai
     duplicati), poi aggiunge quella corrente. `wait=False`: non blocca
     sull'indicizzazione — la card è testo, la ricerca la può indicizzare con
-    calma.
+    calma. Proprio per questo, subito dopo l'invio la fonte spesso non compare
+    ancora fra quelle del notebook e `source_add_text` solleva `IdNonDeterminato`:
+    la card però è inviata, e il giro dopo toglie comunque le copie col suo titolo.
+    Non è un fallimento (rilievo A11, 28/11/2026).
     """
     for s in core.source_list(notebook_id):
         if (s.get("title") or "").strip() == CARD_TITLE:
@@ -73,7 +77,10 @@ def upsert(notebook_id: str, version: str, *, nlm_pin: str | None = None) -> str
             if sid:
                 core.source_delete(notebook_id, sid)
     card = render_card(version, nlm_pin=nlm_pin)
-    return core.source_add_text(notebook_id, card, CARD_TITLE, wait=False)
+    try:
+        return core.source_add_text(notebook_id, card, CARD_TITLE, wait=False)
+    except core.IdNonDeterminato:
+        return ""
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -84,7 +91,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     try:
         sid = upsert(args.notebook, args.version, nlm_pin=args.nlm_pin)
-        print(f"state-card upserted: {sid}")
+        print(f"state-card upserted: {sid}" if sid else
+              "state-card inviata (id non ancora visibile fra le fonti)")
         return 0
     except Exception as exc:  # best-effort: segnala ed esce non-zero, il chiamante logga
         print(f"state-card upsert failed: {exc}", file=sys.stderr)
