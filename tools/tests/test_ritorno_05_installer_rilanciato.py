@@ -87,7 +87,7 @@ def test_il_secondo_giro_dell_installer_lascia_segreti_e_recipient(monkeypatch, 
     d.result = {}
     righe = list(d.step_config(p2))
     # la password resta (nella foto qui sotto), e nessuno ne consegna una che non funziona
-    assert "ADMIN_PWD" not in d.result and d.result["ADMIN_PWD_TENUTA"] is True
+    assert "ADMIN_PWD" not in d.result and d.result["ADMIN_PWD_TENUTA"] == "1"
     assert not any(r.startswith("RESULT_ADMIN_PWD=") for r in righe)
     assert any("resta quella" in r for r in righe) and not any("generata" in r for r in righe)
     dopo = _foto(remota)
@@ -151,7 +151,7 @@ def test_se_un_passo_dopo_si_rompe_la_password_e_gia_arrivata_alla_pagina(monkey
 @pytest.mark.parametrize("righe,codice,riquadro,finale", [
     (["RESULT_ADMIN_PWD=Prova1777abc"], 1, "Prova1777abc", ""),                        # si rompe dopo averla scritta
     (["RESULT_ADMIN_PWD=Prova1777abc", "RESULT_URL=https://x"], 0, "", "Prova1777abc"),  # riesce
-    (["RESULT_ADMIN_PWD_TENUTA=True", "RESULT_URL=https://x"], 0, "", "non è cambiata"),  # rilancio
+    (["RESULT_ADMIN_PWD_TENUTA=1", "RESULT_URL=https://x"], 0, "", "non è cambiata"),  # rilancio
     (["qualcosa"], 1, "", ""),                                                          # si rompe prima
 ])
 def test_la_pagina_mostra_la_password_giusta(righe, codice, riquadro, finale) -> None:
@@ -163,18 +163,22 @@ def test_la_pagina_mostra_la_password_giusta(righe, codice, riquadro, finale) ->
     html = (Path(__file__).resolve().parents[2] / "installer" / "ui.html").read_text(encoding="utf-8")
     script = re.search(r"<script>(.*)</script>", html, re.S)[1]
     finto = """
-const nodi={}; const nuovo=()=>new Proxy({style:{},classList:{add(){},remove(){},toggle(){}},textContent:'',
+const nodi={}, creati=[]; const crea=()=>{ const n=nuovo(); creati.push(n); return n; }; const nuovo=()=>new Proxy({style:{},classList:{add(){},remove(){},toggle(){}},textContent:'',
   appendChild(){},removeChild(){},scrollIntoView(){},addEventListener(){},querySelectorAll:()=>[],childElementCount:0},{});
-globalThis.document={getElementById:(i)=>nodi[i]??=nuovo(),createElement:nuovo,querySelector:nuovo,
+globalThis.document={getElementById:(i)=>nodi[i]??=nuovo(),createElement:crea,querySelector:nuovo,
   querySelectorAll:()=>[],addEventListener(){},body:nuovo()};
 globalThis.window=globalThis; globalThis.location={href:'',host:'',origin:'',search:''}; globalThis.addEventListener=()=>{};
 globalThis.scrollTo=()=>{}; globalThis.fetch=()=>new Promise(()=>{});
 """
-    coda = (f"\nfor(const r of {json.dumps([*righe, f'__EXIT__{codice}'])}) handleLine(r);"
+    coda = (f"\nfor(const r of {json.dumps(['un passo', 'RESULT_SECRET=segreto-degli-indirizzi', *righe, f'__EXIT__{codice}'])}) handleLine(r);"
             "\nconsole.log(JSON.stringify({r:nodi['pwd-int-box']?.style.display==='block'?nodi['r-pwd-int'].textContent:'',"
-            "f:nodi['r-pwd']?.textContent||''})); process.exit(0);")
+            "f:nodi['r-pwd']?.textContent||'',"
+            "c:creati.map(n=>n.textContent).join('|')+(nodi['cur-detail']?.textContent||'')})); process.exit(0);")
     r = subprocess.run([node, "-e", finto + script + coda], capture_output=True, text=True, timeout=30, check=False)
     assert r.returncode == 0, r.stderr[-600:]
     visto = json.loads(r.stdout.strip().splitlines()[-1])
     assert visto["r"] == riquadro
+    # il registro a video si copia in una segnalazione: né la password né il segreto ci passano
+    assert "un passo" in visto["c"], "la console non ha ricevuto niente: il controllo sotto sarebbe vuoto"
+    assert "Prova1777abc" not in visto["c"] and "segreto-degli-indirizzi" not in visto["c"], visto["c"]
     assert (finale in visto["f"]) if finale else visto["f"] == ""

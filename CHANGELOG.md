@@ -8,7 +8,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 - **L'installatore grafico, rilanciato su una macchina già installata, tiene la password admin** che c'è, come
   `deploy.sh` dalla 0.98.57. Prima ne generava una nuova a ogni giro, anche a chi rilanciava per altro. La
   password arriva alla pagina appena è scritta sulla VPS, quindi si vede anche se un passo dopo si rompe; se è
-  stata tenuta, la schermata dice di usare quella di prima. Per cambiarla, sulla VPS: `./tools/rotate-secret.sh admin_password`.
+  stata tenuta, la schermata dice di usare quella di prima. Per cambiarla, sulla VPS:
+  `./tools/rotate-secret.sh admin_password`.
+- **La password admin e il segreto degli indirizzi non compaiono più nel registro a video dell'installatore**,
+  quello che si copia in una segnalazione quando qualcosa si rompe: stanno solo nei loro riquadri.
 
 ### Corretto
 - **La prova del rollback sabotato misura di nuovo** (`rollback.yml`, prova 9). Con la routine di ritorno

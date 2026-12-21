@@ -377,14 +377,16 @@ function showConsole(){
 // Processa una singola riga di log dello streaming (replay o live, è lo stesso).
 function handleLine(line){
   if(line.startsWith('__EXIT__')){ finishDeploy(parseInt(line.slice(8))); return; }
-  parseResult(line);
+  // I RESULT_* sono per la pagina, non per il registro a video: lì ci sono la password admin e il
+  // segreto degli indirizzi, e il registro si copia in una segnalazione proprio quando qualcosa si rompe.
+  if(line.startsWith('RESULT_')){ parseResult(line); return; }
   // rimuovi sequenze ANSI (colori, progress-bar) residue
   line = line.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '').replace(/\r/g,'').trimEnd();
   if(!line) return;
   // aggiorna step corrente + dettaglio
   const stepM = line.match(/^[═=]+\s*STEP\s*(.+)$/i) || line.match(/STEP\s+(\d\/\d.+)/i);
   if(stepM){ $('cur-step').textContent = stepM[1].replace(/[—–-]\s*/,'· ').trim(); }
-  else if(line.trim() && !line.startsWith('RESULT_')){ $('cur-detail').textContent = line.replace(/^[▶✓✗!═─\s]+/,'').slice(0,90); }
+  else if(line.trim()){ $('cur-detail').textContent = line.replace(/^[▶✓✗!═─\s]+/,'').slice(0,90); }
   const con=$('console');
   const div=document.createElement('div');
   if(/\[✓\]|✅|Healthy|Started|Built|✓/.test(line)) div.className='ok';

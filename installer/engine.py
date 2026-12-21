@@ -954,7 +954,7 @@ echo CONFIG_OK
                 # mai vista (rilievo di Sagoma rileggendo questa cura).
                 yield f"RESULT_ADMIN_PWD={admin_pw}"
             elif "ADMIN_PWD_TENUTA" in line:
-                self.result["ADMIN_PWD_TENUTA"] = True
+                self.result["ADMIN_PWD_TENUTA"] = "1"
                 yield ("  la VPS ha già una password admin: resta quella (per cambiarla, o se non l'hai, "
                        "sulla VPS: ./tools/rotate-secret.sh admin_password)")
             elif "CONFIG_OK" in line:
