@@ -16,7 +16,9 @@ qualche giorno, non per un mese e mezzo (sei giri mancati di Dependabot).
 alpine, Portainer): Dependabot non legge quei file, e Renovate, configurato dal 1° ottobre, non è mai
 stato installato: in 80 giorni nessuna PR, e Caddy è rimasto indietro di 168 vulnerabilità corrette.
 Lo lancia immagini-di-terzi.yml ogni settimana, con una soglia più corta. Un tag di versione PIENA
-(cloudflared:2026.12.2) non si sposta mai: per quelli il confronto è con `latest`.
+(cloudflared:2026.12.2) non si sposta mai: per quelli il confronto è con `latest`. E un ramo di
+alpine fuori supporto non si sposta più: «in pari» lì vuol dire abbandonato, quindi se ne legge la
+data di fine (il 21/12/2026 alpine:3.20 era in pari, e senza correzioni dal 1° aprile).
 
 Uscita: 0 = in pari, o diverso da poco · 1 = almeno una base indietro oltre la soglia ·
 2 = non misurabile (registro irraggiungibile, nessuna base trovata, data del pin ignota).
@@ -79,6 +81,18 @@ def digest_corrente(nome: str, tag: str) -> str:
     return d
 
 
+def fine_supporto(nome: str, tag: str) -> dt.date | None:
+    """La fine del supporto del ramo, per chi la pubblica in una forma leggibile (alpine); None per gli altri."""
+    if nome != "alpine":
+        return None
+    with urllib.request.urlopen("https://alpinelinux.org/releases.json", timeout=30) as r:
+        rami = {b["rel_branch"]: b.get("eol_date") for b in json.loads(r.read(4 * 1024 * 1024))["release_branches"]}
+    ramo = "v" + ".".join(tag.split(".")[:2])
+    if not rami.get(ramo):
+        raise ValueError(f"alpine:{tag}: non trovo la fine del supporto del ramo {ramo}")
+    return dt.date.fromisoformat(rami[ramo])
+
+
 def fissato_il(radice: Path, digest: str, file: str) -> dt.date:
     """La data del commit più vecchio che ha quel digest in quel file (serve la storia intera)."""
     esito = subprocess.run(["git", "-C", str(radice), "log", "--format=%cs", "-S", digest, "--", file],
@@ -90,12 +104,18 @@ def fissato_il(radice: Path, digest: str, file: str) -> dt.date:
 
 
 def verdetto(trovate, corrente, entrato, *, oggi: dt.date, soglia: int = SOGLIA_GIORNI,
-             cosa: str = "Dockerfile") -> tuple[int, list[str]]:
+             cosa: str = "Dockerfile", scade=lambda nome, tag: None) -> tuple[int, list[str]]:
     """`corrente(nome, tag)` e `entrato(digest, file)` sono passati da fuori: i test li fingono."""
     if not trovate:
         raise ValueError(f"nessuna immagine `nome:tag@sha256:…` nei {cosa}: non ho misurato niente")
     righe, indietro = [], False
     for (nome, tag, digest), dove in sorted(trovate.items()):
+        fine = scade(nome, tag)
+        if fine is not None and fine < oggi:
+            indietro = True
+            righe.append(f"{nome}:{tag} FUORI SUPPORTO dal {fine}: il ramo non riceve più correzioni, "
+                         f"si passa a uno mantenuto ({', '.join(dove)}).")
+            continue
         guardato = tag_da_guardare(tag)
         ora = corrente(nome, guardato)
         if ora == digest:
@@ -122,7 +142,7 @@ def main(argv: list[str] | None = None) -> int:
         oggi = dt.date.fromisoformat(a.oggi) if a.oggi else dt.datetime.now(dt.timezone.utc).date()
         rc, righe = verdetto(basi(radice, overlay=a.overlay), digest_corrente, lambda d, f: fissato_il(radice, d, f),
                              oggi=oggi, soglia=SOGLIA_OVERLAY if a.overlay else SOGLIA_GIORNI,
-                             cosa="overlay" if a.overlay else "Dockerfile")
+                             cosa="overlay" if a.overlay else "Dockerfile", scade=fine_supporto)
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
         print(f"base-cadenza: non misurabile ({exc})")
         return 2

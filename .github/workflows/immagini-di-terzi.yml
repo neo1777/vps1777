@@ -33,7 +33,7 @@ jobs:
           cat terzi.txt
           if [ "$RC" = 2 ]; then echo "::error::immagini di terzi NON misurate: $(cat terzi.txt)"; exit 1; fi
           [ "$RC" = 1 ] || exit 0
-          TITOLO="Immagini di terzi indietro di più di 30 giorni"
+          TITOLO="Immagini di terzi indietro (oltre 30 giorni, o fuori supporto)"
           CORPO="$(printf 'Il giro del %s dice:\n\n```\n%s\n```\n\nSi sposta il digest nell'"'"'overlay indicato, in una PR, dopo aver provato l'"'"'immagine nuova. Caddy: rimisurare le unità di `max_size` (`test_tetti_coerenti.py` si ferma apposta); `test_ingresso_caddy_parte.py` lo accende. cloudflared: deve leggere il token da file. Portainer: si aggiorna su un volume della versione vecchia.' "$(date -u +%F)" "$(cat terzi.txt)")"
           ESISTENTE="$(gh issue list --state open --search "in:title \"Immagini di terzi indietro\"" --json number -q '.[0].number' || true)"
           if [ -n "$ESISTENTE" ]; then

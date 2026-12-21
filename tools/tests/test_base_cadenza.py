@@ -120,3 +120,23 @@ def test_il_giro_settimanale_lo_lancia_e_il_non_misurato_e_rosso():
     assert 'if [ "$RC" = 2 ]' in wf and "exit 1" in wf and "gh issue create" in wf
     assert "fetch-depth: 0" in wf, "l'età si legge dalla storia: con un clone corto non si misura"
     assert '* * 1"' in wf, "ogni settimana, di lunedì"
+
+
+def test_un_ramo_fuori_supporto_non_e_in_pari(tmp_path):
+    """alpine:3.20 il 21/12/2026: il digest è quello del registro, perché nessuno lo sposta più."""
+    trovate = _overlay(tmp_path, f"alpine:3.20@{A}")
+    comune = {"oggi": dt.date(2026, 12, 21), "cosa": "overlay"}
+    rc, righe = cadenza.verdetto(trovate, lambda n, t: A, lambda d, f: OGGI, scade=lambda n, t: dt.date(2026, 4, 1), **comune)
+    assert rc == 1 and "FUORI SUPPORTO dal 2026-04-01" in righe[0]
+    rc, righe = cadenza.verdetto(trovate, lambda n, t: A, lambda d, f: OGGI, scade=lambda n, t: dt.date(2028, 11, 1), **comune)
+    assert rc == 0 and "in pari" in righe[0]
+
+
+def test_un_ramo_di_alpine_sconosciuto_non_e_un_verde(monkeypatch):
+    import io
+    monkeypatch.setattr(cadenza.urllib.request, "urlopen",
+                        lambda *a, **k: io.BytesIO(b'{"release_branches": [{"rel_branch": "v3.25", "eol_date": "2028-11-01"}]}'))
+    assert cadenza.fine_supporto("alpine", "3.25.1") == dt.date(2028, 11, 1)
+    assert cadenza.fine_supporto("caddy", "2.11-alpine") is None
+    with pytest.raises(ValueError):
+        cadenza.fine_supporto("alpine", "3.99")

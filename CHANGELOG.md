@@ -36,8 +36,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 - **Un controllo settimanale sulle immagini di terzi** degli overlay compose (Caddy, cloudflared, alpine,
   Portainer): `immagini-di-terzi.yml` confronta ogni lunedì il digest fissato con quello che il registro dà
   quel giorno, e oltre i 30 giorni di ritardo apre una issue. README, SECURITY e OPS dicevano che le
-  aggiornava Renovate: l'app non è mai stata installata e in 80 giorni non ha aperto una PR. Alla prima
-  prova, su main, il controllo ha trovato indietro tre immagini su quattro.
+  aggiornava Renovate: l'app non è mai stata installata e in 80 giorni non ha aperto una PR. Un ramo
+  di alpine fuori supporto conta come indietro anche se il digest è quello del registro. Alla prima prova, su
+  main, il controllo ha trovato indietro tutte e quattro le immagini.
 - **Tre strade del ritorno provate sullo stack vero**, nel job sano di `rollback.yml`: lo stato in
   `var/state.json` dopo un update riuscito; un `rollback --with-data` vero, che deve togliere dal volume un
   file scritto dopo lo snapshot e lasciare lo stato coerente; i comandi di disinstallazione della guida,
