@@ -855,7 +855,7 @@ rm -f /root/.sudoers-operatore.sh
                            (_string.ascii_lowercase, _string.ascii_uppercase, _string.digits))
             if _classes >= 3:  # policy unica: ≥16 char (qui 24) e ≥3 classi
                 break
-        self.result["ADMIN_PWD"] = admin_pw
+        # alla pagina ci va solo DOPO che la VPS dice di averla scritta (sotto)
         admin_bcrypt = ""
         try:
             import bcrypt as _bcrypt
@@ -886,11 +886,18 @@ gen() {{ python3 -c "import secrets;print(secrets.token_urlsafe($1))"; }}
 [ -s secrets/archive_desc_secret.txt ]  || gen 24 > secrets/archive_desc_secret.txt
 chmod 600 secrets/gateway_secret.txt secrets/oauth_signing_secret.txt secrets/archive_desc_secret.txt
 # La password admin (bcrypt) arriva dal PC: hash già pronto, o chiaro base64 da
-# hashare qui via STDIN (mai argv). Rigenerata SEMPRE fresca per-installazione.
-if [ -n '{admin_bcrypt_b64}' ]; then
-  printf %s '{admin_bcrypt_b64}' | base64 -d > secrets/admin_password_bcrypt.txt
+# hashare qui via STDIN (mai argv). Una macchina GIÀ installata tiene la sua (21/12/2026, scelta di
+# Neo: come deploy.sh dal 20/12; prima un rilancio la cambiava a chi rilanciava per altro). Lo dice al
+# PC, che mostra una password solo se è stata scritta qui.
+if [ -s secrets/admin_password_bcrypt.txt ]; then
+  echo ADMIN_PWD_TENUTA
 else
-  printf %s '{admin_pw_b64}' | base64 -d | python3 -c "import bcrypt,sys;print(bcrypt.hashpw(sys.stdin.buffer.read(),bcrypt.gensalt(12)).decode())" > secrets/admin_password_bcrypt.txt
+  if [ -n '{admin_bcrypt_b64}' ]; then
+    printf %s '{admin_bcrypt_b64}' | base64 -d > secrets/admin_password_bcrypt.txt
+  else
+    printf %s '{admin_pw_b64}' | base64 -d | python3 -c "import bcrypt,sys;print(bcrypt.hashpw(sys.stdin.buffer.read(),bcrypt.gensalt(12)).decode())" > secrets/admin_password_bcrypt.txt
+  fi
+  echo ADMIN_PWD_SCRITTA
 fi
 chmod 600 secrets/admin_password_bcrypt.txt
 # telegram: i due file devono ESISTERE comunque (il compose li dichiara come
@@ -939,8 +946,19 @@ echo CONFIG_OK
         # via STDIN, non argv: gen interpola token Telegram, password admin,
         # TS_AUTHKEY e cf_token (K3 — vedi _sudo_stdin).
         for line in self._stream(self._sudo_stdin(), "config", stdin_script=gen):
-            if "CONFIG_OK" in line:
+            if "ADMIN_PWD_SCRITTA" in line:
+                self.result["ADMIN_PWD"] = admin_pw
                 yield "  password admin generata sul PC (mostrata alla fine)"
+                # Consegnata SUBITO, come deploy.sh, e non solo da collect_result: se un passo dopo
+                # si rompe la password è già sulla VPS, il rilancio la tiene, e nessuno l'avrebbe
+                # mai vista (rilievo di Sagoma rileggendo questa cura).
+                yield f"RESULT_ADMIN_PWD={admin_pw}"
+            elif "ADMIN_PWD_TENUTA" in line:
+                self.result["ADMIN_PWD_TENUTA"] = "1"
+                yield ("  la VPS ha già una password admin: resta quella (per cambiarla, o se non l'hai, "
+                       "sulla VPS: ./tools/rotate-secret.sh admin_password)")
+            elif "CONFIG_OK" in line:
+                yield "  configurazione scritta"
             else:
                 yield line
         self.result["INGRESS"] = ingress

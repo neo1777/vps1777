@@ -103,6 +103,9 @@ Se nessuna release esiste ancora, l'engine ripiega da solo sulla build locale.
     per creare la auth-key (sulla VPS arriva solo quella);
   - token del bot Telegram → a `api.telegram.org`, dal PC, quando premi «verifica»;
   - nient'altro: nessun server del progetto riceve qualcosa.
+- Rilanciato su una macchina già installata, l'installatore **tiene la password admin** che c'è
+  (come `deploy.sh`) e la schermata finale lo dice; per cambiarla, sulla VPS:
+  `./tools/rotate-secret.sh admin_password`.
 - La password admin e il segreto del gateway compaiono nella pagina a installazione
   finita e restano nella memoria dell'installer finché non lo chiudi: chiudilo (Ctrl+C)
   quando li hai salvati.

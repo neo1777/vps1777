@@ -12,6 +12,15 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   (identiche), la lettura del token da file di cloudflared, l'aggiornamento di Portainer su un volume creato
   dalla versione vecchia. **Riguarda chi usa uno di questi overlay**; l'ingresso di default è Tailscale.
 
+### Cambiato
+- **L'installatore grafico, rilanciato su una macchina già installata, tiene la password admin** che c'è, come
+  `deploy.sh` dalla 0.98.57. Prima ne generava una nuova a ogni giro, anche a chi rilanciava per altro. La
+  password arriva alla pagina appena è scritta sulla VPS, quindi si vede anche se un passo dopo si rompe; se è
+  stata tenuta, la schermata dice di usare quella di prima. Per cambiarla, sulla VPS:
+  `./tools/rotate-secret.sh admin_password`.
+- **La password admin e il segreto degli indirizzi non compaiono più nel registro a video dell'installatore**,
+  quello che si copia in una segnalazione quando qualcosa si rompe: stanno solo nei loro riquadri.
+
 ### Corretto
 - **L'ingresso Caddy parte.** Non partiva dal 23/06/2026, il giorno in cui è nato: l'indirizzo del sito era
   `{env.CADDY_DOMAIN}`, che Caddy risolve a configurazione già caricata, e all'avvio usciva con «subject does
