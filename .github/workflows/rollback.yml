@@ -73,6 +73,71 @@ jobs:
           sudo --preserve-env=VPS1777_GITHUB_TOKEN -iu vps1777 vps1777 update --version "v${{ steps.rel.outputs.penultima }}" --yes < /dev/null 2>&1 | tail -15
           sudo --preserve-env=VPS1777_GITHUB_TOKEN -iu vps1777 vps1777 check < /dev/null 2>&1 | tail -3 || true
           sudo -iu vps1777 vps1777 status < /dev/null | head -4
+      # Le strade del ritorno che solo uno stack vero prova (lettura K2-07, 20/12/2026; passi scritti dalla
+      # K2-07P e provati qui): lo stato dopo un update riuscito, rollback --with-data fino ai byte del
+      # volume, e in fondo la disinstallazione della guida. Solo nel job sano: il sabotato resta com'era.
+      - name: Lo stato dopo l'update riuscito (var/state.json)
+        if: matrix.modo == 'sano'
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/controlla-stato.py" <<'PY'
+          import json, subprocess, sys
+          corrente, precedente, evento, da, a = sys.argv[1:6]
+          storia_prima = int(sys.argv[6]) if len(sys.argv) > 6 else None
+          st = json.loads(subprocess.run(["sudo", "cat", "/home/vps1777/vps1777/var/state.json"],
+                                         capture_output=True, text=True, check=True).stdout)
+          v = lambda x: str(x or "").lstrip("v")
+          storia = st.get("history") or []
+          ultimo = storia[-1] if storia else {}
+          errori = []
+          if v(st.get("current")) != v(corrente):
+              errori.append(f"current = {st.get('current')!r}, atteso {corrente}")
+          if v(st.get("previous")) != v(precedente):
+              errori.append(f"previous = {st.get('previous')!r}, atteso {precedente}")
+          if st.get("update_in_progress"):
+              errori.append(f"update_in_progress non è vuoto: {st.get('update_in_progress')!r}")
+          if (ultimo.get("event"), v(ultimo.get("from")), v(ultimo.get("to"))) != (evento, v(da), v(a)):
+              errori.append(f"ultimo evento della storia = {ultimo!r}, atteso {evento} da {da} a {a}")
+          if evento == "manual_rollback" and ultimo.get("with_data") is not True:
+              errori.append(f"l'evento non dice with_data: {ultimo!r}")
+          if not st.get("previous_images"):
+              errori.append("previous_images è vuoto: i digest della versione lasciata non sono stati salvati")
+          if storia_prima is not None and len(storia) != storia_prima:
+              errori.append(f"la storia ha {len(storia)} eventi, ne attesi {storia_prima}")
+          print(json.dumps({k: st.get(k) for k in ("current", "previous", "update_in_progress")}), "· storia:", len(storia))
+          if errori:
+              print("\n".join("::error::" + e for e in errori)); sys.exit(1)
+          PY
+          python3 "$RUNNER_TEMP/controlla-stato.py" \
+            "${{ steps.rel.outputs.penultima }}" "${{ steps.rel.outputs.terzultima }}" \
+            updated "${{ steps.rel.outputs.terzultima }}" "${{ steps.rel.outputs.penultima }}"
+      - name: rollback --with-data vero (il file scritto dopo lo snapshot deve sparire)
+        if: matrix.modo == 'sano'
+        run: |
+          set -euo pipefail
+          VOL=vps1777_gateway-data
+          BUSY="$(sudo grep -m1 -oE 'busybox:[0-9.]+@sha256:[0-9a-f]{64}' /home/vps1777/vps1777/tools/vps1777.py)"
+          [ -n "$BUSY" ] || { echo "::error::non trovo l'immagine busybox pinnata nella CLI installata"; exit 1; }
+          nel_volume() { sudo docker run --rm -v "$VOL:/d" --entrypoint sh "$BUSY" -c "$1"; }
+          STORIA0="$(sudo cat /home/vps1777/vps1777/var/state.json | python3 -c 'import json,sys; print(len(json.load(sys.stdin).get("history") or []))')"
+          # dopo lo snapshot: un file che il ripristino deve togliere
+          nel_volume 'echo scritto-dopo-lo-snapshot > /d/DOPO-LO-SNAPSHOT.txt'
+          nel_volume 'test -f /d/DOPO-LO-SNAPSHOT.txt' || { echo "::error::il file di prova non è stato scritto nel volume"; exit 1; }
+          sudo -iu vps1777 vps1777 rollback --with-data --yes < /dev/null 2>&1 | tail -25
+          if nel_volume 'test -e /d/DOPO-LO-SNAPSHOT.txt'; then
+            echo "::error::rollback --with-data: il file scritto dopo lo snapshot c'è ancora, i dati non sono tornati indietro"; exit 1
+          fi
+          nel_volume 'test -n "$(ls -A /d)"' || { echo "::error::dopo il rollback il volume è vuoto"; exit 1; }
+          # lo stato: la terzultima è tornata corrente, la penultima è la precedente, l'evento dice with_data
+          python3 "$RUNNER_TEMP/controlla-stato.py" \
+            "${{ steps.rel.outputs.terzultima }}" "${{ steps.rel.outputs.penultima }}" \
+            manual_rollback "${{ steps.rel.outputs.penultima }}" "${{ steps.rel.outputs.terzultima }}" "$((STORIA0 + 1))"
+          sudo docker ps --format '{{.Names}} {{.Status}}'
+          # si torna alla penultima: da qui in poi la prova 9 trova lo stack com'era
+          sudo --preserve-env=VPS1777_GITHUB_TOKEN -iu vps1777 vps1777 update --version "v${{ steps.rel.outputs.penultima }}" --yes < /dev/null 2>&1 | tail -15
+          python3 "$RUNNER_TEMP/controlla-stato.py" \
+            "${{ steps.rel.outputs.penultima }}" "${{ steps.rel.outputs.terzultima }}" \
+            updated "${{ steps.rel.outputs.terzultima }}" "${{ steps.rel.outputs.penultima }}" "$((STORIA0 + 2))"
       - name: Sabotaggio, il rollback non fa più niente
         if: matrix.modo == 'sabotato'
         run: |
@@ -88,7 +153,11 @@ jobs:
           set -o pipefail
           ATTESO=0; [ "${{ matrix.modo }}" = sabotato ] && ATTESO=1
           RC=0
-          sudo --preserve-env=VPS1777_GITHUB_TOKEN -iu vps1777 bash /home/vps1777/vps1777/tools/prove-empiriche/prova-9-il-fail-closed-torna-indietro-davvero.sh --esegui < /dev/null > prova9.txt 2>&1 || RC=$?
+          # La prova 9 è quella del CHECKOUT, non quella installata con la release: le sue attese si
+          # correggono con una PR e devono valere subito, non due release dopo (21/12/2026: il criterio
+          # «il log nomina un rollback» era troppo largo, e il sabotato non lo vedeva più mancare).
+          install -m 644 tools/prove-empiriche/prova-9-il-fail-closed-torna-indietro-davvero.sh /tmp/prova-9-il-fail-closed-torna-indietro-davvero.sh
+          sudo --preserve-env=VPS1777_GITHUB_TOKEN -iu vps1777 VPS1777_REPO=/home/vps1777/vps1777 bash /tmp/prova-9-il-fail-closed-torna-indietro-davvero.sh --esegui < /dev/null > prova9.txt 2>&1 || RC=$?
           tail -40 prova9.txt
           echo "prova 9 (${{ matrix.modo }}): esito $RC, atteso $ATTESO"
           # a prova fallita la prova 9 lascia il log dell'update: qui si mostra, senza non si capisce PERCHÉ
@@ -112,6 +181,30 @@ jobs:
             grep -q "il log nomina un rollback           : NO" prova9.txt && grep -q "FAIL" prova9.txt \
               || { echo "::error::rollback-sabotato: la prova non ha visto il rollback mancante"; exit 1; }
           fi
+      - name: Disinstallazione (i comandi di docs/INSTALL.md) e collaudo dei resti
+        if: matrix.modo == 'sano'
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, re
+          t = pathlib.Path("docs/INSTALL.md").read_text(encoding="utf-8")
+          s = t.split("## Disinstallazione\n", 1)[1]
+          s = re.split(r"^## ", s, maxsplit=1, flags=re.M)[0]
+          blocchi = re.findall(r"```bash\n(.*?)```", s, re.S)
+          assert len(blocchi) == 3, f"la guida ha {len(blocchi)} blocchi di comandi, ne attesi 3: rileggere questo passo"
+          for i, b in enumerate(blocchi, 1):
+              pathlib.Path(f"/tmp/disinstalla-{i}.sh").write_text(b)
+          PY
+          echo "── prima: che cosa resta (atteso: parecchio) ──"
+          bash tools/collaudo-resti.sh || true
+          echo "── 1. unit systemd, CLI, segnatempo ──"
+          bash /tmp/disinstalla-1.sh < /dev/null
+          echo "── 2. stack e secrets, dalla cartella del repo ──"
+          sudo -iu vps1777 bash -c 'cd ~/vps1777 && bash /tmp/disinstalla-2.sh' < /dev/null
+          echo "── 3. reti, immagini, file in chiaro ──"
+          bash /tmp/disinstalla-3.sh < <(yes)
+          echo "── dopo: non deve restare niente ──"
+          bash tools/collaudo-resti.sh
       - name: Stato alla fine
         if: always()
         run: |

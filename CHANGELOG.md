@@ -5,6 +5,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Corretto
+- **La prova del rollback sabotato misura di nuovo** (`rollback.yml`, prova 9). Con la routine di ritorno
+  ammutolita, la prova diceva lo stesso «il log nomina un rollback: sì», perché cercava la parola in tutto il
+  log dell'update; il job sabotato era rosso anche su main (corsa del 21/12), e la corsa a calendario del 1°
+  gennaio lo sarebbe stata. Ora la prova cerca la firma della routine («AUTO-ROLLBACK: »), e `rollback.yml`
+  lancia la prova del checkout invece di quella installata con la release, così una correzione delle sue
+  attese vale subito.
 - **`tools/backup-pull.sh` non esce più con 1 a copia riuscita.** Se sul disco di destinazione non
   c'era ancora la cartella `archivio/` (una macchina senza backup d'archivio), il conteggio finale
   falliva e, con `pipefail`, lo script usciva in silenzio prima di registrare sulla macchina la data
@@ -26,6 +32,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   confronta col registro; tolta da `avvia.sh` la variabile `VETRINA_GATEWAY`, che nessuno leggeva.
 
 ### Aggiunto
+- **Tre strade del ritorno provate sullo stack vero**, nel job sano di `rollback.yml`: lo stato in
+  `var/state.json` dopo un update riuscito; un `rollback --with-data` vero, che deve togliere dal volume un
+  file scritto dopo lo snapshot e lasciare lo stato coerente; i comandi di disinstallazione della guida,
+  dopo i quali `collaudo-resti.sh` non deve trovare niente (alla prima corsa: 8 resti prima, nessuno dopo).
 - **Dodici prove nuove per le «strade del ritorno»**, cioè i punti che riportano indietro dati, segreti o
   stato e che nessuna prova eseguiva (lettura del 20/12): il restore di `.env`, compose, `ingress/` e
   segreti, byte per byte e coi permessi; `rollback --with-data` fino a `restore.sh`; `deploy.sh`, `setup.sh`
