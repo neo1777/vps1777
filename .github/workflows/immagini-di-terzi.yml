@@ -1,0 +1,43 @@
+name: Immagini di terzi (overlay compose)
+
+# Caddy, cloudflared, alpine e Portainer stanno negli overlay compose fissati per digest, e nessuno
+# li spostava: Dependabot non legge quei file e l'app Renovate (.github/renovate.json) non è
+# installata. Il 21/12/2026 Caddy era indietro di 168 vulnerabilità già corrette a monte.
+# Ogni lunedì si confronta ogni digest con quello che il registro dà oggi: oltre 30 giorni si apre
+# (o si commenta) una issue. Non aggiorna da sé: ogni immagine si prova prima di spostarla.
+on:
+  schedule:
+    - cron: "20 5 * * 1"   # ogni lunedì, 05:20 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  confronta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write          # apre o commenta la issue
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0     # la data in cui un digest è entrato si legge dalla storia
+      - name: Le immagini di terzi sono rimaste indietro?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          RC=0
+          python3 tools/base-cadenza.py --overlay > terzi.txt || RC=$?   # 1 e 2 non fermano il passo
+          cat terzi.txt
+          if [ "$RC" = 2 ]; then echo "::error::immagini di terzi NON misurate: $(cat terzi.txt)"; exit 1; fi
+          [ "$RC" = 1 ] || exit 0
+          TITOLO="Immagini di terzi indietro (oltre 30 giorni, o fuori supporto)"
+          CORPO="$(printf 'Il giro del %s dice:\n\n```\n%s\n```\n\nSi sposta il digest nell'"'"'overlay indicato, in una PR, dopo aver provato l'"'"'immagine nuova. Caddy: rimisurare le unità di `max_size` (`test_tetti_coerenti.py` si ferma apposta); `test_ingresso_caddy_parte.py` lo accende. cloudflared: deve leggere il token da file. Portainer: si aggiorna su un volume della versione vecchia.' "$(date -u +%F)" "$(cat terzi.txt)")"
+          ESISTENTE="$(gh issue list --state open --search "in:title \"Immagini di terzi indietro\"" --json number -q '.[0].number' || true)"
+          if [ -n "$ESISTENTE" ]; then
+            gh issue comment "$ESISTENTE" --body "$CORPO"
+          else
+            gh issue create --title "$TITOLO" --body "$CORPO"
+          fi

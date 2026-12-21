@@ -423,11 +423,14 @@ tutti i default. Ogni voce cita la versione in cui è entrata.
   SHA (non al tag mobile): un tag ripuntato a monte non può iniettare codice (`H65`).
   `Dependabot` (github-actions + docker + `uv` per i lock dei servizi) tiene freschi gli
   SHA, i digest e le dipendenze. Permessi `least-privilege` per-job in `release.yml`. Le
-  immagini di terzi nei compose sono digest-pinnate (`H66`) e le aggiorna **Renovate**
-  (`.github/renovate.json`, dalla 0.67.0): il blocco `docker-compose` di Dependabot non le
+  immagini di terzi nei compose sono digest-pinnate (`H66`): il blocco `docker-compose` di Dependabot non le
   ha mai viste, perché la sua regex ammette un solo segmento dopo «compose.» e gli overlay
-  sono `compose.ingress.*`/`compose.ops.*`. Caddy era fermo a 2.8 e cloudflared a una
-  versione che non leggeva il token. Un test tiene coperto ogni overlay.
+  sono `compose.ingress.*`/`compose.ops.*`. Dal 21/12/2026 le guarda ogni lunedì
+  `immagini-di-terzi.yml`: oltre 30 giorni di ritardo sul registro apre una issue, e
+  l'aggiornamento si fa a mano. **Fino a quel giorno questa pagina diceva che le aggiornava
+  Renovate, e non era vero**: la configurazione c'è (`.github/renovate.json`, dalla 0.67.0), ma
+  l'app non è mai stata installata e in 80 giorni non ha aperto una PR. Un test tiene coperto
+  ogni overlay.
 - **Immagini base fissate col digest** (`v0.61.0`, Scorecard Pinned-Dependencies):
   `FROM python:3.12-slim@sha256:…` e `COPY --from=ghcr.io/astral-sh/uv:0.5.18@sha256:…`
   nei cinque servizi. La base fresca non arriva più «da sola» a ogni build: arriva con la

@@ -196,7 +196,7 @@ update (firma verificata; se dopo l'aggiornamento lo stack non torna in salute, 
 - Container non-root (UID 1000 `app`; fa eccezione il job di backup, che gira come root con tre capability: vedi SECURITY.md), `cap_drop: ALL`, `no-new-privileges`, **rootfs in sola lettura** su tutti i servizi di `compose.yaml` (`/tmp` è una tmpfs `noexec` da 64 MB), healthcheck su ogni servizio in esercizio (i job `indice-notturno` e `ingest`, che partono e finiscono, non ne hanno)
 - Hardening host automatico all'install: `unattended-upgrades` + `fail2ban` (registro di sicurezza, voce `H45` in `security/findings.yml`)
 - Update firmati **cosign** e verificati **fail-closed di default**; digest immutabili (`images.lock`); backup age + snapshot + **rollback automatico** ([docs/UPDATE.md](docs/UPDATE.md))
-- CI con GitHub Actions **pinnate a SHA** + Dependabot su tre fronti (action, immagini base, dipendenze Python) e Renovate sulle immagini di terzi degli overlay compose; chiave di backup **fuori dalla VPS** (solo il recipient pubblico sul server)
+- CI con GitHub Actions **pinnate a SHA** + Dependabot su tre fronti (action, immagini base, dipendenze Python) e un controllo settimanale sulle immagini di terzi degli overlay compose; chiave di backup **fuori dalla VPS** (solo il recipient pubblico sul server)
 - Gestione visuale opzionale (Portainer) **solo su loopback** + tunnel SSH — vedi [docs/OPS.md](docs/OPS.md)
 - L'endpoint pubblico è HTTPS; se all'installazione l'ingresso Tailscale non parte, gli installatori ripiegano su HTTP in chiaro sulla porta 8080 di tutte le interfacce e lo dicono a schermo: è un ripiego dichiarato, da chiudere (vedi SECURITY.md)
 
