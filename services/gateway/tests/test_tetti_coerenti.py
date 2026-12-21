@@ -44,6 +44,8 @@ _CADDYFILE = _RADICE / "ingress" / "Caddyfile"
 #   reverse_proxy davanti (un `respond` non legge il corpo e non fa scattare il tetto),
 #   sulle due immagini fianco a fianco: 990→200 · 1000→200 · 1001→413 · 1010→413 ·
 #   1024→413, identiche. 1KB = 1000 anche su 2.11.
+#   RIMISURATO il 21/12/2026 passando dalla 2.11.4 alla 2.11.9, stessa prova, le due immagini
+#   fianco a fianco: 990→200 · 1000→200 · 1001→413 · 1010→413 · 1024→413, identiche.
 #   ⇒ `5GB` sono 5·10⁹ = 5.000.000.000, mentre `MAX_UPLOAD_BYTES` è 4·2³⁰ =
 #     4.294.967.296. Il margine REALE è 705.032.704 byte ≈ 672 MiB, non «1 GB» come
 #     verrebbe da leggere. La prima versione di questo file mappava `gb → 1024³` e
@@ -198,7 +200,7 @@ def test_i_valori_letti_sono_quelli_attesi_oggi():
 # ⏰ E non è un rischio remoto: `.github/dependabot.yml` ha `package-ecosystem:
 #   docker-compose` su `/` — quel digest lo bumpa un giro AUTOMATICO, settimanale.
 #   Senza questo test la finestra fra il bump e l'accorgersene è indefinita.
-_DIGEST_MISURATO = "sha256:6aeddd44c3078b0f9a35206472a11420648a79c184603ef95957d0a20044cb2b"
+_DIGEST_MISURATO = "sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"
 _COMPOSE_CADDY = _RADICE / "compose.ingress.caddy.yaml"
 
 

@@ -4,6 +4,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **Le immagini di terzi degli ingressi e di Portainer sono portate avanti a mano.** Erano ferme dal 1°
+  ottobre (Caddy) o prima: le vulnerabilità con una correzione già uscita, contate con Trivy il 21/12,
+  passano da 168 (una critica) a 59 per Caddy 2.11.4 → 2.11.9, da 92 a 0 per cloudflared 2026.9.3 →
+  2026.12.2, da 93 a 8 per Portainer 2.39.4 → 2.45.6. Provate una per una: le unità di `max_size` di Caddy
+  (identiche), la lettura del token da file di cloudflared, l'aggiornamento di Portainer su un volume creato
+  dalla versione vecchia. **Riguarda chi usa uno di questi overlay**; l'ingresso di default è Tailscale.
+
 ### Cambiato
 - **L'installatore grafico, rilanciato su una macchina già installata, tiene la password admin** che c'è, come
   `deploy.sh` dalla 0.98.57. Prima ne generava una nuova a ogni giro, anche a chi rilanciava per altro. La
@@ -14,6 +22,15 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   quello che si copia in una segnalazione quando qualcosa si rompe: stanno solo nei loro riquadri.
 
 ### Corretto
+- **L'ingresso Caddy parte.** Non partiva dal 23/06/2026, il giorno in cui è nato: l'indirizzo del sito era
+  `{env.CADDY_DOMAIN}`, che Caddy risolve a configurazione già caricata, e all'avvio usciva con «subject does
+  not qualify for certificate» (anche con Caddy 2.8, e anche in DNS-01). Ora è `{$CADDY_DOMAIN}`. E il suo
+  controllo di salute dice il vero: la richiesta su `127.0.0.1:80` veniva rimandata a un HTTPS senza
+  certificato, quindi il servizio sarebbe rimasto «unhealthy» e ogni `vps1777 update` sarebbe tornato
+  indietro. Provato fino in fondo con Pebble, il server ACME di prova di Let's Encrypt: certificato emesso
+  via HTTP-01, sito in HTTPS, salute verde. NON provato con un dominio e un certificato veri. La prova nuova
+  `test_ingresso_caddy_parte.py` non legge il file: accende Caddy con l'immagine, i limiti e il controllo di
+  salute del compose.
 - **La prova del rollback sabotato misura di nuovo** (`rollback.yml`, prova 9). Con la routine di ritorno
   ammutolita, la prova diceva lo stesso «il log nomina un rollback: sì», perché cercava la parola in tutto il
   log dell'update; il job sabotato era rosso anche su main (corsa del 21/12), e la corsa a calendario del 1°
