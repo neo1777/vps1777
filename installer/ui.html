@@ -208,6 +208,7 @@ input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(21
       </div>
       <div class="ctimer" id="timer">0s</div>
     </div>
+    <div class="warnbox" id="pwd-int-box" style="display:none">L'installazione si è fermata, ma la <strong>password admin è già scritta sulla VPS</strong>: salvala adesso, al prossimo giro resterà questa. <span class="copy" onclick="cp(this,'r-pwd-int')">copia</span><div class="v big" id="r-pwd-int"></div></div>
     <div class="console show" id="console"></div>
     <div class="hint" id="patience" style="margin-top:10px">L'installazione richiede alcuni minuti (download delle immagini + reboot di prova). Lo spinner gira finché lavora — l'output può apparire a blocchi. <strong>Puoi aggiornare o chiudere la pagina senza interrompere</strong>: il deploy gira sul server locale e, riaprendo <code id="dove-riaprire">questa pagina</code>, la console si riaggancia da sola.</div>
   </section>
@@ -451,7 +452,9 @@ function finishDeploy(code){
     $('cur-detail').textContent='exit '+code+' — controlla i log sopra';
     const con=$('console'); const d=document.createElement('div');
     d.className='err'; d.textContent='\n✗ Installazione interrotta (exit '+code+').';
-    con.appendChild(d); con.scrollTop=con.scrollHeight; return;
+    con.appendChild(d); con.scrollTop=con.scrollHeight;
+    if(R.ADMIN_PWD){ $('r-pwd-int').textContent=R.ADMIN_PWD; $('pwd-int-box').style.display='block'; }
+    return;
   }
   $('progress-box').classList.add('done');
   $('badge').style.display='inline';
@@ -466,7 +469,7 @@ function finishDeploy(code){
   // macchina già installata: la password è rimasta quella di prima, qui non c'è niente da salvare
   if (R.ADMIN_PWD_TENUTA) $('r-pwd-k').textContent = 'Password admin';
   $('r-pwd').textContent = R.ADMIN_PWD || (R.ADMIN_PWD_TENUTA
-    ? 'non è cambiata: usa quella di prima (per cambiarla, sulla VPS: ./tools/rotate-secret.sh admin_password)'
+    ? 'non è cambiata: usa quella di prima (per cambiarla, o se non l\'hai, sulla VPS: ./tools/rotate-secret.sh admin_password)'
     : '⚠ non ricevuta — vedi TROUBLESHOOTING per il reset');
   $('r-arch').textContent = url+'/'+sec+'/archive/mcp';
   $('r-nb').textContent = url+'/'+sec+'/nb1777/mcp';

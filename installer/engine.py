@@ -855,8 +855,7 @@ rm -f /root/.sudoers-operatore.sh
                            (_string.ascii_lowercase, _string.ascii_uppercase, _string.digits))
             if _classes >= 3:  # policy unica: ≥16 char (qui 24) e ≥3 classi
                 break
-        # nella schermata finale ci va solo DOPO che la VPS dice di averla scritta (sotto)
-        self.result["ADMIN_PWD"] = ""
+        # alla pagina ci va solo DOPO che la VPS dice di averla scritta (sotto)
         admin_bcrypt = ""
         try:
             import bcrypt as _bcrypt
@@ -950,10 +949,14 @@ echo CONFIG_OK
             if "ADMIN_PWD_SCRITTA" in line:
                 self.result["ADMIN_PWD"] = admin_pw
                 yield "  password admin generata sul PC (mostrata alla fine)"
+                # Consegnata SUBITO, come deploy.sh, e non solo da collect_result: se un passo dopo
+                # si rompe la password è già sulla VPS, il rilancio la tiene, e nessuno l'avrebbe
+                # mai vista (rilievo di Sagoma rileggendo questa cura).
+                yield f"RESULT_ADMIN_PWD={admin_pw}"
             elif "ADMIN_PWD_TENUTA" in line:
                 self.result["ADMIN_PWD_TENUTA"] = True
-                yield ("  la VPS ha già una password admin: resta quella (per cambiarla, sulla VPS: "
-                       "./tools/rotate-secret.sh admin_password)")
+                yield ("  la VPS ha già una password admin: resta quella (per cambiarla, o se non l'hai, "
+                       "sulla VPS: ./tools/rotate-secret.sh admin_password)")
             elif "CONFIG_OK" in line:
                 yield "  configurazione scritta"
             else:
