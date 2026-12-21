@@ -26,7 +26,7 @@ services:
         max-size: "10m"
         max-file: "5"
     profiles: [ingress.cloudflared]
-    image: cloudflare/cloudflared:2026.9.3@sha256:072c067d25ccbe61d46e18f0d0723255f2bb5304f7317caa95b27031520ff92c
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
     container_name: vps1777-cloudflared
     restart: unless-stopped
     # 🔴 DUE DIFETTI, misurati il 01/10/2026, per cui questo ingresso NON poteva partire
@@ -41,6 +41,7 @@ services:
     #   progetto. Un tunnel in USCITA non vuole né root né porte privilegiate.
     #   Prova: 2026.9.3 + --user 1000:1000 + token finto 600 → «token is not valid», cioè
     #   il file è stato letto. (tools/tests/test_cloudflared_legge_il_token.py)
+    #   Rifatta il 21/12/2026 sulla 2026.12.2, coi limiti di questo servizio: stesso esito.
     user: "1000:1000"
     cap_drop: [ALL]
     security_opt:
