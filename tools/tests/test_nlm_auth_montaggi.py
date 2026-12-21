@@ -67,6 +67,12 @@ _FILE_CHE_LO_NOMINANO = {
     "services/nb1777-mcp/app/nlm_profile.py": "il servizio che li usa",
     "services/gateway/tests/test_nlm_artifact_ponte.py": "test: il gateway NON deve vederlo",
     "tools/tests/test_vps1777.py": "test della CLI: nomina il volume fra i DATA_VOLUMES",
+    "tools/tests/test_ritorno_02_rollback_con_i_dati.py":
+        "prova delle strade del ritorno: controlla che il rollback coi dati NON ripristini nlm-auth",
+    "tools/tests/test_sostituita_01_snapshot_andata_e_ritorno.py":
+        "prova delle strade del ritorno: controlla che lo snapshot NON fotografi nlm-auth",
+    "tools/tests/test_sostituita_02_rollback_routine_con_i_dati.py":
+        "prova delle strade del ritorno: controlla che il ritorno automatico NON ripristini nlm-auth",
 }
 
 # 📌 I file che affermano l'ESCLUSIVITÀ, .md e codice insieme. Sono sette e le forme

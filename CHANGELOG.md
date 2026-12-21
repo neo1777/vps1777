@@ -5,6 +5,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Corretto
+- **`tools/backup-pull.sh` non esce più con 1 a copia riuscita.** Se sul disco di destinazione non
+  c'era ancora la cartella `archivio/` (una macchina senza backup d'archivio), il conteggio finale
+  falliva e, con `pipefail`, lo script usciva in silenzio prima di registrare sulla macchina la data
+  della copia: la sorveglianza avrebbe avvisato di una copia fuori macchina vecchia, appena fatta.
+  L'ha trovato la prova nuova delle strade del ritorno qui sotto.
 - **Il comando di sviluppo con `--watch` ricarica davvero il codice** (rilievo A4 della rilettura
   del 28/11). I servizi del file base hanno il filesystem in sola lettura, e la sincronia di Compose
   Watch copia i file dentro il contenitore: a ogni modifica falliva con «container rootfs is marked
@@ -19,6 +24,25 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 - **Le schermate del README escono già col nome giusto** (rilievo A10). `tools/schermate/scatta.py`
   scrive i nomi di `docs/img/schermate.json`, al posto di due nomi da cambiare a mano, e una prova li
   confronta col registro; tolta da `avvia.sh` la variabile `VETRINA_GATEWAY`, che nessuno leggeva.
+
+### Aggiunto
+- **Dodici prove nuove per le «strade del ritorno»**, cioè i punti che riportano indietro dati, segreti o
+  stato e che nessuna prova eseguiva (lettura del 20/12): il restore di `.env`, compose, `ingress/` e
+  segreti, byte per byte e coi permessi; `rollback --with-data` fino a `restore.sh`; `deploy.sh`, `setup.sh`
+  e l'installatore grafico lanciati una seconda volta; `--volumes-only` che esclude e la cartella di snapshot
+  senza filtro; il restore lanciato da root; il backup dal contesto host; `backup-pull.sh`; le rotazioni di
+  `gateway_secret`, `oauth_signing_secret` e `admin_password`; `tools/bootstrap.sh`; i comandi di
+  disinstallazione della guida contro `collaudo-resti.sh`. Eseguono gli script veri, con finti solo ai bordi
+  (docker, ssh, rsync, sudo, systemctl), e controllano il dato. Ognuna è stata vista rossa su un sabotaggio
+  del pezzo che prova (25 sabotaggi su 25, compreso il difetto del rollback del 06/12). Scritte da un modello
+  con i crediti API, eseguite e verificate qui. Nella CI le tre che cifrano davvero girano anche dopo
+  l'installazione di age, e lì un salto conta rosso.
+- **Otto prove per le strade «sostituite»**, quelle che avevano una prova ma col pezzo che conta
+  sostituito da un finto: `snapshot_create` → `snapshot_restore` → `restore.sh` in andata e ritorno (ciò
+  che lo snapshot scrive è ciò che il ripristino legge), il ritorno automatico di `update` coi dati, la
+  ripresa di un update interrotto, le unit rese verificate da `systemd-analyze verify`, `update
+  --from-intent`, `backup.sh --senza-archivio`, i digest non verificati e il ripristino del bootstrap.
+  Anche queste sono scritte da un modello ed eseguite qui: 14 sabotaggi su 14 visti rossi.
 
 ## [0.98.57] — 2026-12-20
 

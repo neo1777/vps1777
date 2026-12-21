@@ -46,7 +46,11 @@ rsync -a --partial --partial-dir=.rsync-parziale --timeout=300 \
   "$HOST:$REMOTE_REPO/backups/" "$DEST/"
 
 n_core="$(find "$DEST" -maxdepth 1 -name 'vps1777-*.tar.age' | wc -l)"
-n_arch="$(find "$DEST/archivio" -maxdepth 1 -name 'vps1777-archivio-*.tar.age' 2>/dev/null | wc -l)"
+# `archivio/` non c'è finché la macchina non ha un backup d'archivio: con `pipefail` il `find`
+# fallito faceva uscire lo script con 1 qui, a copia riuscita e senza registrarne la data
+# (trovato dalla prova test_ritorno_09_backup_pull.py, 21/12/2026).
+n_arch=0
+[ ! -d "$DEST/archivio" ] || n_arch="$(find "$DEST/archivio" -maxdepth 1 -name 'vps1777-archivio-*.tar.age' | wc -l)"
 echo "[✓] sul disco: $n_core backup core · $n_arch backup archivio · $(du -sh "$DEST" | cut -f1) totali"
 echo "    per ripristinare: tools/restore.sh <file> (serve la chiave privata age del PC)"
 
