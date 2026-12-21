@@ -153,7 +153,11 @@ jobs:
           set -o pipefail
           ATTESO=0; [ "${{ matrix.modo }}" = sabotato ] && ATTESO=1
           RC=0
-          sudo --preserve-env=VPS1777_GITHUB_TOKEN -iu vps1777 bash /home/vps1777/vps1777/tools/prove-empiriche/prova-9-il-fail-closed-torna-indietro-davvero.sh --esegui < /dev/null > prova9.txt 2>&1 || RC=$?
+          # La prova 9 è quella del CHECKOUT, non quella installata con la release: le sue attese si
+          # correggono con una PR e devono valere subito, non due release dopo (21/12/2026: il criterio
+          # «il log nomina un rollback» era troppo largo, e il sabotato non lo vedeva più mancare).
+          install -m 644 tools/prove-empiriche/prova-9-il-fail-closed-torna-indietro-davvero.sh /tmp/prova-9-il-fail-closed-torna-indietro-davvero.sh
+          sudo --preserve-env=VPS1777_GITHUB_TOKEN -iu vps1777 VPS1777_REPO=/home/vps1777/vps1777 bash /tmp/prova-9-il-fail-closed-torna-indietro-davvero.sh --esegui < /dev/null > prova9.txt 2>&1 || RC=$?
           tail -40 prova9.txt
           echo "prova 9 (${{ matrix.modo }}): esito $RC, atteso $ATTESO"
           # a prova fallita la prova 9 lascia il log dell'update: qui si mostra, senza non si capisce PERCHÉ

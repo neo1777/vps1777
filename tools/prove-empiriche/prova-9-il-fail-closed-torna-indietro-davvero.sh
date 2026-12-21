@@ -126,7 +126,11 @@ fi
 # L'exit dell'update non basta: un rollback riuscito può uscire con codici diversi
 # a seconda di dove è caduto. Si guarda cosa È SUCCESSO, non cosa è stato detto.
 ROLLBACK=0
-grep -qiE "rollback|torno indietro|ripristino" "$LOG" && ROLLBACK=1
+# La firma è la PRIMA riga che scrive `_rollback_routine` («AUTO-ROLLBACK: <motivo>»), non la
+# parola «rollback» ovunque: il 21/12/2026 il job sabotato di rollback.yml (routine ammutolita)
+# vedeva «il log nomina un rollback: sì» perché la parola compariva in righe dell'update scritte
+# PRIMA del controllo di salute. Una firma che anche il sabotaggio scrive non misura niente.
+grep -qE "AUTO-ROLLBACK: " "$LOG" && ROLLBACK=1
 GATE_KO=0
 grep -q "collaudo: fallimento forzato" "$LOG" && GATE_KO=1
 
