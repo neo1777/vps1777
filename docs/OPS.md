@@ -137,11 +137,12 @@ docker compose -f compose.yaml -f compose.ingress.tailscale.yaml \
 
 > **Immagini di terzi — digest-pinnate.** Le immagini non-vps1777 usate nei compose
 > (`alpine` per `ops.backup`, `caddy`, `cloudflared`, `portainer`)
-> sono **pinnate al digest** (`tag@sha256:…`) e tracciate da **Renovate**
-> (`.github/renovate.json`): l'aggiornamento arriva come PR verificabile, non come un
-> `latest` che cambia sotto i piedi. Dependabot, che le seguiva dalla v0.27.0, non ha mai
-> letto gli overlay `compose.ingress.*`/`compose.ops.*` (vedi [SECURITY.md](../SECURITY.md),
-> Supply-chain).
+> sono **pinnate al digest** (`tag@sha256:…`): non un `latest` che cambia sotto i piedi. Ogni
+> lunedì `.github/workflows/immagini-di-terzi.yml` confronta ogni digest con quello che il
+> registro dà quel giorno e, oltre i 30 giorni di ritardo, apre una issue; l'aggiornamento si fa
+> a mano, in una PR, dopo aver provato l'immagine nuova. Dependabot non legge gli overlay
+> `compose.ingress.*`/`compose.ops.*`, e Renovate è configurato ma non installato (vedi
+> [SECURITY.md](../SECURITY.md), Supply-chain).
 
 ### `ops.portainer` — cruscotto visuale dei container
 

@@ -3,8 +3,8 @@
   "traduzioni": {
     "README.md": {
       "sorgente": "README.it.md",
-      "sorgente_sha256": "f0f0ff5d8be15974b251a4510f5bff5cde282a982dbb9b1efe21127236ee7b02",
-      "traduzione_sha256": "bb27d131cc5ca0957007abe5254b6786acb89473bbaa458971d944bd2733696f"
+      "sorgente_sha256": "bc37d8a07a84d20f818669e7abe6e0e52f869708fadaef8b2fa7593bc02ecf61",
+      "traduzione_sha256": "f955c9baaf23db70766e6d51dc5b31f1602d9a5065cd68a9c12d86ddeae5afb3"
     },
     "CONTRIBUTING.md": {
       "sorgente": "CONTRIBUTING.it.md",
@@ -83,8 +83,8 @@
     },
     "docs/en/OPS.md": {
       "sorgente": "docs/OPS.md",
-      "sorgente_sha256": "6e84267c0117158e1725824d236aa4aa6a1d2ae3fe74b5fb78c9f7cdd1e67e48",
-      "traduzione_sha256": "39057f3a89c7f1b0058e4d410e904511068ba25f4d134aee8cfc3d03333039c8"
+      "sorgente_sha256": "be9ad3c6ae320fc3173e767d0841db5c67939cd75306c9ad0ce020a71be4a8b0",
+      "traduzione_sha256": "f84b6392d1b6056e844e76502581cd4bcc039a84f5974fa5ac7bf64cb2b0a3f0"
     },
     "docs/en/SECRETS.md": {
       "sorgente": "docs/SECRETS.md",
