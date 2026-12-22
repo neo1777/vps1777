@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.59] — 2026-12-22
+
 ### Sicurezza
 - **Il container dei backup non ha più rete e gira col rootfs in sola lettura** (H82, chiusa). La sua
   immagine ora è del progetto (`vps1777-backup`), firmata e nel lock come le altre, con `age`, `bash`,
