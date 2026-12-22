@@ -9,7 +9,7 @@
 # tra builder e runtime (distroless python3-debian12 = 3.11, mismatch col 3.12).
 
 # ─────────────────────────────────────────── builder
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS builder
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.5.18@sha256:e2101b9e627153b8fe4e8a1249cc4194f1b38ece7f28a5a9b8f958e3b560e69c /uv /uvx /usr/local/bin/
 # UV_PROJECT_ENVIRONMENT=/opt/venv: venv nel path finale → shebang dei
 # console-script corretti nel runtime (no /build/.venv rotto).
@@ -32,7 +32,7 @@ COPY app ./app
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
 
 # ─────────────────────────────────────────── runtime
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 
 # tini per signal handling + ca-certificates per HTTPS uscente
 # `apt-get upgrade` (21/11/2026): la base è fissata per digest, e fra la sua costruzione e la
