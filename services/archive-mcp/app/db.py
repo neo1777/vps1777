@@ -24,6 +24,7 @@ import urllib.request
 import urllib.error
 import sqlite3
 import threading
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -929,14 +930,14 @@ def _ibrida_ramo_fts(r: _Ibrida, d: _IbridaDb, i: int, testo: str) -> None:
     La query naturale funziona male in FTS5 (è una frase, non un'espressione), quindi chi
     chiama può passare `query_fts` col lessico giusto — vale per la domanda, le
     riformulazioni vanno da sé. Se non lo fa, si prova comunque: una lista vuota non è un
-    errore, è semplicemente metà fusione. Meno di due termini con segnale: il ramo
+    errore, è semplicemente metà fusione. Senza nemmeno un termine con segnale il ramo
     full-text tace invece di inventarsi una query. Mezza fusione onesta > due liste di cui
     una è rumore promosso a risultato.
     """
     espressione = (r.query_fts if i == 0 else "") or semantica.query_fts_da_naturale(testo)
     if i == 0 and not r.termini:
-        # i termini del passaggio vengono dalla domanda; se il ramo FTS tace (meno di due
-        # termini con segnale) si usano le parole della domanda
+        # i termini del passaggio vengono dalla domanda; se il ramo FTS tace (nessun
+        # termine con segnale) si usano le parole della domanda
         r.termini = semantica.termini_della_query(espressione or testo)
     if not espressione:
         return
@@ -1062,7 +1063,7 @@ def _ibrida_meta(d: _IbridaDb, idx: Path) -> dict[str, Any]:
                              assenti=len(d.assenti), uuid_diversi=len(d.uuid_diversi)))}
 
 
-_POCHE_PAROLE = "la domanda ha meno di due parole utili"
+_POCHE_PAROLE = "la domanda non ha parole utili"
 
 
 def _ibrida_modo(r: _Ibrida, d: _IbridaDb, idx: Path | None) -> tuple[str, str]:
@@ -1083,23 +1084,25 @@ def _ibrida_modo(r: _Ibrida, d: _IbridaDb, idx: Path | None) -> tuple[str, str]:
         # LO ZERO CHE MENTE: niente vettori, e la domanda non fa una ricerca per parole. Qui non si
         # è guardato niente, e una lista vuota avrebbe l'aria di un «non c'è».
         r.saltati.append({"db": d.name, "ramo": "parole", "motivo":
-                          f"non ho cercato: qui si può solo per parole, e {_POCHE_PAROLE}. "
-                          f"Usa search(…, db_name='{d.name}')"})
+                          f"non ho cercato: qui si può solo per parole, e {_POCHE_PAROLE}"})
     return "nessuno", "vedi `saltati`"
 
 
 def _ibrida_modi(r: _Ibrida, perimetro: list[str]) -> dict[str, Any]:
-    """`modo` (uno per la risposta) e `modi` (uno per OGNI DB del perimetro, anche i saltati).
+    """`modo` (uno per la risposta) e `modi`: i DB del perimetro raggruppati per come si è cercato.
+    Ogni DB sta in un gruppo solo, anche i saltati. A gruppi e non uno per DB: con 15 DB la stessa
+    spiegazione si ripeteva dieci volte, e la paga chi legge.
 
     `modo` è quello dei DB in cui si è cercato, «mista» se non è lo stesso per tutti, «nessuno»
     se non si è cercato da nessuna parte.
     """
-    modi = []
+    gruppi: dict[tuple[str, str], list[str]] = {}
     for name in perimetro:
-        modo, perche = r.modo_di.get(name, ("nessuno", "vedi `saltati`"))
-        modi.append({"db": name, "modo": modo, **({"perche": perche} if perche else {})})
-    usati = {m["modo"] for m in modi} - {"nessuno"}
-    return {"modo": "mista" if len(usati) > 1 else next(iter(usati), "nessuno"), "modi": modi}
+        gruppi.setdefault(r.modo_di.get(name, ("nessuno", "vedi `saltati`")), []).append(name)
+    usati = {modo for modo, _ in gruppi} - {"nessuno"}
+    return {"modo": "mista" if len(usati) > 1 else next(iter(usati), "nessuno"),
+            "modi": [{"modo": modo, "db": nomi, **({"perche": perche} if perche else {})}
+                     for (modo, perche), nomi in gruppi.items()]}
 
 
 def _ibrida_raccogli(r: _Ibrida, name: str, idx: Path | None) -> None:
@@ -1163,12 +1166,14 @@ class _Scelta:
     righe: list[dict[str, Any]] = dataclasses.field(default_factory=list)
     scelti: list[_Chiave] = dataclasses.field(default_factory=list)
     tenute: dict[str, dict[str, Any]] = dataclasses.field(default_factory=dict)
+    # i DB il cui testo non si è letto: le loro righe restano, le copie non si riconoscono
+    guasti: dict[str, str] = dataclasses.field(default_factory=dict)
 
     def smaltisci(self, blocco: list[tuple[_Chiave, dict[str, Any]]],
                   connessioni: dict[str, sqlite3.Connection]) -> None:
         """Un blocco della fusione: le copie di un testo già tenuto si CONTANO sulla prima,
         gli altri entrano finché c'è posto."""
-        testo_di = _testi_per_copie(blocco, connessioni)
+        testo_di = _testi_per_copie(blocco, connessioni, self.guasti)
         for chiave, riga in blocco:
             k = testo_di.get(chiave, "")
             if k and k in self.tenute:
@@ -1185,15 +1190,32 @@ class _Scelta:
             self.scelti.append(chiave)
 
 
+def _testi_e_azioni(conn: sqlite3.Connection, uuids: list[str]) -> Iterator[tuple[str, str, str]]:
+    """(uuid, content, tools) delle righe date. Un DB delle prime versioni non ha `tools`: vale vuoto.
+    Dal 22/12/2026 anche i DB senza indice entrano in search_ibrida, e uno così la faceva cadere
+    tutta, risultati degli altri DB compresi."""
+    seg = ",".join("?" * len(uuids))
+    try:
+        yield from conn.execute(f"SELECT uuid, content, tools FROM messages WHERE uuid IN ({seg})", uuids)
+    except sqlite3.OperationalError as exc:
+        if not fts._manca(exc, "tools"):
+            raise
+        yield from conn.execute(f"SELECT uuid, content, '' FROM messages WHERE uuid IN ({seg})", uuids)
+
+
 def _testi_per_copie(blocco: list[tuple[_Chiave, dict[str, Any]]],
-                     connessioni: dict[str, sqlite3.Connection]) -> dict[_Chiave, str]:
+                     connessioni: dict[str, sqlite3.Connection],
+                     guasti: dict[str, str]) -> dict[_Chiave, str]:
+    """{riga: il suo testo, per riconoscere le copie}. Un DB che si guasta qui non porta via la
+    risposta degli altri: le sue righe sono già state trovate, e il perché va in `guasti`."""
     testo_di: dict[_Chiave, str] = {}
     for name in {n for (n, _), _ in blocco}:
         uuids = [u for (n, u), _ in blocco if n == name]
-        seg = ",".join("?" * len(uuids))
-        for u, c, s_ in connessioni[name].execute(
-                f"SELECT uuid, content, tools FROM messages WHERE uuid IN ({seg})", uuids):
-            testo_di[(name, u)] = _chiave_di_testo(c, s_)
+        try:
+            for u, c, s_ in _testi_e_azioni(connessioni[name], uuids):
+                testo_di[(name, u)] = _chiave_di_testo(c, s_)
+        except sqlite3.DatabaseError as exc:
+            guasti[name] = str(exc)[:120]
     return testo_di
 
 
@@ -1232,6 +1254,8 @@ def _ibrida_scegli(r: _Ibrida, fusi: list[_Chiave], limit: int) -> _Scelta:
             blocco = []
     if blocco:
         scelta.smaltisci(blocco, r.connessioni)
+    for name, motivo in scelta.guasti.items():
+        r.saltati.append({"db": name, "ramo": "copie", "motivo": f"testi non riletti: {motivo}"})
     return scelta
 
 
@@ -1247,11 +1271,8 @@ def _ibrida_passaggi(scelta: _Scelta, connessioni: dict[str, sqlite3.Connection]
     """
     for name in {n for n, _ in scelta.scelti}:
         uuids = [u for n, u in scelta.scelti if n == name]
-        seg = ",".join("?" * len(uuids))
         testi_pieni = {u: (c or "").strip() or (s or "").strip()
-                       for u, c, s in connessioni[name].execute(
-                           f"SELECT uuid, content, tools FROM messages WHERE uuid IN ({seg})",
-                           uuids)}
+                       for u, c, s in _testi_e_azioni(connessioni[name], uuids)}
         for riga in scelta.righe:
             if riga["db"] == name and testi_pieni.get(riga["uuid"]):
                 riga["snippet"] = semantica.passaggio(testi_pieni[riga["uuid"]],
@@ -1891,7 +1912,7 @@ def _nota_dei_precedenti(trovato: dict[str, Any]) -> str:
     elif not trovato["righe"]:
         note.append("Nessun precedente nel perimetro: zero non prova un'assenza. Prova "
                     "altre parole (riformulazioni), `search` col lessico, o giorni=0.")
-    solo_parole = [m["db"] for m in trovato.get("modi", []) if m["modo"] == "parole"]
+    solo_parole = [n for m in trovato.get("modi", []) if m["modo"] == "parole" for n in m["db"]]
     if solo_parole:
         note.append(f"{len(solo_parole)} DB del perimetro cercati solo per parole, non per senso "
                     "(`modi`): lì prova anche le parole che avrebbe usato il proprietario.")

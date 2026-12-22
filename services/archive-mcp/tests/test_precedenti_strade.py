@@ -61,6 +61,5 @@ def test_uno_zero_dice_che_non_prova_un_assenza(con):
     assert "zero non prova un'assenza" in con({"righe": []})["nota"]
     assert "nota" not in con({"righe": [{"uuid": "u", "db": "a"}]})
     solo_parole = con({"righe": [{"uuid": "u", "db": "a"}], "modo": "mista",
-                       "modi": [{"db": "a", "modo": "ibrida"}, {"db": "v1", "modo": "parole"},
-                                {"db": "v2", "modo": "parole"}]})
+                       "modi": [{"db": ["a"], "modo": "ibrida"}, {"db": ["v1", "v2"], "modo": "parole"}]})
     assert solo_parole["nota"].startswith("2 DB del perimetro cercati solo per parole")
