@@ -869,6 +869,8 @@ class _Ibrida:
     pezzo_di: dict[_Chiave, tuple[int, int]] = dataclasses.field(default_factory=dict)
     termini: list[str] = dataclasses.field(default_factory=list)
     meta_per_db: list[dict[str, Any]] = dataclasses.field(default_factory=list)
+    # 22/12/2026: come si è cercato in ogni DB, {db: (modo, perché)}. Vedi `_ibrida_modi`.
+    modo_di: dict[str, tuple[str, str]] = dataclasses.field(default_factory=dict)
     # S3 (05/10): ciò che si perde si DICE. Un DB sparito dal registro, un ramo FTS non
     # utilizzabile, un indice che non risponde finivano solo nel log, e il risultato
     # aveva l'aria di un «non c'è». Ogni voce: {db, ramo, motivo}.
@@ -906,12 +908,14 @@ class _IbridaDb:
     vettori_ok: bool = True
     scheda: dict[str, str] = dataclasses.field(default_factory=dict)
     altro_spazio: str | None = None
+    # le liste davvero lette su questo DB: «parole» (FTS5), «senso» (vettori)
+    lette: set[str] = dataclasses.field(default_factory=set)
 
 
-def _ibrida_apri(r: _Ibrida, name: str, idx: Path) -> sqlite3.Connection | None:
-    """La connessione con l'indice attaccato, o None dopo aver detto perché non c'è."""
+def _ibrida_apri(r: _Ibrida, name: str, idx: Path | None) -> sqlite3.Connection | None:
+    """La connessione (con l'indice attaccato, se c'è), o None dopo aver detto perché manca."""
     try:
-        return _open_con_indice(name, idx)
+        return _open_con_indice(name, idx) if idx else _open(name)
     except KeyError:
         r.saltati.append({"db": name, "ramo": "db", "motivo": "non più nel registro"})
     except ArchivioSporco as exc:
@@ -947,6 +951,7 @@ def _ibrida_ramo_fts(r: _Ibrida, d: _IbridaDb, i: int, testo: str) -> None:
         elif not r.gia_detto(d.name, "fts"):
             r.saltati.append({"db": d.name, "ramo": "fts", "motivo": str(exc)[:200]})
         return
+    d.lette.add("parole")
     for pos, riga in enumerate(rows_fts):
         chiave = (d.name, riga["uuid"])
         r.per_chiave.setdefault(chiave, {**riga, "db": d.name, "snapshot": d.snap})
@@ -1026,6 +1031,7 @@ def _ibrida_ramo_vettori(r: _Ibrida, d: _IbridaDb, i: int, blob: bytes) -> None:
         d.candidati.update(rowids)
         if rowids:
             _ibrida_accogli_vicini(r, d, i, vicini, registro)
+        d.lette.add("senso")
     except sqlite3.DatabaseError as exc:
         # Prima il DB spariva intero (anche da `indici`) e la risposta era un falso
         # «non c'è». Ora resta la sua metà full-text, e lo si dice.
@@ -1056,21 +1062,75 @@ def _ibrida_meta(d: _IbridaDb, idx: Path) -> dict[str, Any]:
                              assenti=len(d.assenti), uuid_diversi=len(d.uuid_diversi)))}
 
 
-def _ibrida_raccogli(r: _Ibrida, name: str, idx: Path) -> None:
-    """Le due liste di ogni testo su UN DB, dentro il budget."""
+_POCHE_PAROLE = "la domanda ha meno di due parole utili"
+
+
+def _ibrida_modo(r: _Ibrida, d: _IbridaDb, idx: Path | None) -> tuple[str, str]:
+    """Come si è cercato in questo DB, e perché non in tutti e due i modi.
+
+    Si ricava dalle liste lette davvero, non da ciò che il DB prometteva: un indice che c'è e
+    non risponde vale «parole» come un indice che non c'è.
+    """
+    if d.lette == {"parole", "senso"}:
+        return "ibrida", ""
+    if "senso" in d.lette:
+        return "senso", ("ramo full-text non utilizzabile (vedi `saltati`)" if r.gia_detto(d.name, "fts")
+                         else _POCHE_PAROLE)
+    if "parole" in d.lette:
+        return "parole", ("senza indice per senso" if idx is None
+                          else "vettori non interrogati (vedi `saltati`)")
+    if not any(x["db"] == d.name and x["ramo"] in ("fts", "budget") for x in r.saltati):
+        # LO ZERO CHE MENTE: niente vettori, e la domanda non fa una ricerca per parole. Qui non si
+        # è guardato niente, e una lista vuota avrebbe l'aria di un «non c'è».
+        r.saltati.append({"db": d.name, "ramo": "parole", "motivo":
+                          f"non ho cercato: qui si può solo per parole, e {_POCHE_PAROLE}. "
+                          f"Usa search(…, db_name='{d.name}')"})
+    return "nessuno", "vedi `saltati`"
+
+
+def _ibrida_modi(r: _Ibrida, perimetro: list[str]) -> dict[str, Any]:
+    """`modo` (uno per la risposta) e `modi` (uno per OGNI DB del perimetro, anche i saltati).
+
+    `modo` è quello dei DB in cui si è cercato, «mista» se non è lo stesso per tutti, «nessuno»
+    se non si è cercato da nessuna parte.
+    """
+    modi = []
+    for name in perimetro:
+        modo, perche = r.modo_di.get(name, ("nessuno", "vedi `saltati`"))
+        modi.append({"db": name, "modo": modo, **({"perche": perche} if perche else {})})
+    usati = {m["modo"] for m in modi} - {"nessuno"}
+    return {"modo": "mista" if len(usati) > 1 else next(iter(usati), "nessuno"), "modi": modi}
+
+
+def _ibrida_raccogli(r: _Ibrida, name: str, idx: Path | None) -> None:
+    """Le due liste di ogni testo su UN DB, dentro il budget. Senza indice c'è solo quella per
+    parole: fino al 22/12/2026 un DB così non si guardava affatto."""
     conn = _ibrida_apri(r, name, idx)
     if conn is None:
         return
     r.connessioni[name] = conn
     r.budget.attacca(conn)
-    d = _IbridaDb(name, conn, _snapshot(_DBS[name]), scheda=semantica.meta_indice(conn))
-    d.altro_spazio = semantica.altro_spazio(d.scheda, semantica.impronta_in_uso())
+    d = _IbridaDb(name, conn, _snapshot(_DBS[name]))
+    if idx is None:
+        d.vettori_ok = False
+    else:
+        d.scheda = semantica.meta_indice(conn)
+        d.altro_spazio = semantica.altro_spazio(d.scheda, semantica.impronta_in_uso())
     if d.altro_spazio:
         # Distanze fra due spazi diversi sono numeri senza senso, e non danno errore: di questo DB
         # resta la metà full-text, e la risposta lo dice.
         d.vettori_ok = False
         r.saltati.append({"db": name, "ramo": "vettori", "motivo": d.altro_spazio})
-    for i, (testo, blob) in enumerate(zip(r.testi, r.blobs)):
+    _ibrida_leggi_liste(r, d)
+    r.modo_di[name] = _ibrida_modo(r, d, idx)
+    if idx is not None:
+        r.meta_per_db.append(_ibrida_meta(d, idx))
+
+
+def _ibrida_leggi_liste(r: _Ibrida, d: _IbridaDb) -> None:
+    """Testo per testo: la lista per parole, poi (se i vettori ci sono) quella per senso."""
+    name = d.name
+    for i, testo in enumerate(r.testi):
         if i and r.budget.finito():
             # fra un testo e l'altro (le riformulazioni): ciò che c'è resta
             r.budget_finito_su(name, a_meta=True)
@@ -1082,8 +1142,7 @@ def _ibrida_raccogli(r: _Ibrida, name: str, idx: Path) -> None:
             # la ricerca dei vicini non si ferma a metà: a budget finito non parte
             r.budget_finito_su(name, a_meta=True)
             break
-        _ibrida_ramo_vettori(r, d, i, blob)
-    r.meta_per_db.append(_ibrida_meta(d, idx))
+        _ibrida_ramo_vettori(r, d, i, r.blobs[i])
 
 
 def _ibrida_fondi(r: _Ibrida, peso_fts: float, k_rrf: int) -> list[_Chiave]:
@@ -1199,37 +1258,33 @@ def _ibrida_passaggi(scelta: _Scelta, connessioni: dict[str, sqlite3.Connection]
                                                       termini, passaggio)
 
 
-def _ibrida_bersagli(db: str, ruoli: str) -> tuple[dict[str, Path], list[str], list[str]]:
-    """(indice di ogni DB da interrogare, DB del perimetro senza indice, DB fuori perimetro)."""
+def _ibrida_bersagli(db: str, ruoli: str) -> tuple[dict[str, Path | None], list[str]]:
+    """({DB del perimetro: il suo indice, o None}, DB fuori perimetro).
+
+    11/10/2026: i DB senza indice per senso non entravano nella ricerca, e prima non lo diceva
+    nessuno: dal vivo `precedenti` cercava in 5 DB su 8, e il primario di claude.ai non c'era.
+    Dal 22/12/2026 ci entrano, cercati per parole. Vengono dopo quelli con l'indice: se il budget
+    finisce, si perde ciò che prima non si guardava, non ciò che si trovava già.
+    """
     indici = _indici_disponibili()
     nel_perimetro, fuori_perimetro = _perimetro(db, ruoli)
-    bersagli = {n: indici[n] for n in nel_perimetro if n in indici}
-    if not bersagli:
-        disponibili = sorted(indici) or "nessuno"
-        raise SemanticaNonPronta(
-            f"Nessun indice vettoriale per {'i DB richiesti' if db else 'gli archivi caricati'}"
-            f" (DB con indice: {disponibili}).\n"
-            "L'indice è un file `<nome-db>.vec.db` accanto al DB, generato sul PC "
-            "e caricato sul volume come i DB stessi (vedi docs/RICERCA-IBRIDA.md).\n"
-            "Senza indice, `search` (FTS5) resta pienamente funzionante: usa quello."
-        )
-    # 11/10/2026: i DB del perimetro SENZA indice per senso non entrano nella ricerca, e
-    # prima non lo diceva nessuno: dal vivo `precedenti` cercava in 5 DB su 8, e il
-    # primario di claude.ai non c'era. Uno zero da lì sembrava un'assenza.
+    con = [n for n in nel_perimetro if n in indici]
     senza = [n for n in nel_perimetro if n not in indici]
-    return bersagli, senza, fuori_perimetro
+    return {n: indici.get(n) for n in con + senza}, fuori_perimetro
 
 
-def _ibrida_risposta(r: _Ibrida, righe: list[dict[str, Any]], senza_indice: list[str],
+def _ibrida_risposta(r: _Ibrida, righe: list[dict[str, Any]], bersagli: dict[str, Path | None],
                      fuori_perimetro: list[str], parametri: dict[str, Any]) -> dict[str, Any]:
     """La forma della risposta: i campi delle perdite ci sono SOLO se c'è qualcosa da dire."""
-    out: dict[str, Any] = {"righe": righe, "indici": r.meta_per_db, "parametri": parametri}
+    out: dict[str, Any] = {**_ibrida_modi(r, list(bersagli)), "righe": righe,
+                           "indici": r.meta_per_db, "parametri": parametri}
     if r.saltati:
         out["saltati"] = r.saltati
         if any(x["ramo"] == "budget" for x in r.saltati):
             out["parziale"] = True
     if fuori_perimetro:
         out["fuori_perimetro"] = _fuori_per_ruolo(fuori_perimetro)
+    senza_indice = [n for n, idx in bersagli.items() if idx is None]
     if senza_indice:
         out["senza_indice"] = senza_indice
     return out
@@ -1246,7 +1301,7 @@ def search_ibrida(query: str, db: str = "", limit: int = 20, *,
                   ruoli: str = "") -> dict[str, Any]:
     """Ricerca ibrida FTS5 + vettoriale con fusione RRF pesata.
 
-    Ritorna {righe, indici, parametri}: le righe come `search`, più `origine`
+    Ritorna {modo, modi, righe, indici, parametri}: le righe come `search`, più `origine`
     ('fts' | 'vettori' | 'entrambi') per ciascuna — chi legge deve poter vedere
     *quale* dei due l'ha trovata, altrimenti il guadagno resta invisibile.
 
@@ -1269,10 +1324,13 @@ def search_ibrida(query: str, db: str = "", limit: int = 20, *,
                          "c'è get_context.")
     limit = _limite(limit)
     model_dir = Path(get_settings().archive_model_dir)
-    bersagli, senza_indice, fuori_perimetro = _ibrida_bersagli(db, ruoli)
-    # solleva SemanticaNonPronta se manca il modello. PRIMA del budget, in una riga sua:
-    # il tempo del modello (il primo caricamento è lento) non si toglie alle ricerche.
-    blobs = [semantica.embed_query(t, model_dir) for t in testi]
+    bersagli, fuori_perimetro = _ibrida_bersagli(db, ruoli)
+    # Due cause diverse. Nessun indice nel perimetro: si cerca per parole, lo si dice, e il
+    # modello non serve. Un indice c'è e il modello no: è un guasto, e SemanticaNonPronta sale.
+    # PRIMA del budget, in una riga sua: il tempo del modello (il primo caricamento è lento) non
+    # si toglie alle ricerche.
+    con_vettori = any(bersagli.values())
+    blobs = [semantica.embed_query(t, model_dir) for t in testi] if con_vettori else []
     r = _Ibrida(
         testi=testi, blobs=blobs,
         quota=max(limit, CANDIDATI_MIN), budget=_Budget(BUDGET_IBRIDA_S),
@@ -1293,8 +1351,9 @@ def search_ibrida(query: str, db: str = "", limit: int = 20, *,
     scelta = _ibrida_scegli(r, _ibrida_fondi(r, peso_fts, k_rrf), limit)
     _ibrida_decora(r, scelta, passaggio)
     return _ibrida_risposta(
-        r, scelta.righe, senza_indice, fuori_perimetro,
-        {"k_rrf": k_rrf, "peso_fts": peso_fts, "modello": semantica.MODELLO_ATTESO,
+        r, scelta.righe, bersagli, fuori_perimetro,
+        {"k_rrf": k_rrf, "peso_fts": peso_fts,
+         "modello": semantica.MODELLO_ATTESO if con_vettori else None,
          "testi": len(testi), "snippet_tokens": snippet_tokens, "passaggio": passaggio})
 
 # P4 (05/10/2026): per una riga trovata «per senso» lo snippet era l'inizio del messaggio,
@@ -1825,15 +1884,17 @@ def _gruppi_per_progetto(righe: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _nota_dei_precedenti(trovato: dict[str, Any]) -> str:
-    """Che cosa dire quando non si è trovato niente o non si è potuto guardare ovunque."""
+    """Che cosa dire quando non si è trovato niente o non si è cercato per senso ovunque."""
     note = []
-    if not trovato["righe"]:
+    if trovato.get("modo") == "nessuno":
+        note.append("Non ho cercato in nessun DB: il perché è in `saltati`.")
+    elif not trovato["righe"]:
         note.append("Nessun precedente nel perimetro: zero non prova un'assenza. Prova "
                     "altre parole (riformulazioni), `search` col lessico, o giorni=0.")
-    if trovato.get("senza_indice"):
-        note.append(f"{len(trovato['senza_indice'])} DB del perimetro senza indice per senso "
-                    "non sono stati guardati (`senza_indice`): lì cerca con `search`, "
-                    "speaker='human'.")
+    solo_parole = [m["db"] for m in trovato.get("modi", []) if m["modo"] == "parole"]
+    if solo_parole:
+        note.append(f"{len(solo_parole)} DB del perimetro cercati solo per parole, non per senso "
+                    "(`modi`): lì prova anche le parole che avrebbe usato il proprietario.")
     return " ".join(note)
 
 
@@ -1847,7 +1908,9 @@ def precedenti(tema: str, db: str = "", limit: int = 30, *,
     fino_a = _fino_a_dei_precedenti(giorni)
     trovato = search_ibrida(tema, db, limit, speaker="human", until=fino_a,
                             riformulazioni=riformulazioni, ruoli=ruoli)
-    out: dict[str, Any] = {"tema": tema, "fino_a": fino_a, "gruppi": _gruppi_per_progetto(trovato["righe"]),
+    out: dict[str, Any] = {"tema": tema, "fino_a": fino_a,
+                           "modo": trovato.get("modo"), "modi": trovato.get("modi", []),
+                           "gruppi": _gruppi_per_progetto(trovato["righe"]),
                            "righe_totali": len(trovato["righe"]),
                            "indici": trovato.get("indici", []),
                            "parametri": trovato.get("parametri", {})}

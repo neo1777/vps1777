@@ -380,6 +380,23 @@ def righe_ricerca(blocchi: list[dict], modo: str) -> tuple[list[dict], list[dict
     return [], []
 
 
+def esito_ricerca(blocchi: list[dict], modo: str) -> dict:
+    """La risposta di /app/api/archive/search: {results, modo, saltati?, solo_parole?}.
+
+    `solo_parole` sono i DB in cui `search_ibrida` ha cercato solo per parole (non hanno un indice
+    per senso, o non si è potuto usare): chi ha chiesto «per senso» deve saperlo, o uno zero
+    sembra un'assenza."""
+    righe, saltati = righe_ricerca(blocchi, modo)
+    out: dict = {"results": righe, "modo": modo}
+    if saltati:
+        out["saltati"] = saltati
+    parole = [str(m["db"]) for b in blocchi if modo == "senso" for m in b.get("modi") or []
+              if isinstance(m, dict) and m.get("modo") == "parole" and m.get("db")]
+    if parole:
+        out["solo_parole"] = parole
+    return out
+
+
 # ───── P18 (11/10/2026): il posticipo del promemoria dei secret ─────
 # `vps1777 secrets-status --notify` ripete ogni giorno lo stesso messaggio finché un secret
 # resta da ruotare. Dalla Mini App si posticipa: il gateway scrive

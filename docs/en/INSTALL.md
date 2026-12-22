@@ -154,8 +154,8 @@ docker compose -f compose.yaml -f compose.ingress.tailscale.yaml -f compose.ops.
 6. **Search by meaning** (optional): `search_ibrida` finds what you remember the
    meaning of and not the word. It needs the model (`vps1777 indice-modello`, which
    downloads and verifies it by itself) and one index per DB, built on the PC: ~7
-   hours per 100,000 vectors on a 4-core PC. Until they are there, `search` works as
-   before and `search_ibrida` says what is missing. Steps:
+   hours per 100,000 vectors on a 4-core PC. Until the index is there, `search_ibrida`
+   searches by words only and says so. Steps:
    [RICERCA-IBRIDA.md](RICERCA-IBRIDA.md), "Turning on search by meaning".
 
 ## Optional ops

@@ -16,8 +16,8 @@ those of a vector search and returns a single list.
 
 On top of it sits `precedenti(tema)` (since 0.80.0), «have you already said it?»: it is
 `search_ibrida` with `speaker='human'` and a window that ends `giorni` days ago (default
-7), grouped by chat or project, with the same `saltati`, `fuori_perimetro` and
-`senza_indice`.
+7), grouped by chat or project, with the same `modo`, `modi`, `saltati`,
+`fuori_perimetro` and `senza_indice`.
 
 ## What it is worth — measured, not promised
 
@@ -86,7 +86,7 @@ wins on vectors alone.
 |---|---|---|
 | `query` | — | the question in natural language, as you would say it. It is the signal for the vectors |
 | `query_fts` | `""` | an FTS5 expression (the syntax of `search`) for the full-text branch. If missing, the FTS branch derives one from the words of `query` |
-| `db_name` | `""` | one DB (whatever its role); empty = the DBs in the `ruoli` perimeter that have an index. Those in the perimeter without an index end up in `senza_indice` |
+| `db_name` | `""` | one DB (whatever its role); empty = the DBs in the `ruoli` perimeter. Those without an index are searched by words only, and `modi` says so |
 | `ruoli` | `""` | where to search without `db_name` (since 0.74.0): `""` = primaries and undeclared; `tutti` = every DB except the reserved ones, which it opens only if `ARCHIVE_TUTTI_APRE_I_RISERVATI=1` is in `.env` (since 0.98.38, [ARCHIVE.md](ARCHIVE.md)); or comma-separated roles (`primario`, `fotografia`, `riscontro`, `riservato`, `non dichiarato`). The reserved one is queried by naming it: with `db_name` or with `riservato` among the roles. The DBs left out come back in `fuori_perimetro`, grouped by role |
 | `limit` | 20 | rows returned, from 1 to 200: above 200 it keeps 200, below 1 it is an error |
 | `since` / `until` | `""` | time window (ISO, `ts >= since`, `ts <= until`), as in `search`. It applies to **both** lists; rows without a ts stay out |
@@ -182,11 +182,30 @@ Three intended consequences:
 - the **archive DB is not touched**: its signature does not change, backups do
   not grow, and an archive without an index works as before;
 - the index is **regenerated without rebuilding the DB** (and vice versa);
-- hybrid search **degrades by declaring it**: without a model, or without any
-  index in the perimeter, it does not silently fall back to FTS5 — it raises an
-  error that says what is missing and how to fix it. If only some DBs have an
-  index, it answers with those and declares the others in `senza_indice`. *A
-  halved result that looks whole is worse than an error.*
+- hybrid search **degrades by declaring it**. A DB without an index is searched by words, and
+  the response says so (see [How it searched](#how-it-searched-modo-and-modi)). If instead an
+  index is there and the model is missing, that is a fault: it raises an error that says what
+  is missing and how to fix it. *A halved result that looks whole is worse than an error.*
+
+### How it searched: `modo` and `modi`
+
+Since 0.98.60 every response from `search_ibrida` and `precedenti` says how it searched.
+`modi` has one entry for **every** DB in the perimeter (`{db, modo, perche?}`, where `perche`
+is the reason), and `modo` sums them up:
+
+| `modo` | what happened in that DB |
+|---|---|
+| `ibrida` | by words and by meaning, fused |
+| `senso` | by meaning only: the question has fewer than two useful words, or full-text could not be used |
+| `parole` | by words only: the DB has no index, or its vectors could not be used. A row that says the same thing in other words is **not found** |
+| `nessuno` | it **did not search**: the reason is in `saltati` |
+
+At the top of the response `modo` can also be `mista`: not the same in all the DBs it searched.
+`nessuno` at the top means it searched nowhere: for example a one-word question where no DB has
+an index. Zero rows, there, is not "it's not there".
+
+Up to 0.98.59 a DB without an index was not looked at even by words, and with no index at all
+in the perimeter the search was an error.
 
 ## Why ONNX and not torch
 
@@ -672,8 +691,8 @@ low side.
 
 ## Turning on search by meaning (the first time)
 
-On a new installation `search_ibrida` answers with an error that says what is missing
-(model, index): `search` works anyway. To turn it on, for a DB `<nome-db>`:
+On a new installation `search_ibrida` searches by words only, and says so (`modo: "parole"`).
+To turn on search by meaning, for a DB `<nome-db>`:
 
 1. **The model on the VPS**, once: `vps1777 indice-modello` (see above).
 2. **The model on the PC**, in the folder you will use with the builder:
@@ -792,10 +811,9 @@ it is not in step, update it there and upload that one.
   `--sostituisci` leaves it where it is.
 
 Outside the perimeter hybrid search has no vectors to fuse. Before concluding "it's
-not there", read three things in the response: `indici[].perimetro` (what the index of
-each DB looked at covers), `senza_indice` (the DBs in the perimeter that have no index
-by meaning and so were not looked at: there you need `search`) and `fuori_perimetro`
-(the DBs left out by the `ruoli` filter, by role).
+not there", read three things in the response: `modi` (where it searched by meaning, where by
+words only and where it did not search), `indici[].perimetro` (what the index of each DB that
+has one covers) and `fuori_perimetro` (the DBs left out by the `ruoli` filter, by role).
 
 ## Known limits
 

@@ -51,12 +51,12 @@ from .miniapp_core import (
     POSTICIPO_FILE,
     RisposteRecenti,
     connector_url,
+    esito_ricerca,
     is_owner,
     masked_connector_url,
     nuovo_posticipo,
     parse_json_blocks,
     posticipo_attivo,
-    righe_ricerca,
     risposta_mini_app,
     summarize_secrets,
     verify_init_data,
@@ -445,7 +445,8 @@ async def api_archive_search(request: Request) -> Response:
     """POST /app/api/archive/search {query, db?, limit?, modo?} — `modo` 'parole' (FTS5,
     default) o 'senso' (search_ibrida, P10). Senza db cerca nel perimetro di default di
     archive (primari e non dichiarati: mai i DB riservati, P1). Ritorna {results,
-    saltati?}; le righe per senso portano `origine` e, se il pezzo è noto, `pezzo`."""
+    saltati?, solo_parole?}; le righe per senso portano `origine` e, se il pezzo è noto,
+    `pezzo`. `solo_parole`: i DB in cui «per senso» non si è potuto cercare."""
     if not _bearer_claims(request):
         return _unauthorized()
     try:
@@ -480,11 +481,7 @@ async def api_archive_search(request: Request) -> Response:
             )
     except MCPCallError as exc:
         return _mcp_error(exc)
-    righe, saltati = righe_ricerca(parse_json_blocks(texts), modo)
-    out: dict = {"results": righe, "modo": modo}
-    if saltati:
-        out["saltati"] = saltati
-    return JSONResponse(out)
+    return JSONResponse(esito_ricerca(parse_json_blocks(texts), modo))
 
 
 async def api_archive_context(request: Request) -> Response:
@@ -1203,6 +1200,10 @@ function archSearch(){
       var n=document.createElement('div'); n.className='pm';
       n.textContent='⚠ '+(s.db||'')+': '+(s.motivo||s.ramo||'saltato'); box.appendChild(n);
     });
+    if((d.solo_parole||[]).length){
+      var p=document.createElement('div'); p.className='pm';
+      p.textContent='Cercati solo per parole, non per senso: '+d.solo_parole.join(', '); box.appendChild(p);
+    }
     if(!rs.length){ box.innerHTML+='<div class="empty">Nessun risultato.</div>'; return; }
     rs.forEach(function(r){
       var el=document.createElement('div'); el.className='item';

@@ -467,7 +467,7 @@ nuovo il permesso sui tool.
 | Tool | Cosa fa |
 |---|---|
 | `search(query, db_name, limit, …)` | ricerca FTS5; ritorna `{db, uuid, project, ts, rank, snippet, speaker, voice, snapshot}` (`speaker` e `voice` dalla 0.80.0: chi ha scritto la riga e di chi è la voce, vedi sotto). Sulla ricerca in **tutti** i DB lo stesso uuid arriva **una volta**, con `anche_in` per gli altri archivi che lo contengono (niente limit sprecato in fotocopie). Filtri `since`/`until`, `project`, `speaker`, `voice`, `campi` (sotto). `limit` va da 1 a 200: sotto 1 è un errore che lo dice (prima `-1` perdeva in silenzio l'ultimo risultato), sopra 200 si taglia |
-| `search_ibrida(query, db_name, limit, query_fts, …)` | ricerca **per senso**: FTS5 + vettori fusi (RRF). Serve quando ricordi il senso e non il lessico; richiede il modello di embedding e un indice `<db>.vec.db` sul volume, e se mancano **lo dice** invece di ricadere su FTS5. Accetta `campi` e, dalla 0.62.1, `speaker` come `search` (il filtro vale per tutte e due le liste). Dalla 0.64.0 accetta fino a 3 `riformulazioni`, fuse nella stessa top-k. Dalla 0.65.0 lo snippet è di 64 token; dalla 0.90.0 al suo posto arriva di default `passaggio` (120 parole, fino a 400; `0` = lo snippet corto), il punto del testo intero dove la domanda è più fitta. Vedi [RICERCA-IBRIDA.md](RICERCA-IBRIDA.md) |
+| `search_ibrida(query, db_name, limit, query_fts, …)` | ricerca **per senso**: FTS5 + vettori fusi (RRF). Serve quando ricordi il senso e non il lessico; richiede il modello di embedding e un indice `<db>.vec.db` sul volume. Dove l'indice manca cerca solo per parole e **lo dice** (`modo`, `modi`; fino alla 0.98.59 quel DB non lo guardava). Accetta `campi` e, dalla 0.62.1, `speaker` come `search` (il filtro vale per tutte e due le liste). Dalla 0.64.0 accetta fino a 3 `riformulazioni`, fuse nella stessa top-k. Dalla 0.65.0 lo snippet è di 64 token; dalla 0.90.0 al suo posto arriva di default `passaggio` (120 parole, fino a 400; `0` = lo snippet corto), il punto del testo intero dove la domanda è più fitta. Vedi [RICERCA-IBRIDA.md](RICERCA-IBRIDA.md) |
 | `count(query, db_name, …)` | quanti messaggi corrispondono (non limitato): `{total, per_db}`; se un termine **collassa** aggiunge `warnings`. Stessi filtri di `search`, `campi` compreso |
 | `check_term(term, db_name, ruoli)` | diagnostica se un termine con un carattere non alfanumerico in testa o in coda (`C++`, `C#`, `g++`, `.NET`) è ricercabile o **collassa** su un token più corto — chiede all'indice, non alla doc |
 | `get_context(uuid, db_name, before, after, max_chars)` | i messaggi **attorno** a un risultato, col **contenuto pieno**; sulle sessioni Claude Code i vicini vengono dal **file di sessione** (la riga cercata lo dice in `vicini_da`); altrove, se il messaggio è in un thread, dallo **stesso thread** (arco `parent_uuid`), non dalla sola vicinanza temporale. `max_chars` (0 = intero) tronca ogni riga **dichiarandolo nel testo** — sui messaggi-hub giganti il payload pieno uccideva la connessione. Una riga **senza testo** (un tool_use, l'output di un comando) porta anche **`tools`**, le azioni che sono il suo contenuto (dalla 0.52.0: prima arrivava vuota), troncato da `max_chars` come il testo |
@@ -535,8 +535,8 @@ della riga migliore di ogni gruppo, con il primo e l'ultimo `ts`. La finestra fi
 personale resta fuori perché il perimetro di default non tocca il `riservato`. Due cautele,
 dette anche nella descrizione del tool: `speaker='human'` dice chi ha **inviato** il
 messaggio, non di chi è la voce (una riga con `voice='pasted_ai'` è materiale incollato,
-e prima di citarla serve `get_context`), e zero gruppi non provano un'assenza. Senza indice
-vettoriale `precedenti` dà lo stesso errore di `search_ibrida`.
+e prima di citarla serve `get_context`), e zero gruppi non provano un'assenza. Dove un DB non
+ha un indice per senso `precedenti` cerca solo per parole, e lo dice in `modi` e in `nota`.
 
 ### Il `ruolo` di un archivio — instradare senza leggere la prosa
 
@@ -576,8 +576,8 @@ silenzio.** Il campo `ruolo` la rende leggibile.
 > «0 ovunque». Per questo `count`, col perimetro di default, aggiunge `anche_fuori`
 > (`{db: n}`, i match nelle fotografie e nei riscontri) e `search_ibrida` dice in
 > `fuori_perimetro` quali DB ha lasciato fuori. Dalla 0.81.0 `search_ibrida` e `precedenti`
-> dicono anche in `senza_indice` quali DB **del perimetro** non hanno un indice per senso e
-> quindi non sono stati guardati: lì serve `search`. `get_context`, `get_conversation` e
+> dicono anche in `senza_indice` quali DB **del perimetro** non hanno un indice per senso; dalla
+> 0.98.60 lì cercano per parole, e `modi` dice come hanno cercato in ogni DB. `get_context`, `get_conversation` e
 > `get_many` leggono per uuid: senza `db_name` guardano negli archivi aperti (anche fotografie e
 > riscontri), **non nei riservati** (dalla 0.98.41; prima guardavano tutti i DB).
 
