@@ -164,6 +164,8 @@ def notturno(cli, tmp_path, monkeypatch):
     def run_finto(cmd, **kw):
         if "exec" in cmd:
             return SimpleNamespace(returncode=0, stdout="200 100 note\n200 100 diario\n", stderr="")
+        if cmd[1] in ("stop", "rm"):
+            return SimpleNamespace(returncode=1, stdout="", stderr="")
         lanciati.append((cmd[cmd.index("--db") + 1], _occupato(tmp_path)))
         return SimpleNamespace(returncode=0, stdout="fatto\n", stderr="")
 
@@ -211,6 +213,8 @@ def _con_esiti(cli, monkeypatch, esiti, stdout=""):
     def run_finto(cmd, **kw):
         if "exec" in cmd:
             return SimpleNamespace(returncode=0, stdout="200 100 note\n200 100 diario\n", stderr="")
+        if cmd[1] in ("stop", "rm"):
+            return SimpleNamespace(returncode=1, stdout="", stderr="")
         lanciati.append((list(cmd), kw))
         return SimpleNamespace(returncode=esiti[len(lanciati) - 1], stdout=stdout, stderr="")
     monkeypatch.setattr(cli, "run", run_finto)

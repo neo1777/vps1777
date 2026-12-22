@@ -733,7 +733,11 @@ def test_un_parziale_che_non_e_una_costruzione_interrotta_si_rifiuta(tmp_path):
     ci.costruisci(db, Finto(), ci.Perimetro(tutto=True))
     idx = semantica.percorso_indice(db)
     parz = tmp_path / "prova.vec.db.parziale"
-    parz.write_bytes(idx.read_bytes())          # un indice COMPLETO col nome di un lavoro a metà
+    parz.write_bytes(idx.read_bytes())
+    c = rw(parz)
+    c.execute("UPDATE indice_meta SET valore='chissà' WHERE chiave='stato'")
+    c.commit()
+    c.close()
     with pytest.raises(ci.ErroreCostruttore, match="non è una costruzione interrotta"):
         ci.costruisci(db, Finto())
     assert parz.exists(), "non si cancella ciò che non si è capito"

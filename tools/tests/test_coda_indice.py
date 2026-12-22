@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -32,8 +34,13 @@ class Banco:
         self.indici = ""                    # le righe `<mtime-db> <mtime-vec> <nome>`
         self.esiti: dict[str, list[int]] = {}
         self.lanci: list[tuple[str, list[str]]] = []
+        self.docker: list[str] = []         # in ordine: «stop», «rm», «run»
 
     def run(self, cmd, **_kw):
+        if cmd[1] in ("stop", "rm"):
+            assert cmd[-1] == self.cli.CONTENITORE_INDICE
+            self.docker.append(cmd[1])
+            return SimpleNamespace(returncode=1, stdout="", stderr="No such container")
         if "python" in cmd and "exec" in cmd:
             return SimpleNamespace(returncode=0, stderr="",
                                    stdout="".join(json.dumps(d) + "\n" for d in self.volume))
@@ -41,7 +48,14 @@ class Banco:
             return SimpleNamespace(returncode=0, stdout=self.indici, stderr="")
         nome = Path(cmd[cmd.index("--db") + 1]).stem
         self.lanci.append((nome, cmd[cmd.index("--json") + 1:]))
+        self.docker.append("run")
+        assert cmd[cmd.index("--name") + 1] == self.cli.CONTENITORE_INDICE
         codice = self.esiti.get(nome, [0]).pop(0) if self.esiti.get(nome) else 0
+        if codice == "appeso":
+            raise subprocess.TimeoutExpired(cmd, 1)
+        if codice == "eliminato":
+            return SimpleNamespace(returncode=2, stdout="", stderr="🔴 grande.db è stato eliminato o "
+                                   "sostituito durante la costruzione: non pubblico il suo indice.\n")
         dati = {"messaggi": 5, "indicizzabili": 12, "vettori": 9, "vettori_aggiunti": 9}
         return SimpleNamespace(returncode=codice, stdout=json.dumps(dati, indent=2) if codice in (0, 3) else "",
                                stderr="onnxruntime: avviso\n🔴 metro diverso\n" if codice in (2, 4) else "")
@@ -192,7 +206,6 @@ def test_i_file_non_si_leggono_da_tutti_e_non_restano_temporanei(banco):
 def test_la_sonda_nel_gateway_legge_i_db_veri(tmp_path, banco):
     """La sonda è testo che gira altrove: qui la si esegue davvero, col codice del gateway."""
     import sqlite3
-    import subprocess
     for nome, ruolo in (("uno", "primario"), ("due", "")):
         c = sqlite3.connect(tmp_path / f"{nome}.db")
         c.execute("CREATE TABLE messages(uuid TEXT)")
@@ -210,6 +223,60 @@ def test_la_sonda_nel_gateway_legge_i_db_veri(tmp_path, banco):
     assert r.returncode == 0, r.stderr[-400:]
     visti = {d["db"]: d["ruolo"] for d in map(json.loads, r.stdout.splitlines())}
     assert visti == {"uno": "primario", "due": "", "rotto": ""}
+
+
+# ── dalla rilettura (22/12/2026) ───────────────────────────────────────────────
+
+def test_un_costruttore_rimasto_vivo_si_ferma_prima_di_lanciarne_un_altro(banco):
+    """Due sullo stesso `.parziale`: il più vecchio, finendo, pubblicherebbe quello a metà del nuovo."""
+    banco.notturno(accoda=["grande", "piccolo"])
+    banco.notturno()
+    assert banco.docker == ["stop", "rm", "run"] * 2
+
+
+def test_un_costruttore_che_non_si_ferma_lo_fermiamo_noi(banco):
+    banco.notturno(accoda=["grande", "piccolo"])
+    banco.esiti["piccolo"] = ["appeso"]
+    assert banco.notturno() == 1
+    giro = ["stop", "rm", "run"]
+    assert banco.docker == [*giro, "stop", "rm", *giro], "ucciso il client, il contenitore restava vivo"
+    assert [n for n, _ in banco.lanci] == ["piccolo", "grande"], "e il giro va avanti"
+    assert banco.esito("piccolo")["esito"] == "scaduto" and banco.in_coda() == {"piccolo"}
+
+
+def test_l_esito_di_un_db_eliminato_non_resta(banco):
+    esiti = banco.repo / "onboarding" / banco.cli.INDICE_ESITI
+    banco.notturno(accoda=["grande"])
+    banco.esiti["grande"] = ["eliminato"]           # eliminato mentre il tratto gira
+    assert banco.notturno() == 0 and not (esiti / "grande.json").exists()
+    banco.esiti["grande"] = [137]
+    banco.notturno()
+    assert (esiti / "grande.json").exists()
+    banco.volume = [d for d in banco.volume if d["db"] != "grande"]     # eliminato fra due giri
+    banco.notturno()
+    assert not (esiti / "grande.json").exists() and banco.in_coda() == set()
+    costruttore = (RADICE / "services/archive-mcp/tools/costruisci_indice.py").read_text(encoding="utf-8")
+    assert "è stato eliminato o sostituito durante la costruzione" in costruttore
+
+
+def test_un_elenco_vuoto_non_fa_buttare_niente(banco):
+    """Il gateway risponde ma non elenca niente (il volume non montato): non è «tutti eliminati»."""
+    banco.notturno(accoda=["grande"])
+    banco.esiti["grande"] = [3]
+    banco.notturno()
+    banco.volume = []
+    banco.notturno()
+    assert banco.in_coda() == {"grande"} and banco.esito("grande")["esito"] == "a metà"
+
+
+def test_lanciato_da_root_i_file_restano_dell_utente(banco, monkeypatch):
+    """Di root a 0640 il gateway non li legge: la pagina direbbe «mai lavorato»."""
+    visti = []
+    monkeypatch.setattr(banco.cli.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(banco.cli.os, "chown", lambda p, u, g: visti.append((Path(p).name, u, g)))
+    banco.cli._scrivi_json_in(banco.repo / "onboarding" / banco.cli.INDICE_ESITI, "grande", {})
+    io = (os.getuid(), os.getgid())
+    assert visti == [("indice_esiti", *io), (".indice_esiti-grande.tmp", *io)]
 
 
 def test_le_cartelle_nascono_con_la_coda_dei_caricamenti(banco):
