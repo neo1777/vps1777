@@ -1064,6 +1064,15 @@ def _ibrida_raccogli(r: _Ibrida, name: str, idx: Path) -> None:
     r.connessioni[name] = conn
     r.budget.attacca(conn)
     d = _IbridaDb(name, conn, _snapshot(_DBS[name]))
+    try:
+        scheda = semantica.meta_indice(conn)
+    except sqlite3.OperationalError:        # una scheda che non si legge non toglie la ricerca
+        scheda = {}
+    if perche := semantica.altro_spazio(scheda, semantica.impronta_in_uso()):
+        # Distanze fra due spazi diversi sono numeri senza senso, e non danno errore: di questo DB
+        # resta la metà full-text, e la risposta lo dice.
+        d.vettori_ok = False
+        r.saltati.append({"db": name, "ramo": "vettori", "motivo": perche})
     for i, (testo, blob) in enumerate(zip(r.testi, r.blobs)):
         if i and r.budget.finito():
             # fra un testo e l'altro (le riformulazioni): ciò che c'è resta

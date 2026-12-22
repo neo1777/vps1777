@@ -4,6 +4,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- **La ricerca per senso controlla che l'indice e la domanda siano dello stesso modello.** Prima non lo faceva
+  nessuno: con un modello diverso della stessa dimensione i risultati sarebbero stati insensati, senza un
+  errore. Ora quel database si cerca solo per parole, e la risposta dice perché.
+- **Un indice costruito col file ufficiale del modello si aggiorna anche dove c'è l'export a mano, e
+  viceversa.** Il lavoro notturno lo rifiutava ogni notte, benché la ricerca lo usasse. Riguarda chi ha
+  attivato la ricerca per senso prima della 0.55.0.
+
 ## [0.98.59] — 2026-12-22
 
 ### Sicurezza

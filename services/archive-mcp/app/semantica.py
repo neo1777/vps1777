@@ -54,9 +54,26 @@ from typing import Any
 log = logging.getLogger(__name__)
 
 # Il modello con cui è stato costruito l'indice. Cambiarlo INVALIDA gli indici
-# esistenti (vettori di un altro spazio): il metadato `modello` dentro ogni
-# .vec.db serve a scoprirlo prima di servire risultati insensati.
+# esistenti (vettori di un altro spazio): `altro_spazio` lo scopre prima di
+# servire risultati insensati.
 MODELLO_ATTESO = "intfloat/multilingual-e5-small"
+# Due file DIVERSI che danno vettori dello STESSO spazio (22/12/2026). L'impronta è lo sha dei
+# byte, e un modello esportato in due modi ha due impronte: confrontarle e basta spegnerebbe indici
+# buoni, non confrontarle lascerebbe passare un modello diverso con la stessa dimensione, che dà
+# vicini insensati senza errore. L'elenco è CHIUSO, e ogni voce porta la sua misura: un'impronta che
+# non è qui è un altro spazio, anche se il nome del modello è lo stesso.
+IMPRONTE_EQUIVALENTI = {
+    "42238aaf8f6d8c9831773741f59b7a7f":
+        "il file ufficiale, revisione 614241f6 (`vps1777 indice-modello`): è il metro",
+    "12abb31156ffd84174466f4757f99f08":
+        "export a mano con torch, fino alla 0.54.0: stessi pesi e vocabolario, il tokenizer tratta "
+        "diversamente gli spazi. Misurato il 22/12/2026 contro il metro: 80 testi con gli stessi "
+        "token, coseno minimo 0,9999996; 162 testi su 1.800 (9%) con token diversi, coseno minimo "
+        "0,9938 e mediano 0,9998; 111 domande su 44.911 pezzi, 99,2% dei messaggi in comune nei "
+        "primi 10",
+}
+# Gli indici scritti prima che l'impronta esistesse (settembre 2026) erano tutti di questo modello.
+_MODELLO_SENZA_IMPRONTA = "intfloat/multilingual-e5-small"
 DIM = 384
 PREFISSO_QUERY = "query: "          # e5 vuole il prefisso: senza, la qualità cala
 # L'ALTRA METÀ DEL CONTRATTO e5: i testi indicizzati portano `passage: `, le
@@ -156,6 +173,7 @@ class SemanticaNonPronta(RuntimeError):
 _LOCK = threading.Lock()
 _SESSIONE: Any = None                # onnxruntime.InferenceSession (lazy, condivisa)
 _TOKENIZER: Any = None
+_IMPRONTA: str | None = None           # dei due file aperti qui sopra (`impronta_modello`)
 # P2 (11/10/2026): com'è andato il caricamento, per /health e per il log. `da` dice chi l'ha
 # chiesto: l'avvio (riscalda_modello) o la prima ricerca.
 _STATO: dict[str, Any] = {"stato": "non_caricato"}
@@ -222,7 +240,7 @@ def _carica_modello(model_dir: Path) -> tuple[Any, Any]:
 
 
 def _carica_e_misura(model_dir: Path, da: str) -> tuple[Any, Any]:
-    global _SESSIONE, _TOKENIZER
+    global _SESSIONE, _TOKENIZER, _IMPRONTA
     with _LOCK:
         if _SESSIONE is not None:                       # qualcuno l'ha caricato mentre aspettavo
             return _SESSIONE, _TOKENIZER
@@ -232,6 +250,8 @@ def _carica_e_misura(model_dir: Path, da: str) -> tuple[Any, Any]:
         try:
             # 2 thread: la VPS ha 4 core e sei container. Un embedding da 25 ms non
             # vale la fame di CPU degli altri servizi.
+            # L'impronta prima della sessione: chi vede la sessione pronta la trova già.
+            _IMPRONTA = impronta_modello(model_dir) if _ci_sono_i_file(model_dir) else None
             _SESSIONE, _TOKENIZER = apri_modello(model_dir, thread=2)
         except Exception as exc:
             _STATO.update(stato="errore", errore=str(exc)[:300])
@@ -240,6 +260,10 @@ def _carica_e_misura(model_dir: Path, da: str) -> tuple[Any, Any]:
         _STATO.update(stato="caricato", secondi=float(secondi))
         log.info("modello di embedding caricato in %.1f s (%s)", secondi, da)
         return _SESSIONE, _TOKENIZER
+
+
+def _ci_sono_i_file(model_dir: Path) -> bool:
+    return all((model_dir / f).is_file() for f in ("model.onnx", "tokenizer.json"))
 
 
 def stato_modello(model_dir: Path) -> dict[str, Any]:
@@ -317,6 +341,45 @@ def codifica(sess: Any, tk: Any, testi: list[str]) -> list[bytes]:
 def percorso_indice(db_path: Path) -> Path:
     """`/…/archivio.db` → `/…/archivio.vec.db` (l'indice vive accanto al suo DB)."""
     return db_path.with_suffix(".vec.db")
+
+
+def impronta_modello(model_dir: Path) -> str:
+    """sha256 di model.onnx + tokenizer.json: due export diversi dello «stesso»
+    modello (l'int8 scartato dal POC, per esempio) danno vettori diversi. Il nome
+    non basta a dirlo; il contenuto sì."""
+    h = hashlib.sha256()
+    for nome in ("model.onnx", "tokenizer.json"):
+        with open(model_dir / nome, "rb") as f:
+            while blocco := f.read(1 << 20):
+                h.update(blocco)
+    return h.hexdigest()[:32]
+
+
+def impronta_in_uso() -> str | None:
+    """L'impronta del modello caricato in questo processo. None se nessuno l'ha caricato."""
+    return _IMPRONTA
+
+
+def equivalenti(a: str, b: str) -> bool:
+    """Due impronte dello stesso spazio: gli stessi byte, o due voci dell'elenco chiuso."""
+    return a == b or (a in IMPRONTE_EQUIVALENTI and b in IMPRONTE_EQUIVALENTI)
+
+
+def altro_spazio(meta: dict[str, str], impronta: str | None) -> str | None:
+    """Perché i vettori di questo indice NON si confrontano con quelli della domanda; None se si può.
+
+    `meta` è la scheda dell'indice, `impronta` quella del modello che trasforma la domanda. Lo usano
+    la ricerca e il costruttore: se una accettasse ciò che l'altro rifiuta, un indice resterebbe
+    servito senza aggiornarsi più."""
+    sua = meta.get("modello_impronta")
+    if not sua:
+        nome = meta.get("modello") or _MODELLO_SENZA_IMPRONTA
+        return None if nome == MODELLO_ATTESO else (
+            f"l'indice è del modello {nome}, la domanda di {MODELLO_ATTESO}")
+    if impronta is None or equivalenti(sua, impronta):
+        return None
+    return (f"l'indice è di un altro spazio (modello {meta.get('modello', '?')}, impronta {sua[:8]}; "
+            f"la domanda usa {impronta[:8]}): va ricostruito")
 
 
 def meta_indice(conn: Any, alias: str = "vec") -> dict[str, str]:

@@ -63,7 +63,6 @@ ESITO  0 = indice scritto (o, con --controlla, in pari col DB)
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import math
 import os
@@ -363,8 +362,14 @@ def _parametri_metro(embedder_nome: str, embedder_impronta: str) -> dict[str, st
 
 
 def _controlla_metro(meta: dict[str, str], atteso: dict[str, str], dove: Path) -> None:
+    # L'impronta si confronta come fa la ricerca (`semantica.equivalenti`): due export dello stesso
+    # modello sono lo stesso spazio. Le altre voci (taglio, prefisso, dimensione) devono tornare e basta.
+    def torna(k: str, v: str) -> bool:
+        suo = meta.get(k)
+        return suo == v or (k == "modello_impronta" and suo is not None and semantica.equivalenti(suo, v))
+
     diversi = [f"{k}: indice {meta.get(k, '(assente)')!r} ≠ ora {v!r}"
-               for k, v in atteso.items() if meta.get(k) != v]
+               for k, v in atteso.items() if not torna(k, v)]
     if diversi:
         raise ErroreCostruttore(
             f"{dove.name} è stato costruito con un metro diverso:\n  "
@@ -818,18 +823,6 @@ def costruisci(db: Path, embed: Embedder, perimetro: Perimetro | None = None, *,
 
 # ── il modello vero ──────────────────────────────────────────────────────────
 
-def impronta_modello(model_dir: Path) -> str:
-    """sha256 di model.onnx + tokenizer.json: due export diversi dello «stesso»
-    modello (l'int8 scartato dal POC, per esempio) danno vettori diversi. Il nome
-    non basta a dirlo; il contenuto sì."""
-    h = hashlib.sha256()
-    for nome in ("model.onnx", "tokenizer.json"):
-        with open(model_dir / nome, "rb") as f:
-            while blocco := f.read(1 << 20):
-                h.update(blocco)
-    return h.hexdigest()[:32]
-
-
 class EmbedderOnnx:
     """Lo stesso modello, lo stesso tokenizer e la stessa codifica del server.
 
@@ -856,7 +849,7 @@ class EmbedderOnnx:
             # (e prima dell'impronta, che su un file assente cadrebbe muta)
             semantica.apri_modello(model_dir, thread=1)
         self.nome = semantica.MODELLO_ATTESO
-        self.impronta = impronta_modello(model_dir)
+        self.impronta = semantica.impronta_modello(model_dir)
         self.sotto_lotto = max(1, sotto_lotto)
 
     def __call__(self, testi: list[str]) -> list[bytes]:

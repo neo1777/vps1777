@@ -92,6 +92,45 @@ def test_uuid_registrati_legge_il_registro_o_dice_che_manca(tmp_path):
     assert semantica.uuid_registrati(conn, []) == {}
 
 
+# ── lo spazio: i vettori dell'indice e quello della domanda si confrontano? (22/12/2026) ──
+
+UFFICIALE, A_MANO = "42238aaf8f6d8c9831773741f59b7a7f", "12abb31156ffd84174466f4757f99f08"
+E5 = "intfloat/multilingual-e5-small"
+
+
+@pytest.mark.parametrize(("meta", "impronta"), [
+    ({"modello": E5, "modello_impronta": "x1"}, "x1"),
+    ({"modello": E5, "modello_impronta": UFFICIALE}, A_MANO),
+    ({"modello": E5, "modello_impronta": A_MANO}, UFFICIALE),
+    ({"modello": E5}, UFFICIALE), ({}, UFFICIALE),
+], ids=["stessi byte", "ufficiale letto col file a mano", "a mano letto con l'ufficiale",
+        "senza impronta, stesso nome", "senza scheda (prima delle impronte)"])
+def test_stesso_spazio(meta, impronta):
+    assert semantica.altro_spazio(meta, impronta) is None
+
+
+@pytest.mark.parametrize(("meta", "impronta"), [
+    ({"modello": E5, "modello_impronta": "ignota"}, UFFICIALE),
+    ({"modello": E5, "modello_impronta": UFFICIALE}, "ignota"),
+    ({"modello": "chi/un-altro-384"}, UFFICIALE),
+], ids=["indice fuori elenco", "domanda fuori elenco", "senza impronta, un altro nome"])
+def test_un_altro_spazio_si_dice_col_perche(meta, impronta):
+    perche = semantica.altro_spazio(meta, impronta)
+    assert perche and ("altro spazio" in perche or "chi/un-altro-384" in perche)
+
+
+def test_un_modello_nuovo_non_eredita_gli_indici_senza_scheda(monkeypatch):
+    """Il giorno del cambio di modello, un indice che non dice di chi è resta quello di prima."""
+    monkeypatch.setattr(semantica, "MODELLO_ATTESO", "chi/il-prossimo")
+    assert semantica.altro_spazio({}, "impronta-nuova")
+
+
+def test_ogni_impronta_equivalente_porta_la_sua_misura():
+    for impronta, misura in semantica.IMPRONTE_EQUIVALENTI.items():
+        assert len(impronta) == 32 and "@" not in misura
+        assert "è il metro" in misura or ("coseno minimo" in misura and "/2026" in misura), impronta
+
+
 # ── ② la ricerca vera ────────────────────────────────────────────────────────
 
 FRASE = "Un messaggio sintetico abbastanza lungo da entrare nell'indice vettoriale"
@@ -189,6 +228,27 @@ def test_reingest_insert_or_replace_contato(archivio, monkeypatch):
     r = _cerca(modulo, tci, f"{FRASE} numero 3", monkeypatch)
     assert r["righe"][0]["uuid"] == "u3"
     assert r["indici"][0]["verifica"]["scartati"] == 0
+
+
+@vec
+def test_un_indice_di_un_altro_spazio_tiene_solo_la_meta_per_parole(archivio, monkeypatch):
+    """Stessa dimensione, altro modello: prima i vicini uscivano, insensati e senza errore. Ora quel
+    DB si cerca per parole, e la risposta dice perché."""
+    modulo, db, tci = archivio
+    import costruisci_indice as ci
+    ci.costruisci(db, tci.Finto("impronta-dell-indice"), ci.Perimetro(tutto=True))
+    monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: "impronta-della-domanda")
+    blob = tci.vettore(semantica.PREFISSO_PASSAGGIO + f"{FRASE} numero 2")
+    monkeypatch.setattr(modulo.semantica, "embed_query", lambda q, d: blob)
+    modulo._maybe_reload()
+    r = modulo.search_ibrida("messaggio sintetico", db="arch", limit=3)
+    assert not [x for x in r["righe"] if x["origine"] != "fts"], "un vicino di un altro spazio è uscito"
+    detto = [x for x in r["saltati"] if x["ramo"] == "vettori"]
+    assert len(detto) == 1 and detto[0]["db"] == "arch" and "altro spazio" in detto[0]["motivo"]
+    monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: "impronta-dell-indice")
+    r = modulo.search_ibrida("messaggio sintetico", db="arch", limit=3)
+    assert not [x for x in r.get("saltati", []) if x["ramo"] == "vettori"]
+    assert r["righe"][0]["uuid"] == "u2" and r["righe"][0]["origine"] != "fts"
 
 
 @vec
