@@ -4,7 +4,7 @@
 # Runtime: python:3.12-slim + tini (no Chromium qui — l'auth si carica
 # dall'admin del gateway; il profilo lo tiene nb1777-mcp, il bot non monta nessun volume).
 
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS builder
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.5.18@sha256:e2101b9e627153b8fe4e8a1249cc4194f1b38ece7f28a5a9b8f958e3b560e69c /uv /uvx /usr/local/bin/
 # UV_PROJECT_ENVIRONMENT=/opt/venv: venv nel path finale → shebang corretti nel runtime.
 ENV UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_COMPILE_BYTECODE=1 \
@@ -25,7 +25,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY app ./app
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
 
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 # `apt-get upgrade` (21/11/2026): la base è fissata per digest, e fra la sua costruzione e la
 # nostra Debian pubblica correzioni (zlib1g, nella scansione del 21/11). Senza upgrade restavano
 # fuori fino al digest successivo. La release costruisce senza cache: l'upgrade è sempre fresco.
