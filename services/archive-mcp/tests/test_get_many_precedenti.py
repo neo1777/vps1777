@@ -374,7 +374,7 @@ def test_search_ibrida_dice_quali_db_del_perimetro_non_hanno_l_indice(db, monkey
 
 def test_precedenti_porta_senza_indice(db, monkeypatch):
     def finta(query, db="", limit=20, **k):
-        return {"modo": "parole", "modi": [{"db": "claude-ai", "modo": "parole"}], "righe": [],
+        return {"modo": "parole", "modi": [{"db": ["claude-ai"], "modo": "parole"}], "righe": [],
                 "indici": [], "parametri": {}, "senza_indice": ["claude-ai"]}
     monkeypatch.setattr(db, "search_ibrida", finta)
     r = db.precedenti("x")

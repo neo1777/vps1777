@@ -181,18 +181,19 @@ Tre conseguenze volute:
 ### Come ha cercato: `modo` e `modi`
 
 Dalla 0.98.60 ogni risposta di `search_ibrida` e di `precedenti` dice come ha cercato.
-`modi` ha una voce per **ogni** DB del perimetro (`{db, modo, perche?}`), `modo` le riassume:
+`modi` raggruppa **tutti** i DB del perimetro per come ci ha cercato (`{modo, db: [nomi], perche?}`;
+nella 0.98.60 era una voce per DB), `modo` li riassume:
 
 | `modo` | che cosa è successo in quel DB |
 |---|---|
 | `ibrida` | per parole e per senso, fuse |
-| `senso` | solo per senso: la domanda ha meno di due parole utili, o il full-text non si è potuto usare |
+| `senso` | solo per senso: la domanda non ha parole utili (solo articoli, numeri, parole vuote), o il full-text non si è potuto usare |
 | `parole` | solo per parole: il DB non ha un indice, o i suoi vettori non si sono potuti usare. Una riga che dice la stessa cosa con altre parole **non si trova** |
 | `nessuno` | **non ha cercato**: il perché è in `saltati` |
 
 In testa alla risposta `modo` può valere anche `mista`: non lo stesso in tutti i DB in cui ha
 cercato. `nessuno` in testa vuol dire che non ha cercato da nessuna parte: per esempio una
-domanda di una parola sola dove nessun DB ha un indice. Zero righe, lì, non è un «non c'è».
+domanda senza parole utili dove nessun DB ha un indice. Zero righe, lì, non è un «non c'è».
 
 Fino alla 0.98.59 un DB senza indice non veniva guardato nemmeno per parole, e senza nessun
 indice nel perimetro la ricerca era un errore.

@@ -190,19 +190,19 @@ Three intended consequences:
 ### How it searched: `modo` and `modi`
 
 Since 0.98.60 every response from `search_ibrida` and `precedenti` says how it searched.
-`modi` has one entry for **every** DB in the perimeter (`{db, modo, perche?}`, where `perche`
-is the reason), and `modo` sums them up:
+`modi` groups **all** the DBs in the perimeter by how it searched them (`{modo, db: [names],
+perche?}`, where `perche` is the reason; in 0.98.60 it was one entry per DB), and `modo` sums them up:
 
 | `modo` | what happened in that DB |
 |---|---|
 | `ibrida` | by words and by meaning, fused |
-| `senso` | by meaning only: the question has fewer than two useful words, or full-text could not be used |
+| `senso` | by meaning only: the question has no useful words (only articles, numbers, empty words), or full-text could not be used |
 | `parole` | by words only: the DB has no index, or its vectors could not be used. A row that says the same thing in other words is **not found** |
 | `nessuno` | it **did not search**: the reason is in `saltati` |
 
 At the top of the response `modo` can also be `mista`: not the same in all the DBs it searched.
-`nessuno` at the top means it searched nowhere: for example a one-word question where no DB has
-an index. Zero rows, there, is not "it's not there".
+`nessuno` at the top means it searched nowhere: for example a question with no useful words where
+no DB has an index. Zero rows, there, is not "it's not there".
 
 Up to 0.98.59 a DB without an index was not looked at even by words, and with no index at all
 in the perimeter the search was an error.

@@ -100,8 +100,8 @@ def test_ricerca_per_senso_restituisce_le_righe(monkeypatch):
 
 
 def test_ricerca_per_senso_dice_dove_ha_cercato_solo_per_parole(monkeypatch):
-    ibrida = json.dumps({"modo": "mista", "modi": [{"db": "a", "modo": "ibrida"}, {"db": "b", "modo": "parole"},
-                                                    {"db": "c", "modo": "nessuno"}], "righe": []})
+    ibrida = json.dumps({"modo": "mista", "modi": [{"db": ["a"], "modo": "ibrida"}, {"db": ["b"], "modo": "parole"},
+                                                    {"db": ["c"], "modo": "nessuno"}], "righe": []})
     _prepara(monkeypatch, {"search_ibrida": [[ibrida]]})
     d = _json(asyncio.run(miniapp.api_archive_search(_richiesta(
         "/app/api/archive/search", {"query": "quando ho deciso", "modo": "senso"}))))

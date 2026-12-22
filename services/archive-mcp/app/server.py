@@ -273,7 +273,7 @@ def search_ibrida(
 
     Ritorna {modo, modi, righe, indici, parametri} e, solo se qualcosa si è perso, `saltati`:
     - `modo`: 'ibrida' | 'senso' | 'parole' | 'mista' (non lo stesso in ogni DB) | 'nessuno';
-    - `modi`: [{db, modo, perche?}] per ogni DB del perimetro. ⚠️ Con 'parole' una riga che
+    - `modi`: [{modo, db: [nomi], perche?}], ogni DB del perimetro in un gruppo. ⚠️ Con 'parole' una riga che
       dice la stessa cosa con altre parole non si trova; 'nessuno' = lì NON ho cercato;
     - `righe`: come search (speaker e voice compresi), più `origine` ('fts' | 'vettori' |
       'entrambi'): dice quale motore ha trovato la riga. Lo stesso TESTO in più righe arriva
@@ -283,8 +283,8 @@ def search_ibrida(
       giusta è `search`. `indici[].verifica` con `scartati` > 0 = indice disallineato, quei
       risultati sono stati tolti e non restituiti sbagliati;
     - `saltati`: [{db, ramo, motivo}] per un DB sparito, un ramo full-text inutilizzabile, un
-      indice che non risponde (resta la metà full-text) o una domanda troppo corta per
-      cercare per parole dove i vettori non ci sono;
+      indice che non risponde (resta la metà full-text) o una domanda senza parole utili
+      dove i vettori non ci sono;
     - `parametri`: k_rrf, peso_fts, modello, quante formulazioni;
     - `fuori_perimetro`: {ruolo: [db]} lasciati fuori dal filtro `ruoli`.
     - `senza_indice`: i DB del perimetro che non hanno un indice per senso;
