@@ -243,6 +243,11 @@ jobs:
         uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
         with:
           python-version: "3.12"
+      # Una voce di sicurezza aperta, alta o critica, ferma il rilascio: la PR che cambia VERSION
+      # si ferma qui, prima che il tag esista (un tag v* non si rifà). Sta in questo job e non
+      # accanto al registro, in `lint`, perché il confronto vuole la storia (fetch-depth: 0).
+      - name: Una voce di sicurezza alta aperta ferma la PR di rilascio
+        run: uv run --with pyyaml==6.0.4 security/check_findings.py --se-rilascio origin/main
       # Il vincolo nel `pyproject` e il `uv.lock` devono dire la STESSA cosa.
       #
       # 🔴 PERCHÉ SERVE, misurato il 09/08 mettendo il tetto a `httpx`: cambiando il

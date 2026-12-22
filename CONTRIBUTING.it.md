@@ -95,7 +95,8 @@ I controlli che la CI rifarà (`tools/check.sh` li esegue tutti):
   `--autoprova`: il gate intero rieseguirebbe la CI dentro se stessa
 - `python3 security/check_no_leaks.py` (niente segreti),
   `uv run --with pyyaml security/check_findings.py` (il registro di sicurezza regge sulle
-  sue evidenze), `uv run --with-requirements .github/requirements-verify-features.txt
+  sue evidenze; con `--se-rilascio origin/main` ferma la PR che cambia `VERSION` se una voce
+  alta o critica è aperta), `uv run --with-requirements .github/requirements-verify-features.txt
   python3 tools/verify-features.py` (il ledger delle feature; tutti e due vogliono PyYAML,
   e la CI lo porta così), `python3 tools/doc-riferimenti.py` (i file che i doc nominano
   esistono), `python3 tools/fatti-nei-doc.py` (i numeri che i doc ripetono — tool MCP,

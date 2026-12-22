@@ -14,12 +14,18 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   alla sua ricreazione; ora stanno in un volume loro, `backup-tmp`, svuotato a ogni avvio e a ogni giro.
 - **Un rilascio non esce se una sua immagine non si scarica senza credenziali**: un pacchetto nuovo su
   GHCR nasce privato, e avrebbe fermato l'aggiornamento di tutti.
+- **Una voce di sicurezza aperta, alta o critica, ferma il rilascio.** Prima il controllo del registro era
+  verde con una voce aperta di qualunque gravità, e una versione poteva uscire con un difetto grave noto. Ora
+  si ferma la pull request che cambia `VERSION`, e di nuovo il tag prima di costruire le immagini, finché la
+  voce non è chiusa, parziale o accettata (da chi, dove, e con una data). Una media o una bassa lasciano
+  uscire, e le alte che escono parziali o accettate il controllo le nomina. Oggi le voci aperte sono zero.
 
 ### Corretto
 - **Dentro ogni backup finiva `.cp-err`**, il file con gli avvisi di `cp`. Non serviva a niente e non conteneva
   segreti.
 - **Una chiave dei backup ibrida** (quella che `age` genera di default dalla 1.4) ora funziona nel backup
-  notturno: l'age 1.2 di prima non la conosceva.
+  notturno: l'age 1.2 di prima non la conosceva. Il backup che `vps1777 update` fa dall'host usa invece
+  l'`age` del sistema, che su Debian 12 e 13 e su Ubuntu 24.04 ancora non la conosce.
 
 ## [0.98.58] — 2026-12-21
 

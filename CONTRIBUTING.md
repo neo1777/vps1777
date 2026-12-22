@@ -99,7 +99,8 @@ The checks CI will run again (`tools/check.sh` runs them all):
   `--autoprova`: the full gate would re-run CI inside itself
 - `python3 security/check_no_leaks.py` (no secrets),
   `uv run --with pyyaml security/check_findings.py` (the security register holds up
-  against its evidence), `uv run --with-requirements .github/requirements-verify-features.txt
+  against its evidence; with `--se-rilascio origin/main` it stops a PR that changes
+  `VERSION` while a high or critical entry is open), `uv run --with-requirements .github/requirements-verify-features.txt
   python3 tools/verify-features.py` (the feature ledger; both need PyYAML, and this is
   how CI provides it), `python3 tools/doc-riferimenti.py` (the files the docs name exist),
   `python3 tools/fatti-nei-doc.py` (the numbers the docs repeat — MCP tools, images,

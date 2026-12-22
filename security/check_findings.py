@@ -21,10 +21,15 @@ marcire, non un sostituto della review.
 
 Uso:
     uv run --with pyyaml security/check_findings.py
+    … --rilascio            una voce aperta alta o critica FERMA il rilascio (release.yml, sul tag)
+    … --se-rilascio REF     la stessa domanda, solo se il ramo cambia VERSION rispetto a REF
+                            (ci.yml e tools/check.sh: la PR di rilascio si ferma prima del tag)
 """
 from __future__ import annotations
 
+import datetime
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -721,6 +726,10 @@ def main() -> int:
     """
     if "--epoca" in sys.argv:
         return _modo_epoca()
+    if "--rilascio" in sys.argv:
+        return _modo_rilascio()
+    if "--se-rilascio" in sys.argv:
+        return _modo_se_rilascio()
     errors: list[str] = []
 
     if not REGISTRY.is_file():
@@ -734,6 +743,7 @@ def main() -> int:
     _confronta_con_security_md(findings, conto.counts, len(findings), errors,
                                _campagna_del_registro(data.get("meta"), errors))
     _stampa_il_conto(len(findings), conto)
+    _avvisa_del_rilascio(findings)
     return _esito(errors)
 
 
@@ -745,6 +755,137 @@ def _modo_epoca() -> int:
         return 2
     data = yaml.safe_load(REGISTRY.read_text(encoding="utf-8"))
     return rapporto_epoca(data.get("findings") or [], sys.argv[i + 1])
+
+
+# ── il cancello del rilascio ──────────────────────────────────────────────────
+# Scelta del maintainer del 07/12/2026, «Ferma da alta in su»: una voce aperta alta o critica
+# ferma il rilascio finché non è chiusa, parziale, o accettata con una data. Una media o una
+# bassa lo lasciano uscire. Il registro resta libero di DICHIARARE una voce alta: la PR che la
+# scrive passa, è la versione nuova che non parte.
+# Accettare è una scelta di una persona: senza chi l'ha decisa e dove, due righe scritte da
+# chiunque (`accepted` e una data lontana) aprirebbero il cancello. Le alte che passano da
+# parziali o accettate si stampano a ogni rilascio: non fermano, ma si leggono.
+#
+# Si elenca ciò che PASSA, non ciò che ferma: una gravità o uno stato scritti male fermano.
+GRAVITA_CHE_LASCIANO_USCIRE = {"medium", "low"}
+STATI_CHE_LASCIANO_USCIRE = {"closed", "partial"}
+FIRMA_DI_CHI_ACCETTA = ("accettata_da", "accettata_dove")
+
+
+def fermano_il_rilascio(findings: list[dict], oggi: datetime.date) -> list[str]:
+    """Le voci che oggi fermano un rilascio, ognuna col suo perché. Vuota = si può uscire."""
+    fermi = []
+    for f in findings:
+        if (f.get("severity") in GRAVITA_CHE_LASCIANO_USCIRE
+                or f.get("status") in STATI_CHE_LASCIANO_USCIRE):
+            continue
+        chi = f"{f.get('id') or '<senza id>'} ({f.get('severity')}, {f.get('status')})"
+        if f.get("status") != "accepted":
+            fermi.append(f"{chi}: «{f.get('title') or '?'}»")
+            continue
+        entro = _data(f.get("rivedere_entro"))
+        senza_firma = [c for c in FIRMA_DI_CHI_ACCETTA if not str(f.get(c) or "").strip()]
+        if senza_firma:
+            fermi.append(f"{chi}: è accettata senza {' e '.join(f'`{c}`' for c in senza_firma)}")
+        elif entro is None:
+            fermi.append(f"{chi}: è accettata senza una data in `rivedere_entro: AAAA-MM-GG`")
+        elif entro < oggi:
+            fermi.append(f"{chi}: andava rivista entro il {entro.isoformat()}, ed è passato")
+    return fermi
+
+
+def passano_non_chiuse(findings: list[dict]) -> list[str]:
+    """Le alte e critiche parziali o accettate: lasciano uscire, e il rilascio le nomina."""
+    return [f"{f.get('id')} ({f.get('severity')}, {f.get('status')})" for f in findings
+            if f.get("severity") not in GRAVITA_CHE_LASCIANO_USCIRE
+            and f.get("status") in {"partial", "accepted"}]
+
+
+def _data(valore: object) -> datetime.date | None:
+    """`rivedere_entro`: YAML la legge già come data; fra virgolette arriva come testo."""
+    if isinstance(valore, datetime.datetime):
+        return valore.date()
+    if isinstance(valore, datetime.date):
+        return valore
+    try:
+        return datetime.date.fromisoformat(str(valore).strip())
+    except ValueError:
+        return None
+
+
+def _oggi() -> datetime.date:
+    return datetime.datetime.now(datetime.timezone.utc).date()
+
+
+def _avvisa_del_rilascio(findings: list[dict]) -> None:
+    """Nel giro normale si dice e non si accusa: chi scrive una voce alta lo sa subito, e non
+    il giorno del rilascio."""
+    fermi = fermano_il_rilascio(findings, _oggi())
+    if fermi:
+        print(f"{YEL}⛔ {len(fermi)} voci fermano il prossimo rilascio:{OFF}")
+        for r in fermi:
+            print(f"  {YEL}·{OFF} {r}")
+
+
+def _modo_rilascio() -> int:
+    """`--rilascio`: 0 se il registro lascia uscire una versione, 1 se la ferma."""
+    findings: list[dict] = []
+    if REGISTRY.is_file():
+        findings = (yaml.safe_load(REGISTRY.read_text(encoding="utf-8")) or {}).get("findings") or []
+    if not findings:
+        # Un registro vuoto o sparito non ha voci aperte, e non è un via libera.
+        fermi = [f"il registro {REGISTRY.name} è assente o vuoto: non so se ci siano voci aperte"]
+    else:
+        fermi = fermano_il_rilascio(findings, _oggi())
+    if not fermi:
+        print(f"{GRN}✓ nessuna voce aperta alta o critica: il registro lascia uscire il rilascio.{OFF}")
+        passano = passano_non_chiuse(findings)
+        if passano:
+            print(f"{YEL}◍ escono con questa versione, non chiuse: {', '.join(passano)}{OFF}")
+        return 0
+    print(f"{RED}✗ RILASCIO FERMO — {len(fermi)} voci del registro di sicurezza:{OFF}")
+    for r in fermi:
+        print(f"  {RED}•{OFF} {r}")
+    print("\nRegola: una voce aperta alta o critica ferma il rilascio (SECURITY.md, «Residui noti»).\n"
+          "  cura: chiudi la voce con la sua evidenza; o portala a `partial` dicendo che cosa resta\n"
+          "        (per esempio «la cura c'è, manca la prova dal vivo»: è la strada per una rc);\n"
+          "        o accettala, che è una scelta del maintainer: `status: accepted`,\n"
+          "        `rivedere_entro: AAAA-MM-GG`, `accettata_da:` chi e `accettata_dove:` la PR, la\n"
+          "        issue o il commit in cui l'ha deciso. Tutto in security/findings.yml.")
+    return 1
+
+
+def _modo_se_rilascio() -> int:
+    """`--se-rilascio REF`: il cancello, solo se questo ramo cambia VERSION.
+
+    Il confronto è col punto in cui il ramo si è staccato da REF, e non con la sua testa: un
+    ramo rimasto indietro di una versione non è una PR di rilascio. Se git non sa rispondere
+    l'esito è 1: «non ho guardato» non è un verde.
+    """
+    i = sys.argv.index("--se-rilascio")
+    if i + 1 >= len(sys.argv):
+        print("uso: check_findings.py --se-rilascio REF")
+        return 2
+    ref = sys.argv[i + 1]
+    try:
+        base = _git("merge-base", ref, "HEAD")
+        prima = _git("show", f"{base}:VERSION")
+    except (OSError, subprocess.CalledProcessError) as e:
+        dice = (getattr(e, "stderr", None) or str(e)).strip()
+        print(f"{RED}✗ non so se questo ramo cambia VERSION rispetto a «{ref}»: {dice}{OFF}\n"
+              "  cura: serve la storia di quel ramo (in CI `fetch-depth: 0`, in locale `git fetch`).")
+        return 1
+    dopo = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    if prima == dopo:
+        print(f"{DIM}VERSION resta {dopo}: non è un rilascio, il cancello non serve.{OFF}")
+        return 0
+    print(f"{DIM}VERSION passa da {prima} a {dopo}: è un rilascio.{OFF}")
+    return _modo_rilascio()
+
+
+def _git(*args: str) -> str:
+    return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True,
+                          check=True).stdout.strip()
 
 
 def _controlla_le_voci(findings: list[dict], errors: list[str]) -> _Conto:

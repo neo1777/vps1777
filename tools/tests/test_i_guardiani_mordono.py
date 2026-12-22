@@ -225,6 +225,11 @@ GUARDIANI = {
         lambda c: _eseguito_da_un_workflow("ci.yml", "security/check_findings.py"),
         lambda c: _esegui(c, [*_python_con_yaml(), "security/check_findings.py"]),
     ),
+    "rilascio": Guardiano(
+        "security/check_findings.py --rilascio — una voce alta aperta ferma il rilascio",
+        lambda c: _eseguito_da_un_workflow("release.yml", "security/check_findings.py", "--rilascio"),
+        lambda c: _esegui(c, [*_python_con_yaml(), "security/check_findings.py", "--rilascio"]),
+    ),
     "verify-features": Guardiano(
         "tools/verify-features.py — il ledger delle feature",
         lambda c: _eseguito_da_un_workflow("verify-features.yml", "tools/verify-features.py"),
@@ -326,6 +331,16 @@ def _credenziale_in_un_commit(c: Path) -> list[str]:
     return [MARCATORE_PRE_COMMIT, "[R2] docs/appunti-guasto.md:1", "HEAD avanzato: no"]
 
 
+def _voce_alta_riaperta(c: Path) -> list[str]:
+    """La prima voce alta chiusa del registro vero, riaperta: è il caso che il rilascio ferma."""
+    p = c / "security" / "findings.yml"
+    testo = p.read_text(encoding="utf-8")
+    m = re.search(r"^  - id: (H\d+)\n    severity: high\n(?:    .*\n)*?    status: closed$", testo, re.M)
+    assert m, "nel registro non trovo una voce alta chiusa: il guasto va costruito in altro modo"
+    p.write_text(testo[:m.end() - len("closed")] + "open" + testo[m.end():], encoding="utf-8")
+    return ["RILASCIO FERMO", f"{m.group(1)} (high, open)"]
+
+
 def _italiano_mosso_dopo_la_traduzione(c: Path) -> list[str]:
     p = c / "CONTRIBUTING.it.md"
     p.write_text(p.read_text(encoding="utf-8") + "\nUna riga nuova, non tradotta.\n",
@@ -337,6 +352,7 @@ GUASTI = [
     ("check_no_leaks", "credenziale in un doc", _credenziale_in_un_doc),
     ("check_no_leaks", "export di sessione aggiunto con -f", _export_di_sessione_forzato),
     ("check_findings", "evidenza sparita dal codice", _evidenza_sparita_dal_codice),
+    ("rilascio", "una voce alta aperta", _voce_alta_riaperta),
     ("verify-features", "tool MCP senza voce nel ledger", _tool_mcp_senza_voce),
     ("verify-features", "voce attiva il cui tool è sparito", _tool_mcp_sparito),
     ("pre-commit", "credenziale in un commit", _credenziale_in_un_commit),

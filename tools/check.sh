@@ -227,7 +227,11 @@ fase_guardiani() {
   local base
   if base="$(base_di_confronto)"; then
     passo "migrazioni pubblicate intatte" _migrazioni_intatte "$base"
+    manca "voci alte aperte: il rilascio" uv \
+      || passo "voci alte aperte: il rilascio" \
+        uv run --with pyyaml==6.0.4 security/check_findings.py --se-rilascio "$base"
   else
+    registra "voci alte aperte: il rilascio" nonmisurato 0 "nessuna base (origin/main, main, CHECK_BASE)"
     registra "migrazioni pubblicate intatte" nonmisurato 0 "nessuna base (origin/main, main, CHECK_BASE)"
     printf '  ⚪ %s NON MISURATO — nessuna base con cui confrontare (CHECK_BASE=<ref>)\n' \
       "$(col "migrazioni pubblicate intatte")"
