@@ -90,32 +90,55 @@ def test_l_installatore_grafico_crea_una_chiave_classica(tmp_path, monkeypatch, 
 
 # ── backup.sh prova la chiave prima dei dump ──────────────────────────────────
 
-def _backup(tmp_path: Path, chiave: str) -> subprocess.CompletedProcess:
+# age ≥ 1.3: le ibride le conosce, non mescola i due tipi, e una chiave rovinata è «malformed»
+AGE_NUOVO = r'''#!/bin/sh
+case "$*" in *--version*) echo v1.3.1; exit 0 ;; esac
+pq=0; cl=0; n=0; out=""
+while [ $# -gt 0 ]; do case "$1" in
+  -o) out="$2"; shift ;;
+  -r) n=$((n + 1)); case "$2" in *rotta*) echo "age: error: malformed recipient" >&2; exit 1 ;; age1pq1*) pq=1 ;; *) cl=1 ;; esac; shift ;;
+esac; shift; done
+[ $pq$cl = 11 ] && { echo "age: error: incompatible recipients" >&2; exit 1; }
+echo "$n" > "$REGISTRO"
+cat > "$out"
+'''
+
+
+def _backup(tmp_path: Path, chiave: str, age: str = AGE_VECCHIO) -> subprocess.CompletedProcess:
     repo = tmp_path / "repo"
     (repo / "tools").mkdir(parents=True)
     shutil.copy2(_ROOT / "tools" / "backup.sh", repo / "tools")
-    (repo / "tools" / "age-recipients.txt").write_text(f"# commento\n{chiave}\n", encoding="utf-8")
+    (repo / "tools" / "age-recipients.txt").write_text(f"# commento\n{chiave}", encoding="utf-8")
     (tmp_path / "vol" / "dati").mkdir(parents=True)
     (tmp_path / "vol" / "dati" / "f").write_text("x", encoding="utf-8")
     (tmp_path / "tmp").mkdir()
-    _finto(tmp_path / "bin", "age", AGE_VECCHIO)
+    _finto(tmp_path / "bin", "age", age)
     return subprocess.run(["bash", str(repo / "tools" / "backup.sh"), "--senza-archivio"],
                           capture_output=True, text=True, timeout=60, check=False,
                           env={**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}",
-                               "BACKUP_VOLUMES_DIR": str(tmp_path / "vol"), "TMPDIR": str(tmp_path / "tmp")})
+                               "BACKUP_VOLUMES_DIR": str(tmp_path / "vol"), "TMPDIR": str(tmp_path / "tmp"),
+                               "REGISTRO": str(tmp_path / "registro")})
 
 
-@pytest.mark.parametrize(("chiave", "dice"), [
-    (IBRIDA, ["la tua chiave va bene", "1.1.1", "age 1.3 o più nuovo", "-pq=false", "conserva la chiave che hai"]),
-    ("age1rotta", ["age rifiuta la chiave", "malformed recipient"]),
-])
-def test_una_chiave_che_age_rifiuta_ferma_prima_di_copiare_i_volumi(tmp_path, chiave, dice):
-    r = _backup(tmp_path, chiave)
+@pytest.mark.parametrize(("chiave", "age", "dice", "non_dice"), [
+    (IBRIDA, AGE_VECCHIO, ["la tua chiave va bene", "1.1.1", "age 1.3 o più nuovo", "-pq=false", "conserva la chiave che hai"], "insieme"),
+    ("age1rotta", AGE_VECCHIO, ["age rifiuta la chiave", "malformed recipient"], "va bene"),
+    (f"{CLASSICA}\n{IBRIDA}\n", AGE_NUOVO, ["classiche e ibride insieme", "non mescola"], "va bene"),
+    (f"{IBRIDA}rotta\n", AGE_NUOVO, ["age rifiuta la chiave", "malformed recipient"], "va bene"),
+], ids=["ibrida, age vecchio", "rovinata", "miste, age nuovo", "ibrida rovinata, age nuovo"])
+def test_una_chiave_che_age_rifiuta_ferma_prima_e_dice_il_perche_vero(tmp_path, chiave, age, dice, non_dice):
+    r = _backup(tmp_path, chiave, age)
     uscita = r.stdout + r.stderr
     assert r.returncode == 1, uscita
-    assert all(d in uscita for d in dice), uscita
+    assert all(d in uscita for d in dice) and non_dice not in uscita, uscita
     assert "Dump volumi" not in uscita, "i volumi in chiaro sono stati copiati prima di provare la chiave"
     assert not list((tmp_path / "repo" / "backups").glob("*.age*")) and not list((tmp_path / "tmp").iterdir())
+
+
+def test_due_chiavi_e_l_ultima_riga_senza_a_capo_contano_tutte_e_due(tmp_path):
+    r = _backup(tmp_path, f"{CLASSICA}\n{CLASSICA}2", AGE_NUOVO)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (tmp_path / "registro").read_text(encoding="utf-8").strip() == "2", "una chiave si è persa in silenzio"
 
 
 def test_una_chiave_classica_con_age_vecchio_fa_il_backup(tmp_path):

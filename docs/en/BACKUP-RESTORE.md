@@ -313,7 +313,8 @@ the recipient does **not** re-encrypt them. Therefore:
 - **Soft transition (optional)**: list **both** recipients (old + new) in
   `tools/age-recipients.txt` during the overlap period — that way every new backup is
   decryptable with **either** of the two private keys. Remove the old recipient at the
-  end of the transition.
+  end of the transition. It only works between two keys of the **same type**: `age` refuses to mix a
+  classic one and a hybrid one (`age1pq1…`), and moving from one type to the other happens in one go.
 - **Re-encrypting an old backup under the new key** (if you want a single one to
   safeguard): `age -d -i keys-old.txt vecchio.tar.age | age -r age1NUOVO… -o vecchio.rekey.tar.age`.
 

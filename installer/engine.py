@@ -1010,6 +1010,12 @@ echo CONFIG_OK
             self.result["AGE_STATE"] = "MANCANTE (recipient rifiutato da age sulla VPS)"
             yield ("⚠ recipient RIFIUTATO da age sulla VPS: rimosso (meglio nessuno "
                    "di uno rotto). Imposta tools/age-recipients.txt a mano")
+            if pub.startswith("age1pq1"):
+                # la chiave riusata nasce da un'installazione con age ≥ 1.4: il file sulla VPS è già
+                # tolto, quindi backup.sh non potrà più spiegarlo
+                yield (f"  → la chiave in {key_file} è ibrida e va bene: di solito è l'age della VPS "
+                       "che non la conosce ancora (serve 1.3 o più nuovo). Le due strade sono in "
+                       "docs/BACKUP-RESTORE.md, «Chiave age»")
 
     # Feature opzionali DICHIARATE (stato voluto). Default: backup + auto-update
     # SICURO. Le stesse le legge la CLI (vps1777.py) da VPS1777_FEATURES in .env, così

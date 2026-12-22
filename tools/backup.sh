@@ -249,7 +249,9 @@ poi copia SOLO la riga 'public key' nel file recipient della VPS:
 Restore: porti la chiave privata dal PC e decifri (vedi docs/BACKUP-RESTORE.md)."
 fi
 RECIPIENT_ARGS=()
-while IFS= read -r r; do
+# `|| [ -n "$r" ]`: un'ultima riga senza a capo `read` la legge ma esce ≠ 0. Con due chiavi, la
+# seconda spariva in silenzio, e chi ha solo quella privata lo scopriva al ripristino.
+while IFS= read -r r || [ -n "$r" ]; do
   [ -n "$r" ] && [[ "$r" != \#* ]] && RECIPIENT_ARGS+=("-r" "$r")
 done < "$RECIPIENTS_FILE"
 [ ${#RECIPIENT_ARGS[@]} -eq 0 ] && die "Nessun recipient valido in $RECIPIENTS_FILE"
@@ -258,7 +260,12 @@ done < "$RECIPIENTS_FILE"
 # una chiave ibrida (age1pq1…), che l'`age` di Debian 12 e 13 e di Ubuntu 24.04 non conosce, e il suo
 # errore parla di un plugin mancante.
 if ! PROVA_AGE="$(printf prova | age "${RECIPIENT_ARGS[@]}" -o /dev/null 2>&1)"; then
-  if grep -q '^age1pq1' "$RECIPIENTS_FILE"; then
+  # Il perché lo dice l'errore di age, non la sola presenza di una chiave ibrida: una ibrida copiata
+  # male, o messa accanto a una classica, vuole un altro rimedio.
+  if grep -q '^age1pq1' "$RECIPIENTS_FILE" && grep '^age1' "$RECIPIENTS_FILE" | grep -qv '^age1pq1'; then
+    die "in $RECIPIENTS_FILE ci sono chiavi classiche e ibride insieme, e age non mescola i due tipi: lascia tutte ibride (age1pq1…) o tutte classiche."
+  fi
+  if grep -q '^age1pq1' "$RECIPIENTS_FILE" && [[ "$PROVA_AGE" == *plugin* ]]; then
     die "la tua chiave va bene, ed è la più robusta (ibrida, age1pq1…): è l'age di questa macchina ($(age --version 2>/dev/null || echo '?')) che non la conosce ancora. Due strade:
   1. installa qui age 1.3 o più nuovo: la chiave resta quella che hai;
   2. finché non puoi, usa una chiave classica: sul TUO PC «age-keygen -pq=false -o keys.txt», e metti la sua riga pubblica in $RECIPIENTS_FILE al posto di questa (age rifiuta di mescolare i due tipi).

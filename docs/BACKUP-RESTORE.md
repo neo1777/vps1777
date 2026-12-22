@@ -306,7 +306,8 @@ il recipient **non** li ri-cifra. Quindi:
 - **Transizione morbida (opzionale)**: elenca **entrambi** i recipient (vecchio +
   nuovo) in `tools/age-recipients.txt` durante il periodo di overlap — così ogni
   nuovo backup è decifrabile con **una qualsiasi** delle due private. Rimuovi il
-  vecchio recipient a fine transizione.
+  vecchio recipient a fine transizione. Vale solo fra due chiavi dello **stesso tipo**: `age` rifiuta di
+  mescolare una classica e una ibrida (`age1pq1…`), e da un tipo all'altro si passa in una volta.
 - **Ri-cifrare un backup vecchio sotto la chiave nuova** (se ne vuoi uno solo da
   custodire): `age -d -i keys-old.txt vecchio.tar.age | age -r age1NUOVO… -o vecchio.rekey.tar.age`.
 
