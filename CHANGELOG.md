@@ -4,6 +4,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Aggiunto
+- **L'indice per senso si chiede dal pannello.** In `/admin/archive` un database senza indice ha «Costruisci di
+  notte»: entra in coda e lo costruisce il giro notturno. La colonna «per senso» dice chi è in coda, a che punto
+  è, e perché l'ultimo giro è andato male. Eliminare un database toglie anche la sua richiesta.
+
 ### Corretto
 - **Un indice in costruzione non si butta più quando è buono.** In due casi il giro notturno ricominciava da zero:
   se il lavoro a metà era occupato da un altro processo, e se il costruttore veniva ucciso a indice finito, un

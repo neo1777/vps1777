@@ -42,6 +42,7 @@ from pathlib import Path
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response
 
+from . import coda_indice
 from .archive_indexer import count_rows, find_db, list_db_infos, togli_indice
 from .audit import audit, leggi_recenti
 from .jwt_helpers import JWTError, issue, verify
@@ -436,6 +437,7 @@ async def api_archive_db_delete(request: Request) -> Response:
     except OSError:
         audit({"event": "miniapp_archive_delete_err", "user_id": claims.get("sub", ""), "db": name})
         return JSONResponse({"error": "delete_failed"}, status_code=500)
+    coda_indice.dimentica(get_settings().onboarding_dir, name)
     audit({"event": "miniapp_archive_delete", "user_id": claims.get("sub", ""),
            "db": name, "rows": rows, "indice_tolto": togli_indice(path)})
     return JSONResponse({"ok": True, "db": name, "rows": rows})

@@ -571,7 +571,8 @@ Since 0.57.0, after an ingest, the index can update itself, on the VPS, at night
   stays the previous one and the next round resumes from the `.parziale`, reading the DB again as
   it is at that moment. Before, the unit killed it at 6 hours; and if it died in the middle of a
   write, the following rounds could no longer resume;
-- **does a first build only if you ask for it** (since 0.98.60): `--accoda <db>` queues the DB,
+- **does a first build only if you ask for it** (since 0.98.60): `--accoda <db>`, or since 0.98.63
+  «Costruisci di notte» (build at night) in `/admin/archive`, queues the DB,
   and the round builds it in stretches, one night after another, after the updates. DBs with the
   `primario` role go first, and among equals the smallest. With one CPU we measure ~2.2 chunks per
   second: 100,000 vectors are ~13 hours, that is three nights. Until it is ready the DB is

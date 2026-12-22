@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import admin_core, archive_indexer, coda_ingest, nlm_client, ratelimit
+from . import admin_core, archive_indexer, coda_indice, coda_ingest, nlm_client, ratelimit
 from .admin_core import safe_next_url
 from .miniapp_core import version_gt
 
@@ -419,6 +419,8 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}
 th{color:var(--faint);text-align:left;font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;padding:6px 10px 8px;border-bottom:1px solid var(--line)}
 td{padding:8px 10px;border-bottom:1px solid var(--line-soft);vertical-align:top}
 td.top-labels{color:var(--muted);font-size:11.5px;max-width:240px}
+td.senso{min-width:220px}
+td.senso form{margin-top:6px}
 button.danger{border-color:var(--err);color:var(--err)}
 button.danger:hover{background:rgba(196,113,88,.12);border-color:var(--err)}
 .audit-event{padding:7px 0;border-bottom:1px solid var(--line-soft);font-family:var(--mono);font-size:11px;display:flex;gap:14px}
@@ -825,10 +827,12 @@ def _archive_dbs() -> list[dict]:
     """Scheda (db_info) di ogni archivio nella dir (sidecar `.vec.db` esclusi).
     SINCRONA e cara al primo giro: si chiama con `asyncio.to_thread`. Con lo stato
     dell'indice per senso di ognuno (P13)."""
-    cartella = Path(get_settings().archive_db_dir)
+    s = get_settings()
+    cartella = Path(s.archive_db_dir)
     dbs = archive_indexer.list_db_infos(cartella)
     for d in dbs:
         d["indice"] = archive_indexer.stato_indice(cartella / f"{d['name']}.db")
+        d["indice"]["lavoro"] = coda_indice.stato(s.onboarding_dir, d["name"])
     return dbs
 
 
@@ -838,6 +842,34 @@ def _celle_conteggi(d: dict) -> str:
         return (f'<td colspan="2" title="{html.escape(str(d["illeggibile"]))}">'
                 'non leggibile adesso</td>')
     return f"<td>{d['rows']}</td><td>{d['labels']}</td>"
+
+
+def _righe_lavoro_indice(lavoro: dict) -> list[str]:
+    """In coda, a che punto, e com'è andata l'ultima volta se è andata male."""
+    righe = []
+    if lavoro.get("in_coda"):
+        righe.append("<strong>in coda</strong>: lo costruisce il giro notturno, a tratti")
+    if lavoro.get("esito") == "a metà":
+        righe.append(f"a metà: {lavoro.get('messaggi', 0)} messaggi su {lavoro.get('su', '?')}")
+    elif lavoro.get("esito") == "esito illeggibile":
+        righe.append("com'è andato l'ultimo giro non si legge (permessi, o file rotto)")
+    elif lavoro.get("fallite_di_fila"):
+        righe.append(html.escape(f"{str(lavoro.get('quando', ''))[:10]}: {lavoro.get('esito')}, "
+                                 f"{lavoro['fallite_di_fila']} di fila"))
+        righe.append(f'<span class="hint">{html.escape(str(lavoro.get("motivo") or ""))}</span>')
+    return righe
+
+
+def _bottone_indice(nome: str, st: dict) -> str:
+    """Mettere in coda (se un indice non c'è o non si può aggiornare) o togliere dalla coda."""
+    in_coda = (st.get("lavoro") or {}).get("in_coda")
+    da_rifare = (st.get("lavoro") or {}).get("esito") == "da rifare"
+    if not in_coda and not da_rifare and st.get("stato") not in ("assente", "senza_registro"):
+        return ""
+    azione, testo = ("togli", "Togli dalla coda") if in_coda else ("accoda", "Costruisci di notte")
+    return ('<form method="POST" action="/admin/archive/indice">'
+            f'<input type="hidden" name="db" value="{html.escape(nome)}">'
+            f'<button type="submit" name="azione" value="{azione}">{testo}</button></form>')
 
 
 def _cella_indice(st: dict) -> str:
@@ -855,7 +887,7 @@ def _cella_indice(st: dict) -> str:
     for chiave in ("nota", "cura"):
         if st.get(chiave):
             righe.append(f'<span class="hint">{html.escape(st[chiave])}</span>')
-    return "<br>".join(righe)
+    return "<br>".join(righe + _righe_lavoro_indice(st.get("lavoro") or {}))
 
 
 def _fmt_size(n: float) -> str:
@@ -1192,6 +1224,7 @@ async def _archive_pagina(request: Request, email: str, s: Any) -> Response:
                 f"<tr><td><code>{html.escape(d['name'])}</code></td>"
                 # #278 — il ruolo ha una colonna SUA e non una frase dentro la
                 # descrizione: è il punto della issue. Un DB senza ruolo dice
+                f"<td class=\"senso\">{_cella_indice(d.get('indice') or {})}{_bottone_indice(d['name'], d.get('indice') or {})}</td>"
                 # «non dichiarato», non «—»: il trattino si legge come «vuoto,
                 # quindi trascurabile», e non è la stessa cosa di «nessuno si è
                 # ancora pronunciato».
@@ -1201,14 +1234,13 @@ async def _archive_pagina(request: Request, email: str, s: Any) -> Response:
                 f'<td class="top-labels">{top}</td>'
                 f"<td>{_fmt_size(d['size'])}</td>"
                 f"<td>{html.escape(str(d['mtime'])[:10])}</td>"
-                f"<td>{_cella_indice(d.get('indice') or {})}</td>"
                 f'<td><form method="POST" action="/admin/archive/delete" class="delform">'
                 f'<input type="hidden" name="db" value="{html.escape(d["name"])}">'
                 f'<button type="submit" class="danger">Elimina</button></form></td></tr>'
             )
         table = (f'<section><div class="kicker">DB nell\'archivio</div>'
-                 f'<div class="tblwrap"><table><thead><tr><th>nome</th><th>ruolo</th><th>descrizione</th><th>messaggi</th><th>etichette</th>'
-                 f'<th>principali</th><th>dimensione</th><th>aggiornato</th><th>per senso</th><th></th></tr></thead>'
+                 f'<div class="tblwrap"><table><thead><tr><th>nome</th><th>per senso</th><th>ruolo</th><th>descrizione</th><th>messaggi</th><th>etichette</th>'
+                 f'<th>principali</th><th>dimensione</th><th>aggiornato</th><th></th></tr></thead>'
                  f'<tbody>{rows}</tbody></table></div>'
                  f'<p class="hint">Eliminare un DB toglie subito l\'archivio dalla ricerca. '
                  f'Per <em>resettarlo</em>: elimina e ricarica la fonte con lo stesso nome.</p>'
@@ -1289,10 +1321,38 @@ async def archive_delete(request: Request) -> Response:
     # Con il DB se ne va il suo indice per senso: restava sul disco coi vettori dei messaggi
     # eliminati, e un DB ricaricato con lo stesso nome veniva giudicato contro quello.
     indice_tolto = archive_indexer.togli_indice(path)
+    coda_indice.dimentica(get_settings().onboarding_dir, name)
     audit({"event": "admin_archive_delete", "by": email, "db": name, "rows": rows,
            "indice_tolto": indice_tolto})
     msg = f"DB '{name}' eliminato ({rows} messaggi). Per ripartire ricarica la fonte."
     return RedirectResponse(f"/admin/archive?msg={msg.replace(' ', '+')}&kind=ok", status_code=303)
+
+
+async def archive_indice(request: Request) -> Response:
+    """POST /admin/archive/indice {db, azione} — mette un DB in coda per l'indice per senso, o lo toglie.
+
+    Non costruisce niente: scrive l'intent che legge il giro notturno. Il nome si risolve contro il
+    listato vero, come nell'eliminazione."""
+    email, redirect = await _require_admin(request)
+    if redirect:
+        return redirect
+    form = await request.form()
+    name, azione = str(form.get("db") or "").strip(), str(form.get("azione") or "")
+    s = get_settings()
+    if archive_indexer.find_db(s.archive_db_dir, name) is None or azione not in ("accoda", "togli"):
+        return RedirectResponse("/admin/archive?msg=DB+non+trovato&kind=err", status_code=303)
+    try:
+        if azione == "accoda":
+            coda_indice.accoda(s.onboarding_dir, name, by=email or "")
+            msg = (f"«{name}» è in coda: lo costruisce il giro notturno, a tratti. "
+                   "Se non è acceso: vps1777 indice-notturno --abilita")
+        else:
+            coda_indice.togli(s.onboarding_dir, name)
+            msg = f"«{name}» è fuori dalla coda. Il lavoro già fatto resta: riaccodandolo riprende"
+    except (OSError, ValueError) as exc:
+        return RedirectResponse(f"/admin/archive?msg={quote_plus(f'Errore: {exc}')}&kind=err", status_code=303)
+    audit({"event": f"admin_indice_{azione}", "by": email, "db": name})
+    return RedirectResponse(f"/admin/archive?msg={quote_plus(msg)}&kind=ok", status_code=303)
 
 
 # ───── /admin/update — canale di aggiornamento ─────

@@ -51,7 +51,7 @@ def _invecchia(p: Path, secondi: int) -> None:
 
 def test_senza_indice(tmp_path):
     s = ai.stato_indice(_db(tmp_path, "a", 3), cache=False)
-    assert s["stato"] == "assente" and "PC" in s["cura"]
+    assert s["stato"] == "assente" and "per parole" in s["cura"]
 
 
 def test_allineato(tmp_path):
