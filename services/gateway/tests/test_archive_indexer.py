@@ -3332,3 +3332,19 @@ def test_togli_indice_toglie_l_indice_accanto(tmp_path):
     assert archive_indexer.togli_indice(db) is True
     assert sorted(p.name for p in tmp_path.iterdir()) == ["bar.vec.db"]
     assert archive_indexer.togli_indice(db) is False
+
+
+def test_togli_indice_toglie_anche_una_costruzione_interrotta(tmp_path):
+    """Un `.parziale` ha dentro i vettori dei messaggi già lavorati: eliminato il DB, restava
+    (22/12/2026). I nomi si leggono dal costruttore, che vive in un altro servizio."""
+    costruttore = (Path(__file__).resolve().parents[2] / "archive-mcp" / "tools" / "costruisci_indice.py")
+    testo = costruttore.read_text(encoding="utf-8")
+    assert 'out.with_name(out.name + ".parziale")' in testo
+    assert 'parz.with_name(parz.name + ".copia")' in testo
+    db = tmp_path / "foo.db"
+    db.write_bytes(b"il DB lo toglie chi chiama")
+    lavoro = ["foo.vec.db.parziale", "foo.vec.db.parziale-journal", "foo.vec.db.parziale.copia"]
+    for nome in [*lavoro, "bar.vec.db.parziale"]:
+        (tmp_path / nome).write_bytes(b"y")
+    assert archive_indexer.togli_indice(db) is False, "l'indice servito non c'era"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["bar.vec.db.parziale", "foo.db"]

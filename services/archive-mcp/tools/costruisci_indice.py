@@ -762,6 +762,15 @@ def _chiudi_il_conto(conn: sqlite3.Connection, db: Path, out: Path, modo: str, p
     return esito
 
 
+def _chi_e(db: Path) -> tuple[int, int] | None:
+    """Il file, non il nome: un DB ricaricato con lo stesso nome è un altro. None se non c'è."""
+    try:
+        st = db.stat()
+    except FileNotFoundError:
+        return None
+    return st.st_dev, st.st_ino
+
+
 def costruisci(db: Path, embed: Embedder, perimetro: Perimetro | None = None, *,
                out: Path | None = None, ricostruisci: bool = False, lotto: int = LOTTO,
                progresso: Callable[[int, int, int], None] | None = None) -> Esito:
@@ -772,6 +781,7 @@ def costruisci(db: Path, embed: Embedder, perimetro: Perimetro | None = None, *,
     out = _indice_di_destinazione(db, out)
     parz = out.with_name(out.name + ".parziale")
     metro = _parametri_metro(embed.nome, embed.impronta)
+    chi = _chi_e(db)
     src = apri_sorgente(db)
     try:
         # ① Prima si decide e si misura, POI si scrive: un rifiuto (metro
@@ -792,7 +802,14 @@ def costruisci(db: Path, embed: Embedder, perimetro: Perimetro | None = None, *,
             esito = _chiudi_il_conto(conn, db, out, modo, perim, bers, registro, d, tolti, aggiunti, metro)
         finally:
             conn.close()
-        # ③ Solo ora, a lavoro quadrato, l'indice nuovo prende il posto del vecchio.
+        # ③ Solo ora, a lavoro quadrato, l'indice nuovo prende il posto del vecchio. E solo se il DB
+        #    è ancora quello: eliminarlo dal pannello non aspetta il costruttore, e l'indice di un
+        #    DB che non c'è più terrebbe sul disco i vettori dei messaggi eliminati.
+        if _chi_e(db) != chi:
+            parz.unlink(missing_ok=True)
+            raise ErroreCostruttore(
+                f"{db.name} è stato eliminato o sostituito durante la costruzione: "
+                "non pubblico il suo indice.")
         os.replace(parz, out)
         return esito
     finally:

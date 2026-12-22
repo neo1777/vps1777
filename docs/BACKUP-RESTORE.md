@@ -217,7 +217,9 @@ ha bisogno della chiave **privata**. Quindi:
   ```
   Con `age` 1.4 o più nuovo aggiungi `-pq=false`: di suo crea una chiave ibrida (`age1pq1…`), che
   l'`age` di Debian 12 e 13 e di Ubuntu 24.04 non conosce. Il backup notturno la userebbe, quello
-  che precede ogni `vps1777 update` gira con l'`age` della macchina e si fermerebbe, dicendolo.
+  che precede ogni `vps1777 update` gira con l'`age` della macchina e si fermerebbe, dicendolo. La
+  chiave ibrida è la più robusta: se sulla VPS hai `age` 1.3 o più nuovo, usala pure. Le due non si
+  mescolano: in `age-recipients.txt` stanno tutte ibride o tutte classiche.
 - **Sulla VPS metti SOLO il recipient** (la riga `# public key:`, `age1…`) in
   `tools/age-recipients.txt`. Con quello la VPS cifra i backup senza mai vedere la
   privata:

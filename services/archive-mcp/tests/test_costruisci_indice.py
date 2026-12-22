@@ -327,6 +327,27 @@ def test_secondo_passaggio_senza_cambi_non_ricalcola_niente(tmp_path):
 
 
 @vec
+@pytest.mark.parametrize("dopo", ["eliminato", "ricaricato con lo stesso nome"])
+def test_un_db_eliminato_durante_la_costruzione_non_ha_un_indice(tmp_path, dopo):
+    """Dal pannello si elimina senza aspettare il costruttore: pubblicando, i vettori dei messaggi
+    eliminati tornavano sul disco, accanto a un DB che non c'è o che è un altro (22/12/2026)."""
+    db = base(tmp_path)
+
+    class Elimina(Finto):
+        def __call__(self, testi):
+            if not self.chiamate:
+                db.unlink()
+                if dopo != "eliminato":
+                    (tmp_path / "tieni-l-inode").write_bytes(b"x")
+                    nuovo_db(db, [("z1", "altro", "2026-05-02T10:00:00Z", f"{FRASE} nuovo")])
+            return super().__call__(testi)
+
+    with pytest.raises(ci.ErroreCostruttore, match="eliminato o sostituito"):
+        ci.costruisci(db, Elimina(), ci.Perimetro(tutto=True))
+    assert not [f.name for f in tmp_path.iterdir() if ".vec.db" in f.name]
+
+
+@vec
 def test_reingest_insert_or_replace_lascia_orfano_e_nuovo(tmp_path):
     """Il caso reale: l'indexer rimpiazza una riga con INSERT OR REPLACE → rowid
     nuovo. Il vecchio vettore deve SPARIRE (orfano), il nuovo rowid entrare."""

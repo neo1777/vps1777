@@ -259,7 +259,10 @@ done < "$RECIPIENTS_FILE"
 # errore parla di un plugin mancante.
 if ! PROVA_AGE="$(printf prova | age "${RECIPIENT_ARGS[@]}" -o /dev/null 2>&1)"; then
   if grep -q '^age1pq1' "$RECIPIENTS_FILE"; then
-    die "la chiave in $RECIPIENTS_FILE è ibrida (age1pq1…) e l'age di questa macchina ($(age --version 2>/dev/null || echo '?')) non la conosce: serve age 1.3 o più nuovo. Genera sul TUO PC una chiave classica (age-keygen -pq=false -o keys.txt), metti qui la sua riga pubblica, e conserva quella vecchia: apre i backup già fatti con lei."
+    die "la tua chiave va bene, ed è la più robusta (ibrida, age1pq1…): è l'age di questa macchina ($(age --version 2>/dev/null || echo '?')) che non la conosce ancora. Due strade:
+  1. installa qui age 1.3 o più nuovo: la chiave resta quella che hai;
+  2. finché non puoi, usa una chiave classica: sul TUO PC «age-keygen -pq=false -o keys.txt», e metti la sua riga pubblica in $RECIPIENTS_FILE al posto di questa (age rifiuta di mescolare i due tipi).
+In ogni caso conserva la chiave che hai: apre i backup già fatti con lei."
   fi
   die "age rifiuta la chiave in $RECIPIENTS_FILE: $PROVA_AGE"
 fi

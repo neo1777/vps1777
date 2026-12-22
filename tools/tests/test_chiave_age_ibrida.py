@@ -106,7 +106,7 @@ def _backup(tmp_path: Path, chiave: str) -> subprocess.CompletedProcess:
 
 
 @pytest.mark.parametrize(("chiave", "dice"), [
-    (IBRIDA, ["è ibrida", "1.1.1", "-pq=false", "conserva quella vecchia"]),
+    (IBRIDA, ["la tua chiave va bene", "1.1.1", "age 1.3 o più nuovo", "-pq=false", "conserva la chiave che hai"]),
     ("age1rotta", ["age rifiuta la chiave", "malformed recipient"]),
 ])
 def test_una_chiave_che_age_rifiuta_ferma_prima_di_copiare_i_volumi(tmp_path, chiave, dice):

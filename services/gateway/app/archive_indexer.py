@@ -1708,13 +1708,16 @@ def find_db(db_dir: Union[str, Path], name: str) -> Union[Path, None]:
 
 
 def togli_indice(db: Path) -> bool:
-    """Toglie l'indice per senso accanto a un DB eliminato (e i resti `-wal`/`-shm`). True se
-    l'indice c'era. Restava sul disco coi vettori dei messaggi eliminati, invisibile alle
-    pagine; un DB ricaricato con lo stesso nome veniva giudicato contro quello."""
+    """Toglie l'indice per senso accanto a un DB eliminato, coi file di lavoro di una costruzione
+    interrotta (`.parziale`, `.parziale.copia`) e i resti di SQLite. True se l'indice c'era.
+    Restavano sul disco coi vettori dei messaggi eliminati, invisibili alle pagine; un DB
+    ricaricato con lo stesso nome veniva giudicato contro quello. I nomi di lavoro sono quelli di
+    `costruisci_indice.py` (archive-mcp): i due servizi non condividono codice, una prova li confronta."""
     indice = db.with_name(db.stem + ".vec.db")
     c_era = False
-    for f in (indice, Path(str(db) + "-wal"), Path(str(db) + "-shm"),
-              Path(str(indice) + "-wal"), Path(str(indice) + "-shm")):
+    for f in (Path(f"{base}{resto}")
+              for base in (db, indice, f"{indice}.parziale", f"{indice}.parziale.copia")
+              for resto in ("", "-wal", "-shm", "-journal") if (base, resto) != (db, "")):
         try:
             f.unlink()
             c_era = c_era or f == indice

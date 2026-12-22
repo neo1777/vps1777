@@ -25,9 +25,15 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   segreti.
 - **Chi installa da un PC con `age` 1.4 non resta più senza aggiornamenti.** Da quella versione `age-keygen`
   crea di default una chiave ibrida, che l'`age` di Debian 12 e 13 e di Ubuntu 24.04 non conosce: il backup
-  che precede ogni update si fermava, con un errore su un plugin mancante. Ora gli installatori chiedono
-  una chiave classica, e `backup.sh` prova la chiave prima di copiare i volumi e dice che cosa fare. Nel
-  backup notturno una chiave ibrida funziona.
+  che precede ogni update si fermava, con un errore su un plugin mancante. Per ora gli installatori chiedono
+  una chiave classica, e `backup.sh` prova la chiave prima di copiare i volumi e dice che cosa fare. Una
+  chiave ibrida, che è la più robusta, funziona nel backup notturno, e dappertutto se sulla macchina c'è
+  `age` 1.3 o più nuovo.
+- **Eliminare un database toglie anche un indice per senso rimasto a metà.** Il file di lavoro di una
+  costruzione interrotta (`.parziale`) restava sul disco coi vettori dei messaggi eliminati; e se il database
+  si eliminava mentre l'indice si costruiva, alla fine l'indice nasceva lo stesso. **Riguarda chi elimina
+  un archivio che ha la ricerca per senso**; i resti di eliminazioni già fatte si vedono con
+  `ls` nella cartella `db/` del volume dell'archivio.
 
 ## [0.98.58] — 2026-12-21
 

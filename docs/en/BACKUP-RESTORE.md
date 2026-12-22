@@ -225,7 +225,9 @@ needs the **private** key. So:
   ```
   With `age` 1.4 or newer add `-pq=false`: by itself it creates a hybrid key (`age1pq1…`), which the
   `age` of Debian 12 and 13 and of Ubuntu 24.04 does not know. The nightly backup would use it; the one
-  that precedes every `vps1777 update` runs with the machine's own `age` and would stop, saying so.
+  that precedes every `vps1777 update` runs with the machine's own `age` and would stop, saying so. The
+  hybrid key is the stronger one: if your VPS has `age` 1.3 or newer, go ahead and use it. The two do not
+  mix: in `age-recipients.txt` they are either all hybrid or all classic.
 - **On the VPS put ONLY the recipient** (the `# public key:` line, `age1…`) in
   `tools/age-recipients.txt`. With that the VPS encrypts the backups without ever seeing
   the private key:
