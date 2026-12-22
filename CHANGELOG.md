@@ -5,6 +5,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Cambiato
+- **La ricerca per senso guarda anche i database senza indice, e dice come ha cercato in ognuno.** Prima un
+  database senza indice per senso non veniva guardato nemmeno per parole, e senza nessun indice la ricerca
+  era un errore. Ora lì si cerca per parole, e ogni risposta di `search_ibrida` e `precedenti` porta `modo`
+  (`ibrida`, `senso`, `parole`, `mista`, `nessuno`) e `modi`, uno per database. La Mini App lo scrive sopra i
+  risultati. Una domanda troppo corta per la ricerca per parole ora dice «non ho cercato» invece di zero.
 - **L'aggiornamento notturno dell'indice lavora a tratti.** Il giro ha 5 ore in tutto; un database che non
   finisce in tempo resta a metà e la notte dopo riprende da lì, invece di essere ucciso allo scadere delle 6
   ore. Il costruttore ha l'opzione `--secondi` (esito 3 = a metà, non pubblicato).

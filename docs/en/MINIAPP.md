@@ -108,7 +108,7 @@ Why it is solid:
 | `/app/api/ask` | POST | Bearer | RAG question on a notebook: one round waits at most 20 s and responds `{stato: "in_corso"}` or `{stato: "pronta", answer, fonti, senza_citazioni?, nota?}`; the page retries with `ripresa: true` (nb1777 attaches to the query in progress, no new audit row) and the gateway keeps the ready answer for 30 minutes |
 | `/app/api/archive/dbs` | GET | Bearer | archive DBs with card (rows, labels, top, size, mtime) |
 | `/app/api/archive/db/delete` | POST | Bearer | deletes a DB (irreversible, with audit) |
-| `/app/api/archive/search` | POST | Bearer | search by words (`modo: "parole"`, FTS5, default) or by meaning (`modo: "senso"`, `search_ibrida`, 120 s timeout for the first model load); `{results, modo, saltati?}` |
+| `/app/api/archive/search` | POST | Bearer | search by words (`modo: "parole"`, FTS5, default) or by meaning (`modo: "senso"`, `search_ibrida`, 120 s timeout for the first model load); `{results, modo, saltati?, solo_parole?}` (`solo_parole`: the DBs where it could not search by meaning) |
 | `/app/api/archive/context` | POST | Bearer | the messages around a result `{db, uuid}` (`get_context`, 3+3, rows truncated to 2000 characters) |
 | `/app/api/secrets` | GET | Bearer | secret expirations (from `secrets_status.json`) and, since 0.83.0, `posticipato_fino_a` |
 | `/app/api/secrets/posticipa` | POST | Bearer | `{giorni}` (1-30, 0 cancels): the daily reminder of `secrets-status` stays silent until that date; writes `onboarding/secrets_posticipa.json`, audit `secrets_posticipa` (P18) |

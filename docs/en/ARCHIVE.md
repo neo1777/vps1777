@@ -471,7 +471,7 @@ tools again.
 | Tool | What it does |
 |---|---|
 | `search(query, db_name, limit, …)` | FTS5 search; returns `{db, uuid, project, ts, rank, snippet, speaker, voice, snapshot}` (`speaker` and `voice` since 0.80.0: who wrote the row and whose voice it is, see below). When searching **all** DBs the same uuid arrives **once**, with `anche_in` listing the other archives that contain it (no limit wasted on copies). Filters `since`/`until`, `project`, `speaker`, `voice`, `campi` (below). `limit` goes from 1 to 200: below 1 it is an error that says so (before, `-1` silently lost the last result), above 200 it is cut |
-| `search_ibrida(query, db_name, limit, query_fts, …)` | search **by meaning**: FTS5 + vectors fused (RRF). For when you remember the meaning and not the wording; it needs the embedding model and a `<db>.vec.db` index on the volume, and if they are missing **it says so** instead of falling back to FTS5. Takes `campi` and, since 0.62.1, `speaker` like `search` (the filter applies to both lists). Since 0.64.0 it takes up to 3 `riformulazioni`, fused into the same top-k. Since 0.65.0 the snippet is 64 tokens; since 0.90.0 `passaggio` replaces it by default (120 words, up to 400; `0` = the short snippet): the spot of the whole text where the question is densest. See [RICERCA-IBRIDA.md](RICERCA-IBRIDA.md) |
+| `search_ibrida(query, db_name, limit, query_fts, …)` | search **by meaning**: FTS5 + vectors fused (RRF). For when you remember the meaning and not the wording; it needs the embedding model and a `<db>.vec.db` index on the volume. Where the index is missing it searches by words only and **says so** (`modo`, `modi`; up to 0.98.59 it did not look at that DB). Takes `campi` and, since 0.62.1, `speaker` like `search` (the filter applies to both lists). Since 0.64.0 it takes up to 3 `riformulazioni`, fused into the same top-k. Since 0.65.0 the snippet is 64 tokens; since 0.90.0 `passaggio` replaces it by default (120 words, up to 400; `0` = the short snippet): the spot of the whole text where the question is densest. See [RICERCA-IBRIDA.md](RICERCA-IBRIDA.md) |
 | `count(query, db_name, …)` | how many messages match (not limited): `{total, per_db}`; if a term **collapses** it adds `warnings`. Same filters as `search`, `campi` included |
 | `check_term(term, db_name, ruoli)` | diagnoses whether a term with a non-alphanumeric character at its start or end (`C++`, `C#`, `g++`, `.NET`) is searchable or **collapses** onto a shorter token — it asks the index, not the docs |
 | `get_context(uuid, db_name, before, after, max_chars)` | the messages **around** a result, with the **full content**; on Claude Code sessions the neighbours come from the **session file** (the matched row says so in `vicini_da`); elsewhere, if the message is in a thread, from the **same thread** (`parent_uuid` edge), not from mere closeness in time. `max_chars` (0 = whole) truncates each row **saying so in the text** — on giant hub messages the full payload killed the connection. A row **without text** (a tool_use, the output of a command) also carries **`tools`**, the actions that are its content (since 0.52.0: before, it came out empty), truncated by `max_chars` like the text |
@@ -540,8 +540,8 @@ days ago (default 7) because the thread of the last few days is not a precedent.
 material stays out because the default scope does not touch the `riservato` DB. Two
 caveats, also stated in the tool description: `speaker='human'` says who **sent** the
 message, not whose voice it is (a row with `voice='pasted_ai'` is pasted material, and
-quoting it needs `get_context` first), and zero groups do not prove an absence. Without a
-vector index `precedenti` raises the same error as `search_ibrida`.
+quoting it needs `get_context` first), and zero groups do not prove an absence. Where a DB has
+no index by meaning, `precedenti` searches by words only, and says so in `modi` and in `nota`.
 
 ### An archive's `ruolo` — routing without reading prose
 
@@ -582,7 +582,7 @@ The `ruolo` (role) field makes it readable.
 > adds `anche_fuori` (`{db: n}`, the matches in snapshots and cross-checks) and
 > `search_ibrida` says in `fuori_perimetro` which DBs it left out. Since 0.81.0
 > `search_ibrida` and `precedenti` also say in `senza_indice` which DBs **in the scope** have
-> no index by meaning and so were not looked at: there you need `search`. `get_context`,
+> no index by meaning; since 0.98.60 they search those by words, and `modi` says how they searched each DB. `get_context`,
 > `get_conversation` and `get_many` read by uuid: without `db_name` they look in the open
 > archives (photographs and cross-checks included), **not in the reserved ones** (since
 > 0.98.41; before, they looked at every DB).

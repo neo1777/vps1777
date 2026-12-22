@@ -18,13 +18,13 @@
     },
     "docs/en/ARCHIVE.md": {
       "sorgente": "docs/ARCHIVE.md",
-      "sorgente_sha256": "8447b2e8087fc22aa6424cf7563e2860308b793219b6890137ad5bf416b6ffec",
-      "traduzione_sha256": "7e1f6ee55ada470633340bd0d85254b7e9c90e92f64cbf385f1122f0020d3082"
+      "sorgente_sha256": "83aed08abec229576fe6d68549cb2b4cf9fcf5eb10c1e3502a7b582159ca1f82",
+      "traduzione_sha256": "4054167b93b0a949504edb05322a6d49ebc798b1c4f98a0c33d769e781a08852"
     },
     "docs/en/INSTALL.md": {
       "sorgente": "docs/INSTALL.md",
-      "sorgente_sha256": "9d6902574206e753c74a331620cda9b2687a2951ffff94d8c479dc86cb0ee607",
-      "traduzione_sha256": "0c7edd965038156012dedd741f8f20e3465be6e55796d4a481603ea37f5ee20c"
+      "sorgente_sha256": "6f69cc3a8e9becaf03b7c17016137e6c277933900273f593ee6c13e19f2b9675",
+      "traduzione_sha256": "6c25f5638841ebdb88cbc74d21a2e9aa5e3554172b64345d8fcb98b17948342f"
     },
     "docs/en/UPDATE.md": {
       "sorgente": "docs/UPDATE.md",
@@ -48,8 +48,8 @@
     },
     "docs/en/RICERCA-IBRIDA.md": {
       "sorgente": "docs/RICERCA-IBRIDA.md",
-      "sorgente_sha256": "a225bc4256070be3a885fb595137e92014a258316c021a64e48c4b0a1275b3d1",
-      "traduzione_sha256": "a9700813fbdc7d61da95dddf2ecb18e7ac0f5662bfa87252280c12a868c9c934"
+      "sorgente_sha256": "7a42063ebac96fd7a83ca6054156946be1d97bf4b8bda88f0380aabfd857d9f1",
+      "traduzione_sha256": "43c7e9e287181522fede4e2aacfdbd1cab6b4c22e2927e6d8f844659afd309ad"
     },
     "docs/en/PRIMI-15-MINUTI.md": {
       "sorgente": "docs/PRIMI-15-MINUTI.md",
@@ -73,8 +73,8 @@
     },
     "docs/en/MINIAPP.md": {
       "sorgente": "docs/MINIAPP.md",
-      "sorgente_sha256": "4b0561a2f5ddbda783e55af5aed7ac42eea4eb75f7ac5d12e767a304841bcb0e",
-      "traduzione_sha256": "09cfc9883cc44f638a76162226c9193654265aab9d89f98fd940b2079b8842c4"
+      "sorgente_sha256": "d15fe7ab42edd414812768b99152a6d10b980374b305b1984b8297bcfc271782",
+      "traduzione_sha256": "38a1a33e14da7c2ec70eee4651ad375bca965f6fe92af5230f848b9d6bf2086b"
     },
     "docs/en/INGRESS.md": {
       "sorgente": "docs/INGRESS.md",

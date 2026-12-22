@@ -436,10 +436,12 @@ features:
            banco del POC (9 bersagli fissati prima): FTS5 5/9, vettori 4/9, ibrido
            6/9. L'embedding della query gira nel container (ONNX e5-small, ~25 ms);
            l'INDICE è un artefatto sul volume — `<db>.vec.db` accanto al DB — perché
-           indicizzare il corpus costa ~60 h di CPU e si fa altrove. Senza modello o
-           senza indice il tool NON ricade in silenzio su FTS5: solleva un errore che
-           dice cosa manca (un risultato dimezzato che sembra intero è il difetto che
-           questo repo combatte). `search` resta invariata: contratto intatto.
+           indicizzare il corpus costa ~60 h di CPU e si fa altrove. Dove un DB
+           non ha l'indice cerca solo per parole e lo dichiara: `modo` in testa e `modi`
+           per ogni DB (dalla 0.98.60; prima quel DB non si guardava). Con un indice e
+           senza modello solleva un errore che dice cosa manca (un risultato dimezzato
+           che sembra intero è il difetto che questo repo combatte). `search` resta
+           invariata: contratto intatto.
            Dalla 0.64.0 accetta `riformulazioni` (≤3): ogni testo porta le sue due
            liste e la fusione resta una, stesso limit (RAG-Fusion; banco del 30/09:
            +1/+3 elementi su 30 nelle prime 10 righe, 0 a 20). Dalla 0.65.0 snippet a 64

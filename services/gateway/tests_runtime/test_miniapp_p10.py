@@ -96,7 +96,16 @@ def test_ricerca_per_senso_restituisce_le_righe(monkeypatch):
     assert chiamate[0][0] == "search_ibrida" and chiamate[0][1]["db_name"] == ""
     assert chiamate[0][2] >= 60, "il primo giro carica il modello di embedding"
     assert d["modo"] == "senso" and d["results"][0]["pezzo"] == 2
-    assert d["saltati"][0]["db"] == "b"
+    assert d["saltati"][0]["db"] == "b" and "solo_parole" not in d
+
+
+def test_ricerca_per_senso_dice_dove_ha_cercato_solo_per_parole(monkeypatch):
+    ibrida = json.dumps({"modo": "mista", "modi": [{"db": "a", "modo": "ibrida"}, {"db": "b", "modo": "parole"},
+                                                    {"db": "c", "modo": "nessuno"}], "righe": []})
+    _prepara(monkeypatch, {"search_ibrida": [[ibrida]]})
+    d = _json(asyncio.run(miniapp.api_archive_search(_richiesta(
+        "/app/api/archive/search", {"query": "quando ho deciso", "modo": "senso"}))))
+    assert d["solo_parole"] == ["b"]
 
 
 def test_ricerca_per_parole_resta_quella_di_prima(monkeypatch):
