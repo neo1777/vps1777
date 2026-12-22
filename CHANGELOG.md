@@ -4,12 +4,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
-## [0.98.60] — 2026-12-22
-
 ### Aggiunto
 - **L'indice per senso si chiede dal pannello.** In `/admin/archive` un database senza indice ha «Costruisci di
   notte»: entra in coda e lo costruisce il giro notturno. La colonna «per senso» dice chi è in coda, a che punto
   è, e perché l'ultimo giro è andato male. Eliminare un database toglie anche la sua richiesta.
+
+## [0.98.60] — 2026-12-22
 
 ### Aggiunto
 - **L'indice per senso si può costruire sulla VPS, senza un PC.** `vps1777 indice-notturno --accoda <db>` mette
