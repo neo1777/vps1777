@@ -229,15 +229,28 @@ The official graph returns the model's hidden state, not the vector: the
 through (so the two sides cannot diverge). The graph also asks for `token_type_ids`,
 which are set to zero.
 
-**Is it the same yardstick as the hand-made export?** The same space, not the same
-bytes. Measured on 26/09/2026 against the primary's index (built with the hand-made
-export): on 40 random rows, **minimum cosine 0.9999996**. But the model's fingerprint
-(`modello_impronta`, the sha of the two files) differs, and the builder checks it: an
-index built with one file can only be updated with the same file. That's why the
-command **does not replace** a different model already present (a hand-made export)
-without `--sostituisci`, and says so. After a replacement, the index tied to the old
-file has to be rebuilt before it can be updated (searches keep working meanwhile: the
-space is the same).
+**Is it the same yardstick as the hand-made export?** The same space, not the same bytes. Weights and
+vocabulary are identical, but the two tokenizers handle whitespace differently. Measured again on
+22/12/2026: on texts with the same tokens the minimum cosine is 0.9999996; 9% of the texts (162 out of
+1,800) get a few extra tokens, and there the minimum is 0.9938, the median 0.9998. On the bench's 111
+questions, with one file or the other the first 10 results share 99.2% of the messages. On code archives the
+difference is smaller: 578 chunks, minimum 0.9986, four below 0.9999. (The 26/09
+measurement, 40 random rows, only said 0.9999996: it had not met the case that differs.)
+
+**Two different files, and when they can be compared.** The fingerprint (`modello_impronta`, the sha of
+the two files) says which bytes produced an index. The files that give the same space are in a closed
+list, `IMPRONTE_EQUIVALENTI` in `services/archive-mcp/app/semantica.py`, each with its measurement. The
+search and the builder make the same comparison:
+- equal fingerprints, or both in the list: the index is served and updated;
+- another fingerprint, even with the same model name: that DB is searched by words only, and the answer
+  says so in `saltati` (branch `vettori`); the builder asks for `--ricostruisci`;
+- no fingerprint (indexes from before 24/09/2026): they count as the hand-made export, which built them.
+
+An update with the other file mixes the vectors of the two: the `impronte` key of the index card names
+every file that wrote into it.
+
+`vps1777 indice-modello` **does not replace** a different model already in place without
+`--sostituisci`, and says so.
 
 Why this file and not an export of ours, published: the quality is identical (it is
 the same model), the **provenance** can be checked by anyone against the author's
@@ -402,6 +415,7 @@ look like absences.
 | `db_sorgente`, `db_righe`, `db_max_rowid` | the DB name (without path), its rows and its highest rowid at generation time |
 | `generato` | UTC date and time of generation |
 | `costruttore` | `costruisci_indice 1.0` |
+| `impronte` | JSON: every model file that may have put vectors in the index, oldest first (`modello_impronta` only says the last one) |
 | `ultimo_passaggio` | JSON: mode and numbers of the last pass (unchanged, new, changed, reassigned, orphans, out of perimeter, vectors removed and added) |
 | `stato` | `completo` (complete); `in costruzione` (being built) only in the `.parziale` file |
 

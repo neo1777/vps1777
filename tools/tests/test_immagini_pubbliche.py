@@ -1,7 +1,7 @@
 """Un'immagine privata su GHCR ferma il rilascio prima che qualcuno lo veda (22/12/2026).
 
-Un pacchetto nuovo di un account personale nasce privato, e chi installa non ha credenziali: con la
-prima release dell'immagine dei backup, ogni update si sarebbe fermato al pull. `release.yml` lancia
+Un pacchetto può essere privato, e chi installa non ha credenziali: ogni update si fermerebbe al
+pull. La documentazione di GitHub dice che un pacchetto nuovo ci nasce; quello dei backup no. `release.yml` lancia
 `tools/immagini-pubbliche.py` sul lock prima di pubblicare la Release. Qui il registro è finto.
 """
 from __future__ import annotations

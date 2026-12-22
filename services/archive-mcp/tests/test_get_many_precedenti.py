@@ -342,6 +342,7 @@ def test_search_ibrida_dice_chi_parla(tmp_path, monkeypatch):
     modulo = _importa_db(tmp_path, monkeypatch)
     blob = tci.vettore(modulo.semantica.PREFISSO_PASSAGGIO + f"{frase} numero 2")
     monkeypatch.setattr(modulo.semantica, "embed_query", lambda q, d: blob)
+    monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: "finto-1")
     righe = modulo.search_ibrida("x", db="arch", limit=3)["righe"]
     assert righe[0]["uuid"] == "u2" and righe[0]["speaker"] == "human"
     assert {r["speaker"] for r in righe[1:]} == {"assistant"}
@@ -355,6 +356,7 @@ def test_search_ibrida_dice_quali_db_del_perimetro_non_hanno_l_indice(db, monkey
     risultati da lì sembravano un'assenza."""
     monkeypatch.setattr(db, "_indici_disponibili", lambda: {"prim": Path("/x/prim.vec.db")})
     monkeypatch.setattr(db.semantica, "embed_query", lambda t, d: b"\x00" * 4)
+    monkeypatch.setattr(db.semantica, "impronta_in_uso", lambda: "12abb31156ffd84174466f4757f99f08")
 
     class _Finta:
         def execute(self, *a, **k):

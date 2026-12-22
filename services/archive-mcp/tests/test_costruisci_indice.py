@@ -191,7 +191,7 @@ def test_embedder_onnx_rimette_in_ordine_i_sotto_lotti(tmp_path, monkeypatch):
 
     monkeypatch.setattr(ci.semantica, "apri_modello", lambda d, thread: (None, None))
     monkeypatch.setattr(ci.semantica, "codifica", codifica)
-    monkeypatch.setattr(ci, "impronta_modello", lambda d: "x")
+    monkeypatch.setattr(semantica, "impronta_modello", lambda d: "x")
     e = ci.EmbedderOnnx(tmp_path, sotto_lotto=3)
     testi = ["ccccc", "a", "dddddddd", "bb", "e" * 20, "f" * 4, "g" * 7]
     assert e(testi) == [t.encode() for t in testi]
@@ -453,6 +453,29 @@ def test_metro_diverso_rifiuta_l_incrementale(tmp_path):
     assert not (tmp_path / "prova.vec.db.parziale").exists()
     esito = ci.costruisci(db, Finto("export-b"), ricostruisci=True)
     assert esito.modo == "ricostruzione" and esito.perimetro == "tutto il DB"
+
+
+@vec
+def test_due_file_dello_stesso_spazio_si_aggiornano_ma_un_altro_taglio_no(tmp_path, monkeypatch):
+    """Il costruttore accetta ciò che la ricerca accetta: due indici di un'installazione vera erano
+    serviti e rifiutati ogni notte (22/12/2026). L'equivalenza copre solo il modello."""
+    a, b = list(semantica.IMPRONTE_EQUIVALENTI)[:2]
+    db = base(tmp_path)
+    ci.costruisci(db, Finto(a), ci.Perimetro(tutto=True))
+    esito = ci.costruisci(db, Finto(b))
+    assert esito.modo == "incrementale" and esito.differenza["invariati"] == 5
+    # la traccia di chi ci ha scritto, che `modello_impronta` (solo l'ultimo) non dà
+    c = sqlite3.connect(tmp_path / "prova.vec.db")
+    scheda = dict(c.execute("SELECT chiave, valore FROM indice_meta"))
+    c.close()
+    assert json.loads(scheda["impronte"]) == [a, b] and scheda["modello_impronta"] == b
+    ci.costruisci(db, Finto(b), ricostruisci=True)
+    c = sqlite3.connect(tmp_path / "prova.vec.db")
+    assert json.loads(dict(c.execute("SELECT chiave, valore FROM indice_meta"))["impronte"]) == [b]
+    c.close()
+    monkeypatch.setattr(ci, "CHUNK_DICHIARATO", "900/overlap 100/cap 12")
+    with pytest.raises(ci.ErroreCostruttore, match="chunk"):
+        ci.costruisci(db, Finto(b))
 
 
 @vec

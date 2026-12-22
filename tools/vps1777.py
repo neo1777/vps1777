@@ -5714,9 +5714,8 @@ _ARCH_NAME_RE = re.compile(r"[^a-z0-9_-]+")
 # repo non aveva la ricerca ibrida se non rifacendo quel passo. Il repo del modello su
 # Hugging Face ha un ONNX UFFICIALE (dal 08/09/2023): lo si scarica a revisione fissa e
 # si verifica byte per byte. Il pooling che il grafo ufficiale non contiene lo fa
-# `semantica.codifica` (archive-mcp). Misurato contro l'indice del primario costruito
-# col vecchio export: coseno minimo 0,9999996 su 40 righe (stesso spazio, non stessi
-# byte). La scelta fra questo file e pubblicare il nostro export è del 26/09 (scelte
+# `semantica.codifica` (archive-mcp). Contro il vecchio export è lo stesso spazio, non gli
+# stessi byte: la misura sta in `semantica.IMPRONTE_EQUIVALENTI`. La scelta fra questo file e pubblicare il nostro export è del 26/09 (scelte
 # `2026-09-26-vps1777-file-modello`): provenienza verificabile, niente da ospitare.
 MODELLO_INDICE = {
     "nome": "intfloat/multilingual-e5-small",
@@ -5762,7 +5761,8 @@ def scarica_modello(dest: Path, *, sostituisci: bool = False,
         die(f"in {dest} c'è già un modello DIVERSO da quello fissato ({', '.join(diversi)}): "
             "probabilmente un export fatto a mano. Un indice costruito con quel file è legato "
             "alla sua impronta. Lo sostituisco solo con --sostituisci: lo spazio è lo stesso "
-            "(coseno ≥ 0,9999 misurato), ma il costruttore vedrà un'impronta diversa e per "
+            "se è l'export di prima della 0.55.0 (docs/RICERCA-IBRIDA.md), ma per ogni altro file "
+            "il costruttore vedrà un'impronta diversa e per "
             "aggiornare quell'indice chiederà --ricostruisci.")
     scritti: list[str] = []
     for nome, sorgente, byte, sha in MODELLO_INDICE["file"]:
@@ -5819,8 +5819,8 @@ def cmd_indice_modello(repo: Path, args) -> int:
     if sha_volume and not args.sostituisci:
         die(f"in {DIR_MODELLO_VOLUME} c'è già un modello diverso da quello fissato "
             "(probabilmente un export fatto a mano, legato all'indice che c'è). Lo sostituisco "
-            "solo con --sostituisci: stesso spazio (coseno ≥ 0,9999 misurato), ma gli "
-            "aggiornamenti di quell'indice chiederanno --ricostruisci.")
+            "solo con --sostituisci. Se è l'export di prima della 0.55.0 lo spazio è lo stesso e gli "
+            "indici si aggiornano; altrimenti si cercano solo per parole, e chiedono --ricostruisci.")
     with tempfile.TemporaryDirectory(prefix="vps1777-modello-") as tmp:
         scarica_modello(Path(tmp))
         run([*cc, "exec", "-T", "gateway", "mkdir", "-p", DIR_MODELLO_VOLUME])

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Le immagini di un images.lock si scaricano da GHCR senza credenziali? (22/12/2026)
 
-Un pacchetto nuovo su GHCR nasce privato, e la visibilità si cambia solo a mano, dalla pagina del
+Un pacchetto su GHCR può essere privato (la documentazione dice che ci nasce; quello dei backup,
+pubblicato da release.yml, è nato pubblico), e la visibilità si cambia solo a mano, dalla pagina del
 pacchetto. Chi installa vps1777 non ha credenziali: con un'immagine privata nel lock, ogni update si
 fermerebbe al pull. release.yml lo chiede PRIMA di pubblicare la Release, da qui: le stesse due
 richieste che fa Docker (un gettone anonimo, poi il manifesto per digest).

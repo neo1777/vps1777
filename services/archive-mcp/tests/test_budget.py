@@ -125,6 +125,7 @@ def test_search_ibrida_oltre_il_budget_dice_i_db_non_guardati(db, monkeypatch):
     monkeypatch.setattr(db, "_indici_disponibili",
                         lambda: {"a": Path("/x/a.vec.db"), "b": Path("/x/b.vec.db")})
     monkeypatch.setattr(db.semantica, "embed_query", lambda t, d: b"\x00" * 4)
+    monkeypatch.setattr(db.semantica, "impronta_in_uso", lambda: "12abb31156ffd84174466f4757f99f08")
     aperti = []
     monkeypatch.setattr(db, "_open_con_indice", lambda name, idx: aperti.append(name))
     r = db.search_ibrida("memoria", limit=5)
@@ -165,6 +166,7 @@ def test_a_budget_finito_la_ricerca_dei_vicini_non_parte(db, monkeypatch):
     _orologio(monkeypatch, db, 25.0)     # init 1025 → fine 1065; ogni lettura +25 s
     monkeypatch.setattr(db, "_indici_disponibili", lambda: {"a": Path("/x/a.vec.db")})
     monkeypatch.setattr(db.semantica, "embed_query", lambda t, d: b"\x00" * 4)
+    monkeypatch.setattr(db.semantica, "impronta_in_uso", lambda: "12abb31156ffd84174466f4757f99f08")
 
     class _Conn:
         def set_progress_handler(self, *a):
@@ -231,6 +233,7 @@ def test_il_budget_parte_dopo_il_modello(db, monkeypatch):
     ordine = []
     monkeypatch.setattr(db, "_indici_disponibili", lambda: {"a": Path("/x/a.vec.db")})
     monkeypatch.setattr(db.semantica, "embed_query", lambda t, d: ordine.append("modello") or b"\x00" * 4)
+    monkeypatch.setattr(db.semantica, "impronta_in_uso", lambda: "12abb31156ffd84174466f4757f99f08")
     vero = db._Budget
 
     class _Spia(vero):

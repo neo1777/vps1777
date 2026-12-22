@@ -220,10 +220,10 @@ jobs:
           done
           echo "$lock" | jq . > images.lock
           cat images.lock
-      # Chi installa scarica le immagini SENZA credenziali. Un pacchetto nuovo su GHCR nasce privato
-      # (documentazione di GitHub, «Configuring visibility of packages for your personal account»), e
-      # la visibilità si cambia solo a mano: un'immagine privata fermerebbe l'update di tutti al
-      # pull. Qui la Release non è ancora pubblica: ci si ferma prima che qualcuno la veda.
+      # Chi installa scarica le immagini SENZA credenziali. La documentazione di GitHub dice che
+      # un pacchetto nuovo di un account personale nasce privato; `vps1777-backup`, pubblicato da qui, è
+      # nato pubblico (22/12/2026). Non ci si conta: la visibilità si cambia solo a mano, e
+      # un'immagine privata fermerebbe l'update di tutti al pull. Qui la Release non è ancora pubblica: ci si ferma prima che qualcuno la veda.
       - name: Guard — ogni immagine del lock si scarica senza credenziali
         run: python3 tools/immagini-pubbliche.py images.lock
       # Il runtime bundle: SOLO i path gestiti (niente sorgenti/installer/doc

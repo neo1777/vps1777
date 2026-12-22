@@ -220,15 +220,27 @@ Il grafo ufficiale restituisce l'hidden state del modello, non il vettore: il
 del costruttore (così i due lati non possono divergere). Il grafo chiede anche
 `token_type_ids`, che vanno a zero.
 
-**È lo stesso metro dell'export fatto a mano?** Lo stesso spazio, non gli stessi
-byte. Misurato il 26/09/2026 contro l'indice del primario (costruito con l'export
-a mano): su 40 righe prese a caso, **coseno minimo 0,9999996**. Ma l'impronta del
-modello (`modello_impronta`, lo sha dei due file) è diversa, e il costruttore la
-controlla: un indice costruito con un file si aggiorna solo con lo stesso file. Per
-questo il comando **non sostituisce** un modello diverso già presente (un export a
-mano) senza `--sostituisci`, e lo dice. Dopo una sostituzione, l'indice legato al
-file vecchio va ricostruito per poterlo aggiornare (le ricerche intanto funzionano:
-lo spazio è quello).
+**È lo stesso metro dell'export fatto a mano?** Lo stesso spazio, non gli stessi byte. I pesi e il
+vocabolario sono uguali, ma i due tokenizer trattano gli spazi in modo diverso. Rimisurato il
+22/12/2026: sui testi con gli stessi token il coseno minimo è 0,9999996; il 9% dei testi (162 su 1.800)
+prende qualche token in più, e lì il minimo è 0,9938, il mediano 0,9998. Sulle 111 domande del banco, con
+un file o con l'altro i primi 10 risultati hanno il 99,2% dei messaggi in comune. Sugli archivi di
+codice la differenza è più piccola: 578 pezzi, minimo 0,9986, quattro sotto 0,9999. (La misura del 26/09, 40
+righe a caso, diceva solo 0,9999996: il caso che differisce non l'aveva incontrato.)
+
+**Due file diversi, e quando si possono confrontare.** L'impronta (`modello_impronta`, lo sha dei due file)
+dice quali byte hanno prodotto un indice. I file che danno lo stesso spazio stanno in un elenco chiuso,
+`IMPRONTE_EQUIVALENTI` in `services/archive-mcp/app/semantica.py`, ognuno con la sua misura. Lo stesso
+confronto lo fanno la ricerca e il costruttore:
+- impronte uguali, o tutte e due nell'elenco: l'indice si serve e si aggiorna;
+- un'altra impronta, anche con lo stesso nome di modello: quel DB si cerca solo per parole, e la risposta lo
+  dice in `saltati` (ramo `vettori`); il costruttore chiede `--ricostruisci`;
+- nessuna impronta (gli indici di prima del 24/09/2026): valgono come l'export a mano, con cui sono nati.
+
+Un aggiornamento con l'altro file mescola i vettori dei due: la chiave `impronte` della scheda dice tutti
+i file che ci hanno scritto.
+
+`vps1777 indice-modello` **non sostituisce** un modello diverso già presente senza `--sostituisci`, e lo dice.
 
 Perché questo file e non un export nostro pubblicato: la qualità è identica (è lo
 stesso modello), la **provenienza** è verificabile da chiunque contro il repo
@@ -386,6 +398,7 @@ sembrano assenze.
 | `db_sorgente`, `db_righe`, `db_max_rowid` | il nome del DB (senza percorso), le sue righe e il suo rowid massimo alla generazione |
 | `generato` | data e ora UTC della generazione |
 | `costruttore` | `costruisci_indice 1.0` |
+| `impronte` | JSON: ogni file del modello che può aver messo vettori nell'indice, dal più vecchio (`modello_impronta` dice solo l'ultimo) |
 | `ultimo_passaggio` | JSON: modo e numeri dell'ultimo passaggio (invariati, nuovi, cambiati, riassegnati, orfani, usciti, vettori tolti e aggiunti) |
 | `stato` | `completo`; `in costruzione` solo nel `.parziale` |
 
