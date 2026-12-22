@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.61] — 2026-12-22
+
 ### Cambiato
 - **`modi`, nelle risposte di `search_ibrida` e `precedenti`, raggruppa i database** per come ci ha cercato
   (`{modo, db: [nomi], perche?}`). Nella 0.98.60 era una voce per database, e la stessa spiegazione si ripeteva.
