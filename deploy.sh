@@ -187,7 +187,7 @@ step "1/8 — Connessione VPS"
 
 VPS_IP="${1:-}"
 [ -z "$VPS_IP" ] && ask VPS_IP "IP pubblico della VPS" ""
-echo "$VPS_IP" | grep -qE '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' || die "IP non valido: $VPS_IP"
+grep -qE '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' <<<"$VPS_IP" || die "IP non valido: $VPS_IP"
 
 ask VPS_USER "Utente SSH della VPS" "root"
 ask_secret VPS_PASS "Password SSH (vuoto = usa la tua SSH key)"
@@ -384,8 +384,8 @@ apply_come_riavviare() {
   # Dalla cartella del repo, come ogni altra chiamata alla CLI: con un operatore che non si
   # chiama `vps1777` la CLI il repo lo trova solo lì, e fuori l'aiuto torna vuoto.
   aiuto="$(SSH "sudo -u $OPERATOR_USER bash -lc 'cd ~/vps1777 && vps1777 help 2>/dev/null'" 2>/dev/null || true)"
-  if printf '%s\n' "$aiuto" | grep -qE '[{,]up[,}]' \
-     && printf '%s\n' "$aiuto" | grep -qE '^[[:space:]]+up([[:space:]]|$)'; then
+  if grep -qE '[{,]up[,}]' <<<"$aiuto" \
+     && grep -qE '^[[:space:]]+up([[:space:]]|$)' <<<"$aiuto"; then
     APPLY_RIAVVIO=up
     return 0
   fi
@@ -1204,18 +1204,18 @@ RSETUP
 # Lo script (con i segreti interpolati) viaggia via STDIN di `bash -s`, MAI
 # come argv di `bash -lc` (dove `ps` lo mostrerebbe a ogni utente locale).
 OUT=$(printf '%s\n' "$REMOTE_SETUP" | SSH "sudo -u $OPERATOR_USER bash -s")
-echo "$OUT" | grep -q ADMIN_PWD_MANCANTE && die "La VPS doveva scrivere la password admin ma non ne ha ricevuta nessuna (la credeva già presente): non ho scritto né la password né il .env. Rilancia ./deploy.sh: se la password manca, questa volta la genera."
-echo "$OUT" | grep -q ENV_OK || { echo "$OUT"; die "Setup .env/secrets fallito"; }
+grep -q ADMIN_PWD_MANCANTE <<<"$OUT" && die "La VPS doveva scrivere la password admin ma non ne ha ricevuta nessuna (la credeva già presente): non ho scritto né la password né il .env. Rilancia ./deploy.sh: se la password manca, questa volta la genera."
+grep -q ENV_OK <<<"$OUT" || { echo "$OUT"; die "Setup .env/secrets fallito"; }
 # H16 — la password NON torna più dalla VPS: l'abbiamo generata sul PC, la
 # mostriamo da qui. GENERATED_PWD serve al riepilogo/UI installer (righe locali).
 GENERATED_PWD=""
 ok ".env + secrets generati (.env 600, dir sensibili 700)"
-if echo "$OUT" | grep -q ADMIN_PWD_SCRITTA; then
+if grep -q ADMIN_PWD_SCRITTA <<<"$OUT"; then
   [ "$GEN_PWD" = "auto" ] && GENERATED_PWD="$ADMIN_PWD_PLAIN"
   if [ -n "$GENERATED_PWD" ]; then
     consegna_password "$GENERATED_PWD"
   fi
-elif echo "$OUT" | grep -q ADMIN_PWD_TENUTA; then
+elif grep -q ADMIN_PWD_TENUTA <<<"$OUT"; then
   # la domanda di prima non l'aveva vista (permessi, sudo assente): la password di qui NON è stata scritta
   [ "$GEN_PWD" = "tenuta" ] || warn "La VPS aveva già una password admin e l'ha tenuta: quella generata o indicata qui NON è stata scritta. Usa quella di prima (per cambiarla, sulla VPS: ./tools/rotate-secret.sh admin_password)."
 fi
