@@ -233,7 +233,8 @@ which are set to zero.
 vocabulary are identical, but the two tokenizers handle whitespace differently. Measured again on
 22/12/2026: on texts with the same tokens the minimum cosine is 0.9999996; 9% of the texts (162 out of
 1,800) get a few extra tokens, and there the minimum is 0.9938, the median 0.9998. On the bench's 111
-questions, with one file or the other the first 10 results share 99.2% of the messages. (The 26/09
+questions, with one file or the other the first 10 results share 99.2% of the messages. On code archives the
+difference is smaller: 578 chunks, minimum 0.9986, four below 0.9999. (The 26/09
 measurement, 40 random rows, only said 0.9999996: it had not met the case that differs.)
 
 **Two different files, and when they can be compared.** The fingerprint (`modello_impronta`, the sha of
@@ -243,7 +244,10 @@ search and the builder make the same comparison:
 - equal fingerprints, or both in the list: the index is served and updated;
 - another fingerprint, even with the same model name: that DB is searched by words only, and the answer
   says so in `saltati` (branch `vettori`); the builder asks for `--ricostruisci`;
-- no fingerprint (indexes from before 24/09/2026): the model name counts.
+- no fingerprint (indexes from before 24/09/2026): they count as the hand-made export, which built them.
+
+An update with the other file mixes the vectors of the two: the `impronte` key of the index card names
+every file that wrote into it.
 
 `vps1777 indice-modello` **does not replace** a different model already in place without
 `--sostituisci`, and says so.
@@ -411,6 +415,7 @@ look like absences.
 | `db_sorgente`, `db_righe`, `db_max_rowid` | the DB name (without path), its rows and its highest rowid at generation time |
 | `generato` | UTC date and time of generation |
 | `costruttore` | `costruisci_indice 1.0` |
+| `impronte` | JSON: every model file that may have put vectors in the index, oldest first (`modello_impronta` only says the last one) |
 | `ultimo_passaggio` | JSON: mode and numbers of the last pass (unchanged, new, changed, reassigned, orphans, out of perimeter, vectors removed and added) |
 | `stato` | `completo` (complete); `in costruzione` (being built) only in the `.parziale` file |
 

@@ -904,6 +904,8 @@ class _IbridaDb:
     uuid_diversi: set[int] = dataclasses.field(default_factory=set)
     registro_ok: bool = True
     vettori_ok: bool = True
+    scheda: dict[str, str] = dataclasses.field(default_factory=dict)
+    altro_spazio: str | None = None
 
 
 def _ibrida_apri(r: _Ibrida, name: str, idx: Path) -> sqlite3.Connection | None:
@@ -1037,10 +1039,7 @@ def _ibrida_ramo_vettori(r: _Ibrida, d: _IbridaDb, i: int, blob: bytes) -> None:
 
 def _ibrida_meta(d: _IbridaDb, idx: Path) -> dict[str, Any]:
     """La voce di `indici[]` per questo DB: che indice è, e il verdetto sul suo registro."""
-    try:
-        m = semantica.meta_indice(d.conn) if d.vettori_ok else {}
-    except sqlite3.OperationalError:
-        m = {}
+    m = d.scheda if d.vettori_ok or d.altro_spazio else {}
     if d.assenti or d.uuid_diversi:
         log.warning("indice di %s disallineato: %d rowid assenti, %d uuid diversi "
                     "su %d candidati", d.name, len(d.assenti), len(d.uuid_diversi),
@@ -1051,9 +1050,10 @@ def _ibrida_meta(d: _IbridaDb, idx: Path) -> dict[str, Any]:
             "modello": m.get("modello", "?"),
             "generato": m.get("generato", "?"),
             # campo IN PIÙ: gli altri non cambiano forma
-            "verifica": semantica.verdetto_registro(
-                d.registro_ok, candidati=len(d.candidati),
-                assenti=len(d.assenti), uuid_diversi=len(d.uuid_diversi))}
+            "verifica": ({"stato": f"non interrogato: {d.altro_spazio}"} if d.altro_spazio
+                         else semantica.verdetto_registro(
+                             d.registro_ok, candidati=len(d.candidati),
+                             assenti=len(d.assenti), uuid_diversi=len(d.uuid_diversi)))}
 
 
 def _ibrida_raccogli(r: _Ibrida, name: str, idx: Path) -> None:
@@ -1063,16 +1063,13 @@ def _ibrida_raccogli(r: _Ibrida, name: str, idx: Path) -> None:
         return
     r.connessioni[name] = conn
     r.budget.attacca(conn)
-    d = _IbridaDb(name, conn, _snapshot(_DBS[name]))
-    try:
-        scheda = semantica.meta_indice(conn)
-    except sqlite3.OperationalError:        # una scheda che non si legge non toglie la ricerca
-        scheda = {}
-    if perche := semantica.altro_spazio(scheda, semantica.impronta_in_uso()):
+    d = _IbridaDb(name, conn, _snapshot(_DBS[name]), scheda=semantica.meta_indice(conn))
+    d.altro_spazio = semantica.altro_spazio(d.scheda, semantica.impronta_in_uso())
+    if d.altro_spazio:
         # Distanze fra due spazi diversi sono numeri senza senso, e non danno errore: di questo DB
         # resta la metà full-text, e la risposta lo dice.
         d.vettori_ok = False
-        r.saltati.append({"db": name, "ramo": "vettori", "motivo": perche})
+        r.saltati.append({"db": name, "ramo": "vettori", "motivo": d.altro_spazio})
     for i, (testo, blob) in enumerate(zip(r.testi, r.blobs)):
         if i and r.budget.finito():
             # fra un testo e l'altro (le riformulazioni): ciò che c'è resta

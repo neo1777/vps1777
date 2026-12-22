@@ -728,6 +728,21 @@ def _apri_il_lavoro(modo: str, out: Path, parz: Path, metro: dict[str, str],
     return conn
 
 
+def _segna_chi_scrive(conn: sqlite3.Connection, impronta: str) -> None:
+    """`impronte`: ogni file del modello che può aver messo vettori qui dentro, il più vecchio prima.
+
+    `modello_impronta` dice solo l'ultimo. Due file equivalenti si mescolano in un aggiornamento, e se
+    un giorno uno esce dall'elenco questa è l'unica traccia di chi ha i suoi vettori. Si scrive PRIMA
+    di lavorare: un giro interrotto i suoi vettori li ha già messi."""
+    meta = leggi_meta(conn)
+    viste = json.loads(meta.get("impronte") or "[]") or [meta.get("modello_impronta") or impronta]
+    if impronta not in viste:
+        viste.append(impronta)
+    with conn:
+        conn.execute("INSERT OR REPLACE INTO indice_meta(chiave, valore) VALUES ('impronte', ?)",
+                     (json.dumps(viste),))
+
+
 def _chiudi_il_conto(conn: sqlite3.Connection, db: Path, out: Path, modo: str, perim: Perimetro,
                      bers: Bersaglio, registro: dict, d: Differenza, tolti: int, aggiunti: int,
                      metro: dict[str, str]) -> Esito:
@@ -798,6 +813,7 @@ def costruisci(db: Path, embed: Embedder, perimetro: Perimetro | None = None, *,
 
         conn = _apri_il_lavoro(modo, out, parz, metro, perim)
         try:
+            _segna_chi_scrive(conn, embed.impronta)
             registro = _registro(conn)
             d = differenza(registro, bers, src)
             with conn:

@@ -464,6 +464,15 @@ def test_due_file_dello_stesso_spazio_si_aggiornano_ma_un_altro_taglio_no(tmp_pa
     ci.costruisci(db, Finto(a), ci.Perimetro(tutto=True))
     esito = ci.costruisci(db, Finto(b))
     assert esito.modo == "incrementale" and esito.differenza["invariati"] == 5
+    # la traccia di chi ci ha scritto, che `modello_impronta` (solo l'ultimo) non dà
+    c = sqlite3.connect(tmp_path / "prova.vec.db")
+    scheda = dict(c.execute("SELECT chiave, valore FROM indice_meta"))
+    c.close()
+    assert json.loads(scheda["impronte"]) == [a, b] and scheda["modello_impronta"] == b
+    ci.costruisci(db, Finto(b), ricostruisci=True)
+    c = sqlite3.connect(tmp_path / "prova.vec.db")
+    assert json.loads(dict(c.execute("SELECT chiave, valore FROM indice_meta"))["impronte"]) == [b]
+    c.close()
     monkeypatch.setattr(ci, "CHUNK_DICHIARATO", "900/overlap 100/cap 12")
     with pytest.raises(ci.ErroreCostruttore, match="chunk"):
         ci.costruisci(db, Finto(b))

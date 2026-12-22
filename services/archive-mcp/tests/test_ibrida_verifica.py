@@ -113,16 +113,28 @@ def test_stesso_spazio(meta, impronta):
     ({"modello": E5, "modello_impronta": "ignota"}, UFFICIALE),
     ({"modello": E5, "modello_impronta": UFFICIALE}, "ignota"),
     ({"modello": "chi/un-altro-384"}, UFFICIALE),
-], ids=["indice fuori elenco", "domanda fuori elenco", "senza impronta, un altro nome"])
+    ({"modello": E5}, "ignota"), ({}, "ignota"),
+], ids=["indice fuori elenco", "domanda fuori elenco", "senza impronta, un altro nome",
+        "senza impronta, domanda ignota", "senza scheda, domanda ignota"])
 def test_un_altro_spazio_si_dice_col_perche(meta, impronta):
-    perche = semantica.altro_spazio(meta, impronta)
-    assert perche and ("altro spazio" in perche or "chi/un-altro-384" in perche)
+    assert "altro spazio" in (semantica.altro_spazio(meta, impronta) or "")
 
 
-def test_un_modello_nuovo_non_eredita_gli_indici_senza_scheda(monkeypatch):
-    """Il giorno del cambio di modello, un indice che non dice di chi è resta quello di prima."""
-    monkeypatch.setattr(semantica, "MODELLO_ATTESO", "chi/il-prossimo")
-    assert semantica.altro_spazio({}, "impronta-nuova")
+def test_senza_sapere_il_modello_della_domanda_non_si_confronta():
+    """None non «passa»: spento così, il confronto sparirebbe senza che niente lo dica."""
+    assert "non so con che modello" in (semantica.altro_spazio({"modello_impronta": UFFICIALE}, None) or "")
+
+
+def test_l_impronta_in_uso_e_quella_dei_file_caricati(tmp_path, monkeypatch):
+    """Chi scrive `impronta_in_uso` è una riga sola: senza, ogni ricerca per senso si spegne."""
+    (tmp_path / "model.onnx").write_bytes(b"un modello")
+    (tmp_path / "tokenizer.json").write_bytes(b"un tokenizer")
+    for nome in ("_SESSIONE", "_TOKENIZER", "_IMPRONTA"):
+        monkeypatch.setattr(semantica, nome, None)
+    monkeypatch.setattr(semantica, "apri_modello", lambda d, *, thread: ("sessione", "tokenizer"))
+    assert semantica.impronta_in_uso() is None
+    semantica._carica_modello(tmp_path)
+    assert semantica.impronta_in_uso() == semantica.impronta_modello(tmp_path)
 
 
 def test_ogni_impronta_equivalente_porta_la_sua_misura():
@@ -167,6 +179,7 @@ def _cerca(modulo, tci, testo: str, monkeypatch) -> dict:
     il vicino più prossimo è il messaggio con quel testo."""
     blob = tci.vettore(semantica.PREFISSO_PASSAGGIO + testo)
     monkeypatch.setattr(modulo.semantica, "embed_query", lambda q, d: blob)
+    monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: "finto-1")
     modulo._maybe_reload()
     return modulo.search_ibrida("x", db="arch", limit=3)
 
@@ -240,11 +253,16 @@ def test_un_indice_di_un_altro_spazio_tiene_solo_la_meta_per_parole(archivio, mo
     monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: "impronta-della-domanda")
     blob = tci.vettore(semantica.PREFISSO_PASSAGGIO + f"{FRASE} numero 2")
     monkeypatch.setattr(modulo.semantica, "embed_query", lambda q, d: blob)
+    monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: "finto-1")
     modulo._maybe_reload()
     r = modulo.search_ibrida("messaggio sintetico", db="arch", limit=3)
     assert not [x for x in r["righe"] if x["origine"] != "fts"], "un vicino di un altro spazio è uscito"
     detto = [x for x in r["saltati"] if x["ramo"] == "vettori"]
     assert len(detto) == 1 and detto[0]["db"] == "arch" and "altro spazio" in detto[0]["motivo"]
+    # la scheda dell'indice si è letta: `indici[]` la dice, e dice che non l'ha interrogato
+    i = r["indici"][0]
+    assert i["modello"] == "finto/hash-384" and i["perimetro"] == "tutto il DB"
+    assert i["verifica"]["stato"].startswith("non interrogato: l'indice è di un altro spazio")
     monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: "impronta-dell-indice")
     r = modulo.search_ibrida("messaggio sintetico", db="arch", limit=3)
     assert not [x for x in r.get("saltati", []) if x["ramo"] == "vettori"]
@@ -275,6 +293,7 @@ def test_campi_testo_toglie_dal_ramo_vettoriale_le_righe_senza_parole(archivio, 
     _rw(db, ("UPDATE messages SET content = '' WHERE uuid = 'u2'",))
     blob = tci.vettore(semantica.PREFISSO_PASSAGGIO + f"{FRASE} numero 2")
     monkeypatch.setattr(modulo.semantica, "embed_query", lambda q, d: blob)
+    monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: "finto-1")
     modulo._maybe_reload()
     tutti = modulo.search_ibrida("x", db="arch", limit=3)
     assert tutti["righe"][0]["uuid"] == "u2"
@@ -297,6 +316,7 @@ def test_speaker_filtra_anche_il_ramo_vettoriale(archivio, monkeypatch):
         ("UPDATE messages SET speaker = 'assistant' WHERE uuid = 'u2'",))
     blob = tci.vettore(semantica.PREFISSO_PASSAGGIO + f"{FRASE} numero 2")
     monkeypatch.setattr(modulo.semantica, "embed_query", lambda q, d: blob)
+    monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: "finto-1")
     modulo._maybe_reload()
     tutti = modulo.search_ibrida("x", db="arch", limit=3)
     assert tutti["righe"][0]["uuid"] == "u2"
@@ -316,6 +336,7 @@ def test_since_until_filtrano_anche_il_ramo_vettoriale(archivio, monkeypatch):
     ci.costruisci(db, tci.Finto(), ci.Perimetro(tutto=True))
     blob = tci.vettore(semantica.PREFISSO_PASSAGGIO + f"{FRASE} numero 2")
     monkeypatch.setattr(modulo.semantica, "embed_query", lambda q, d: blob)
+    monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: "finto-1")
     modulo._maybe_reload()
     assert modulo.search_ibrida("x", db="arch", limit=3)["righe"][0]["uuid"] == "u2"
     dopo = modulo.search_ibrida("x", db="arch", limit=3, since="2026-05-13")
@@ -336,6 +357,7 @@ def test_riformulazioni_entrano_nella_stessa_fusione(archivio, monkeypatch):
     vettori = {"x": tci.vettore(semantica.PREFISSO_PASSAGGIO + f"{FRASE} numero 2"),
                "y": tci.vettore(semantica.PREFISSO_PASSAGGIO + f"{FRASE} numero 5")}
     monkeypatch.setattr(modulo.semantica, "embed_query", lambda q, d: vettori[q])
+    monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: "finto-1")
     modulo._maybe_reload()
     da_sola = modulo.search_ibrida("x", db="arch", limit=2)
     assert da_sola["righe"][0]["uuid"] == "u2"
@@ -367,6 +389,7 @@ def test_passaggio_sostituisce_lo_snippet_e_ha_un_tetto(archivio, monkeypatch) -
     _rw(db, ("UPDATE messages SET content = ? WHERE uuid = 'u2'", (lungo,)))
     blob = tci.vettore(semantica.PREFISSO_PASSAGGIO + f"{FRASE} numero 2")
     monkeypatch.setattr(modulo.semantica, "embed_query", lambda q, d: blob)
+    monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: "finto-1")
     modulo._maybe_reload()
     r = modulo.search_ibrida("punto cercato", db="arch", limit=3, passaggio=20)
     riga = next(x for x in r["righe"] if x["uuid"] == "u2")
@@ -388,6 +411,7 @@ def test_passaggio_legge_anche_le_righe_di_strumenti(archivio, monkeypatch) -> N
              ("Bash {\"command\": \"echo il punto cercato sta nei parametri\"}",)))
     blob = tci.vettore(semantica.PREFISSO_PASSAGGIO + f"{FRASE} numero 2")
     monkeypatch.setattr(modulo.semantica, "embed_query", lambda q, d: blob)
+    monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: "finto-1")
     modulo._maybe_reload()
     r = modulo.search_ibrida("punto cercato", db="arch", limit=5, passaggio=20)
     riga = next((x for x in r["righe"] if x["uuid"] == "u2"), None)
@@ -426,6 +450,7 @@ def test_su_tutti_i_db_vince_il_piu_vicino_non_il_primo_in_ordine(due_archivi, m
     modulo, tci = due_archivi
     blob = tci.vettore(semantica.PREFISSO_PASSAGGIO + f"{FRASE} numero 3")
     monkeypatch.setattr(modulo.semantica, "embed_query", lambda q, d: blob)
+    monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: "finto-1")
     modulo._maybe_reload()
     r = modulo.search_ibrida("x", limit=4)
     assert r["righe"][0]["uuid"] == "z3", [x["uuid"] for x in r["righe"]]
@@ -442,6 +467,7 @@ def test_un_indice_che_non_risponde_lascia_la_meta_fts_e_lo_dice(archivio, monke
     ci.costruisci(db, tci.Finto(), ci.Perimetro(tutto=True))
     monkeypatch.setattr(modulo.semantica, "embed_query",
                         lambda q, d: tci.vettore(semantica.PREFISSO_PASSAGGIO + q))
+    monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: "finto-1")
 
     def rotto(*a, **k):
         raise sqlite3.OperationalError("no such table: vec.vettori")
@@ -506,6 +532,7 @@ def _lungo(tmp_path, monkeypatch):
     k = next(i for i, p in enumerate(ps) if "PEZZO GIUSTO" in p and i > 0)
     blob = tci.vettore(semantica.PREFISSO_PASSAGGIO + ps[k])
     monkeypatch.setattr(modulo.semantica, "embed_query", lambda q, d: blob)
+    monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: "finto-1")
     return modulo, db, k
 
 
@@ -562,6 +589,7 @@ def test_i_candidati_non_scendono_sotto_il_minimo(archivio, monkeypatch) -> None
                         lambda conn, q, **kw: chiesti.append(kw.get("limit")) or vero(conn, q, **kw))
     blob = tci.vettore(semantica.PREFISSO_PASSAGGIO + f"{FRASE} numero 2")
     monkeypatch.setattr(modulo.semantica, "embed_query", lambda q, d: blob)
+    monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: "finto-1")
     modulo._maybe_reload()
     modulo.search_ibrida("messaggio sintetico abbastanza lungo", db="arch", limit=3)
     assert chiesti and min(chiesti) >= modulo.CANDIDATI_MIN * 3, chiesti
@@ -579,6 +607,7 @@ def test_con_molte_copie_tornano_comunque_limit_righe(archivio, monkeypatch) -> 
     ci.costruisci(db, tci.Finto(), ci.Perimetro(tutto=True))
     blob = tci.vettore(semantica.PREFISSO_PASSAGGIO + f"{FRASE} numero 2")
     monkeypatch.setattr(modulo.semantica, "embed_query", lambda q, d: blob)
+    monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: "finto-1")
     modulo._maybe_reload()
     r = modulo.search_ibrida("x", db="arch", limit=2)
     assert len(r["righe"]) == 2, [x["uuid"] for x in r["righe"]]
@@ -597,6 +626,7 @@ def _pronto(archivio, monkeypatch):
     ci.costruisci(db, tci.Finto(), ci.Perimetro(tutto=True))
     blob = tci.vettore(semantica.PREFISSO_PASSAGGIO + f"{FRASE} numero 2")
     monkeypatch.setattr(modulo.semantica, "embed_query", lambda q, d: blob)
+    monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: "finto-1")
     modulo._maybe_reload()
     return modulo, db, tci
 
@@ -718,11 +748,11 @@ def test_i_vicini_interrotti_dal_budget_sono_budget_non_guasto(archivio, monkeyp
 
 @vec
 def test_il_meta_dell_indice_che_non_si_legge_diventa_punti_di_domanda(archivio, monkeypatch):
-    modulo, _, _ = _pronto(archivio, monkeypatch)
-
-    def niente(conn):
-        raise sqlite3.OperationalError("no such table: vec.indice_meta")
-    monkeypatch.setattr(modulo.semantica, "meta_indice", niente)
+    modulo, db, _ = _pronto(archivio, monkeypatch)
+    # la scheda non c'è, come in un indice del POC: vale l'impronta di prima delle impronte
+    _rw(semantica.percorso_indice(db), ("DROP TABLE indice_meta",))
+    monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: A_MANO)
+    modulo.reload_registry()
     r = modulo.search_ibrida("x", db="arch", limit=3)
     i = r["indici"][0]
     assert (i["messaggi_indicizzati"], i["modello"], i["generato"]) == ("?", "?", "?")
@@ -749,6 +779,7 @@ def test_lo_stesso_uuid_in_due_db_esce_una_volta_con_anche_in(tmp_path, monkeypa
         ci.costruisci(d, tci.Finto(), ci.Perimetro(tutto=True))
     blob = tci.vettore(semantica.PREFISSO_PASSAGGIO + f"{FRASE} numero 2")
     monkeypatch.setattr(modulo.semantica, "embed_query", lambda q, d: blob)
+    monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: "finto-1")
     modulo._maybe_reload()
     r = modulo.search_ibrida("x", limit=4)
     uuid = [x["uuid"] for x in r["righe"]]

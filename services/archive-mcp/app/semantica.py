@@ -70,10 +70,14 @@ IMPRONTE_EQUIVALENTI = {
         "diversamente gli spazi. Misurato il 22/12/2026 contro il metro: 80 testi con gli stessi "
         "token, coseno minimo 0,9999996; 162 testi su 1.800 (9%) con token diversi, coseno minimo "
         "0,9938 e mediano 0,9998; 111 domande su 44.911 pezzi, 99,2% dei messaggi in comune nei "
-        "primi 10",
+        "primi 10. Sui due archivi di codice che hanno un indice del metro (stessa data, sulla VPS): 422 "
+        "pezzi, coseno minimo 0,9986, uno solo sotto 0,9999; 156 pezzi, minimo 0,9995, tre sotto",
 }
-# Gli indici scritti prima che l'impronta esistesse (settembre 2026) erano tutti di questo modello.
-_MODELLO_SENZA_IMPRONTA = "intfloat/multilingual-e5-small"
+# Gli indici scritti prima che l'impronta esistesse (fino al 24/09/2026) sono nati tutti con l'export a
+# mano di e5-small: si confrontano come gli altri, con la sua impronta. Il giorno in cui quella voce
+# esce dall'elenco, escono anche loro.
+IMPRONTA_PRIMA_DELLE_IMPRONTE = "12abb31156ffd84174466f4757f99f08"
+_MODELLO_PRIMA_DELLE_IMPRONTE = "intfloat/multilingual-e5-small"
 DIM = 384
 PREFISSO_QUERY = "query: "          # e5 vuole il prefisso: senza, la qualità cala
 # L'ALTRA METÀ DEL CONTRATTO e5: i testi indicizzati portano `passage: `, le
@@ -371,12 +375,14 @@ def altro_spazio(meta: dict[str, str], impronta: str | None) -> str | None:
     `meta` è la scheda dell'indice, `impronta` quella del modello che trasforma la domanda. Lo usano
     la ricerca e il costruttore: se una accettasse ciò che l'altro rifiuta, un indice resterebbe
     servito senza aggiornarsi più."""
+    if impronta is None:
+        # Non «passa»: un confronto che non sa con che cosa confrontare si spegnerebbe in silenzio
+        return "non so con che modello è fatta la domanda: i vettori non si possono confrontare"
     sua = meta.get("modello_impronta")
     if not sua:
-        nome = meta.get("modello") or _MODELLO_SENZA_IMPRONTA
-        return None if nome == MODELLO_ATTESO else (
-            f"l'indice è del modello {nome}, la domanda di {MODELLO_ATTESO}")
-    if impronta is None or equivalenti(sua, impronta):
+        nome = meta.get("modello") or _MODELLO_PRIMA_DELLE_IMPRONTE
+        sua = IMPRONTA_PRIMA_DELLE_IMPRONTE if nome == _MODELLO_PRIMA_DELLE_IMPRONTE else "nessuna"
+    if equivalenti(sua, impronta):
         return None
     return (f"l'indice è di un altro spazio (modello {meta.get('modello', '?')}, impronta {sua[:8]}; "
             f"la domanda usa {impronta[:8]}): va ricostruito")
