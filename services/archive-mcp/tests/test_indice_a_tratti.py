@@ -177,10 +177,17 @@ def test_un_costruttore_ucciso_a_meta_transazione_si_riprende(tmp_path, ucciso):
     assert ci.controlla(ucciso).in_pari
 
 
-def test_ricostruisci_butta_anche_il_journal(tmp_path, ucciso):
+def test_ricostruisci_dopo_un_processo_ucciso_riparte_da_zero(tmp_path, ucciso):
     esito = ci.costruisci(ucciso, tci.Finto(), TUTTO, ricostruisci=True, lotto=40, fine=SCADUTO)
     assert esito.modo == "ricostruzione" and esito.messaggi == 40
-    assert not (tmp_path / "g.vec.db.parziale-journal").exists()
+
+
+def test_ricostruisci_rifiutato_non_lascia_il_journal_del_parziale_buttato(tmp_path, ucciso):
+    """Col file nuovo SQLite il journal vecchio lo butta da sé. Se però la ricostruzione si rifiuta
+    prima di crearlo, resterebbe lì da solo, con dentro pagine del lavoro buttato."""
+    with pytest.raises(ci.ErroreCostruttore, match="Perimetro vuoto"):
+        ci.costruisci(ucciso, tci.Finto(), ci.Perimetro(progetti=("non-c-e",)), ricostruisci=True)
+    assert [f.name for f in tmp_path.iterdir()] == ["g.db"]
 
 
 def test_un_parziale_illeggibile_si_dice_con_la_cura(tmp_path):
