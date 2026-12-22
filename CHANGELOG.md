@@ -4,6 +4,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **`pypdf` 7.4.2** (era 6.21.4): un PDF costruito apposta poteva far consumare molta memoria a chi ne estrae il
+  testo (CVE-2026-150312, alta, uscita il 22/12/2026). Qui i PDF li carica solo il proprietario e li legge un
+  lavoro a parte con un tetto di 2 GB: sarebbe morto quel lavoro, non il gateway.
+
 ## [0.98.61] — 2026-12-22
 
 ### Cambiato
