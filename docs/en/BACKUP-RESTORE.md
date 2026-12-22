@@ -223,6 +223,9 @@ needs the **private** key. So:
   ```bash
   age-keygen -o ~/.config/age/keys.txt    # sul TUO computer, non sul server
   ```
+  With `age` 1.4 or newer add `-pq=false`: by itself it creates a hybrid key (`age1pq1…`), which the
+  `age` of Debian 12 and 13 and of Ubuntu 24.04 does not know. The nightly backup would use it; the one
+  that precedes every `vps1777 update` runs with the machine's own `age` and would stop, saying so.
 - **On the VPS put ONLY the recipient** (the `# public key:` line, `age1…`) in
   `tools/age-recipients.txt`. With that the VPS encrypts the backups without ever seeing
   the private key:
@@ -279,7 +282,7 @@ it is generated and kept on YOUR PC; only the new *recipient* goes on the VPS.
 
 ```bash
 # 1) sul TUO PC — genera la NUOVA coppia (non sovrascrivere subito la vecchia)
-age-keygen -o ~/.config/age/keys-new.txt
+age-keygen -o ~/.config/age/keys-new.txt            # da age 1.4: aggiungi -pq=false (vedi sopra)
 grep 'public key' ~/.config/age/keys-new.txt        # → age1…  (il nuovo recipient)
 
 # 2) sulla VPS — sostituisci il recipient in tools/age-recipients.txt col nuovo age1…

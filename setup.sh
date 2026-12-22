@@ -665,7 +665,7 @@ H55
         else
           warn "Backup DICHIARATO ma NON ARMATO: manca un recipient age in tools/age-recipients.txt"
           warn "  → i backup non potranno essere cifrati finché non lo imposti. Genera la chiave"
-          warn "    sul TUO PC con 'age-keygen -o age-key.txt', poi copia qui la sola riga"
+          warn "    sul TUO PC con 'age-keygen -o age-key.txt' (da age 1.4: con -pq=false), poi copia qui la sola riga"
           warn "    pubblica: printf '%s\\n' age1... > tools/age-recipients.txt  (vedi docs/BACKUP-RESTORE.md)"
         fi;;
       esac

@@ -147,8 +147,14 @@ def age_ensure_keypair_on_pc() -> tuple[str, str, str]:
     key_dir.mkdir(parents=True, exist_ok=True)
     key_dir.chmod(0o700)
     try:
-        subprocess.run(["age-keygen", "-o", str(key_file)], check=True,
-                       capture_output=True, timeout=15)
+        # Una chiave classica, chiesta per nome: dalla 1.4 `age-keygen` ne crea di default una
+        # ibrida, che l'`age` delle distribuzioni stabili non conosce (vedi deploy.sh). Un
+        # age-keygen più vecchio non ha l'opzione, ed esce ≠ 0 senza scrivere: si richiede senza.
+        for opzioni in (["-pq=false"], []):
+            fatto = subprocess.run(["age-keygen", *opzioni, "-o", str(key_file)], check=not opzioni,
+                                   capture_output=True, timeout=15)
+            if fatto.returncode == 0:
+                break
         key_file.chmod(0o600)
         pub = subprocess.run(["age-keygen", "-y", str(key_file)], check=True,
                              capture_output=True, timeout=15,

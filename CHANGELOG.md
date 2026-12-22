@@ -23,9 +23,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ### Corretto
 - **Dentro ogni backup finiva `.cp-err`**, il file con gli avvisi di `cp`. Non serviva a niente e non conteneva
   segreti.
-- **Una chiave dei backup ibrida** (quella che `age` genera di default dalla 1.4) ora funziona nel backup
-  notturno: l'age 1.2 di prima non la conosceva. Il backup che `vps1777 update` fa dall'host usa invece
-  l'`age` del sistema, che su Debian 12 e 13 e su Ubuntu 24.04 ancora non la conosce.
+- **Chi installa da un PC con `age` 1.4 non resta più senza aggiornamenti.** Da quella versione `age-keygen`
+  crea di default una chiave ibrida, che l'`age` di Debian 12 e 13 e di Ubuntu 24.04 non conosce: il backup
+  che precede ogni update si fermava, con un errore su un plugin mancante. Ora gli installatori chiedono
+  una chiave classica, e `backup.sh` prova la chiave prima di copiare i volumi e dice che cosa fare. Nel
+  backup notturno una chiave ibrida funziona.
 
 ## [0.98.58] — 2026-12-21
 

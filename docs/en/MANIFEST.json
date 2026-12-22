@@ -33,8 +33,8 @@
     },
     "docs/en/BACKUP-RESTORE.md": {
       "sorgente": "docs/BACKUP-RESTORE.md",
-      "sorgente_sha256": "551c4294dd8efb401b52fb85a35489393e1b175af7ec417dd86e32af0dba2e35",
-      "traduzione_sha256": "30697445745d1b72f41650572115c68b478d9dd45bf470c2d79a6822475a7a02"
+      "sorgente_sha256": "746af0dcc164d0037205a9ad554389d674ef99b6a896bdc162a6d57f5d1c7943",
+      "traduzione_sha256": "550e7a24f28ef75c8ae55b3cc28171b10c81f7e0506510c12d25a954ff56fec5"
     },
     "docs/en/CLI.md": {
       "sorgente": "docs/CLI.md",
