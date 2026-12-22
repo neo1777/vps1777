@@ -8,8 +8,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 - **Una voce di sicurezza aperta, alta o critica, ferma il rilascio.** Prima il controllo del registro era
   verde con una voce aperta di qualunque gravità, e una versione poteva uscire con un difetto grave noto. Ora
   si ferma la pull request che cambia `VERSION`, e di nuovo il tag prima di costruire le immagini, finché la
-  voce non è chiusa, parziale o accettata con una data (`rivedere_entro`). Una media o una bassa lasciano
-  uscire. Oggi le voci aperte sono zero.
+  voce non è chiusa, parziale o accettata (da chi, dove, e con una data). Una media o una bassa lasciano
+  uscire, e le alte che escono parziali o accettate il controllo le nomina. Oggi le voci aperte sono zero.
 
 ## [0.98.58] — 2026-12-21
 

@@ -762,10 +762,14 @@ def _modo_epoca() -> int:
 # ferma il rilascio finché non è chiusa, parziale, o accettata con una data. Una media o una
 # bassa lo lasciano uscire. Il registro resta libero di DICHIARARE una voce alta: la PR che la
 # scrive passa, è la versione nuova che non parte.
+# Accettare è una scelta di una persona: senza chi l'ha decisa e dove, due righe scritte da
+# chiunque (`accepted` e una data lontana) aprirebbero il cancello. Le alte che passano da
+# parziali o accettate si stampano a ogni rilascio: non fermano, ma si leggono.
 #
 # Si elenca ciò che PASSA, non ciò che ferma: una gravità o uno stato scritti male fermano.
 GRAVITA_CHE_LASCIANO_USCIRE = {"medium", "low"}
 STATI_CHE_LASCIANO_USCIRE = {"closed", "partial"}
+FIRMA_DI_CHI_ACCETTA = ("accettata_da", "accettata_dove")
 
 
 def fermano_il_rilascio(findings: list[dict], oggi: datetime.date) -> list[str]:
@@ -780,11 +784,21 @@ def fermano_il_rilascio(findings: list[dict], oggi: datetime.date) -> list[str]:
             fermi.append(f"{chi}: «{f.get('title') or '?'}»")
             continue
         entro = _data(f.get("rivedere_entro"))
-        if entro is None:
+        senza_firma = [c for c in FIRMA_DI_CHI_ACCETTA if not str(f.get(c) or "").strip()]
+        if senza_firma:
+            fermi.append(f"{chi}: è accettata senza {' e '.join(f'`{c}`' for c in senza_firma)}")
+        elif entro is None:
             fermi.append(f"{chi}: è accettata senza una data in `rivedere_entro: AAAA-MM-GG`")
         elif entro < oggi:
             fermi.append(f"{chi}: andava rivista entro il {entro.isoformat()}, ed è passato")
     return fermi
+
+
+def passano_non_chiuse(findings: list[dict]) -> list[str]:
+    """Le alte e critiche parziali o accettate: lasciano uscire, e il rilascio le nomina."""
+    return [f"{f.get('id')} ({f.get('severity')}, {f.get('status')})" for f in findings
+            if f.get("severity") not in GRAVITA_CHE_LASCIANO_USCIRE
+            and f.get("status") in {"partial", "accepted"}]
 
 
 def _data(valore: object) -> datetime.date | None:
@@ -825,14 +839,19 @@ def _modo_rilascio() -> int:
         fermi = fermano_il_rilascio(findings, _oggi())
     if not fermi:
         print(f"{GRN}✓ nessuna voce aperta alta o critica: il registro lascia uscire il rilascio.{OFF}")
+        passano = passano_non_chiuse(findings)
+        if passano:
+            print(f"{YEL}◍ escono con questa versione, non chiuse: {', '.join(passano)}{OFF}")
         return 0
     print(f"{RED}✗ RILASCIO FERMO — {len(fermi)} voci del registro di sicurezza:{OFF}")
     for r in fermi:
         print(f"  {RED}•{OFF} {r}")
     print("\nRegola: una voce aperta alta o critica ferma il rilascio (SECURITY.md, «Residui noti»).\n"
-          "  cura: chiudi la voce con la sua evidenza; o portala a `partial` dicendo che cosa resta;\n"
-          "        o accettala con una data (`status: accepted` e `rivedere_entro: AAAA-MM-GG`),\n"
-          "        che è una scelta del maintainer. Tutto in security/findings.yml.")
+          "  cura: chiudi la voce con la sua evidenza; o portala a `partial` dicendo che cosa resta\n"
+          "        (per esempio «la cura c'è, manca la prova dal vivo»: è la strada per una rc);\n"
+          "        o accettala, che è una scelta del maintainer: `status: accepted`,\n"
+          "        `rivedere_entro: AAAA-MM-GG`, `accettata_da:` chi e `accettata_dove:` la PR, la\n"
+          "        issue o il commit in cui l'ha deciso. Tutto in security/findings.yml.")
     return 1
 
 

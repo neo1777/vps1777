@@ -54,8 +54,9 @@
 #       contains:     [stringhe che DEVONO esserci]      (opzionale)
 #       not_contains: [stringhe che NON devono esserci]  (opzionale)
 #   missing: cosa manca (obbligatorio per partial/open) — in italiano, asciutto.
-#   rivedere_entro: AAAA-MM-GG — per una voce alta o critica `accepted`: senza, o passata la
-#             data, la voce ferma il rilascio come se fosse aperta (`check_findings.py --rilascio`).
+#   rivedere_entro: AAAA-MM-GG · accettata_da: chi · accettata_dove: la PR, la issue o il commit
+#             della scelta. Li vuole una voce alta o critica `accepted`: senza uno dei tre, o
+#             passata la data, ferma il rilascio come se fosse aperta (`check_findings.py --rilascio`).
 #
 # IL RILASCIO: una voce `open` alta o critica lo ferma, una media o bassa no.
 #

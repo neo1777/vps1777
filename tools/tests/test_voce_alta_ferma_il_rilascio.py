@@ -41,6 +41,9 @@ def cf(monkeypatch: pytest.MonkeyPatch):
     return m
 
 
+FIRMA = {"accettata_da": "chi cura il repo", "accettata_dove": "PR #1"}
+
+
 def _voce(**campi) -> dict:
     return {"id": "H900", "title": "una prova", "severity": "high", "status": "open", **campi}
 
@@ -56,8 +59,8 @@ def test_una_voce_aperta_alta_o_critica_ferma_e_si_fa_nominare(cf, gravita):
 @pytest.mark.parametrize("voce", [
     _voce(severity="medium"), _voce(severity="low"),
     _voce(status="closed"), _voce(status="partial"), _voce(severity="critical", status="partial"),
-    _voce(status="accepted", rivedere_entro="2030-06-15"),
-    _voce(status="accepted", rivedere_entro=datetime.date(2030, 6, 16)),
+    _voce(status="accepted", rivedere_entro="2030-06-15", **FIRMA),
+    _voce(status="accepted", rivedere_entro=datetime.date(2030, 6, 16), **FIRMA),
     _voce(severity="medium", status="accepted"),
 ], ids=lambda v: f"{v['severity']}-{v['status']}-{v.get('rivedere_entro', 'senza data')}")
 def test_cio_che_lascia_uscire(cf, voce):
@@ -71,8 +74,17 @@ def test_cio_che_lascia_uscire(cf, voce):
     ({"rivedere_entro": datetime.date(2030, 6, 14)}, "andava rivista entro il 2030-06-14"),
 ])
 def test_una_voce_alta_accettata_vuole_una_data_non_passata(cf, campi, dice):
-    fermi = cf.fermano_il_rilascio([_voce(status="accepted", **campi)], OGGI)
+    fermi = cf.fermano_il_rilascio([_voce(status="accepted", **FIRMA, **campi)], OGGI)
     assert len(fermi) == 1 and dice in fermi[0]
+
+
+@pytest.mark.parametrize("manca", ["accettata_da", "accettata_dove"])
+@pytest.mark.parametrize("valore", [None, "  "])
+def test_una_voce_alta_accettata_senza_firma_resta_ferma(cf, manca, valore):
+    """Due righe scritte da chiunque, con una data lontana, non devono aprire il cancello."""
+    voce = _voce(status="accepted", rivedere_entro="2099-01-01", **{**FIRMA, manca: valore})
+    fermi = cf.fermano_il_rilascio([voce], OGGI)
+    assert len(fermi) == 1 and f"`{manca}`" in fermi[0]
 
 
 @pytest.mark.parametrize("campi", [{"severity": "hihg"}, {"severity": None}, {"status": "opne"}])
@@ -102,9 +114,14 @@ def test_il_comando_esce_1_nomina_la_voce_e_dice_la_cura(cf, monkeypatch, tmp_pa
     assert re.search(r"^\s*cura:", uscita, re.M)
 
 
-def test_il_comando_esce_0_se_niente_ferma(cf, monkeypatch, tmp_path):
-    _registro(cf, monkeypatch, tmp_path, [_voce(severity="medium"), _voce(status="closed")])
+def test_il_comando_esce_0_e_nomina_le_alte_che_escono_non_chiuse(cf, monkeypatch, tmp_path, capsys):
+    _registro(cf, monkeypatch, tmp_path, [
+        _voce(severity="medium"), _voce(id="H901", status="closed"), _voce(id="H902", status="partial"),
+        _voce(id="H903", status="accepted", rivedere_entro="2030-07-01", **FIRMA)])
     assert _lancia(cf, monkeypatch, "--rilascio") == 0
+    uscita = capsys.readouterr().out
+    assert "H902 (high, partial)" in uscita and "H903 (high, accepted)" in uscita
+    assert "H900" not in uscita and "H901" not in uscita
 
 
 @pytest.mark.parametrize("com_e", ["assente", "senza voci"])

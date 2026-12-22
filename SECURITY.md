@@ -581,8 +581,8 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 > nel gruppo accanto correggendo i due numeri resta verde: lo vede chi rilegge.
 >
 > **Una voce aperta alta o critica ferma il rilascio**, finché non è chiusa, parziale (con
-> scritto che cosa resta) o accettata con una data entro cui rivederla (`rivedere_entro`); passata
-> la data, torna a fermarlo. Una voce aperta media o bassa lo lascia uscire. Lo stesso controllo
+> scritto che cosa resta) o accettata: da chi, dove l'ha deciso, e con una data entro cui rivederla;
+> passata la data, torna a fermarlo. Le alte e critiche che escono non chiuse, il controllo le nomina. Una voce aperta media o bassa lo lascia uscire. Lo stesso controllo
 > lo chiede due volte: sulla pull request che cambia `VERSION` e sul tag, prima di costruire.
 >
 > Esiste perché questa sezione, una volta, ha dichiarato «nessun rilievo è rimasto
