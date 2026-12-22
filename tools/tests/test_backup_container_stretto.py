@@ -77,6 +77,12 @@ def test_all_avvio_non_si_installa_niente():
         assert pacchetto in installa.split("apk add", 1)[1].split()
 
 
+def test_la_build_locale_la_costruisce_e_a_feature_spenta_non_parte():
+    b = yaml.safe_load((REPO / "compose.build.yaml").read_text(encoding="utf-8"))["services"]["backup"]
+    assert b["build"]["context"] == "./services/backup"
+    assert b["profiles"] == _backup()["profiles"], "senza il profilo partirebbe anche a feature spenta"
+
+
 def test_backup_sh_non_scrive_nel_repo():
     """Il repo è :ro: se backup.sh tornasse a scrivere sotto di sé fallirebbe solo di notte.
     Scrive in $TMP (mktemp) e in $BACKUP_DIR, che nel container è /backups."""

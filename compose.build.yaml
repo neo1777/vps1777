@@ -48,13 +48,13 @@ services:
     image: vps1777/ocr:dev
 
   # Il profilo è quello dell'overlay (compose.ops.backup.yaml): senza, il servizio esisterebbe anche
-  # a feature spenta, e partirebbe con `up`.
+  # a feature spenta, e partirebbe con `up`. Niente `image:`: gli installatori passano l'overlay
+  # del backup DOPO questo file, e il suo nome vincerebbe comunque.
   backup:
     profiles: [ops.backup]
     build:
       context: ./services/backup
       dockerfile: Dockerfile
-    image: vps1777/backup:dev
 
   indice-notturno:
     image: vps1777/archive-mcp:dev
