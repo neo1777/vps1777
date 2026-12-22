@@ -581,7 +581,7 @@ Since 0.57.0, after an ingest, the index can update itself, on the VPS, at night
   stays as it is, and the command says so. To rebuild it, queue it: the work starts from scratch
   once, and the old index stays served until the new one is ready;
 - writes in `onboarding/indice_esiti/<db>.json` how the last time went: `esito` (`pronto` ready,
-  `a metà` halfway, `da rifare` to be rebuilt, `rifiutato` refused, `ucciso` killed, `fallito` failed), how many messages out
+  `a metà` halfway, `da rifare` to be rebuilt, `rifiutato` refused, `scaduto` out of time, `ucciso` killed, `fallito` failed), how many messages out
   of how many, and how many times in a row it went wrong.
 
 The timer is **not turned on by the installer**: it only makes sense once an index exists.

@@ -210,5 +210,56 @@ def test_ricostruisci_rifiutato_non_lascia_il_journal_del_parziale_buttato(tmp_p
 def test_un_parziale_illeggibile_si_dice_con_la_cura(tmp_path):
     db = _db(tmp_path)
     (tmp_path / "g.vec.db.parziale").write_bytes(b"non sono un database " * 100)
-    with pytest.raises(ci.ErroreCostruttore, match="--ricostruisci"):
+    with pytest.raises(ci.NonRiprendibile, match="--ricostruisci"):
         ci.costruisci(db, tci.Finto(), TUTTO)
+
+
+# ── dalla rilettura (22/12/2026): due modi in cui un lavoro buono passava per «da rifare» ──
+
+def _lancia(db: Path, finto) -> int:
+    return ci.main(["--db", str(db), "--tutto"], fabbrica=lambda _m, _t: finto)
+
+
+def test_un_parziale_occupato_non_e_un_parziale_rovinato(tmp_path):
+    """«database is locked» usciva con 4, e 4 autorizza a cancellarlo."""
+    db = _db(tmp_path)
+    ci.costruisci(db, tci.Finto(), TUTTO, lotto=5, fine=SCADUTO)
+    altro = sqlite3.connect(tmp_path / "g.vec.db.parziale")
+    altro.execute("PRAGMA locking_mode=EXCLUSIVE")
+    altro.execute("BEGIN EXCLUSIVE")
+    assert _lancia(db, tci.Finto()) == 2
+    altro.close()
+    e = tci.Finto()
+    assert _lancia(db, e) == 0 and len(e.visti) == 7, "i 5 già fatti non si rifanno"
+
+
+def test_un_indice_finito_e_non_pubblicato_si_pubblica(tmp_path, monkeypatch):
+    """Ucciso fra l'ultimo conto e la pubblicazione: buttarlo costava tutte le notti già fatte."""
+    db = _db(tmp_path)
+    vera = os.replace
+
+    def muori(a, b):
+        if str(a).endswith(".parziale"):
+            raise KeyboardInterrupt
+        return vera(a, b)
+    monkeypatch.setattr(ci.os, "replace", muori)
+    assert _lancia(db, tci.Finto()) == 130 and not (tmp_path / "g.vec.db").exists()
+    monkeypatch.setattr(ci.os, "replace", vera)
+    e = tci.Finto()
+    assert _lancia(db, e) == 0 and e.visti == [], "niente da ricalcolare"
+    assert len(_vettori(tmp_path / "g.vec.db")) == 12 and ci.controlla(db).in_pari
+
+
+def test_un_completo_ripreso_e_rimasto_a_meta_non_si_dice_completo(tmp_path, monkeypatch):
+    db = _db(tmp_path)
+    monkeypatch.setattr(ci.os, "replace", lambda *_a: None)          # finito, mai pubblicato
+    ci.costruisci(db, tci.Finto(), TUTTO)
+    c = tci.rw(db)
+    c.executemany("INSERT INTO messages(uuid, project, ts, content) VALUES (?,'c','2026-05-03',?)",
+                  [(f"n{i}", f"{tci.FRASE} dopo {i}") for i in range(8)])
+    c.commit()
+    c.close()
+    assert not ci.costruisci(db, tci.Finto(), TUTTO, lotto=5, fine=SCADUTO).completo
+    c = sqlite3.connect(tmp_path / "g.vec.db.parziale")
+    assert ci.leggi_meta(c)["stato"] == "in costruzione"
+    c.close()

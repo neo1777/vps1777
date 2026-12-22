@@ -5880,6 +5880,11 @@ GIRO_INDICE_S = 5 * 3600
 TRATTO_MINIMO_S = 300          # sotto, il costruttore passerebbe il tempo ad aprire e a contare
 COSTRUTTORE_A_META = 3         # l'esito di `costruisci_indice.py --secondi` quando il tempo finisce
 COSTRUTTORE_DA_RIFARE = 4      # ciò che c'è non si può riprendere: serve --ricostruisci
+COSTRUTTORE_SCADUTO = 124      # non ha rispettato la sua scadenza: l'abbiamo fermato noi
+# Un nome fisso: Docker non ne lascia girare due, e si sa chi fermare. Senza, allo scadere del tempo
+# moriva solo il client di `docker compose run`, e il costruttore restava vivo col lucchetto libero:
+# due sullo stesso `.parziale`, e il più vecchio, finendo, avrebbe pubblicato quello del nuovo.
+CONTENITORE_INDICE = "vps1777-indice-notturno"
 
 
 # ── la coda degli indici da costruire, e gli esiti (22/12/2026) ─────────────────
@@ -5891,7 +5896,8 @@ COSTRUTTORE_DA_RIFARE = 4      # ciò che c'è non si può riprendere: serve --r
 INDICE_CODA = "indice_coda"
 INDICE_ESITI = "indice_esiti"
 _COSTRUTTORE_ESITI = {0: "pronto", COSTRUTTORE_A_META: "a metà", 2: "rifiutato",
-                      COSTRUTTORE_DA_RIFARE: "da rifare", 137: "ucciso"}
+                      COSTRUTTORE_DA_RIFARE: "da rifare", COSTRUTTORE_SCADUTO: "scaduto",
+                      137: "ucciso"}
 # Gira nel gateway, che ha il volume e sa leggere il ruolo: una riga JSON per DB.
 _SONDA_DB = """
 import json
@@ -5922,6 +5928,10 @@ def _scrivi_json_in(cartella: Path, nome: str, dati: dict) -> None:
     tmp = cartella.parent / f".{cartella.name}-{nome}.tmp"
     tmp.write_text(json.dumps(dati, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     tmp.chmod(0o640)            # nomi di DB del proprietario: non per ogni utente dell'host
+    if os.geteuid() == 0:       # lanciato da root, il file resterebbe suo e il gateway non lo leggerebbe
+        st = cartella.parent.stat()
+        for p in (cartella, tmp):
+            os.chown(p, st.st_uid, st.st_gid)
     tmp.replace(cartella / f"{nome}.json")
 
 
@@ -5960,11 +5970,21 @@ def _segna_esito_indice(repo: Path, nome: str, codice: int, dati: dict, motivo: 
              "messaggi": dati.get("messaggi"), "su": dati.get("indicizzabili"),
              "vettori": dati.get("vettori"), "aggiunti": dati.get("vettori_aggiunti"),
              "fallite_di_fila": fallite, "motivo": "" if bene else motivo[:300]}
+    if "eliminato o sostituito durante la costruzione" in motivo:
+        return esito            # parla di un DB che non c'è più: lo erediterebbe quello nuovo
     try:
         _scrivi_json_in(cartella, nome, esito)
     except OSError as exc:          # l'esito serve a chi guarda: non ferma il lavoro
         warn(f"esito dell'indice di {nome} non scritto: {exc}")
     return esito
+
+
+def _ferma_costruttore() -> None:
+    """Ferma il costruttore, se ce n'è uno vivo. Chi lo chiama ha il lucchetto dell'archivio, quindi
+    un altro costruttore è per forza rimasto da un giro finito male. Fermarlo non perde niente: ogni
+    lotto scritto resta, e il prossimo tratto riprende."""
+    run(["docker", "stop", "-t", "30", CONTENITORE_INDICE], capture=True, check=False)
+    run(["docker", "rm", "-f", CONTENITORE_INDICE], capture=True, check=False)
 
 
 def _lancia_costruttore(repo: Path, cc: list[str], nome: str, fine: float, *altro: str) -> tuple[int, dict]:
@@ -5979,11 +5999,18 @@ def _lancia_costruttore(repo: Path, cc: list[str], nome: str, fine: float, *altr
     """
     attesa = min(ATTESA_INDICE_S, max(0.0, fine - time.monotonic()))
     with lucchetto_archivio(repo, "indice-notturno", attesa_max=attesa):
+        _ferma_costruttore()
         secondi = max(TRATTO_MINIMO_S, int(fine - time.monotonic()))
-        r = run([*cc, "--profile", "indice", "run", "--rm", "-T", "indice-notturno",
-                 "--db", f"/var/lib/archive/db/{nome}.db", "--modello", DIR_MODELLO_VOLUME,
-                 "--thread", "1", "--sotto-lotto", "4", "--secondi", str(secondi), "--json", *altro],
-                check=False, capture=True, timeout=secondi + 1800)
+        try:
+            r = run([*cc, "--profile", "indice", "run", "--rm", "-T", "--name", CONTENITORE_INDICE,
+                     "indice-notturno", "--db", f"/var/lib/archive/db/{nome}.db", "--modello",
+                     DIR_MODELLO_VOLUME, "--thread", "1", "--sotto-lotto", "4", "--secondi",
+                     str(secondi), "--json", *altro],
+                    check=False, capture=True, timeout=secondi + 1800)
+        except subprocess.TimeoutExpired:
+            _ferma_costruttore()
+            return COSTRUTTORE_SCADUTO, _segna_esito_indice(
+                repo, nome, COSTRUTTORE_SCADUTO, {}, f"fermato: non si è fermato da sé dopo {secondi} s")
     dati: dict = {}
     if r.returncode in (0, COSTRUTTORE_A_META) and "{" in (r.stdout or ""):
         try:
@@ -6066,9 +6093,15 @@ def _gestisci_coda_indici(repo: Path, cc: list[str], args) -> int:
 def _coda_da_lavorare(repo: Path, cc: list[str]) -> dict[str, dict]:
     """Le voci della coda nell'ordine in cui si lavorano. Un DB che non c'è più esce dalla coda."""
     voci = _coda_indici(repo)
-    if not voci:
+    esiti = sorted((onboarding_dir(repo) / INDICE_ESITI).glob("*.json"))
+    if not voci and not esiti:
         return {}
     volume = _db_del_volume(cc)
+    if not volume:              # un elenco vuoto non prova che i DB siano spariti: non si butta niente
+        return {}
+    for p in esiti:
+        if p.stem not in volume:
+            p.unlink(missing_ok=True)       # un DB nuovo con lo stesso nome non ne eredita l'esito
     for nome in [n for n in voci if n not in volume]:
         (onboarding_dir(repo) / INDICE_CODA / f"{nome}.json").unlink(missing_ok=True)
         voci.pop(nome)

@@ -9,6 +9,21 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   notte»: entra in coda e lo costruisce il giro notturno. La colonna «per senso» dice chi è in coda, a che punto
   è, e perché l'ultimo giro è andato male. Eliminare un database toglie anche la sua richiesta.
 
+### Corretto
+- **Un indice in costruzione non si butta più quando è buono.** In due casi il giro notturno ricominciava da zero:
+  se il lavoro a metà era occupato da un altro processo, e se il costruttore veniva ucciso a indice finito, un
+  attimo prima di pubblicarlo.
+- **Non girano mai due costruttori insieme.** Allo scadere del tempo si fermava solo il comando e non il suo
+  contenitore: ora ha un nome fisso, e chi resta da un giro finito male si ferma prima di cominciare.
+- L'esito di un database eliminato non passa a uno nuovo con lo stesso nome.
+
+## [0.98.62] — 2026-12-22
+
+### Sicurezza
+- **`pypdf` 7.4.2** (era 6.21.4): un PDF costruito apposta poteva far consumare molta memoria a chi ne estrae il
+  testo (CVE-2026-150312, alta, uscita il 22/12/2026). Qui i PDF li carica solo il proprietario e li legge un
+  lavoro a parte con un tetto di 2 GB: sarebbe morto quel lavoro, non il gateway.
+
 ## [0.98.61] — 2026-12-22
 
 ### Cambiato
