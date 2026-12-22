@@ -106,7 +106,7 @@ Perché è solido:
 | `/app/api/ask` | POST | Bearer | domanda RAG su un notebook: un giro aspetta al massimo 20 s e risponde `{stato: "in_corso"}` o `{stato: "pronta", answer, fonti, senza_citazioni?, nota?}`; la pagina rilancia con `ripresa: true` (nb1777 si aggancia alla query in corso, nessuna riga d'audit nuova) e il gateway tiene la risposta pronta 30 minuti |
 | `/app/api/archive/dbs` | GET | Bearer | DB dell'archivio con scheda (righe, etichette, top, dimensione, mtime) |
 | `/app/api/archive/db/delete` | POST | Bearer | elimina un DB (irreversibile, con audit) |
-| `/app/api/archive/search` | POST | Bearer | ricerca per parole (`modo: "parole"`, FTS5, default) o per senso (`modo: "senso"`, `search_ibrida`, timeout 120 s per il primo caricamento del modello); `{results, modo, saltati?}` |
+| `/app/api/archive/search` | POST | Bearer | ricerca per parole (`modo: "parole"`, FTS5, default) o per senso (`modo: "senso"`, `search_ibrida`, timeout 120 s per il primo caricamento del modello); `{results, modo, saltati?, solo_parole?}` (`solo_parole`: i DB in cui «per senso» non si è potuto cercare) |
 | `/app/api/archive/context` | POST | Bearer | i messaggi attorno a un risultato `{db, uuid}` (`get_context`, 3+3, righe troncate a 2000 caratteri) |
 | `/app/api/secrets` | GET | Bearer | scadenze secret (da `secrets_status.json`) e, dalla 0.83.0, `posticipato_fino_a` |
 | `/app/api/secrets/posticipa` | POST | Bearer | `{giorni}` (1-30, 0 annulla): il promemoria quotidiano di `secrets-status` tace fino a quella data; scrive `onboarding/secrets_posticipa.json`, audit `secrets_posticipa` (P18) |

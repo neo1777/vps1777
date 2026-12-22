@@ -646,15 +646,6 @@ def _orologio(monkeypatch, modulo, passo: float) -> None:
     monkeypatch.setattr(modulo, "_adesso", adesso)
 
 
-def test_senza_nessun_indice_lo_dice_e_indica_search(archivio):
-    modulo, _, _ = archivio
-    with pytest.raises(modulo.SemanticaNonPronta, match="Nessun indice vettoriale per i DB richiesti"):
-        modulo.search_ibrida("x", db="arch")
-    with pytest.raises(modulo.SemanticaNonPronta, match="gli archivi caricati") as e:
-        modulo.search_ibrida("x")
-    assert "DB con indice: nessuno" in str(e.value) and "`search` (FTS5)" in str(e.value)
-
-
 @vec
 def test_un_db_sparito_dal_registro_o_sporco_va_in_saltati(archivio, monkeypatch):
     modulo, _, _ = _pronto(archivio, monkeypatch)

@@ -34,7 +34,8 @@ Telegram, vocali). Cinque regole:
 2. Zero risultati non prova un'assenza: riprova con altre parole, o con l'altro tool.
 3. Una citazione non è un fatto finché non sai chi parla: `get_context(uuid)`. Le parole del
    proprietario sono speaker='human'; voice='own' da solo vale anche per l'assistente.
-4. Prima di dire «non c'è» leggi `saltati` e, in search_ibrida, il perimetro degli `indici`.
+4. Prima di dire «non c'è» leggi `saltati` e, in search_ibrida, `modi` (dove ha cercato per
+   senso e dove solo per parole) e il perimetro degli `indici`.
 5. Il server serve due ricerche alla volta: raggruppa le chiamate a coppie.
 `list_databases(schede=True)` dice cosa c'è in ogni DB e il suo ruolo. Per leggere interi più
 risultati: `get_many(uuids)`, una chiamata. Prima di aprire un tema: `precedenti(tema)`, cosa
@@ -226,7 +227,7 @@ def search_ibrida(
     query: Annotated[str, Field(description=(
         "La domanda in linguaggio naturale, come la diresti a voce: niente AND/OR/asterischi."))],
     db_name: Annotated[str, Field(description=(
-        "Nome del DB; '' = tutti quelli che hanno un indice vettoriale."))] = "",
+        "Nome del DB; '' = i DB del perimetro di `ruoli`, con o senza indice per senso."))] = "",
     limit: Annotated[int, Field(description=(
         "Righe restituite (default 20, massimo 200)."))] = 20,
     query_fts: Annotated[str, Field(description=(
@@ -266,11 +267,14 @@ def search_ibrida(
         "ruoli."))] = "",
 ) -> dict[str, Any]:
     """Cerca per SENSO, non per lessico: FTS5 + vettori fusi in una sola RRF sui DB del
-    perimetro (`ruoli`) che hanno un indice per senso (#281). Usala quando ricordi il
-    senso e non le parole («l'articolo dove raccontavo quanto avevo speso»). Quando sai il termine esatto usa `search`: qui la fusione è tarata per non
-    peggiorare le query esatte, non per vincerle. Misurato: FTS5 5/9, vettori 4/9, ibrido 6/9.
+    perimetro (`ruoli`). Dove un DB non ha un indice per senso cerca per parole, e lo dice (#281).
+    Usala quando ricordi il senso e non le parole («l'articolo dove raccontavo quanto avevo
+    speso»); se sai il termine esatto usa `search`.
 
-    Ritorna {righe, indici, parametri} e, solo se qualcosa si è perso, `saltati`:
+    Ritorna {modo, modi, righe, indici, parametri} e, solo se qualcosa si è perso, `saltati`:
+    - `modo`: 'ibrida' | 'senso' | 'parole' | 'mista' (non lo stesso in ogni DB) | 'nessuno';
+    - `modi`: [{db, modo, perche?}] per ogni DB del perimetro. ⚠️ Con 'parole' una riga che
+      dice la stessa cosa con altre parole non si trova; 'nessuno' = lì NON ho cercato;
     - `righe`: come search (speaker e voice compresi), più `origine` ('fts' | 'vettori' |
       'entrambi'): dice quale motore ha trovato la riga. Lo stesso TESTO in più righe arriva
       una volta, con `copie` (quante altre) e `copie_uuid` (fino a 5);
@@ -278,17 +282,17 @@ def search_ibrida(
       prima di dire «non c'è»: fuori dal perimetro gli zeri sembrano assenze, e la risposta
       giusta è `search`. `indici[].verifica` con `scartati` > 0 = indice disallineato, quei
       risultati sono stati tolti e non restituiti sbagliati;
-    - `saltati`: [{db, ramo, motivo}] per un DB sparito, un ramo full-text inutilizzabile o
-      un indice che non risponde (in quel caso resta la metà full-text);
+    - `saltati`: [{db, ramo, motivo}] per un DB sparito, un ramo full-text inutilizzabile, un
+      indice che non risponde (resta la metà full-text) o una domanda troppo corta per
+      cercare per parole dove i vettori non ci sono;
     - `parametri`: k_rrf, peso_fts, modello, quante formulazioni;
     - `fuori_perimetro`: {ruolo: [db]} lasciati fuori dal filtro `ruoli`.
-    - `senza_indice`: i DB del perimetro che non hanno un indice per senso e quindi non
-      sono stati guardati: lì serve `search`;
+    - `senza_indice`: i DB del perimetro che non hanno un indice per senso;
     - `parziale: true` se il budget di 30 s è finito: i DB non guardati sono in `saltati`
       col ramo «budget».
 
-    ⚠️ Senza modello di embedding o senza alcun indice `.vec.db` NON ricade in silenzio su
-    FTS5: solleva un errore che dice cosa manca (docs/RICERCA-IBRIDA.md).
+    ⚠️ Se un indice c'è e il modello di embedding no, è un guasto: solleva un errore che dice
+    cosa manca (docs/RICERCA-IBRIDA.md).
     """
     return db.search_ibrida(query, db_name, limit, query_fts=query_fts,
                             since=since, until=until, campi=campi, k_rrf=k_rrf,
@@ -426,7 +430,7 @@ def precedenti(
     limit: Annotated[int, Field(description=(
         "Righe in tutto, prima del raggruppamento (default 30, massimo 200)."))] = 30,
     db_name: Annotated[str, Field(description=(
-        "Nome del DB; '' = i DB con un indice nel perimetro di default."))] = "",
+        "Nome del DB; '' = i DB del perimetro di `ruoli`."))] = "",
     riformulazioni: Annotated[list[str] | None, Field(description=(
         "Fino a 3 altri modi di dire il tema, come in search_ibrida."))] = None,
     ruoli: Annotated[str, Field(description=(
@@ -437,9 +441,10 @@ def precedenti(
     lavorarci (#281). È search_ibrida con speaker='human' e la finestra che finisce
     `giorni` fa, raggruppata per `project` (chat o progetto).
 
-    Ritorna {tema, fino_a, gruppi, righe_totali, indici, parametri}, più `saltati`,
-    `fuori_perimetro`, `senza_indice` (DB non guardati: lì serve search) e `nota`. Ogni gruppo: {project, db, n, primo_ts,
-    ultimo_ts, righe}, nell'ordine della sua riga migliore; ogni riga: {uuid, db, ts,
+    Ritorna {tema, fino_a, modo, modi, gruppi, righe_totali, indici, parametri}, più
+    `saltati`, `fuori_perimetro`, `senza_indice` e `nota`; `modo` e `modi` come in
+    search_ibrida: dove ha cercato per senso e dove solo per parole. Ogni gruppo:
+    {project, db, n, primo_ts, ultimo_ts, righe}, nell'ordine della sua riga migliore; ogni riga: {uuid, db, ts,
     snippet, origine, voice}.
 
     ⚠️ speaker='human' dice chi ha INVIATO il messaggio, non di chi è la voce: una riga

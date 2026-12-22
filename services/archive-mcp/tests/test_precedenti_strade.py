@@ -60,5 +60,7 @@ def test_cio_che_la_ricerca_non_ha_guardato_viene_riportato(con):
 def test_uno_zero_dice_che_non_prova_un_assenza(con):
     assert "zero non prova un'assenza" in con({"righe": []})["nota"]
     assert "nota" not in con({"righe": [{"uuid": "u", "db": "a"}]})
-    con_senza_indice = con({"righe": [{"uuid": "u", "db": "a"}], "senza_indice": ["v1", "v2"]})
-    assert con_senza_indice["nota"].startswith("2 DB del perimetro senza indice per senso")
+    solo_parole = con({"righe": [{"uuid": "u", "db": "a"}], "modo": "mista",
+                       "modi": [{"db": "a", "modo": "ibrida"}, {"db": "v1", "modo": "parole"},
+                                {"db": "v2", "modo": "parole"}]})
+    assert solo_parole["nota"].startswith("2 DB del perimetro cercati solo per parole")

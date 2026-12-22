@@ -13,8 +13,8 @@ quelli di una ricerca vettoriale e restituisce una lista sola.
 
 Sopra di lei c'è `precedenti(tema)` (dalla 0.80.0), «l'hai già detto?»: è
 `search_ibrida` con `speaker='human'` e la finestra che finisce `giorni` fa (default
-7), raggruppata per chat o progetto, con gli stessi `saltati`, `fuori_perimetro` e
-`senza_indice`.
+7), raggruppata per chat o progetto, con gli stessi `modo`, `modi`, `saltati`,
+`fuori_perimetro` e `senza_indice`.
 
 ## Quanto vale — misurato, non promesso
 
@@ -78,7 +78,7 @@ modello che vinca sui soli vettori.
 |---|---|---|
 | `query` | — | la domanda in linguaggio naturale, come la diresti a voce. È il segnale per i vettori |
 | `query_fts` | `""` | un'espressione FTS5 (la sintassi di `search`) per il ramo full-text. Se manca, il ramo FTS ne ricava una dalle parole di `query` |
-| `db_name` | `""` | un DB (qualunque ruolo abbia); vuoto = i DB del perimetro di `ruoli` che hanno un indice. Quelli del perimetro senza indice finiscono in `senza_indice` |
+| `db_name` | `""` | un DB (qualunque ruolo abbia); vuoto = i DB del perimetro di `ruoli`. In quelli senza indice si cerca solo per parole, e `modi` lo dice |
 | `ruoli` | `""` | dove cercare senza `db_name` (dalla 0.74.0): `""` = primari e non dichiarati; `tutti` = ogni DB tranne i riservati, che apre solo se `ARCHIVE_TUTTI_APRE_I_RISERVATI=1` nel `.env` (dalla 0.98.38, [ARCHIVE.md](ARCHIVE.md)); oppure ruoli separati da virgole (`primario`, `fotografia`, `riscontro`, `riservato`, `non dichiarato`). Il riservato si interroga nominandolo: con `db_name` o con `riservato` fra i ruoli. I DB lasciati fuori tornano in `fuori_perimetro`, raggruppati per ruolo |
 | `limit` | 20 | righe restituite, da 1 a 200: oltre 200 si tiene 200, sotto 1 è un errore |
 | `since` / `until` | `""` | finestra temporale (ISO, `ts >= since`, `ts <= until`), come in `search`. Vale per **tutte e due** le liste; le righe senza ts restano fuori |
@@ -173,11 +173,29 @@ Tre conseguenze volute:
 - il **DB dell'archivio non viene toccato**: la sua firma non cambia, i backup
   non si gonfiano, e un archivio senza indice funziona come prima;
 - l'indice si **rigenera senza rifare il DB** (e viceversa);
-- la ricerca ibrida **degrada dichiarando**: senza modello, o senza nessun indice
-  nel perimetro, non ricade in silenzio su FTS5 — solleva un errore che dice cosa
-  manca e come rimediare. Se l'indice ce l'hanno solo alcuni DB, risponde con quelli
-  e dichiara gli altri in `senza_indice`. *Un risultato dimezzato che sembra intero
-  è peggio di un errore.*
+- la ricerca ibrida **degrada dichiarando**. Un DB senza indice si cerca per parole, e la
+  risposta lo dice (vedi [Come ha cercato](#come-ha-cercato-modo-e-modi)). Se invece un
+  indice c'è e manca il modello, è un guasto: solleva un errore che dice cosa manca e come
+  rimediare. *Un risultato dimezzato che sembra intero è peggio di un errore.*
+
+### Come ha cercato: `modo` e `modi`
+
+Dalla 0.98.60 ogni risposta di `search_ibrida` e di `precedenti` dice come ha cercato.
+`modi` ha una voce per **ogni** DB del perimetro (`{db, modo, perche?}`), `modo` le riassume:
+
+| `modo` | che cosa è successo in quel DB |
+|---|---|
+| `ibrida` | per parole e per senso, fuse |
+| `senso` | solo per senso: la domanda ha meno di due parole utili, o il full-text non si è potuto usare |
+| `parole` | solo per parole: il DB non ha un indice, o i suoi vettori non si sono potuti usare. Una riga che dice la stessa cosa con altre parole **non si trova** |
+| `nessuno` | **non ha cercato**: il perché è in `saltati` |
+
+In testa alla risposta `modo` può valere anche `mista`: non lo stesso in tutti i DB in cui ha
+cercato. `nessuno` in testa vuol dire che non ha cercato da nessuna parte: per esempio una
+domanda di una parola sola dove nessun DB ha un indice. Zero righe, lì, non è un «non c'è».
+
+Fino alla 0.98.59 un DB senza indice non veniva guardato nemmeno per parole, e senza nessun
+indice nel perimetro la ricerca era un errore.
 
 ## Perché ONNX e non torch
 
@@ -642,8 +660,8 @@ del tempo che resta fatta con la media dei vettori per messaggio sbaglia per dif
 
 ## Attivare la ricerca per senso (la prima volta)
 
-Su un'installazione nuova `search_ibrida` risponde con un errore che dice cosa manca
-(modello, indice): `search` funziona comunque. Per attivarla, su un DB `<nome-db>`:
+Su un'installazione nuova `search_ibrida` cerca solo per parole, e lo dice (`modo: "parole"`).
+Per attivare la ricerca per senso, su un DB `<nome-db>`:
 
 1. **Il modello sulla VPS**, una volta: `vps1777 indice-modello` (vedi sopra).
 2. **Il modello sul PC**, nella cartella che userai col costruttore:
@@ -762,10 +780,9 @@ DB: se non è in pari, aggiornalo lì e carica quello.
   `--sostituisci` lo lascia dov'è.
 
 Fuori dal perimetro la ricerca ibrida non ha vettori da fondere. Prima di concludere
-«non c'è» leggi tre cose nella risposta: `indici[].perimetro` (cosa copre l'indice di
-ogni DB guardato), `senza_indice` (i DB del perimetro che non hanno un indice per senso
-e quindi non sono stati guardati: lì serve `search`) e `fuori_perimetro` (i DB lasciati
-fuori dal filtro `ruoli`, per ruolo).
+«non c'è» leggi tre cose nella risposta: `modi` (dove ha cercato per senso, dove solo per
+parole e dove non ha cercato), `indici[].perimetro` (cosa copre l'indice di ogni DB che ne ha
+uno) e `fuori_perimetro` (i DB lasciati fuori dal filtro `ruoli`, per ruolo).
 
 ## Limiti noti
 
