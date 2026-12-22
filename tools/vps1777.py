@@ -5879,6 +5879,7 @@ ATTESA_INDICE_S = 2 * 3600
 GIRO_INDICE_S = 5 * 3600
 TRATTO_MINIMO_S = 300          # sotto, il costruttore passerebbe il tempo ad aprire e a contare
 COSTRUTTORE_A_META = 3         # l'esito di `costruisci_indice.py --secondi` quando il tempo finisce
+COSTRUTTORE_DA_RIFARE = 4      # ciò che c'è non si può riprendere: serve --ricostruisci
 
 
 # ── la coda degli indici da costruire, e gli esiti (22/12/2026) ─────────────────
@@ -5889,7 +5890,8 @@ COSTRUTTORE_A_META = 3         # l'esito di `costruisci_indice.py --secondi` qua
 # tenere aggiornato: un `.parziale` di mesi fa direbbe «al 40%» per sempre.
 INDICE_CODA = "indice_coda"
 INDICE_ESITI = "indice_esiti"
-_COSTRUTTORE_ESITI = {0: "pronto", COSTRUTTORE_A_META: "a metà", 2: "rifiutato", 137: "ucciso"}
+_COSTRUTTORE_ESITI = {0: "pronto", COSTRUTTORE_A_META: "a metà", 2: "rifiutato",
+                      COSTRUTTORE_DA_RIFARE: "da rifare", 137: "ucciso"}
 # Gira nel gateway, che ha il volume e sa leggere il ruolo: una riga JSON per DB.
 _SONDA_DB = """
 import json
@@ -6004,10 +6006,10 @@ def _racconta_indice(nome: str, codice: int, esito: dict) -> int:
         log(f"{nome}: a metà, {esito['messaggi']} messaggi su {esito['su']}. Il prossimo giro riprende "
             "da qui; fino ad allora l'indice servito resta quello di prima, se c'è")
         return 0
-    if codice == 2:
-        # rifiuto parlante del costruttore (un indice senza registro, un metro diverso):
-        # non è un guasto del job, è un indice che va ricostruito.
-        warn(f"{nome}: il costruttore rifiuta — {esito['motivo']}")
+    if codice in (2, COSTRUTTORE_DA_RIFARE):
+        # rifiuto parlante del costruttore: non è un guasto del job
+        cura = f" Per rifarlo: vps1777 indice-notturno --accoda {nome}" if codice == COSTRUTTORE_DA_RIFARE else ""
+        warn(f"{nome}: il costruttore rifiuta — {esito['motivo']}{cura}")
         return 0
     if codice == 137:
         warn(f"{nome}: ucciso dal tetto di memoria del job (1300m): l'indice servito "
@@ -6020,12 +6022,13 @@ def _racconta_indice(nome: str, codice: int, esito: dict) -> int:
 def _un_tratto_di_coda(repo: Path, cc: list[str], nome: str, fine: float) -> int:
     """Un tratto di costruzione per un DB in coda. La voce esce dalla coda solo a indice pronto.
 
-    Si prova sempre a riprendere. `--ricostruisci` butta il lavoro fatto: si passa solo dopo un
-    rifiuto (l'indice o il `.parziale` sono di un altro metro, o senza registro), e nello stesso
-    giro. Passato ogni notte, la costruzione non finirebbe mai.
+    Si prova sempre a riprendere. `--ricostruisci` butta il lavoro fatto: si passa solo quando il
+    costruttore dice che non si può riprendere (un altro metro, senza registro, rovinato), e nello
+    stesso giro. Passato ogni notte, la costruzione non finirebbe mai; passato dopo un rifiuto
+    qualunque (il modello guasto, per esempio) butterebbe lavoro buono.
     """
     codice, esito = _lancia_costruttore(repo, cc, nome, fine, "--tutto")
-    if codice == 2 and fine - time.monotonic() >= TRATTO_MINIMO_S:
+    if codice == COSTRUTTORE_DA_RIFARE and fine - time.monotonic() >= TRATTO_MINIMO_S:
         log(f"{nome}: ciò che c'è non si può riprendere ({esito['motivo'][:160]}): ricomincio da zero")
         codice, esito = _lancia_costruttore(repo, cc, nome, fine, "--tutto", "--ricostruisci")
     if codice == 0:

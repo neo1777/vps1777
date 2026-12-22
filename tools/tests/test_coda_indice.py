@@ -44,7 +44,7 @@ class Banco:
         codice = self.esiti.get(nome, [0]).pop(0) if self.esiti.get(nome) else 0
         dati = {"messaggi": 5, "indicizzabili": 12, "vettori": 9, "vettori_aggiunti": 9}
         return SimpleNamespace(returncode=codice, stdout=json.dumps(dati, indent=2) if codice in (0, 3) else "",
-                               stderr="onnxruntime: avviso\n🔴 metro diverso\n" if codice == 2 else "")
+                               stderr="onnxruntime: avviso\n🔴 metro diverso\n" if codice in (2, 4) else "")
 
     def notturno(self, **kw) -> int:
         base = dict(abilita=False, disabilita=False, tutti=False, db=None, temi=False,
@@ -93,13 +93,21 @@ def test_una_costruzione_a_tratti_resta_in_coda_finche_non_e_pronta(banco):
     assert banco.notturno() == 0 and banco.lanci == []
 
 
-def test_dopo_un_rifiuto_ricomincia_da_zero_una_volta_e_poi_riprende(banco, capsys):
+def test_cio_che_non_si_riprende_ricomincia_da_zero_una_volta_e_poi_riprende(banco, capsys):
     banco.notturno(accoda=["grande"])
-    banco.esiti["grande"] = [2, 3, 0]
+    banco.esiti["grande"] = [4, 3, 0]
     assert banco.notturno() == 0
     assert banco.lanci == [("grande", ["--tutto"]), ("grande", ["--tutto", "--ricostruisci"])]
     assert "metro diverso" in "".join(capsys.readouterr()), "buttare del lavoro si dice, col perché"
     assert banco.notturno() == 0 and banco.lanci == [("grande", ["--tutto"])]
+
+
+def test_un_rifiuto_qualunque_non_butta_il_lavoro(banco):
+    """Il modello guasto a metà corsa è un rifiuto (2): il `.parziale` è buono e va tenuto."""
+    banco.notturno(accoda=["grande"])
+    banco.esiti["grande"] = [2]
+    assert banco.notturno() == 0 and banco.lanci == [("grande", ["--tutto"])]
+    assert banco.in_coda() == {"grande"} and banco.esito("grande")["esito"] == "rifiutato"
 
 
 def test_un_guasto_tiene_la_voce_e_conta_le_volte_di_fila(banco):
@@ -114,14 +122,15 @@ def test_un_guasto_tiene_la_voce_e_conta_le_volte_di_fila(banco):
     assert banco.in_coda() == {"grande"}
 
 
-def test_anche_gli_aggiornamenti_lasciano_l_esito(banco):
+def test_anche_gli_aggiornamenti_lasciano_l_esito(banco, capsys):
     """Il rifiuto di un indice vecchio stava solo nel registro di systemd: ogni notte, non visto."""
     banco.indici = "200 100 grande\n"
-    banco.esiti["grande"] = [2, 2]
+    banco.esiti["grande"] = [4, 4]
     for volta in (1, 2):
-        assert banco.notturno() == 0 and banco.lanci == [("grande", [])]
+        assert banco.notturno() == 0 and banco.lanci == [("grande", [])], "un indice servito non si rifà da sé"
+        assert "--accoda grande" in "".join(capsys.readouterr())
         e = banco.esito("grande")
-        assert e["esito"] == "rifiutato" and e["fallite_di_fila"] == volta
+        assert e["esito"] == "da rifare" and e["fallite_di_fila"] == volta
     assert e["motivo"] == "🔴 metro diverso", "senza l'avviso di onnxruntime"
 
 

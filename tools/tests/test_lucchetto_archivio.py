@@ -272,6 +272,7 @@ def test_i_numeri_del_giro_stanno_con_la_unit_e_col_costruttore(cli):
     assert "TimeoutStartSec=6h" in unit and cli.GIRO_INDICE_S + 3600 <= 6 * 3600
     costruttore = (RADICE / "services/archive-mcp/tools/costruisci_indice.py").read_text(encoding="utf-8")
     assert f"return 0 if esito.completo else {cli.COSTRUTTORE_A_META}\n" in costruttore
+    assert f"return {cli.COSTRUTTORE_DA_RIFARE} if isinstance(exc, NonRiprendibile) else 2\n" in costruttore
 
 
 # ── la coda aspetta, e non consuma l'intent prima di avere il lucchetto ──────────

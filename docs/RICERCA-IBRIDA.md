@@ -554,7 +554,7 @@ lancia `vps1777 indice-notturno`, che:
   modello) resta com'è, e il comando lo dice. Per rifarlo si accoda: il lavoro riparte da zero una
   volta sola, e l'indice vecchio resta servito finché il nuovo non è pronto;
 - scrive in `onboarding/indice_esiti/<db>.json` com'è andata l'ultima volta: `esito` (`pronto`,
-  `a metà`, `rifiutato`, `ucciso`, `fallito`), quanti messaggi su quanti, e quante volte di fila è
+  `a metà`, `da rifare`, `rifiutato`, `ucciso`, `fallito`), quanti messaggi su quanti, e quante volte di fila è
   andata male.
 
 Il timer **non lo accende l'installer**: ha senso solo quando un indice c'è già, o è in coda.
