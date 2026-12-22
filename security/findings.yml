@@ -54,6 +54,10 @@
 #       contains:     [stringhe che DEVONO esserci]      (opzionale)
 #       not_contains: [stringhe che NON devono esserci]  (opzionale)
 #   missing: cosa manca (obbligatorio per partial/open) — in italiano, asciutto.
+#   rivedere_entro: AAAA-MM-GG — per una voce alta o critica `accepted`: senza, o passata la
+#             data, la voce ferma il rilascio come se fosse aperta (`check_findings.py --rilascio`).
+#
+# IL RILASCIO: una voce `open` alta o critica lo ferma, una media o bassa no.
 #
 # REGOLA: non si sposta una voce a `closed` senza evidenza che il checker sappia
 # verificare. Se non sai scrivere l'evidenza, non è chiusa.
