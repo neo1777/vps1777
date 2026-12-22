@@ -1526,15 +1526,15 @@ def _sidecar(p: Path) -> bool:
 
 
 # ───── P13 (11/10/2026): lo stato dell'indice per senso di ogni DB ─────
-# Il timer notturno aggiorna solo i DB che un indice lo hanno già; la prima costruzione si
-# fa sul PC (docs/RICERCA-IBRIDA.md, «Attivare la ricerca per senso»). Senza questa colonna
+# Il timer notturno aggiorna i DB che un indice lo hanno già, e costruisce quelli messi in coda
+# (docs/RICERCA-IBRIDA.md, «Attivare la ricerca per senso»). Senza questa colonna
 # un DB senza indice, o cresciuto dopo l'ultima costruzione, spariva in silenzio dalla
 # ricerca per senso. Si leggono solo tabelle normali (indice_meta, indice_righe): niente
 # estensione vec0, e la cache sta sulle date di modifica dei due file.
 _STATO_INDICE_CACHE: dict[str, tuple[tuple[int, int], dict]] = {}
 
-_CURA_PC = ("si costruisce sul PC e si carica il .vec.db (docs/RICERCA-IBRIDA.md, «Attivare "
-            "la ricerca per senso»); il timer notturno non fa la prima costruzione")
+_CURA_PC = ("intanto si cerca per parole. Lo costruisce la VPS, di notte: `vps1777 indice-notturno "
+            "--accoda <db>`; più svelto sul PC (docs/RICERCA-IBRIDA.md, «Attivare la ricerca per senso»)")
 
 
 def _leggi_indice(db: Path, vec: Path, out: dict) -> None:

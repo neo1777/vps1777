@@ -4,6 +4,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Aggiunto
+- **L'indice per senso si può costruire sulla VPS, senza un PC.** `vps1777 indice-notturno --accoda <db>` mette
+  un database in coda e il giro notturno lo costruisce a tratti; `--coda` dice a che punto è, `--togli` lo
+  toglie. Vale anche per rifare un indice che il costruttore rifiuta: quello vecchio resta servito fino alla
+  fine. Com'è andata l'ultima volta sta in `onboarding/indice_esiti/`.
+
 ### Cambiato
 - **La ricerca per senso guarda anche i database senza indice, e dice come ha cercato in ognuno.** Prima un
   database senza indice per senso non veniva guardato nemmeno per parole, e senza nessun indice la ricerca

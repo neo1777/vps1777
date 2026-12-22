@@ -167,7 +167,7 @@ non si trova.
 | il **codice di ricerca** (embedding della query + knn + fusione) | immagine `archive-mcp` | ~35 MB di dipendenze: onnxruntime, tokenizers, sqlite-vec, numpy |
 | il **modello** (`model.onnx` + `tokenizer.json`) | volume, `/var/lib/archive/models/e5-small/`; lo mette lì `vps1777 indice-modello` | ~490 MB (`model.onnx` 470 MB, cioè 449 MiB; `tokenizer.json` 17 MB): nell'immagine peserebbero su ogni pull, e si aggiornano senza rilasciare una versione |
 | l'**indice** (`<nome-db>.vec.db`) | volume, accanto al suo DB | indicizzare il corpus costa decine di ore di CPU: si fa **fuori** e l'indice viaggia come artefatto |
-| il **costruttore** dell'indice | repo, `services/archive-mcp/tools/costruisci_indice.py`, copiato anche nell'immagine `archive-mcp` | la prima costruzione gira sul PC, nell'ambiente del lock di archive-mcp; gli aggiornamenti notturni girano sulla VPS nella stessa immagine (servizio `indice-notturno`) |
+| il **costruttore** dell'indice | repo, `services/archive-mcp/tools/costruisci_indice.py`, copiato anche nell'immagine `archive-mcp` | la prima costruzione gira sul PC, nell'ambiente del lock di archive-mcp, o sulla VPS a tratti; gli aggiornamenti notturni girano sulla VPS nella stessa immagine (servizio `indice-notturno`) |
 
 Tre conseguenze volute:
 - il **DB dell'archivio non viene toccato**: la sua firma non cambia, i backup
@@ -514,7 +514,7 @@ servirebbe.
 
 **Lo stato di ogni indice si vede in `/admin/archive`** (dalla 0.79.0, P13), colonna «per senso»:
 *allineato*, *da aggiornare* (sono arrivate righe dopo l'ultima costruzione: quante, e il
-comando `vps1777 indice-notturno --db <nome>`), *nessun indice* (la prima costruzione si fa sul PC:
+comando `vps1777 indice-notturno --db <nome>`), *nessun indice* (si mette in coda, o si costruisce sul PC:
 § «Attivare la ricerca per senso»), *senza registro* (un indice vecchio da ricostruire sul PC, il
 timer lo rifiuta), *illeggibile* (il file dell'indice non si apre: il motivo è nella cella). Le righe «arrivate dopo» sono quelle oltre l'ultimo `msg_rowid` del registro:
 non tutte finiranno nell'indice, perché le troppo corte restano fuori. Un DB cambiato solo nei metadati
@@ -545,12 +545,19 @@ lancia `vps1777 indice-notturno`, che:
   di prima e il giro dopo riprende dal `.parziale`, rileggendo il DB com'è in quel momento. Prima
   la unit lo uccideva a 6 ore; e se moriva a metà di una scrittura, i giri successivi non
   riuscivano più a riprendere;
-- **non fa mai una prima costruzione**: sulla VPS, con una CPU, sarebbero giorni. Quella
-  si fa sul PC («Attivare la ricerca per senso»). Un indice che il costruttore rifiuta
-  (del prototipo, senza registro, o costruito con un altro modello) resta com'è, e il
-  comando lo dice.
+- **una prima costruzione la fa solo se gliela chiedi** (dalla 0.98.60): `--accoda <db>` mette il
+  DB in coda, e il giro lo costruisce a tratti, una notte dopo l'altra, dopo gli aggiornamenti.
+  Prima i DB col ruolo `primario`, e fra pari il più piccolo. A una CPU si misurano ~2,2 pezzi
+  al secondo: 100.000 vettori sono ~13 ore, cioè tre notti. Finché non è pronto il DB si cerca
+  per parole. Chi ha fretta la fa sul PC («Attivare la ricerca per senso»);
+- un indice che il costruttore rifiuta (del prototipo, senza registro, o costruito con un altro
+  modello) resta com'è, e il comando lo dice. Per rifarlo si accoda: il lavoro riparte da zero una
+  volta sola, e l'indice vecchio resta servito finché il nuovo non è pronto;
+- scrive in `onboarding/indice_esiti/<db>.json` com'è andata l'ultima volta: `esito` (`pronto`,
+  `a metà`, `da rifare`, `rifiutato`, `ucciso`, `fallito`), quanti messaggi su quanti, e quante volte di fila è
+  andata male.
 
-Il timer **non lo accende l'installer**: ha senso solo quando un indice c'è già.
+Il timer **non lo accende l'installer**: ha senso solo quando un indice c'è già, o è in coda.
 
 ```bash
 vps1777 indice-notturno --abilita       # accende il timer
@@ -669,6 +676,9 @@ Su un'installazione nuova `search_ibrida` cerca solo per parole, e lo dice (`mod
 Per attivare la ricerca per senso, su un DB `<nome-db>`:
 
 1. **Il modello sulla VPS**, una volta: `vps1777 indice-modello` (vedi sopra).
+   Da qui ci sono due strade. **Sulla VPS, senza un PC** (dalla 0.98.60): `vps1777 indice-notturno
+   --accoda <nome-db>` e `vps1777 indice-notturno --abilita`; è lenta (~13 ore ogni 100.000
+   vettori, 5 per notte) e non chiede altro. `--coda` dice a che punto è. **Sul PC**, più svelta:
 2. **Il modello sul PC**, nella cartella che userai col costruttore:
    `python3 tools/vps1777.py indice-modello --dest ~/e5-small`.
 **L'indice, in un gesto** (dalla 0.56.0), dal checkout del repo sul PC:

@@ -178,7 +178,7 @@ accende con `vps1777 indice-notturno --abilita` (e si spegne con `--disabilita`)
 serve solo a chi ha già costruito l'indice della ricerca per senso. Aggiorna gli indici
 **che esistono già**, e solo per i DB cambiati dopo la loro costruzione, nel servizio
 compose `indice-notturno` (profilo `indice`: nessuna rete, una CPU, tetto di 1300 MB);
-una prima costruzione non parte mai da sola. Vedi [RICERCA-IBRIDA.md](RICERCA-IBRIDA.md).
+una prima costruzione non parte mai da sola: si chiede con `--accoda` (dalla 0.98.60). Vedi [RICERCA-IBRIDA.md](RICERCA-IBRIDA.md).
 
 > Le unit non hanno utente né path hardcodati: la CLI sostituisce
 > `@OPERATOR_USER@` / `@REPO@` coi valori reali a ogni update (H43). Era un bug

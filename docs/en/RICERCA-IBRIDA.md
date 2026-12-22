@@ -176,7 +176,7 @@ reach the point, not the file that cannot be found.
 | the **search code** (query embedding + knn + fusion) | the `archive-mcp` image | ~35 MB of dependencies: onnxruntime, tokenizers, sqlite-vec, numpy |
 | the **model** (`model.onnx` + `tokenizer.json`) | volume, `/var/lib/archive/models/e5-small/`; `vps1777 indice-modello` puts it there | ~490 MB (`model.onnx` 470 MB, i.e. 449 MiB; `tokenizer.json` 17 MB): in the image they would weigh on every pull, and they get updated without releasing a version |
 | the **index** (`<nome-db>.vec.db`) | volume, next to its DB | indexing the corpus costs tens of hours of CPU: it is done **elsewhere** and the index travels as an artifact |
-| the index **builder** | repo, `services/archive-mcp/tools/costruisci_indice.py`, also copied into the `archive-mcp` image | the first build runs on the PC, in archive-mcp's lock environment; the nightly updates run on the VPS in that same image (`indice-notturno` service) |
+| the index **builder** | repo, `services/archive-mcp/tools/costruisci_indice.py`, also copied into the `archive-mcp` image | the first build runs on the PC, in archive-mcp's lock environment, or on the VPS in stretches; the nightly updates run on the VPS in that same image (`indice-notturno` service) |
 
 Three intended consequences:
 - the **archive DB is not touched**: its signature does not change, backups do
@@ -539,8 +539,8 @@ the ledger does not explain is an orphan the server would serve.
 
 **The state of every index shows in `/admin/archive`** (since 0.79.0, P13), column «per senso»:
 *allineato* (aligned), *da aggiornare* (rows arrived after the last build: how many, and the
-command `vps1777 indice-notturno --db <name>`), *nessun indice* (the first build is
-done on the PC: § «Turning on search by meaning»), *senza registro* (an old index to rebuild on
+command `vps1777 indice-notturno --db <name>`), *nessun indice* (queue it, or
+build it on the PC: § «Turning on search by meaning»), *senza registro* (an old index to rebuild on
 the PC; the timer refuses it), *illeggibile* (unreadable: the index file does not open, the reason
 is in the cell). The rows «arrived after» are those beyond the last `msg_rowid` of the
 registry: not all of them will end up in the index, since rows that are too short stay out. A DB
@@ -571,10 +571,17 @@ Since 0.57.0, after an ingest, the index can update itself, on the VPS, at night
   stays the previous one and the next round resumes from the `.parziale`, reading the DB again as
   it is at that moment. Before, the unit killed it at 6 hours; and if it died in the middle of a
   write, the following rounds could no longer resume;
-- **never does a first build**: on the VPS, with one CPU, it would take days. That is
-  done on the PC ("Turning on search by meaning"). An index the builder refuses (the
-  prototype's, without a ledger, or built with another model) stays as it is, and the
-  command says so.
+- **does a first build only if you ask for it** (since 0.98.60): `--accoda <db>` queues the DB,
+  and the round builds it in stretches, one night after another, after the updates. DBs with the
+  `primario` role go first, and among equals the smallest. With one CPU we measure ~2.2 chunks per
+  second: 100,000 vectors are ~13 hours, that is three nights. Until it is ready the DB is
+  searched by words. If you are in a hurry, build it on the PC ("Turning on search by meaning");
+- an index the builder refuses (the prototype's, without a ledger, or built with another model)
+  stays as it is, and the command says so. To rebuild it, queue it: the work starts from scratch
+  once, and the old index stays served until the new one is ready;
+- writes in `onboarding/indice_esiti/<db>.json` how the last time went: `esito` (`pronto` ready,
+  `a metà` halfway, `da rifare` to be rebuilt, `rifiutato` refused, `ucciso` killed, `fallito` failed), how many messages out
+  of how many, and how many times in a row it went wrong.
 
 The timer is **not turned on by the installer**: it only makes sense once an index exists.
 
@@ -700,6 +707,10 @@ On a new installation `search_ibrida` searches by words only, and says so (`modo
 To turn on search by meaning, for a DB `<nome-db>`:
 
 1. **The model on the VPS**, once: `vps1777 indice-modello` (see above).
+   From here there are two ways. **On the VPS, without a PC** (since 0.98.60): `vps1777
+   indice-notturno --accoda <nome-db>` and `vps1777 indice-notturno --abilita`; it is slow (~13
+   hours per 100,000 vectors, 5 per night) and asks for nothing else. `--coda` says how far it
+   is. **On the PC**, faster:
 2. **The model on the PC**, in the folder you will use with the builder:
    `python3 tools/vps1777.py indice-modello --dest ~/e5-small`.
 **The index, in one gesture** (since 0.56.0), from the repo checkout on the PC:

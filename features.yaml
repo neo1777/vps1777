@@ -494,8 +494,8 @@ features:
   - id: archive.indice-notturno
     nome: "Aggiornamento notturno dell'indice semantico (timer systemd, opt-in)"
     cosa: "Dopo un ingest l'indice della ricerca per senso si aggiorna da solo, sulla VPS,
-           alle 03:30: solo gli indici che esistono già, e solo per i DB cambiati dopo la
-           loro costruzione (nelle notti senza ingest esce in un secondo). Gira nel servizio
+           alle 03:30: gli indici che esistono già, per i DB cambiati dopo la loro
+           costruzione, e poi quelli messi in coda (nelle notti senza lavoro esce in un secondo). Gira nel servizio
            compose `indice-notturno` (profilo `indice`): nessuna rete, una CPU, memoria
            limitata, archive-data in scrittura. Persistent recupera la notte persa."
     dove: ["systemd:vps1777-indice-notturno.timer", "systemd:vps1777-indice-notturno.service",
@@ -1918,7 +1918,8 @@ features:
     cosa: "Aggiorna in modo incrementale, sulla VPS, gli indici semantici che esistono già
            per i DB più recenti del loro indice. Il costruttore gira nel servizio compose
            `indice-notturno` (profilo `indice`, mem_limit 1300m, una CPU, nessuna rete).
-           Mai una prima costruzione. Timer acceso da `--abilita`, non dagli installer.
+           Una prima costruzione solo per i DB in coda (`--accoda`, dalla 0.98.60), a tratti:
+           5 ore a giro, esiti in onboarding/indice_esiti/. Timer acceso da `--abilita`, non dagli installer.
            Ogni DB si aggiorna col lucchetto dell'archivio in mano (var/archivio.lock): mai
            insieme a un ingest; se l'archivio resta occupato più di due ore, i DB rimasti
            li prende la notte dopo."

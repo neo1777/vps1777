@@ -120,6 +120,23 @@ def test_cli_esito_3_e_dice_quanto_manca(tmp_path, capsys):
     assert lancia() == 3 and lancia() == 0
 
 
+def test_cio_che_non_si_riprende_ha_un_esito_suo(tmp_path, capsys):
+    """4 autorizza chi lancia a ricominciare da zero: un altro rifiuto (2) no, il lavoro è buono."""
+    db = _db(tmp_path)
+
+    def lancia(finto, *altro):
+        return ci.main(["--db", str(db), "--tutto", "--lotto", "5", *altro], fabbrica=lambda _m, _t: finto)
+    assert lancia(tci.Finto(), "--secondi", "0.000001") == 3
+
+    class Guasto(tci.Finto):
+        def __call__(self, testi):
+            return [b"\0" * (semantica.DIM * 4) for _ in testi]
+    assert lancia(Guasto()) == 2, "il modello guasto non dice niente sul lavoro già fatto"
+    assert lancia(tci.Finto("un-altro-modello")) == 4
+    assert "metro diverso" in capsys.readouterr().err
+    assert lancia(tci.Finto()) == 0
+
+
 def test_senza_scadenza_non_cambia_niente(tmp_path):
     esito = ci.costruisci(_db(tmp_path), tci.Finto(), TUTTO, lotto=5)
     assert esito.completo and esito.messaggi == 12

@@ -48,7 +48,7 @@ onnxruntime, tokenizers e sqlite-vec che il server usa per leggere — e per
 questo sta in questo servizio e non in `tools/` alla radice (stdlib-only).
 Dalla 0.57.0 il Dockerfile lo copia anche nell'immagine di archive-mcp
 (`/app/tools/costruisci_indice.py`): lì lo fa girare il job notturno sulla VPS
-(servizio compose `indice-notturno`), solo in modo incrementale.
+(servizio compose `indice-notturno`): gli aggiornamenti e, a tratti, i DB messi in coda.
 
     cd services/archive-mcp
     uv sync --frozen
@@ -58,6 +58,8 @@ Dalla 0.57.0 il Dockerfile lo copia anche nell'immagine di archive-mcp
 ESITO  0 = indice scritto (o, con --controlla, in pari col DB)
        1 = solo con --controlla: l'indice NON è in pari (i numeri dicono perché)
        2 = rifiutato o non misurabile (il messaggio dice cosa manca e come rimediare)
+       4 = ciò che c'è non si può riprendere (un altro metro, senza registro, rovinato): serve
+           --ricostruisci
        3 = solo con --secondi: il tempo è finito prima del lavoro. L'indice servito è quello di
            prima, il lavoro fatto è nel `.parziale`: lo stesso comando, senza --ricostruisci,
            riprende da lì
@@ -114,6 +116,11 @@ CREATE TABLE IF NOT EXISTS indice_meta(chiave TEXT PRIMARY KEY, valore TEXT);
 
 class ErroreCostruttore(RuntimeError):
     """Rifiuto parlante: cosa non va, e come si rimedia. Esce con 2."""
+
+
+class NonRiprendibile(ErroreCostruttore):
+    """Ciò che c'è già (l'indice, il `.parziale`) non si può continuare: serve --ricostruisci. Ha un
+    esito suo (4) perché chi ricomincia da solo butta del lavoro, e deve farlo solo in questo caso."""
 
 
 class Embedder(Protocol):
@@ -374,7 +381,7 @@ def _controlla_metro(meta: dict[str, str], atteso: dict[str, str], dove: Path) -
     diversi = [f"{k}: indice {meta.get(k, '(assente)')!r} ≠ ora {v!r}"
                for k, v in atteso.items() if not torna(k, v)]
     if diversi:
-        raise ErroreCostruttore(
+        raise NonRiprendibile(
             f"{dove.name} è stato costruito con un metro diverso:\n  "
             + "\n  ".join(diversi)
             + "\nMescolare vettori di due metri dà vicini insensati senza errori. "
@@ -666,7 +673,7 @@ def _rianima(parz: Path) -> None:
     try:
         c.execute("SELECT count(*) FROM sqlite_master").fetchone()
     except sqlite3.DatabaseError as exc:
-        raise ErroreCostruttore(f"{parz.name} non si legge ({exc}): usa --ricostruisci.") from exc
+        raise NonRiprendibile(f"{parz.name} non si legge ({exc}): usa --ricostruisci.") from exc
     finally:
         c.close()
 
@@ -694,13 +701,13 @@ def _meta_di_partenza(modo: str, base: Path | None, out: Path, parz: Path,
         try:
             meta = leggi_meta(vecchio)
             if not ha_registro(vecchio):
-                raise ErroreCostruttore(
+                raise NonRiprendibile(
                     f"{base.name} non ha il registro `indice_righe` (è un indice del POC, "
                     "o non è di questo strumento): l'incrementale non può sapere quali "
                     "rowid sono stati riassegnati o quali testi sono cambiati. Serve "
                     "--ricostruisci (una volta: dopo, gli aggiornamenti sono incrementali).")
             if modo == "ripresa" and meta.get("stato") != "in costruzione":
-                raise ErroreCostruttore(
+                raise NonRiprendibile(
                     f"{parz.name} esiste ma non è una costruzione interrotta: "
                     "cancellalo, o usa --ricostruisci.")
             _controlla_metro(meta, metro, base)
@@ -1035,7 +1042,7 @@ def main(argv: list[str] | None = None,
                                lotto=a.lotto, progresso=progresso, fine=fine)
     except ErroreCostruttore as exc:
         print(f"🔴 {exc}", file=sys.stderr)
-        return 2
+        return 4 if isinstance(exc, NonRiprendibile) else 2
     except KeyboardInterrupt:
         print("⏸  interrotto: il lavoro fatto è nel `.parziale` accanto all'indice; "
               "rilancia lo stesso comando per riprendere.", file=sys.stderr)
