@@ -36,6 +36,7 @@ updates:
       - /services/nb1777-mcp
       - /services/nb1777-bot
       - /services/ocr
+      - /services/backup   # alpine: niente Python, come caddy-dns01
       # caddy:2.11-builder-alpine + caddy:2.11-alpine (01/10/2026). Solo qui e NON nel
       # blocco uv: non ha Python. Le due FROM vanno bumpate INSIEME (builder e runtime
       # della stessa versione) e insieme alla caddy di compose.ingress.caddy.yaml, che

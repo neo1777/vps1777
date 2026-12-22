@@ -8,7 +8,8 @@
 
    Verificata il 10/08 su `origin/main` (206abdf): **5 immagini di terzi su 5**
    portano `@sha256:` — caddy · alpine · cloudflared · watchtower · portainer.
-   (Dalla 0.67.0 sono 4: watchtower è uscita col suo overlay, archiviata a monte.)
+   (Dalla 0.67.0 sono 4: watchtower è uscita col suo overlay, archiviata a monte. Dal
+   22/12/2026 sono 3: il backup non usa più alpine ma l'immagine del progetto.)
    La garanzia REGGE, e come la gemella merita un presidio proprio per questo:
    *una promessa vera e non presidiata è una promessa che nessuno saprà quando
    smette di esserlo.*
@@ -91,10 +92,10 @@ def test_ci_sono_compose_e_immagini_di_terzi_da_controllare():
     presidio smette di proteggere senza diventare rosso."""
     assert _compose(), f"nessun file compose*.y*ml in {RADICE}"
     terzi = [v for _, _, v in _immagini() if _e_di_terzi(v)]
-    assert len(terzi) >= 4, (
+    assert len(terzi) >= 3, (
         f"solo {len(terzi)} immagini di terzi trovate nei compose: erano 5 il "
         "10/08/2026 (caddy, alpine, cloudflared, watchtower, portainer), 4 dalla "
-        "0.67.0 (watchtower tolta). Se gli overlay si sono spostati, questo test "
+        "0.67.0 (watchtower tolta), 3 dal 22/12/2026 (alpine: il backup ha la sua immagine). Se gli overlay si sono spostati, questo test "
         "sta guardando nel vuoto."
     )
 

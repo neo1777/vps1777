@@ -2,8 +2,8 @@ name: Release
 
 # Su tag v* (da qualunque branch):
 #   guard   → VERSION file == tag (e CHANGELOG ha la sezione, per le stable)
-#   release → build+push delle immagini su ghcr (le 5 dello stack + caddy-dns01,
-#             opzionale), firmate cosign keyless
+#   release → build+push delle immagini su ghcr (le 5 dello stack + backup
+#             e caddy-dns01, di due feature), firmate cosign keyless
 #   bundle  → runtime bundle (file non-immagine + images.lock) allegato a una
 #             GitHub Release; la Release è endpoint di check (/releases/latest),
 #             sorgente changelog e host del bundle per `vps1777 update`.
@@ -135,7 +135,7 @@ jobs:
         # deve poterla verificare come il resto. `vps1777 update` verifica solo le
         # immagini che lo stack usa davvero (`immagini_attive`), quindi a feature spenta
         # questa voce del lock non pesa.
-        service: [gateway, archive-mcp, nb1777-mcp, nb1777-bot, ocr, caddy-dns01]
+        service: [gateway, archive-mcp, nb1777-mcp, nb1777-bot, ocr, backup, caddy-dns01]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Buildx
@@ -212,7 +212,7 @@ jobs:
           OWNER: ${{ github.repository_owner }}
         run: |
           lock='{}'
-          for svc in gateway archive-mcp nb1777-mcp nb1777-bot ocr caddy-dns01; do
+          for svc in gateway archive-mcp nb1777-mcp nb1777-bot ocr backup caddy-dns01; do
             ref="ghcr.io/${OWNER}/vps1777-${svc}:${VERSION}"
             digest="$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' | jq -r '.digest')"
             [ -n "$digest" ] && [ "$digest" != "null" ] || { echo "::error::digest non risolto per $ref"; exit 1; }
@@ -220,6 +220,12 @@ jobs:
           done
           echo "$lock" | jq . > images.lock
           cat images.lock
+      # Chi installa scarica le immagini SENZA credenziali. Un pacchetto nuovo su GHCR nasce privato
+      # (documentazione di GitHub, «Configuring visibility of packages for your personal account»), e
+      # la visibilità si cambia solo a mano: un'immagine privata fermerebbe l'update di tutti al
+      # pull. Qui la Release non è ancora pubblica: ci si ferma prima che qualcuno la veda.
+      - name: Guard — ogni immagine del lock si scarica senza credenziali
+        run: python3 tools/immagini-pubbliche.py images.lock
       # Il runtime bundle: SOLO i path gestiti (niente sorgenti/installer/doc
       # di sviluppo). bundle-manifest.json permette all'updater di cancellare
       # i file gestiti rimossi a monte (risolve la staleness del tar).

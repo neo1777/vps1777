@@ -59,14 +59,14 @@ Guarantees:
   bottom).
 - **Supply chain**: the release bundle carries `images.lock` with the immutable
   image digests (one per service); after the pull, the local digests MUST match.
-  Since 01/10/2026 the lock also holds `caddy-dns01`, the **optional** image of the
-  feature of the same name ([INGRESS.md](INGRESS.md), DNS-01): verification covers the
+  The lock also holds the images tied to a feature: `caddy-dns01` since 01/10/2026
+  ([INGRESS.md](INGRESS.md), DNS-01) and `backup` since 22/12/2026. Verification covers the
   images the active stack actually uses (it asks `docker compose config --images`), and a
   lock entry the stack doesn't use is written to the log as «non attivo — non verificato»
   (not active, not verified) instead of being required. Before, all were required, and
   with the feature off every update would have failed.
   Then the CLI writes those digests into `.env` (`VPS1777_DIGEST_GATEWAY`, `…_ARCHIVE_MCP`,
-  `…_NB1777_MCP`, `…_NB1777_BOT`, `…_OCR`, `…_CADDY_DNS01`) together with `VPS1777_TAG`, in
+  `…_NB1777_MCP`, `…_NB1777_BOT`, `…_OCR`, `…_BACKUP`, `…_CADDY_DNS01`) together with `VPS1777_TAG`, in
   a single write, and `compose.yaml` (or the feature's overlay) uses them:
   `…/vps1777-gateway:${VPS1777_TAG:-dev}${VPS1777_DIGEST_GATEWAY:+@${VPS1777_DIGEST_GATEWAY}}`
   — the `@digest` is appended only if the variable is set.

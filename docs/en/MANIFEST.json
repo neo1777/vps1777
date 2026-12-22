@@ -13,8 +13,8 @@
     },
     "docs/en/ARCHITECTURE.md": {
       "sorgente": "docs/ARCHITECTURE.md",
-      "sorgente_sha256": "c113d9de65b932e1ca8ef4508808fe381986c950552e98aa468757721fe3727a",
-      "traduzione_sha256": "ca5c8186d3699c8b3df15ac93fd16209875c483dec896dd05b31d6723b4ece8f"
+      "sorgente_sha256": "3aba9baf8d66917fc5a907f4de34662d169d85a4fdb28bc66cfa387a4f8f9273",
+      "traduzione_sha256": "117fff684e58acd3d5465ef6ccba921495298d8adae3491eb929daa48bf86737"
     },
     "docs/en/ARCHIVE.md": {
       "sorgente": "docs/ARCHIVE.md",
@@ -28,8 +28,8 @@
     },
     "docs/en/UPDATE.md": {
       "sorgente": "docs/UPDATE.md",
-      "sorgente_sha256": "47153eccd1c61ca28af83365d69b99a4cf06d6b269096e4a039add00a5c52113",
-      "traduzione_sha256": "d70071295d62cb34e305df4a32ff4425fe087768165fbd464c4fc978716da0d1"
+      "sorgente_sha256": "bee17616f902d11fc9c1e39ea1fbb937fb0f450cc475467ad8ad7fbe1a74dea0",
+      "traduzione_sha256": "8437bd7ea93995b6687370ffc08656ba889b9162ceabbc4dbb83516667cf6fd2"
     },
     "docs/en/BACKUP-RESTORE.md": {
       "sorgente": "docs/BACKUP-RESTORE.md",
@@ -53,8 +53,8 @@
     },
     "docs/en/PRIMI-15-MINUTI.md": {
       "sorgente": "docs/PRIMI-15-MINUTI.md",
-      "sorgente_sha256": "373da8ab3645542f7f0000dce69a7c92ce222e7f56a3ec8b2ca0c222b4bffea6",
-      "traduzione_sha256": "1fb94e7f2806413002c97f8a7aed78af8ae00a2c639adbcedf1dcc83a18f6be8"
+      "sorgente_sha256": "c6da99c0a6c9795d61d0906f664893b91dc272f5d6d6a5aff38ca4b614e20585",
+      "traduzione_sha256": "816570891ee4f0dc262bfd2fd53b9aeedcd0cf8ab216117aba1fd417acf7ce20"
     },
     "docs/en/THREAT-MODEL.md": {
       "sorgente": "docs/THREAT-MODEL.md",
@@ -83,8 +83,8 @@
     },
     "docs/en/OPS.md": {
       "sorgente": "docs/OPS.md",
-      "sorgente_sha256": "be9ad3c6ae320fc3173e767d0841db5c67939cd75306c9ad0ce020a71be4a8b0",
-      "traduzione_sha256": "f84b6392d1b6056e844e76502581cd4bcc039a84f5974fa5ac7bf64cb2b0a3f0"
+      "sorgente_sha256": "8689db157c1178039c2ed1e289d09add1e8facf48e4b85a340b512abb234e790",
+      "traduzione_sha256": "c3f9505eaa58e6a72b68a8187afa736225bbb2128c85ee3d12f49b33f149910e"
     },
     "docs/en/SECRETS.md": {
       "sorgente": "docs/SECRETS.md",

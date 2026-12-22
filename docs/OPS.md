@@ -136,7 +136,7 @@ docker compose -f compose.yaml -f compose.ingress.tailscale.yaml \
 ```
 
 > **Immagini di terzi — digest-pinnate.** Le immagini non-vps1777 usate nei compose
-> (`alpine` per `ops.backup`, `caddy`, `cloudflared`, `portainer`)
+> (`caddy`, `cloudflared`, `portainer`)
 > sono **pinnate al digest** (`tag@sha256:…`): non un `latest` che cambia sotto i piedi. Ogni
 > lunedì `.github/workflows/immagini-di-terzi.yml` confronta ogni digest con quello che il
 > registro dà quel giorno e, oltre i 30 giorni di ritardo, apre una issue; l'aggiornamento si fa
@@ -207,6 +207,11 @@ dumpa via `docker run`, **dentro il container** usa i mount diretti. Col profilo
 e quello che fa `vps1777 update` — li prende, perché chiede a Docker i volumi con
 l'etichetta del progetto e li unisce a quelli di `compose.yaml`. Se mancano, Caddy riottiene
 i certificati da solo all'avvio.
+
+L'immagine è del progetto (`vps1777-backup`, `services/backup`): `age`, `bash`, `zstd` e `sqlite` sono
+già dentro, il container non ha rete e il suo rootfs è in sola lettura (H82). I dump, prima di essere
+cifrati, stanno nel volume `backup-tmp`: si svuota a ogni avvio e a ogni giro, e nessun backup lo
+salva. Un backup lanciato a mano nel container mentre ne gira un altro lo aspetta (al più un'ora).
 
 ## Combinare i profili
 

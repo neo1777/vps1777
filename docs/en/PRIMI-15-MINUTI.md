@@ -32,8 +32,8 @@ to get you to try: it is the piece that costs a VPS.
   (<https://docs.docker.com/engine/install/>), then `sudo usermod -aG docker $USER` and **log
   back in**. Until you do, `docker ps` answers "permission denied".
 - **~2 GB** of disk for the images (measured: `2.001GB` with the stack up; the download is
-  less, they are compressed) and a connection: 5 images are pulled from GHCR, plus `alpine`
-  from Docker Hub for the backup container.
+  less, they are compressed) and a connection: 6 images are pulled from GHCR
+  (the 5 of the stack, plus the backup one).
 - **Your normal user, not `root`.** This is not a style recommendation: the containers
   run as **uid 1000**, and if you install as root the secrets are born `root:root 600` and
   the gateway cannot read them (the stack stays in `Restarting`). The first user of a
@@ -92,11 +92,11 @@ saved an `s` as the bot token.* It does no permanent damage — you empty the fi
 > **You must see**, in this order:
 > `Installerò la release vX.Y.Z (pull da ghcr, nessuna build)` (X.Y.Z is the latest published
 > release; on 2026-09-07 it was v0.48.1) → the secrets generated one
-> by one → the image pull (the 5 of the stack, plus `alpine` for the backup) →
+> by one → the image pull (the 5 of the stack, plus the backup one) →
 > `[✓] Stack avviato. Stato:` with the table of
 > containers.
 > *(measured: **47 seconds** from launch to the last container started, with the answers
-> given by a script. Most of it is downloading the 5 images: on your network it can be
+> given by a script. Most of it is downloading the images: on your network it can be
 > much more, and it is the only step I cannot promise.)*
 
 > ⚠️ **At the end it asks for your `sudo` password** («Installo il canale di aggiornamento

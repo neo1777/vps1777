@@ -75,7 +75,8 @@ def test_il_codice_e_ancora_quello_che_questa_prova_sa_leggere():
     assert _file_col_segreto() >= {"admin-password", "gateway-secret"}
     overlay = _overlay_che_creano_reti()
     assert "funnel" in overlay.get("compose.ingress.tailscale.yaml", [])
-    assert "default" in overlay.get("compose.ops.backup.yaml", [])
+    # fino al 22/12/2026 anche il backup creava una rete, `default`: ora non ne ha nessuna
+    assert "compose.ops.backup.yaml" not in overlay
 
 
 @pytest.mark.parametrize("percorso", sorted(SEZIONI))

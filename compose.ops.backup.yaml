@@ -1,6 +1,6 @@
 # compose.ops.backup.yaml — backup container con cron
 #
-# Container Alpine con cron che lancia ogni notte alle 03:00 UTC:
+# Container con cron (immagine del progetto, services/backup) che lancia ogni notte alle 03:00 UTC:
 #   /vps1777/tools/backup.sh
 #
 # Due livelli (0.43.13): CORE ogni notte (7 daily + 4 weekly + 3 versioni),
@@ -22,7 +22,9 @@ services:
         max-size: "10m"
         max-file: "5"
     profiles: [ops.backup]
-    image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+    # Immagine del progetto dal 22/12/2026 (H82): age, bash, zstd e sqlite sono già dentro. Prima era
+    # un alpine che li scaricava a ogni avvio, e per questo aveva Internet e un rootfs scrivibile.
+    image: ${VPS1777_IMAGE_BASE:-ghcr.io/neo1777}/vps1777-backup:${VPS1777_TAG:-dev}${VPS1777_DIGEST_BACKUP:+@${VPS1777_DIGEST_BACKUP}}
     container_name: vps1777-backup
     restart: unless-stopped
     pids_limit: 128  # tetti DoS (OWASP API4): vedi il commento in compose.yaml, servizio gateway
@@ -31,8 +33,16 @@ services:
     # dell'archivio: picco 938 MiB CONTANDO la cache dei file letti, che sotto un tetto il kernel libera.
     mem_limit: 1g
     command: ["/vps1777/tools/backup-container-setup.sh"]
-    # Stretto il 13/10/2026 (H82, scelta di Neo): resta root, perché `apk add` a ogni avvio
-    # e crond lo vogliono, ma con le sole tre capability che servono, MISURATE sulla VPS di
+    # Nessuna rete: legge volumi montati e scrive in /backups. Chi porta le copie fuori dalla VPS
+    # (tools/backup-pull.sh) le tira da fuori, via ssh, e non passa da qui.
+    network_mode: none
+    # Rootfs in sola lettura. Scrive in tre posti, e sono tutti qui: /backups; /cron (la tabella di
+    # cron, in memoria); /tmp, il volume backup-tmp più sotto.
+    read_only: true
+    tmpfs:
+      - /cron:rw,noexec,nosuid,nodev,size=1m
+    # Stretto il 13/10/2026 (H82, scelta di Neo): resta root, perché crond lo vuole e i volumi sono
+    # di utenti diversi, ma con le sole tre capability che servono, MISURATE sulla VPS di
     # riferimento con un backup vero e un lavoro di cron vero:
     #   · DAC_OVERRIDE — leggere i volumi dei servizi (file 0600 dell'utente app, UID 1000)
     #     e scrivere in backups/ (dell'operatore);
@@ -61,6 +71,13 @@ services:
       # secrets/ per il core) e scrive solo in /backups, montato a parte qui sotto
       - .:/vps1777:ro                            # repo (tools/backup.sh + recipient age)
       - ./backups:/backups:rw
+      # I dump prima di essere cifrati, IN CHIARO. Su disco e non in tmpfs: quello dell'archivio pesa
+      # GB, e in memoria farebbe cadere il container sul suo tetto. CON UN NOME, così è sempre lo
+      # stesso: uno anonimo resta orfano dopo un `down` (lo fa restore.sh), coi segreti dentro e
+      # senza un'etichetta che lo faccia trovare (misurato il 22/12/2026, rilievo di Sagoma). Lo
+      # svuotano backup-container-setup.sh a ogni avvio e backup.sh a ogni giro. Il backup
+      # dall'host lo salta per nome (tools/backup.sh, VOLUMI_MAI_SALVATI).
+      - backup-tmp:/tmp
       - gateway-data:/volumes/gateway-data:ro
       - archive-data:/volumes/archive-data:ro
       - nlm-auth:/volumes/nlm-auth:ro
@@ -89,5 +106,8 @@ services:
       interval: 60s
       timeout: 5s
       retries: 3
-    # NB: backup-container-setup.sh installa age (NON docker-cli: i volumi sono
-    # montati direttamente) + crea la cron entry e poi exec crond in foreground.
+    # NB: backup-container-setup.sh controlla gli strumenti, svuota /tmp, scrive la
+    # tabella di cron e poi exec crond in foreground.
+
+volumes:
+  backup-tmp: # i dump in chiaro prima della cifratura: non è un dato, e non si salva

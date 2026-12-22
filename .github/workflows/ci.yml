@@ -690,7 +690,7 @@ jobs:
     needs: lint
     strategy:
       matrix:
-        service: [gateway, archive-mcp, nb1777-mcp, nb1777-bot, ocr, caddy-dns01]
+        service: [gateway, archive-mcp, nb1777-mcp, nb1777-bot, ocr, backup, caddy-dns01]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Buildx
@@ -724,8 +724,8 @@ jobs:
       #     · NON prende i difetti di STATO (un dato sul disco che fa fallire l'avvio):
       #       quelli si vedono solo con i volumi veri.
       - name: L'immagine parte davvero (import nell'ambiente REALE dell'immagine)
-        # caddy-dns01 non ha Python: per lei la prova equivalente è lo step sotto.
-        if: matrix.service != 'caddy-dns01'
+        # caddy-dns01 e backup non hanno Python: la loro prova equivalente è uno step sotto.
+        if: matrix.service != 'caddy-dns01' && matrix.service != 'backup'
         run: |
           docker run --rm --network none \
             --entrypoint python \
@@ -760,6 +760,13 @@ jobs:
               importlib.import_module(m)
           print("import ok:", ", ".join(mods))
           '
+      # backup (22/12/2026): accesa con l'overlay vero (niente rete, rootfs in sola lettura, tre
+      # capability), il backup parte dal cron e si apre. Il job contract la rifà costruendosela.
+      - name: L'immagine del backup fa un backup, dal cron, coi vincoli veri
+        if: matrix.service == 'backup'
+        run: bash tools/tests/test-immagine-backup.sh
+        env:
+          IMMAGINE_BACKUP: ghcr.io/${{ github.repository_owner }}/vps1777-backup:ci
       # caddy-dns01 (01/10/2026): l'equivalente dello step sopra per un'immagine senza
       # Python. Ciò che deve esserci perché la feature funzioni è il plugin DENTRO il
       # binario: un `xcaddy build` che compila senza il modulo (o una base che lo

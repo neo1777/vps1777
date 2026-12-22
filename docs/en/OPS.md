@@ -138,7 +138,7 @@ docker compose -f compose.yaml -f compose.ingress.tailscale.yaml \
 ```
 
 > **Third-party images — digest-pinned.** The non-vps1777 images used in the composes
-> (`alpine` for `ops.backup`, `caddy`, `cloudflared`, `portainer`)
+> (`caddy`, `cloudflared`, `portainer`)
 > are **pinned to the digest** (`tag@sha256:…`): not a `latest` that changes under your feet.
 > Every Monday `.github/workflows/immagini-di-terzi.yml` compares each digest with the one the
 > registry serves that day and, once it is more than 30 days behind, opens an issue; the update is
@@ -209,6 +209,12 @@ profile there are also `caddy-data`/`caddy-config`: the container does not mount
 and the one done by `vps1777 update` — takes them, because it asks Docker for the volumes with
 the project label and merges them with those of `compose.yaml`. If they are missing, Caddy gets the
 certificates again by itself at startup.
+
+The image belongs to the project (`vps1777-backup`, `services/backup`): `age`, `bash`, `zstd` and
+`sqlite` are already inside, the container has no network and its rootfs is read-only (H82). The dumps,
+before they are encrypted, live in the `backup-tmp` volume: it is emptied at every start and at every
+run, and no backup saves it. A backup started by hand in the container while another one is running
+waits for it (one hour at most).
 
 ## Combining profiles
 

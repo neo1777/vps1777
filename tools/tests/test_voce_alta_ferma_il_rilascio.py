@@ -5,8 +5,8 @@ controllo del registro era verde con una voce aperta di qualunque gravità, e ne
 visto il giorno del rilascio. Qui si provano la regola, il riconoscimento della PR di rilascio
 (quella che cambia VERSION) e i due agganci: ci.yml, prima che il tag esista, e release.yml.
 
-`tools/tests/` in CI gira senza PyYAML, e un test che si salta non presidia niente: se manca, al
-suo posto sta un lettore di JSON, che è un sottoinsieme di YAML. Il giro col registro vero e col
+In CI PyYAML c'è; chi lancia `uvx pytest` su questo file può non averlo, e un test che si salta non
+presidia niente: allora al suo posto sta un lettore di JSON, che è un sottoinsieme di YAML. Il giro col registro vero e col
 PyYAML vero sta in `test_i_guardiani_mordono.py`.
 """
 from __future__ import annotations

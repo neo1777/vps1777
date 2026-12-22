@@ -84,7 +84,7 @@ def test_le_immagini_di_terzi_vere_si_trovano_tutte():
     """Ogni `image:` di terzi scritta negli overlay è vista: una riga che la forma non prende
     resterebbe indietro in silenzio, che è il difetto da cui nasce questo controllo."""
     trovate = {n for n, _, _ in cadenza.basi(_RADICE, overlay=True)}
-    assert {"caddy", "cloudflare/cloudflared", "alpine", "portainer/portainer-ce"} <= trovate
+    assert {"caddy", "cloudflare/cloudflared", "portainer/portainer-ce"} <= trovate
     for f in _RADICE.glob("compose.*.yaml"):
         for riga in f.read_text(encoding="utf-8").splitlines():
             if not riga.strip().startswith("image:") or "${" in riga or "vps1777/" in riga:

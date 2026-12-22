@@ -6,3 +6,7 @@ ignored:
   # a mano terrebbe fuori proprio quelle. Il prezzo è dichiarato: le immagini sono uguali solo a
   # parità di giorno; quello che gira sulla macchina è fissato per impronta in images.lock.
   - DL3008
+  # DL3018 è la stessa regola per apk (22/12/2026, services/backup): stessa ragione. Lì c'è una prova in
+  # più del prezzo di una revisione fissata: Alpine ne tiene una sola per pacchetto, e alla prima
+  # correzione a monte la build smetterebbe di riuscire.
+  - DL3018

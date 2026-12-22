@@ -62,7 +62,7 @@ GITHUB_REPO = os.environ.get("VPS1777_GITHUB_REPO", "neo1777/vps1777")
 API_BASE = f"https://api.github.com/repos/{GITHUB_REPO}"
 USER_AGENT = "vps1777-updater"
 
-SERVICES = ["gateway", "archive-mcp", "nb1777-mcp", "nb1777-bot", "ocr", "caddy-dns01"]
+SERVICES = ["gateway", "archive-mcp", "nb1777-mcp", "nb1777-bot", "ocr", "backup", "caddy-dns01"]
 # ⚠️ `caddy-dns01` è un'immagine del progetto (firmata, in images.lock) ma OPZIONALE: la
 #   usa solo la feature `caddy-dns01`. Stare qui le dà il digest nel `.env` come alle
 #   altre (versione_env); ciò che NON implica più è «dev'essere sul disco dopo ogni
@@ -76,7 +76,7 @@ SERVIZIO_COMPOSE = {"caddy-dns01": "caddy"}
 #   stampa compose e quello di `image_ref` divergessero (un `v` nel tag, la base), l'insieme
 #   degli attivi uscirebbe vuoto e un verify che salta tutto sarebbe un verde falso su ogni
 #   update. Il condizionale vale solo dove serve.
-SERVICES_OPZIONALI = {"caddy-dns01"}
+SERVICES_OPZIONALI = {"backup", "caddy-dns01"}   # ognuna è di una feature (VPS1777_FEATURES)
 # Volumi dati (nomi corti compose). Prefisso progetto: vps1777_
 NLM_AUTH_VOLUME = "nlm-auth"
 DATA_VOLUMES = ["gateway-data", "archive-data", NLM_AUTH_VOLUME]

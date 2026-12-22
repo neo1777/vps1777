@@ -42,7 +42,6 @@
 | `egress` | bridge | ❌ false | i plugin che devono uscire su Internet; nessun servizio di `compose.yaml` |
 | `gestione` | bridge senza masquerade | ❌ false | solo Portainer (profilo `ops.portainer`, dalla 0.98.46): serve a pubblicare la 9443 sul loopback, senza uscita verso Internet |
 | `funnel` | bridge senza masquerade | ❌ false | solo col profilo Tailscale: il gateway. Ingresso sì, connessioni verso fuori no; i nomi esterni si risolvono (H50) |
-| `default` (implicita) | bridge | ❌ false | solo il container `backup` (profilo `ops.backup`): gli serve l'uscita per `apk add` a ogni avvio; nessun altro servizio ci sta |
 
 In `compose.yaml` il gateway sta **solo** sulle reti interne (H50): dichiarargli `ingress` gli
 dava un'uscita NAT verso qualunque host, misurata sul vivo il 26/07. La rete d'ingresso
@@ -50,6 +49,9 @@ gliela ridà l'overlay del profilo scelto (`compose.ingress.caddy.yaml`,
 `compose.ingress.cloudflared.yaml`); col profilo Tailscale il gateway pubblica una porta
 sul loopback dell'host e sta sulla rete `funnel`, che accetta connessioni in entrata e non
 fa uscire niente.
+
+Il container `backup` (profilo `ops.backup`) non sta su nessuna rete (`network_mode: none`): legge
+i volumi montati e scrive in `backups/` (H82).
 
 Le reti hanno ruoli distinti (H25, H117):
 - **Le reti interne** sono `internal: true` → isolate dal mondo: chi sta solo lì (`archive-mcp`, l'OCR) non può esfiltrare nulla. **Una per servizio**, condivisa col solo gateway (e, per l'OCR, con `ingest` che lo chiama): un contenitore compromesso non vede gli altri servizi (H117). Fino al 20/12/2026 stavano tutti su `backend`, e un servizio compromesso vedeva gli altri.
@@ -157,9 +159,10 @@ locale esiste solo nell'overlay `compose.build.yaml`, dev/CI). Dopo un update il
 porta, accanto al tag, il digest di ogni immagine (`VPS1777_DIGEST_<SERVIZIO>`, H22):
 anche un `docker compose up` fatto a mano gira le immagini verificate. Un'installazione
 nuova non li ha fino al primo update. Oltre alle cinque dello stack la release pubblica
-un'immagine **opzionale**, `vps1777-caddy-dns01` (Caddy col plugin DNS di Cloudflare, per
-la feature `caddy-dns01`: vedi [INGRESS.md](INGRESS.md)): firmata e nel lock come le altre,
-gira solo su chi ha dichiarato la feature con l'ingresso Caddy. Manuale utente
+due immagini legate a una feature, firmate e nel lock come le altre: `vps1777-backup` (gli
+strumenti del backup notturno, feature `backup`, accesa di default) e `vps1777-caddy-dns01` (Caddy
+col plugin DNS di Cloudflare, per la feature `caddy-dns01`: vedi [INGRESS.md](INGRESS.md)), che
+gira solo su chi l'ha dichiarata con l'ingresso Caddy. Manuale utente
 completo: [UPDATE.md](UPDATE.md).
 
 ## Healthcheck
@@ -206,7 +209,7 @@ apre — provato sul caso più semplice (nessun `gateway_secret` → il proxy ne
 tutto) da `services/gateway/tests/test_fail_closed_senza_config.py`. Segue la sintesi degli hardening: prima la review difensiva (luglio 2026,
 `v0.19.1 → v0.33.0`, che alla chiusura del dossier contava **35 chiusi · 7 parziali ·
 1 accettato · 0 aperti** su 43), poi quello che è venuto dopo. Oggi il registro ha
-118 rilievi: 102 chiusi, 12 parziali, 4 accettati, 0 aperti. Il dettaglio operativo sta in
+118 rilievi: 103 chiusi, 11 parziali, 4 accettati, 0 aperti. Il dettaglio operativo sta in
 [SECURITY.md](../SECURITY.md), che è la fonte di verità — qui c'è la sintesi, là il
 registro che la CI verifica.
 
@@ -220,7 +223,7 @@ registro che la CI verifica.
 - OAuth 2.1 + DCR + PKCE; JWT con `typ` separati (`access` ≠ `refresh` ≠ `admin` ≠ `miniapp` ≠ `csrf`).
 - `GATEWAY_SECRET` come path-namespace del proxy MCP.
 - Servizi dello stack non-root, `cap_drop: ALL`, `no-new-privileges`. Gli overlay
-  operativi fanno eccezione e lo dichiarano: `backup` resta root (lo vogliono `apk add` e crond) ma con
+  operativi fanno eccezione e lo dichiarano: `backup` resta root (lo vuole crond) ma senza rete, col rootfs in sola lettura,
   `no-new-privileges`, `cap_drop: ALL` e tre sole capability riaggiunte (`DAC_OVERRIDE`, `SETUID`,
   `SETGID`: H82); `watchtower`, che girava senza queste opzioni, è stato tolto nella 0.67.0; `caddy` (se scegli quell'ingresso) gira come root con `cap_drop: ALL` e la sola `NET_BIND_SERVICE` riaggiunta, più `DAC_OVERRIDE` con `caddy-dns01`; `portainer` ha solo `no-new-privileges` (e il socket Docker: è
   accesso root all'host, per questo è un profilo opt-in su loopback).

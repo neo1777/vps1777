@@ -53,6 +53,8 @@ _BACKUP = _ROOT / "tools" / "backup.sh"
 # nome e un perché è una decisione; una lista senza motivazioni è di nuovo l'enumerazione
 # a mano che questo file esiste per impedire.
 ESCLUSI = {
+    "backup-tmp": "i dump in chiaro del container dei backup prima della cifratura (compose.ops.backup): "
+                  "non è un dato, e salvarlo metterebbe nel core una copia a metà dell'archivio",
     "portainer-data": "tool di amministrazione opzionale (compose.ops.portainer), non dati del prodotto",
 }
 

@@ -32,8 +32,8 @@ dettaglio che ti nascondiamo per farti provare: è il pezzo che costa una VPS.
   (<https://docs.docker.com/engine/install/>), poi `sudo usermod -aG docker $USER` e **rientra
   nella sessione**. Finché non rientri, `docker ps` risponde «permission denied».
 - **~2 GB** di disco per le immagini (misurato: `2.001GB` a stack in piedi; il download è
-  meno, sono compresse) e una connessione: si scaricano 5 immagini da GHCR, più `alpine`
-  da Docker Hub per il container del backup.
+  meno, sono compresse) e una connessione: si scaricano 6 immagini da GHCR
+  (le 5 dello stack, più quella del backup).
 - **Il tuo utente normale, non `root`.** Non è una raccomandazione di stile: i container
   girano come **uid 1000**, e se installi da root i secret nascono `root:root 600` e il
   gateway non riesce a leggerli (lo stack resta in `Restarting`). Il primo utente di una
@@ -91,11 +91,11 @@ salvato una `s` come token del bot.* Non fa danni permanenti — si svuota il fi
 > **Deve apparire**, in quest'ordine:
 > `Installerò la release vX.Y.Z (pull da ghcr, nessuna build)` (X.Y.Z è l'ultima release
 > pubblicata; il 07/09 era v0.48.1) → i secret generati uno
-> per uno → il pull delle immagini (le 5 dello stack, più `alpine` per il backup) →
+> per uno → il pull delle immagini (le 5 dello stack, più quella del backup) →
 > `[✓] Stack avviato. Stato:` con la tabella dei
 > container.
 > *(misurato: **47 secondi** dal lancio all'ultimo container avviato, con le risposte
-> date da uno script. Il grosso è lo scaricamento delle 5 immagini: sulla tua rete può
+> date da uno script. Il grosso è lo scaricamento delle immagini: sulla tua rete può
 > essere molto di più, ed è l'unico passo che non posso promettere.)*
 
 > ⚠️ **Alla fine ti chiede la password di `sudo`** («Installo il canale di aggiornamento

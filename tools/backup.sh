@@ -100,7 +100,23 @@ RECIPIENTS_FILE="$SCRIPT_DIR/age-recipients.txt"
 TIMESTAMP="$(date -u +%Y-%m-%d-%H%M%S)"
 OUT="$BACKUP_DIR/vps1777-${TIMESTAMP}.tar.age"
 OUT_ARCHIVIO="$ARCHIVIO_DIR/vps1777-archivio-${TIMESTAMP}.tar.age"
-TMP="$(mktemp -d)"
+# La cartella di lavoro tiene i dump, il `.env` e i segreti IN CHIARO finché age non li ha cifrati.
+# Il trap qui sotto la toglie quando lo script esce, ma non se lo script viene ucciso (memoria
+# finita, kill -9): nel container, che resta su, quei file resterebbero lì, e ogni notte ne
+# aggiungerebbe altri. Quindi all'inizio di ogni giro si tolgono i resti dei giri precedenti. Il
+# lucchetto viene prima: senza, un backup a mano durante quello delle 03:00 gli cancellerebbe i
+# dump sotto, e quello uscirebbe 0 con dentro meno volumi.
+# >>> cartella-di-lavoro
+BASE_TMP="${TMPDIR:-/tmp}"
+if [ -n "${BACKUP_VOLUMES_DIR:-}" ] && [ "$PRUNE_ONLY" -eq 0 ]; then
+  exec 9<"$BASE_TMP"
+  # busybox `flock` non sa aspettare un tempo massimo: glielo mette `timeout`
+  timeout "${ATTESA_ALTRO_BACKUP:-3600}" flock -x 9 \
+    || { printf 'un altro backup è in corso da troppo tempo: questo non parte\n' >&2; exit 1; }
+  find "$BASE_TMP" -xdev -mindepth 1 -maxdepth 1 -name 'vps1777-backup.*' -exec rm -rf {} +
+fi
+TMP="$(mktemp -d "$BASE_TMP/vps1777-backup.XXXXXX")"
+# <<< cartella-di-lavoro
 # INCOMPLETO tiene il nome del backup mentre lo stiamo scrivendo, e si svuota
 # quando è finito. Senza, un'interruzione a metà — disco pieno, OOM, un kill —
 # lascia sul disco un `.tar.age` TRONCATO col nome giusto: la ritenzione lo
@@ -292,7 +308,12 @@ else
   #   quali volumi appartengono al progetto, e si uniscono a quelli dichiarati.
   VOLS_OVERLAY=$(docker volume ls -q --filter "label=com.docker.compose.project=$PROJ" 2>/dev/null \
                  | sed -n "s/^${PROJ}_//p" || true)
-  VOLS_LOGICI=$(printf '%s\n%s\n' "$VOLS_LOGICI" "$VOLS_OVERLAY" | grep -v '^$' | sort -u)
+  # `backup-tmp` ha l'etichetta del progetto come gli altri, ma tiene i dump in chiaro del
+  # container dei backup (compose.ops.backup.yaml): non è un dato, e salvarlo metterebbe nel core
+  # una copia a metà dell'archivio. È l'unico volume che non si salva, e si nomina.
+  VOLUMI_MAI_SALVATI="backup-tmp"
+  VOLS_LOGICI=$(printf '%s\n%s\n' "$VOLS_LOGICI" "$VOLS_OVERLAY" | grep -v '^$' \
+                | grep -vxF "$VOLUMI_MAI_SALVATI" | sort -u)
   # <<< volumi-del-progetto
   VOLUMES=""
   for logico in $VOLS_LOGICI; do
@@ -355,8 +376,8 @@ ok "Volumi dumpati"
 # `set_description` (tabella `meta` di ogni DB) no: senza questo export, un
 # restore-da-fonti le perderebbe. Si esportano nel CORE, ogni notte, in chiaro
 # dentro il cifrato. Contesto container: il volume è montato sotto
-# $BACKUP_VOLUMES_DIR e sqlite3 è nel container (pinnato in
-# backup-container-setup.sh). Contesto host: il volume non è leggibile senza
+# $BACKUP_VOLUMES_DIR e sqlite3 è nell'immagine del container
+# (services/backup). Contesto host: il volume non è leggibile senza
 # root e sqlite3 di norma manca ⇒ si DICE, e restano quelle dentro l'ultimo
 # backup archivio (al più ARCHIVIO_OGNI_GIORNI giorni indietro).
 # E il `ruolo` (#278, set_ruolo): scritto a mano come la descrizione, e decide il perimetro
@@ -432,6 +453,9 @@ else
   warn "Nessun secret in secrets/"
 fi
 [ "$COPIE_FALLITE" -eq 0 ] || die "$COPIE_FALLITE copie fallite:$COPIE_FALLITE_NOMI. Questo backup NON viene scritto: sarebbe una copia incompleta che sembra buona."
+# Lo stderr di `cp` sta in $TMP, che è la cartella impacchettata: senza questa riga finiva dentro
+# ogni backup (visto aprendone uno vero, 07/12/2026). `.tar-err` si toglie già dopo i dump.
+rm -f "$TMP/.cp-err"
 ok "Config + secrets archiviati"
 
 # ───── 3. metadata ─────

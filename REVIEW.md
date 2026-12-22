@@ -26,7 +26,7 @@ Riserva la severità alta per ciò che in questo repo fa danni veri:
 ## ⚠️ Cosa sappiamo GIÀ — non serve ridircelo
 
 Questo repo tiene un registro dei rilievi di sicurezza in **`security/findings.yml`**:
-118 voci, **102 chiuse**, e le **16 qui sotto non chiuse** (12 parziali, 4 accettate, 0 aperte), ognuna con data, motivo e
+118 voci, **103 chiuse**, e le **15 qui sotto non chiuse** (11 parziali, 4 accettate, 0 aperte), ognuna con data, motivo e
 stato. Sono già state trovate, discusse e classificate: segnalarle di nuovo consuma il
 giro senza aggiungere niente.
 
@@ -37,14 +37,13 @@ giro senza aggiungere niente.
 | H12 | partial | l'operator resta root-equivalente via il gruppo `docker`; la whitelist sudo è fatta, e un ritorno a `NOPASSWD:ALL` è una regressione |
 | H16 | partial | se il PC non ha bcrypt, la password viaggia in chiaro (dentro SSH) invece dell'hash |
 | H22 | partial | un'installazione nuova gira per tag finché non fa il primo update: gli installer non verificano i digest |
-| H24 | **accepted** | approvazione manuale dei rilasci: con un solo account non sarebbe un confine; la copre la quarantena di 48 ore dell'auto-update (fino al 27/12/2026) |
+| H24 | **accepted** | approvazione manuale dei rilasci: con un solo account non sarebbe un confine; la copre la quarantena di 48 ore dell'auto-update (rinnovato fino al 27/03/2027) |
 | H28 | **accepted** | secondo fattore (TOTP o passkey) sul pannello admin |
 | H35 | partial | nella CSP della Mini App restano `style-src 'unsafe-inline'` e `frame-ancestors`: chiuderli senza un client Telegram reale romperebbe la Mini App |
 | H50 | partial | il gateway esce ancora su Internet con gli ingressi caddy e cloudflared (rete `ingress`); chiuso solo col profilo Tailscale |
 | H51 | partial | la finestra cieca fra due giri del check giornaliero; una sonda continua verso Internet si può fare, non è decisa |
 | H52 | partial | le voci senza `natura` restano fuori dalla regola «un comportamento si chiude con una prova eseguita»: quante sono lo dice il contatore ◍ di `security/check_findings.py` |
 | H56 | **accepted** | seconda metà di H14: nello snapshot pre-update `archive-data` resta in chiaro |
-| H82 | partial | il container di backup resta root, con rootfs scrivibile e uscita su Internet, per l'`apk add` all'avvio; `no-new-privileges`, tre capability misurate e repo `:ro` sono fatti |
 | H83 | **accepted** | col profilo `cloudflared` Cloudflare termina il TLS e vede tutto in chiaro: è il funzionamento del tunnel, e i tre installer lo dicono al momento della scelta |
 | H102 | partial | dove l'uid 1000 è già di un altro utente i segreti sono leggibili al gruppo 1000 dell'host (rimedio provvisorio, scelta del 24/11/2026); la cura pulita è far girare i servizi col numero dell'operatore |
 | H117 | partial | i servizi interni hanno ognuno una rete sua col gateway (fatto); manca il segreto per destinazione, la seconda difesa |

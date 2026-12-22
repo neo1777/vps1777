@@ -13,12 +13,13 @@ La soglia c'è perché la base a monte viene ricostruita spesso: «diverso da og
 qualche giorno, non per un mese e mezzo (sei giri mancati di Dependabot).
 
 `--overlay` (21/12/2026) guarda invece le immagini di TERZI negli overlay compose (Caddy, cloudflared,
-alpine, Portainer): Dependabot non legge quei file, e Renovate, configurato dal 1° ottobre, non è mai
+Portainer; fino al 22/12/2026 anche l'alpine del backup): Dependabot non legge quei file, e Renovate, configurato dal 1° ottobre, non è mai
 stato installato: in 80 giorni nessuna PR, e Caddy è rimasto indietro di 168 vulnerabilità corrette.
 Lo lancia immagini-di-terzi.yml ogni settimana, con una soglia più corta. Un tag di versione PIENA
 (cloudflared:2026.12.2) non si sposta mai: per quelli il confronto è con `latest`. E un ramo di
 alpine fuori supporto non si sposta più: «in pari» lì vuol dire abbandonato, quindi se ne legge la
-data di fine (il 21/12/2026 alpine:3.20 era in pari, e senza correzioni dal 1° aprile).
+data di fine (il 21/12/2026 alpine:3.20 era in pari, e senza correzioni dal 1° aprile). Vale anche
+per il `FROM alpine` di services/backup, che guarda il giro dei Dockerfile.
 
 Uscita: 0 = in pari, o diverso da poco · 1 = almeno una base indietro oltre la soglia ·
 2 = non misurabile (registro irraggiungibile, nessuna base trovata, data del pin ignota).
