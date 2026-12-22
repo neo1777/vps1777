@@ -4,6 +4,18 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Cambiato
+- **`modi`, nelle risposte di `search_ibrida` e `precedenti`, raggruppa i database** per come ci ha cercato
+  (`{modo, db: [nomi], perche?}`). Nella 0.98.60 era una voce per database, e la stessa spiegazione si ripeteva.
+
+### Corretto
+- **Un database delle prime versioni non fa più cadere la ricerca per senso.** Con la 0.98.60 un archivio senza
+  la colonna `tools` dava un errore al posto di tutti i risultati, anche di quelli degli altri database. Ora si
+  cerca come gli altri; e un database che si guasta a metà si dice in `saltati`, senza portarsi via la risposta.
+- **Una domanda di una parola sola si cerca anche per parole.** Ne servivano due: «Graphiti» dava solo
+  risultati per senso, quasi sempre fuori tema, e nei database senza indice «non ho cercato». Misurato su 56
+  parole singole: la risposta nei primi cinque passa da 1 a 9.
+
 ## [0.98.60] — 2026-12-22
 
 ### Aggiunto

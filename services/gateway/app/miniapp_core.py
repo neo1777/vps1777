@@ -390,8 +390,8 @@ def esito_ricerca(blocchi: list[dict], modo: str) -> dict:
     out: dict = {"results": righe, "modo": modo}
     if saltati:
         out["saltati"] = saltati
-    parole = [str(m["db"]) for b in blocchi if modo == "senso" for m in b.get("modi") or []
-              if isinstance(m, dict) and m.get("modo") == "parole" and m.get("db")]
+    parole = [str(n) for b in blocchi if modo == "senso" for m in b.get("modi") or []
+              if isinstance(m, dict) and m.get("modo") == "parole" for n in m.get("db") or []]
     if parole:
         out["solo_parole"] = parole
     return out

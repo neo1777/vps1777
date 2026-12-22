@@ -534,7 +534,7 @@ _VUOTE = {
 }
 
 
-def query_fts_da_naturale(testo: str, *, minimo: int = 2) -> str:
+def query_fts_da_naturale(testo: str) -> str:
     """Da una domanda parlata a un'espressione FTS5 utile — o stringa vuota.
 
     🔴 PERCHÉ ESISTE, misurato in produzione il 07/09 al primo collaudo dal vivo.
@@ -547,8 +547,12 @@ def query_fts_da_naturale(testo: str, *, minimo: int = 2) -> str:
     dannoso del silenzio.*
 
     La cura: tenere i termini che portano segnale e unirli con OR, così bm25
-    premia chi ne contiene di più e di più rari. Sotto `minimo` termini utili
+    premia chi ne contiene di più e di più rari. Senza nessun termine utile
     restituisce "" — e chi chiama salta il ramo full-text invece di inventarselo.
+
+    Fino al 22/12/2026 ne servivano due, per prudenza e senza una misura. Misurato: 56 domande di
+    una parola sola (la più rara di altrettante domande del banco, 44.911 pezzi), la risposta è
+    nei primi 5 in 1 caso coi soli vettori e in 9 con anche il full-text; meglio in 9, peggio in 1.
     """
     parole = [p.strip(".,;:!?()[]{}«»\"'`").lower()
               for p in (testo or "").split()]
@@ -559,7 +563,7 @@ def query_fts_da_naturale(testo: str, *, minimo: int = 2) -> str:
         if p not in viste:
             viste.add(p)
             tenuti.append(p)
-    if len(tenuti) < minimo:
+    if not tenuti:
         return ""
     # le virgolette dentro una parola si raddoppiano (`27"curvo`): senza, FTS5 rifiutava
     # l'espressione e il ramo per parole di `search_ibrida` cadeva per ogni DB
