@@ -547,7 +547,7 @@ lancia `vps1777 indice-notturno`, che:
   la unit lo uccideva a 6 ore; e se moriva a metà di una scrittura, i giri successivi non
   riuscivano più a riprendere;
 - **una prima costruzione la fa solo se gliela chiedi** (dalla 0.98.60): `--accoda <db>`, o dalla
-  0.98.62 «Costruisci di notte» in `/admin/archive`, mette il DB in coda, e il giro lo costruisce a tratti, una notte dopo l'altra, dopo gli aggiornamenti.
+  0.98.63 «Costruisci di notte» in `/admin/archive`, mette il DB in coda, e il giro lo costruisce a tratti, una notte dopo l'altra, dopo gli aggiornamenti.
   Prima i DB col ruolo `primario`, e fra pari il più piccolo. A una CPU si misurano ~2,2 pezzi
   al secondo: 100.000 vettori sono ~13 ore, cioè tre notti. Finché non è pronto il DB si cerca
   per parole. Chi ha fretta la fa sul PC («Attivare la ricerca per senso»);

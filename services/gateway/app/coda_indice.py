@@ -56,8 +56,15 @@ def stato(onboarding_dir: str | Path, db: str) -> dict:
     """{in_coda, esito?, quando?, messaggi?, su?, fallite_di_fila?, motivo?} per la pagina."""
     try:
         in_coda = _voce(onboarding_dir, CODA, db).is_file()
-        esito = _leggi(_voce(onboarding_dir, ESITI, db)) or {}
+        p = _voce(onboarding_dir, ESITI, db)
+        esito = _leggi(p)
+        if esito is None and p.is_file():       # c'è e non si legge (di root, rotto): si dice, non si tace
+            return {"in_coda": in_coda, "esito": "esito illeggibile"}
     except (OSError, ValueError):
         return {"in_coda": False}
-    return {"in_coda": in_coda, **{k: esito[k] for k in (
-        "esito", "quando", "messaggi", "su", "fallite_di_fila", "motivo") if esito.get(k)}}
+    esito = esito or {}
+    # I numeri sono numeri o niente: un testo al loro posto non deve far cadere la pagina
+    numeri = {k: esito[k] for k in ("messaggi", "su", "fallite_di_fila")
+              if type(esito.get(k)) is int and esito[k] > 0}
+    return {"in_coda": in_coda, **numeri,
+            **{k: str(esito[k]) for k in ("esito", "quando", "motivo") if esito.get(k)}}

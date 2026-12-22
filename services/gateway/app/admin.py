@@ -850,7 +850,9 @@ def _righe_lavoro_indice(lavoro: dict) -> list[str]:
     if lavoro.get("in_coda"):
         righe.append("<strong>in coda</strong>: lo costruisce il giro notturno, a tratti")
     if lavoro.get("esito") == "a metà":
-        righe.append(f"a metà: {int(lavoro.get('messaggi') or 0)} messaggi su {int(lavoro.get('su') or 0)}")
+        righe.append(f"a metà: {lavoro.get('messaggi', 0)} messaggi su {lavoro.get('su', '?')}")
+    elif lavoro.get("esito") == "esito illeggibile":
+        righe.append("com'è andato l'ultimo giro non si legge (permessi, o file rotto)")
     elif lavoro.get("fallite_di_fila"):
         righe.append(html.escape(f"{str(lavoro.get('quando', ''))[:10]}: {lavoro.get('esito')}, "
                                  f"{lavoro['fallite_di_fila']} di fila"))

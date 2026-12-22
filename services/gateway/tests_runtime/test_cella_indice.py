@@ -32,6 +32,11 @@ def test_la_cella_dice_la_coda_e_l_ultimo_giro():
     assert "2026-12-22: ucciso, 3 di fila" in c and "<b>x" not in c
 
 
+def test_la_cella_regge_un_esito_senza_numeri_e_uno_illeggibile():
+    assert "a metà: 0 messaggi su ?" in admin._cella_indice({"stato": "assente", "lavoro": {"esito": "a metà"}})
+    assert "non si legge" in admin._cella_indice({"stato": "assente", "lavoro": {"esito": "esito illeggibile"}})
+
+
 def test_il_bottone_c_e_solo_dove_serve():
     def b(stato, **lavoro):
         return admin._bottone_indice('a"b', {"stato": stato, "lavoro": lavoro})

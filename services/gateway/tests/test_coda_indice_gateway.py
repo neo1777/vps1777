@@ -75,7 +75,15 @@ def test_un_nome_che_uscirebbe_dalla_cartella_si_rifiuta(tmp_path, nome):
     assert list(tmp_path.iterdir()) == []
 
 
-def test_un_esito_rotto_non_rompe_la_pagina(tmp_path):
+def test_un_esito_che_c_e_e_non_si_legge_si_dice(tmp_path):
+    """Lasciato di root a 0640, o rotto: tacere direbbe «mai lavorato»."""
     (tmp_path / coda_indice.ESITI).mkdir()
     (tmp_path / coda_indice.ESITI / "note.json").write_text("{rotto")
-    assert coda_indice.stato(tmp_path, "note") == {"in_coda": False}
+    assert coda_indice.stato(tmp_path, "note") == {"in_coda": False, "esito": "esito illeggibile"}
+
+
+def test_un_testo_al_posto_di_un_numero_non_arriva_alla_pagina(tmp_path):
+    (tmp_path / coda_indice.ESITI).mkdir()
+    (tmp_path / coda_indice.ESITI / "note.json").write_text(json.dumps(
+        {"esito": "a metà", "messaggi": "tanti", "su": [1], "fallite_di_fila": True, "motivo": {"a": 1}}))
+    assert coda_indice.stato(tmp_path, "note") == {"in_coda": False, "esito": "a metà", "motivo": "{'a': 1}"}
