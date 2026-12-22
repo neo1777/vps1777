@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.60] — 2026-12-22
+
 ### Aggiunto
 - **L'indice per senso si può costruire sulla VPS, senza un PC.** `vps1777 indice-notturno --accoda <db>` mette
   un database in coda e il giro notturno lo costruisce a tratti; `--coda` dice a che punto è, `--togli` lo
