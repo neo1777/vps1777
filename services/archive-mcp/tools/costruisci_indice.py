@@ -672,6 +672,10 @@ def _rianima(parz: Path) -> None:
     c = sqlite3.connect(parz)
     try:
         c.execute("SELECT count(*) FROM sqlite_master").fetchone()
+    except sqlite3.OperationalError as exc:
+        # occupato da un altro, disco pieno, errore di lettura: il lavoro è buono, è il momento che
+        # è sbagliato. Dire «non si riprende» qui farebbe buttare notti di calcolo.
+        raise ErroreCostruttore(f"{parz.name} non si può aprire adesso ({exc}): si riprova.") from exc
     except sqlite3.DatabaseError as exc:
         raise NonRiprendibile(f"{parz.name} non si legge ({exc}): usa --ricostruisci.") from exc
     finally:
@@ -706,7 +710,9 @@ def _meta_di_partenza(modo: str, base: Path | None, out: Path, parz: Path,
                     "o non è di questo strumento): l'incrementale non può sapere quali "
                     "rowid sono stati riassegnati o quali testi sono cambiati. Serve "
                     "--ricostruisci (una volta: dopo, gli aggiornamenti sono incrementali).")
-            if modo == "ripresa" and meta.get("stato") != "in costruzione":
+            # «completo»: ucciso fra l'ultimo conto e la pubblicazione. È il lavoro di tutte le
+            # notti, finito: si riprende come gli altri, e l'analisi ricontrolla che sia di adesso.
+            if modo == "ripresa" and meta.get("stato") not in ("in costruzione", "completo"):
                 raise NonRiprendibile(
                     f"{parz.name} esiste ma non è una costruzione interrotta: "
                     "cancellalo, o usa --ricostruisci.")
@@ -765,6 +771,9 @@ def _apri_il_lavoro(modo: str, out: Path, parz: Path, metro: dict[str, str],
         _carica_vec(conn)
         if modo == "ricostruzione":
             _crea_indice(conn, metro, perim)
+        else:                        # una ripresa: finché si lavora non è «completo»
+            with conn:
+                conn.execute("INSERT OR REPLACE INTO indice_meta VALUES ('stato', 'in costruzione')")
     return conn
 
 

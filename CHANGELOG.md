@@ -4,6 +4,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- **Un indice in costruzione non si butta più quando è buono.** In due casi il giro notturno ricominciava da zero:
+  se il lavoro a metà era occupato da un altro processo, e se il costruttore veniva ucciso a indice finito, un
+  attimo prima di pubblicarlo.
+- **Non girano mai due costruttori insieme.** Allo scadere del tempo si fermava solo il comando e non il suo
+  contenitore: ora ha un nome fisso, e chi resta da un giro finito male si ferma prima di cominciare.
+- L'esito di un database eliminato non passa a uno nuovo con lo stesso nome.
+
 ## [0.98.62] — 2026-12-22
 
 ### Sicurezza
