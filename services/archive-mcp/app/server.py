@@ -269,8 +269,7 @@ def search_ibrida(
     """Cerca per SENSO, non per lessico: FTS5 + vettori fusi in una sola RRF sui DB del
     perimetro (`ruoli`). Dove un DB non ha un indice per senso cerca per parole, e lo dice (#281).
     Usala quando ricordi il senso e non le parole («l'articolo dove raccontavo quanto avevo
-    speso»). Quando sai il termine esatto usa `search`: qui la fusione è tarata per non
-    peggiorare le query esatte, non per vincerle. Misurato: FTS5 5/9, vettori 4/9, ibrido 6/9.
+    speso»); se sai il termine esatto usa `search`.
 
     Ritorna {modo, modi, righe, indici, parametri} e, solo se qualcosa si è perso, `saltati`:
     - `modo`: 'ibrida' | 'senso' | 'parole' | 'mista' (non lo stesso in ogni DB) | 'nessuno';
