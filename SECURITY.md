@@ -1234,7 +1234,8 @@ questa fase i rilasci sono frequenti e aggiungerebbero attrito:
   tornerà disponibile per questa macchina, la voce si riapre — sul disco, non nel
   codice: `vps1777` non la impone né gestisce un'altra chiave.
 - **Approvazione manuale dei rilasci** (parte di `H24`) — **rischio accettato il
-  27/09/2026, da rivedere entro il 27/12/2026**. Un GitHub *environment* `release` con
+  27/09/2026 e rinnovato il 22/12/2026: da rivedere entro il 27/03/2027**, o prima se entra un secondo
+  account con scrittura. Un GitHub *environment* `release` con
   reviewer chiederebbe un'approvazione a ogni tag. Rivalutato con le misure: i tag
   pubblicati sono già **immutabili** (ruleset in `security/rulesets/`), `main` rifiuta
   force-push e cancellazioni anche all'admin, la Release parte solo col commit verde in

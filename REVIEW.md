@@ -37,7 +37,7 @@ giro senza aggiungere niente.
 | H12 | partial | l'operator resta root-equivalente via il gruppo `docker`; la whitelist sudo è fatta, e un ritorno a `NOPASSWD:ALL` è una regressione |
 | H16 | partial | se il PC non ha bcrypt, la password viaggia in chiaro (dentro SSH) invece dell'hash |
 | H22 | partial | un'installazione nuova gira per tag finché non fa il primo update: gli installer non verificano i digest |
-| H24 | **accepted** | approvazione manuale dei rilasci: con un solo account non sarebbe un confine; la copre la quarantena di 48 ore dell'auto-update (fino al 27/12/2026) |
+| H24 | **accepted** | approvazione manuale dei rilasci: con un solo account non sarebbe un confine; la copre la quarantena di 48 ore dell'auto-update (rinnovato fino al 27/03/2027) |
 | H28 | **accepted** | secondo fattore (TOTP o passkey) sul pannello admin |
 | H35 | partial | nella CSP della Mini App restano `style-src 'unsafe-inline'` e `frame-ancestors`: chiuderli senza un client Telegram reale romperebbe la Mini App |
 | H50 | partial | il gateway esce ancora su Internet con gli ingressi caddy e cloudflared (rete `ingress`); chiuso solo col profilo Tailscale |

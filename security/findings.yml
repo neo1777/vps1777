@@ -600,8 +600,11 @@ findings:
     status: accepted
     si_sfrutta_oggi: "no. Per spostare un tag o pubblicare una release serve l'account del maintainer (o un secret di workflow capace di creare tag, che oggi non esiste: dal 21/11 il controllo mensile non ne usa). I tag v* sono immutabili per ruleset."
     natura: decisione
+    rivedere_entro: 2027-03-27
+    accettata_da: owner
+    accettata_dove: "PR #817 (rinnovo del 22/12/2026; la prima volta il 27/09/2026)"
     resta_aperto: >
-      [RISCHIO ACCETTATO — 27/09/2026, owner, da rivedere entro il 27/12/2026] Il gate
+      [RISCHIO ACCETTATO — 27/09/2026, owner; rinnovato il 22/12/2026 fino al 27/03/2027] Il gate
       umano sulla creazione dei tag (environment `release` con reviewer) NON si attiva:
       con un solo account il revisore è lo stesso token che crea il tag, e un token può
       approvare via API. Il rischio che il gate copriva (un tag sbagliato che arriva sulle
