@@ -10,8 +10,13 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   era un errore. Ora lì si cerca per parole, e ogni risposta di `search_ibrida` e `precedenti` porta `modo`
   (`ibrida`, `senso`, `parole`, `mista`, `nessuno`) e `modi`, uno per database. La Mini App lo scrive sopra i
   risultati. Una domanda troppo corta per la ricerca per parole ora dice «non ho cercato» invece di zero.
+- **L'aggiornamento notturno dell'indice lavora a tratti.** Il giro ha 5 ore in tutto; un database che non
+  finisce in tempo resta a metà e la notte dopo riprende da lì, invece di essere ucciso allo scadere delle 6
+  ore. Il costruttore ha l'opzione `--secondi` (esito 3 = a metà, non pubblicato).
 
 ### Corretto
+- **Un indice interrotto male non resta più fermo per sempre.** Se il costruttore veniva ucciso a metà di una
+  scrittura (il tetto di memoria, il tempo della unit), ogni giro successivo falliva invece di riprendere.
 - **La ricerca per senso controlla che l'indice e la domanda siano dello stesso modello.** Prima non lo faceva
   nessuno: con un modello diverso della stessa dimensione i risultati sarebbero stati insensati, senza un
   errore. Ora quel database si cerca solo per parole, e la risposta dice perché.

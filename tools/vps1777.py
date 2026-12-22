@@ -5874,6 +5874,54 @@ def _indici_da_aggiornare(righe: list[str], tutti: bool) -> list[tuple[str, str]
 
 # quanto l'aggiornamento notturno aspetta, per ogni DB, che l'archivio si liberi (sec.)
 ATTESA_INDICE_S = 2 * 3600
+# quanto dura al più il giro degli indici, attese comprese. La unit muore a 6 ore: l'ora che resta è
+# per la mappa dei temi e per finire l'ultimo lotto. Prima non c'era: un DB grande veniva ucciso.
+GIRO_INDICE_S = 5 * 3600
+TRATTO_MINIMO_S = 300          # sotto, il costruttore passerebbe il tempo ad aprire e a contare
+COSTRUTTORE_A_META = 3         # l'esito di `costruisci_indice.py --secondi` quando il tempo finisce
+
+
+def _aggiorna_un_indice(repo: Path, cc: list[str], nome: str, fine: float) -> int:
+    """Un tratto del costruttore su UN DB, col lucchetto in mano, entro `fine` (time.monotonic).
+    Rende 1 se è un guasto. ArchivioOccupato se il lucchetto non si libera in tempo.
+
+    Il lucchetto dell'archivio sta attorno al SINGOLO DB: mentre il costruttore legge <db>.db
+    l'ingest non ci scrive, e i due tetti (1300m + 2g) non si sommano. Se la coda
+    d'indicizzazione lo tiene, si aspetta il suo turno (lo lancia il timer: aspettare va bene), ma
+    non più di ATTESA_INDICE_S e non oltre la fine del giro. Oltre il tetto si lascia la notte: i DB
+    rimasti restano «più recenti del loro indice», e li prende il prossimo giro.
+    """
+    attesa = min(ATTESA_INDICE_S, max(0.0, fine - time.monotonic()))
+    with lucchetto_archivio(repo, "indice-notturno", attesa_max=attesa):
+        secondi = max(TRATTO_MINIMO_S, int(fine - time.monotonic()))
+        r = run([*cc, "--profile", "indice", "run", "--rm", "-T", "indice-notturno",
+                 "--db", f"/var/lib/archive/db/{nome}.db", "--modello", DIR_MODELLO_VOLUME,
+                 "--thread", "1", "--sotto-lotto", "4", "--secondi", str(secondi)],
+                check=False, capture=True, timeout=secondi + 1800)
+    # la telemetria di onnxruntime scrive un avviso a ogni avvio: non è un esito, e
+    # finiva nel riassunto (e nelle notifiche di OnFailure)
+    righe = [x for x in ((r.stdout or "") + "\n" + (r.stderr or "")).splitlines()
+             if x.strip() and "onnxruntime" not in x]
+    coda = righe[-4:]
+    if r.returncode == 0:
+        ok(f"{nome}: aggiornato — " + " · ".join(c.strip() for c in coda if c.strip())[:240])
+        return 0
+    if r.returncode == COSTRUTTORE_A_META:
+        quanto = next((x.strip() for x in righe if x.startswith("A METÀ")), "a metà")
+        log(f"{nome}: {quanto.split('.')[0]}. L'indice servito resta quello di prima, il prossimo "
+            "giro riprende da qui")
+        return 0
+    if r.returncode == 2:
+        # rifiuto parlante del costruttore (un indice senza registro, un metro diverso):
+        # non è un guasto del job, è un indice che va ricostruito sul PC.
+        warn(f"{nome}: il costruttore rifiuta — {' '.join(coda)[:300]}")
+        return 0
+    if r.returncode == 137:
+        warn(f"{nome}: ucciso dal tetto di memoria del job (1300m): l'indice servito "
+             "resta quello di prima, il lavoro fatto è nel .parziale")
+    else:
+        warn(f"{nome}: fallito (esito {r.returncode}) — {' '.join(coda)[:300]}")
+    return 1
 
 
 def cmd_indice_notturno(repo: Path, args) -> int:
@@ -5901,57 +5949,34 @@ def cmd_indice_notturno(repo: Path, args) -> int:
     if not da_fare:
         log("nessun indice da aggiornare: ogni DB con un indice è fermo da prima della sua costruzione")
         return _mappa_dei_temi(repo, cc, args.temi_da_zero) if voglio_temi else 0
-    uscita = 0
-    for nome, perche in da_fare:
-        db = f"/var/lib/archive/db/{nome}.db"
-        log(f"{nome}: {perche} → aggiornamento incrementale")
-        # Il lucchetto dell'archivio attorno al SINGOLO DB: mentre il costruttore legge
-        # <db>.db l'ingest non ci scrive, e i due tetti (1300m + 2g) non si sommano. Se la
-        # coda d'indicizzazione lo tiene, si aspetta il suo turno (lo lancia il timer:
-        # aspettare va bene), ma non più di ATTESA_INDICE_S: la unit ha un tetto di 6 ore in
-        # tutto, e un'attesa senza fine la farebbe uccidere a metà di un DB, con un
-        # fallimento notificato che non è un guasto. Oltre il tetto si lascia la notte: i
-        # DB rimasti restano «più recenti del loro indice», e li prende il prossimo giro.
-        try:
-            with lucchetto_archivio(repo, "indice-notturno", attesa_max=ATTESA_INDICE_S):
-                r = run([*cc, "--profile", "indice", "run", "--rm", "-T", "indice-notturno",
-                         "--db", db, "--modello", DIR_MODELLO_VOLUME, "--thread", "1",
-                         "--sotto-lotto", "4"], check=False, capture=True, timeout=6 * 3600)
-        except ArchivioOccupato as exc:
-            resto = [n for n, _ in da_fare[da_fare.index((nome, perche)):]]
-            warn(f"l'archivio è occupato da più di {ATTESA_INDICE_S // 3600} ore ({exc}): "
-                 f"lascio per stanotte {', '.join(resto)}, li prende il prossimo giro")
+    uscita, fine = 0, time.monotonic() + GIRO_INDICE_S
+    for i, (nome, perche) in enumerate(da_fare):
+        resto = ", ".join(n for n, _ in da_fare[i:])
+        if fine - time.monotonic() < TRATTO_MINIMO_S:
+            log(f"il tempo di questo giro è finito: {resto} li prende il prossimo")
             break
-        # la telemetria di onnxruntime scrive un avviso a ogni avvio: non è un esito, e
-        # finiva nel riassunto (e nelle notifiche di OnFailure)
-        righe = [x for x in ((r.stdout or "") + "\n" + (r.stderr or "")).splitlines()
-                 if x.strip() and "onnxruntime" not in x]
-        coda = righe[-4:]
-        if r.returncode == 0:
-            ok(f"{nome}: aggiornato — " + " · ".join(c.strip() for c in coda if c.strip())[:240])
-        elif r.returncode == 2:
-            # rifiuto parlante del costruttore (un indice senza registro, un metro diverso):
-            # non è un guasto del job, è un indice che va ricostruito sul PC.
-            warn(f"{nome}: il costruttore rifiuta — {' '.join(coda)[:300]}")
-        elif r.returncode == 137:
-            warn(f"{nome}: ucciso dal tetto di memoria del job (1300m): l'indice servito "
-                 "resta quello di prima, il lavoro fatto è nel .parziale")
-            uscita = 1
-        else:
-            warn(f"{nome}: fallito (esito {r.returncode}) — {' '.join(coda)[:300]}")
-            uscita = 1
+        log(f"{nome}: {perche} → aggiornamento incrementale")
+        try:
+            uscita = _aggiorna_un_indice(repo, cc, nome, fine) or uscita
+        except ArchivioOccupato as exc:
+            warn(f"l'archivio è occupato da troppo ({exc}): lascio per stanotte {resto}, "
+                 "li prende il prossimo giro")
+            break
     # La mappa dei temi si ricalcola solo se un indice si è mosso, o a comando: legge i vettori.
-    return _mappa_dei_temi(repo, cc, args.temi_da_zero) or uscita
+    # Dopo un giro lungo non aspetta il lucchetto oltre l'ora che la unit le lascia.
+    attesa = max(0.0, fine - time.monotonic())
+    return _mappa_dei_temi(repo, cc, args.temi_da_zero, attesa=attesa) or uscita
 
 
-def _mappa_dei_temi(repo: Path, cc: list[str], da_zero: bool) -> int:
+def _mappa_dei_temi(repo: Path, cc: list[str], da_zero: bool, *, attesa: float | None = None) -> int:
     """Ricalcola la mappa dei temi nello stesso job senza rete degli indici. Spenta finché
     ARCHIVE_TEMI_DB è vuota: quali DB entrano in una mappa è una scelta del proprietario."""
     dbs = (env_read(repo).get("ARCHIVE_TEMI_DB") or "").strip()
     if not dbs:
         return 0
+    massimo = ATTESA_INDICE_S if attesa is None else min(attesa, ATTESA_INDICE_S)
     try:
-        with lucchetto_archivio(repo, "mappa dei temi", attesa_max=ATTESA_INDICE_S):
+        with lucchetto_archivio(repo, "mappa dei temi", attesa_max=massimo):
             r = run([*cc, "--profile", "indice", "run", "--rm", "-T", "--entrypoint", "python",
                      "indice-notturno", "tools/costruisci_temi.py", "--db-dir", "/var/lib/archive/db",
                      "--db", dbs, "--modello", DIR_MODELLO_VOLUME, *(["--da-zero"] if da_zero else [])],
