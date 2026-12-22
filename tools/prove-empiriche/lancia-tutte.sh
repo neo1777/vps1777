@@ -113,7 +113,7 @@ for p in "$QUI"/prova-*.sh; do
     esito="verde"; ok=$((ok+1)); segno="✅"
   elif [ $rc -eq 1 ]; then
     esito="ROSSA"; ko=$((ko+1)); segno="🔴"
-  elif printf '%s' "$out" | grep -qiE "docker: (command )?not found|impossibile connettersi al demone|cannot connect to the docker daemon|prova non eseguibile"; then
+  elif grep -qiE "docker: (command )?not found|impossibile connettersi al demone|cannot connect to the docker daemon|prova non eseguibile" <<<"$out"; then
     esito="NON-ESEGUITA"; salt=$((salt+1)); segno="⚪"
   else
     esito="ROSSA"; ko=$((ko+1)); segno="🔴"

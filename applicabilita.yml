@@ -88,6 +88,7 @@ componenti:
       http.in: sì                 # services/archive-mcp/app/server.py
       mcp.server: sì
       sql: sì                     # services/archive-mcp/app/db.py
+      processi: sì                # solo le prove: services/archive-mcp/tests/test_indice_a_tratti.py
       llm: sì                     # falso positivo: services/archive-mcp/tests/test_redazione.py
       linguaggio.query: sì        # FTS5, con la modalità raw
   - id: nb1777-mcp

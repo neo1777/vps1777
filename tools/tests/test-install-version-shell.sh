@@ -65,7 +65,7 @@ FINE
   # disattivare. Il difetto stava nella sonda, non nell'oggetto.
   piatto="$(printf '%s' "$out" | tr '\n' '~')"
 
-  if printf '%s' "$piatto" | grep -qE "$atteso"; then
+  if grep -qE "$atteso" <<<"$piatto"; then
     printf 'ok   %-9s %s\n' "$script" "$nome"
   else
     printf 'FAIL %-9s %-34s atteso /%s/, ottenuto:\n%s\n' "$script" "$nome" "$atteso" "$out"

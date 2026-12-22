@@ -225,5 +225,5 @@ def test_una_cartella_con_uno_spazio_nel_nome_si_legge(tmp_path):
 
 def test_la_password_mancante_ha_un_messaggio_suo():
     dopo = _tra('OUT=$(printf \'%s\\n\' "$REMOTE_SETUP"', 'step "6/8')
-    assert 'grep -q ADMIN_PWD_MANCANTE && die "La VPS doveva scrivere la password admin' in dopo
+    assert 'grep -q ADMIN_PWD_MANCANTE <<<"$OUT" && die "La VPS doveva scrivere la password admin' in dopo
     assert dopo.index("ADMIN_PWD_MANCANTE") < dopo.index("grep -q ENV_OK")
