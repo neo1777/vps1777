@@ -2439,11 +2439,11 @@ def unit_da_accendere(repo: Path) -> list[str]:
 
 
 def cartelle_coda_ingest(repo: Path) -> None:
-    """Le due cartelle della coda di /admin/archive, di proprietà dell'utente del
+    """Le cartelle delle code (i caricamenti di /admin/archive e gli indici), di proprietà dell'utente del
     servizio (lo stesso uid del gateway): una creata da systemd o da Docker sarebbe di
     root, e il gateway non ci potrebbe scrivere. Best-effort, come la telemetria."""
     ob = onboarding_dir(repo)
-    for nome in (INGEST_CODA, INGEST_ESITI):
+    for nome in (INGEST_CODA, INGEST_ESITI, INDICE_CODA, INDICE_ESITI):
         d = ob / nome
         try:
             d.mkdir(exist_ok=True)
@@ -5881,59 +5881,211 @@ TRATTO_MINIMO_S = 300          # sotto, il costruttore passerebbe il tempo ad ap
 COSTRUTTORE_A_META = 3         # l'esito di `costruisci_indice.py --secondi` quando il tempo finisce
 
 
-def _aggiorna_un_indice(repo: Path, cc: list[str], nome: str, fine: float) -> int:
+# ── la coda degli indici da costruire, e gli esiti (22/12/2026) ─────────────────
+# Il giro aggiorna da sé gli indici che esistono; una PRIMA costruzione si chiede, un file per DB
+# in onboarding/indice_coda/, e si fa a tratti, una notte dopo l'altra. Accanto alla coda dei
+# caricamenti e non nel volume: la scrive la CLI (domani la pagina), e la leggono in due.
+# In onboarding/indice_esiti/ sta che cosa è SUCCESSO l'ultima volta a ogni DB, non uno stato da
+# tenere aggiornato: un `.parziale` di mesi fa direbbe «al 40%» per sempre.
+INDICE_CODA = "indice_coda"
+INDICE_ESITI = "indice_esiti"
+_COSTRUTTORE_ESITI = {0: "pronto", COSTRUTTORE_A_META: "a metà", 2: "rifiutato", 137: "ucciso"}
+# Gira nel gateway, che ha il volume e sa leggere il ruolo: una riga JSON per DB.
+_SONDA_DB = """
+import json
+from pathlib import Path
+from app import archive_indexer as ai
+for p in sorted(Path("/var/lib/archive/db").glob("*.db")):
+    if p.name.endswith(".vec.db"):
+        continue
+    try:
+        ruolo = ai.get_meta(p, "ruolo")
+    except Exception:
+        ruolo = ""
+    print(json.dumps({"db": p.stem, "byte": p.stat().st_size, "ruolo": ruolo}))
+"""
+
+
+def _leggi_json(p: Path) -> dict:
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def _scrivi_json_in(cartella: Path, nome: str, dati: dict) -> None:
+    """Il temporaneo sta FUORI dalla cartella: chi la elenca non deve vedere un file a metà."""
+    cartella.mkdir(exist_ok=True)
+    tmp = cartella.parent / f".{cartella.name}-{nome}.tmp"
+    tmp.write_text(json.dumps(dati, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.chmod(0o640)            # nomi di DB del proprietario: non per ogni utente dell'host
+    tmp.replace(cartella / f"{nome}.json")
+
+
+def _coda_indici(repo: Path) -> dict[str, dict]:
+    """{DB: la sua voce}. Ciò che si legge si rivalida: la cartella la scrive anche il gateway, che è
+    esposto su Internet."""
+    cartella, voci = onboarding_dir(repo) / INDICE_CODA, {}
+    for p in sorted(cartella.glob("*.json")) if cartella.is_dir() else []:
+        d = _leggi_json(p)
+        if INGEST_DB_RE.match(p.stem) and d.get("db") == p.stem:
+            voci[p.stem] = d
+        else:
+            warn(f"coda degli indici: {p.name} non è una voce valida, la salto")
+    return voci
+
+
+def _db_del_volume(cc: list[str]) -> dict[str, dict]:
+    r = run([*cc, "exec", "-T", "gateway", "python", "-c", _SONDA_DB], capture=True, check=False)
+    if r.returncode != 0:
+        die("non ho potuto elencare i DB dell'archivio (il gateway risponde?)")
+    return {d["db"]: d for d in (json.loads(x) for x in (r.stdout or "").splitlines() if x.startswith("{"))}
+
+
+def _in_ordine(voci: dict[str, dict], volume: dict[str, dict]) -> list[str]:
+    """Prima i primari, poi gli altri; dentro ogni gruppo dal più piccolo: il primo indice pronto
+    arriva prima, e un DB grande non tiene fermi quelli di una notte sola."""
+    return sorted(voci, key=lambda n: (volume[n]["ruolo"] != "primario", volume[n]["byte"], n))
+
+
+def _segna_esito_indice(repo: Path, nome: str, codice: int, dati: dict, motivo: str) -> dict:
+    """Che cosa è successo a questo DB, con quante volte di fila è andata male."""
+    cartella = onboarding_dir(repo) / INDICE_ESITI
+    bene = codice in (0, COSTRUTTORE_A_META)
+    fallite = 0 if bene else int(_leggi_json(cartella / f"{nome}.json").get("fallite_di_fila") or 0) + 1
+    esito = {"db": nome, "quando": now_iso(), "esito": _COSTRUTTORE_ESITI.get(codice, "fallito"),
+             "messaggi": dati.get("messaggi"), "su": dati.get("indicizzabili"),
+             "vettori": dati.get("vettori"), "aggiunti": dati.get("vettori_aggiunti"),
+             "fallite_di_fila": fallite, "motivo": "" if bene else motivo[:300]}
+    try:
+        _scrivi_json_in(cartella, nome, esito)
+    except OSError as exc:          # l'esito serve a chi guarda: non ferma il lavoro
+        warn(f"esito dell'indice di {nome} non scritto: {exc}")
+    return esito
+
+
+def _lancia_costruttore(repo: Path, cc: list[str], nome: str, fine: float, *altro: str) -> tuple[int, dict]:
     """Un tratto del costruttore su UN DB, col lucchetto in mano, entro `fine` (time.monotonic).
-    Rende 1 se è un guasto. ArchivioOccupato se il lucchetto non si libera in tempo.
+    Rende (codice, esito). ArchivioOccupato se il lucchetto non si libera in tempo.
 
     Il lucchetto dell'archivio sta attorno al SINGOLO DB: mentre il costruttore legge <db>.db
     l'ingest non ci scrive, e i due tetti (1300m + 2g) non si sommano. Se la coda
     d'indicizzazione lo tiene, si aspetta il suo turno (lo lancia il timer: aspettare va bene), ma
     non più di ATTESA_INDICE_S e non oltre la fine del giro. Oltre il tetto si lascia la notte: i DB
-    rimasti restano «più recenti del loro indice», e li prende il prossimo giro.
+    rimasti restano «più recenti del loro indice», o in coda, e li prende il prossimo giro.
     """
     attesa = min(ATTESA_INDICE_S, max(0.0, fine - time.monotonic()))
     with lucchetto_archivio(repo, "indice-notturno", attesa_max=attesa):
         secondi = max(TRATTO_MINIMO_S, int(fine - time.monotonic()))
         r = run([*cc, "--profile", "indice", "run", "--rm", "-T", "indice-notturno",
                  "--db", f"/var/lib/archive/db/{nome}.db", "--modello", DIR_MODELLO_VOLUME,
-                 "--thread", "1", "--sotto-lotto", "4", "--secondi", str(secondi)],
+                 "--thread", "1", "--sotto-lotto", "4", "--secondi", str(secondi), "--json", *altro],
                 check=False, capture=True, timeout=secondi + 1800)
+    dati: dict = {}
+    if r.returncode in (0, COSTRUTTORE_A_META) and "{" in (r.stdout or ""):
+        try:
+            dati = json.JSONDecoder().raw_decode(r.stdout[r.stdout.index("{"):])[0]
+        except ValueError:
+            dati = {}
     # la telemetria di onnxruntime scrive un avviso a ogni avvio: non è un esito, e
     # finiva nel riassunto (e nelle notifiche di OnFailure)
-    righe = [x for x in ((r.stdout or "") + "\n" + (r.stderr or "")).splitlines()
-             if x.strip() and "onnxruntime" not in x]
-    coda = righe[-4:]
-    if r.returncode == 0:
-        ok(f"{nome}: aggiornato — " + " · ".join(c.strip() for c in coda if c.strip())[:240])
+    righe = [x.strip() for x in (r.stderr or "").splitlines() if x.strip() and "onnxruntime" not in x]
+    return r.returncode, _segna_esito_indice(repo, nome, r.returncode, dati, " ".join(righe[-4:]))
+
+
+def _racconta_indice(nome: str, codice: int, esito: dict) -> int:
+    """Una riga per il registro. Rende 1 se è un guasto del job."""
+    if codice == 0:
+        ok(f"{nome}: indice pronto, {esito['messaggi']} messaggi e {esito['vettori']} vettori "
+           f"({esito['aggiunti']} nuovi)")
         return 0
-    if r.returncode == COSTRUTTORE_A_META:
-        quanto = next((x.strip() for x in righe if x.startswith("A METÀ")), "a metà")
-        log(f"{nome}: {quanto.split('.')[0]}. L'indice servito resta quello di prima, il prossimo "
-            "giro riprende da qui")
+    if codice == COSTRUTTORE_A_META:
+        log(f"{nome}: a metà, {esito['messaggi']} messaggi su {esito['su']}. Il prossimo giro riprende "
+            "da qui; fino ad allora l'indice servito resta quello di prima, se c'è")
         return 0
-    if r.returncode == 2:
+    if codice == 2:
         # rifiuto parlante del costruttore (un indice senza registro, un metro diverso):
-        # non è un guasto del job, è un indice che va ricostruito sul PC.
-        warn(f"{nome}: il costruttore rifiuta — {' '.join(coda)[:300]}")
+        # non è un guasto del job, è un indice che va ricostruito.
+        warn(f"{nome}: il costruttore rifiuta — {esito['motivo']}")
         return 0
-    if r.returncode == 137:
+    if codice == 137:
         warn(f"{nome}: ucciso dal tetto di memoria del job (1300m): l'indice servito "
              "resta quello di prima, il lavoro fatto è nel .parziale")
     else:
-        warn(f"{nome}: fallito (esito {r.returncode}) — {' '.join(coda)[:300]}")
+        warn(f"{nome}: fallito (esito {codice}) — {esito['motivo']}")
     return 1
+
+
+def _un_tratto_di_coda(repo: Path, cc: list[str], nome: str, fine: float) -> int:
+    """Un tratto di costruzione per un DB in coda. La voce esce dalla coda solo a indice pronto.
+
+    Si prova sempre a riprendere. `--ricostruisci` butta il lavoro fatto: si passa solo dopo un
+    rifiuto (l'indice o il `.parziale` sono di un altro metro, o senza registro), e nello stesso
+    giro. Passato ogni notte, la costruzione non finirebbe mai.
+    """
+    codice, esito = _lancia_costruttore(repo, cc, nome, fine, "--tutto")
+    if codice == 2 and fine - time.monotonic() >= TRATTO_MINIMO_S:
+        log(f"{nome}: ciò che c'è non si può riprendere ({esito['motivo'][:160]}): ricomincio da zero")
+        codice, esito = _lancia_costruttore(repo, cc, nome, fine, "--tutto", "--ricostruisci")
+    if codice == 0:
+        (onboarding_dir(repo) / INDICE_CODA / f"{nome}.json").unlink(missing_ok=True)
+    return _racconta_indice(nome, codice, esito)
+
+
+def _gestisci_coda_indici(repo: Path, cc: list[str], args) -> int:
+    """`--accoda`, `--togli`, `--coda`: scrivono e leggono la coda, non costruiscono niente."""
+    cartella = onboarding_dir(repo) / INDICE_CODA
+    for nome in args.togli or []:
+        c_era = INGEST_DB_RE.match(nome) and (cartella / f"{nome}.json").is_file()
+        if not c_era:
+            die(f"{nome} non è in coda")
+        (cartella / f"{nome}.json").unlink()
+        ok(f"{nome}: fuori dalla coda. Il lavoro già fatto, se c'è, resta: riaccodandolo riprende")
+    volume = _db_del_volume(cc)
+    for nome in args.accoda or []:
+        if nome not in volume or not INGEST_DB_RE.match(nome):
+            die(f"{nome}: non c'è un DB con questo nome nell'archivio")
+        if nome not in _coda_indici(repo):
+            _scrivi_json_in(cartella, nome, {"db": nome, "chi": "cli", "quando": now_iso()})
+        ok(f"{nome}: in coda")
+    voci = {n: v for n, v in _coda_indici(repo).items() if n in volume}
+    for nome in _in_ordine(voci, volume):
+        e = _leggi_json(onboarding_dir(repo) / INDICE_ESITI / f"{nome}.json")
+        come = f"{e['esito']} il {e['quando']}" if e.get("esito") and e.get("quando") else "mai lavorato"
+        quanto = f", {e['messaggi']} messaggi su {e['su']}" if e.get("su") else ""
+        print(f"  {nome}: {come}{quanto}")
+    log(f"{len(voci)} DB in coda: li costruisce, a tratti, il giro notturno (`--abilita` accende il timer)"
+        if voci else "la coda degli indici è vuota")
+    return 0
+
+
+def _coda_da_lavorare(repo: Path, cc: list[str]) -> dict[str, dict]:
+    """Le voci della coda nell'ordine in cui si lavorano. Un DB che non c'è più esce dalla coda."""
+    voci = _coda_indici(repo)
+    if not voci:
+        return {}
+    volume = _db_del_volume(cc)
+    for nome in [n for n in voci if n not in volume]:
+        (onboarding_dir(repo) / INDICE_CODA / f"{nome}.json").unlink(missing_ok=True)
+        voci.pop(nome)
+        log(f"{nome}: non è più nell'archivio, lo tolgo dalla coda degli indici")
+    return {n: voci[n] for n in _in_ordine(voci, volume)}
 
 
 def cmd_indice_notturno(repo: Path, args) -> int:
     """Aggiorna gli indici della ricerca per senso dei DB cambiati dopo l'ultima
-    costruzione. Lo lancia il timer; a mano serve a provarlo (`--tutti`) o ad
-    accenderlo e spegnerlo (`--abilita`, `--disabilita`)."""
+    costruzione, poi lavora la coda delle prime costruzioni. Lo lancia il timer; a mano serve a
+    provarlo (`--tutti`), ad accenderlo e spegnerlo (`--abilita`, `--disabilita`) e a gestire la
+    coda (`--accoda`, `--togli`, `--coda`)."""
     if args.abilita or args.disabilita:
         verbo = "enable" if args.abilita else "disable"
         sudo(["systemctl", verbo, "--now", TIMER_INDICE])
         ok(f"{TIMER_INDICE}: {'acceso' if args.abilita else 'spento'}")
         return 0
     cc = compose_cmd(repo)
+    if args.accoda or args.togli or args.coda:
+        return _gestisci_coda_indici(repo, cc, args)
     elenco = run([*cc, "exec", "-T", "gateway", "sh", "-c",
                   "for v in /var/lib/archive/db/*.vec.db; do [ -f \"$v\" ] || continue; "
                   "d=\"${v%.vec.db}.db\"; n=$(basename \"${v%.vec.db}\"); "
@@ -5942,22 +6094,30 @@ def cmd_indice_notturno(repo: Path, args) -> int:
                  capture=True, check=False)
     if elenco.returncode != 0:
         die("non ho potuto guardare gli indici nel volume (il gateway risponde?)")
-    da_fare = _indici_da_aggiornare((elenco.stdout or "").splitlines(), args.tutti)
+    # Un DB in coda lo tratta la coda: il suo indice, se c'è, va rifatto o è già in lavorazione.
+    coda = _coda_da_lavorare(repo, cc)
+    da_fare = [(n, p) for n, p in _indici_da_aggiornare((elenco.stdout or "").splitlines(), args.tutti)
+               if n not in coda]
+    lavori = [*da_fare, *((n, "in coda") for n in coda)]
     if args.db:
-        da_fare = [(n, p) for n, p in da_fare if n == args.db]
+        lavori = [(n, p) for n, p in lavori if n == args.db]
     voglio_temi = bool(args.temi or args.temi_da_zero)
-    if not da_fare:
+    if not lavori:
         log("nessun indice da aggiornare: ogni DB con un indice è fermo da prima della sua costruzione")
         return _mappa_dei_temi(repo, cc, args.temi_da_zero) if voglio_temi else 0
     uscita, fine = 0, time.monotonic() + GIRO_INDICE_S
-    for i, (nome, perche) in enumerate(da_fare):
-        resto = ", ".join(n for n, _ in da_fare[i:])
+    for i, (nome, perche) in enumerate(lavori):
+        resto = ", ".join(n for n, _ in lavori[i:])
         if fine - time.monotonic() < TRATTO_MINIMO_S:
             log(f"il tempo di questo giro è finito: {resto} li prende il prossimo")
             break
-        log(f"{nome}: {perche} → aggiornamento incrementale")
         try:
-            uscita = _aggiorna_un_indice(repo, cc, nome, fine) or uscita
+            if nome in coda:
+                log(f"{nome}: in coda → costruzione, a tratti")
+                uscita = _un_tratto_di_coda(repo, cc, nome, fine) or uscita
+            else:
+                log(f"{nome}: {perche} → aggiornamento incrementale")
+                uscita = _racconta_indice(nome, *_lancia_costruttore(repo, cc, nome, fine)) or uscita
         except ArchivioOccupato as exc:
             warn(f"l'archivio è occupato da troppo ({exc}): lascio per stanotte {resto}, "
                  "li prende il prossimo giro")
@@ -7297,6 +7457,10 @@ def build_parser() -> "argparse.ArgumentParser":
                    help="ricalcola adesso la mappa dei temi (ARCHIVE_TEMI_DB nel .env)")
     p.add_argument("--temi-da-zero", action="store_true",
                    help="ricalcola la mappa da zero: i temi cambiano, e i marchi vanno riguardati")
+    p.add_argument("--accoda", nargs="+", metavar="DB",
+                   help="mette in coda la prima costruzione dell'indice (o il suo rifacimento): la fa il giro, a tratti")
+    p.add_argument("--togli", nargs="+", metavar="DB", help="toglie dalla coda")
+    p.add_argument("--coda", action="store_true", help="mostra la coda, e com'è andato l'ultimo tratto")
     p.add_argument("--abilita", action="store_true", help=f"accende {TIMER_INDICE}")
     p.add_argument("--disabilita", action="store_true", help=f"spegne {TIMER_INDICE}")
 

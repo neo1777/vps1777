@@ -182,7 +182,7 @@ you turn it on with `vps1777 indice-notturno --abilita` (and off with `--disabil
 because it only makes sense for whoever has already built the search-by-meaning index.
 It updates the indexes **that already exist**, and only for the DBs that changed after
 they were built, in the compose service `indice-notturno` (profile `indice`: no
-network, one CPU, a 1300 MB ceiling); a first build never starts on its own. See
+network, one CPU, a 1300 MB ceiling); a first build never starts on its own: you ask for it with `--accoda` (since 0.98.60). See
 [RICERCA-IBRIDA.md](RICERCA-IBRIDA.md).
 
 > The units have no hardcoded user or path: the CLI substitutes

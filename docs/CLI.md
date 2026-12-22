@@ -295,8 +295,9 @@ python3 tools/vps1777.py indice-modello --dest ~/e5-small      # sul PC, dal che
 Aggiorna in modo incrementale gli indici della ricerca per senso che **esistono già**,
 solo per i DB più recenti del loro indice. Lo lancia il timer notturno; a mano serve a
 provarlo o ad accenderlo e spegnerlo. Il costruttore gira nel servizio compose
-`indice-notturno` (limite di memoria 1300m, una CPU, nessuna rete). Non fa mai una prima
-costruzione. Dettagli e costi: [RICERCA-IBRIDA.md](RICERCA-IBRIDA.md).
+`indice-notturno` (limite di memoria 1300m, una CPU, nessuna rete). Una prima costruzione la fa
+solo per i DB messi in coda con `--accoda` (dalla 0.98.60), a tratti: il giro ha 5 ore in tutto, e
+la notte dopo riprende. Dettagli e costi: [RICERCA-IBRIDA.md](RICERCA-IBRIDA.md).
 
 Ogni DB si aggiorna col lucchetto dell'archivio in mano (`var/archivio.lock`), quindi mai
 insieme a un ingest: se un lavoro della coda lo tiene, il giro aspetta. Se l'archivio
@@ -308,6 +309,9 @@ vps1777 indice-notturno --abilita          # accende il timer (opt-in)
 vps1777 indice-notturno --disabilita       # lo spegne
 vps1777 indice-notturno                    # un giro adesso
 vps1777 indice-notturno --db X --tutti     # un DB solo, anche se già allineato
+vps1777 indice-notturno --accoda X Y       # costruisce (o rifà) il loro indice, a tratti, di notte
+vps1777 indice-notturno --togli X          # fuori dalla coda; il lavoro fatto resta
+vps1777 indice-notturno --coda             # chi è in coda, e a che punto è
 vps1777 indice-notturno --temi             # ricalcola adesso la mappa dei temi
 vps1777 indice-notturno --temi-da-zero     # da zero: i temi cambiano, i marchi vanno riguardati
 ```

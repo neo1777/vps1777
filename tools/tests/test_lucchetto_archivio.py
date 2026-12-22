@@ -135,7 +135,7 @@ def test_tutti_i_comandi_sull_archivio_lo_prendono():
     src = CLI.read_text(encoding="utf-8")
     for nome in ("def _migra_un_db(", "def _archive_migra_telegram(",
                  "def cmd_archive_retag(", "def _indicizza_nel_lavoro(",
-                 "def _aggiorna_un_indice(", "def cmd_ingest_coda("):
+                 "def _lancia_costruttore(", "def cmd_ingest_coda("):
         i = src.index(nome)
         corpo = src[i:src.index("\ndef ", i + 10)]
         assert "lucchetto_archivio(" in corpo, nome
@@ -173,7 +173,8 @@ def notturno(cli, tmp_path, monkeypatch):
 
 
 def _args_notturno(**kw):
-    base = dict(abilita=False, disabilita=False, tutti=False, db=None, temi=False, temi_da_zero=False)
+    base = dict(abilita=False, disabilita=False, tutti=False, db=None, temi=False, temi_da_zero=False,
+                accoda=None, togli=None, coda=False)
     base.update(kw)
     return SimpleNamespace(**base)
 
@@ -230,10 +231,10 @@ def test_il_costruttore_riceve_il_tempo_che_resta_al_giro(notturno, monkeypatch)
 def test_un_db_a_meta_non_e_un_guasto_e_dice_quanto_manca(notturno, monkeypatch, capsys):
     cli, repo, _ = notturno
     _con_esiti(cli, monkeypatch, [cli.COSTRUTTORE_A_META] * 2,
-               "vettori tolti: 0\nA METÀ: 5 messaggi su 12, tempo finito. Non pubblicato: il resto\n")
+               'un avviso prima\n{"messaggi": 5, "indicizzabili": 12, "vettori": 9}\n')
     assert cli.cmd_indice_notturno(repo, _args_notturno()) == 0
     out = capsys.readouterr()
-    assert "note: A METÀ: 5 messaggi su 12, tempo finito. L'indice servito" in out.out + out.err
+    assert "note: a metà, 5 messaggi su 12." in out.out + out.err
 
 
 @pytest.mark.parametrize(("esiti", "uscita"), [([137, 0], 1), ([1, 0], 1), ([2, 0], 0), ([0, 137], 1)],

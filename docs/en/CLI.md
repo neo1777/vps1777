@@ -303,8 +303,9 @@ python3 tools/vps1777.py indice-modello --dest ~/e5-small      # sul PC, dal che
 Incrementally updates the search-by-meaning indexes that **already exist**, only for the
 DBs more recent than their index. The nightly timer runs it; by hand it is for trying it
 or turning it on and off. The builder runs in the `indice-notturno` compose service
-(memory limit 1300m, one CPU, no network). It never does a first build. Details and
-costs: [RICERCA-IBRIDA.md](RICERCA-IBRIDA.md).
+(memory limit 1300m, one CPU, no network). It does a first build only for the DBs queued with
+`--accoda` (since 0.98.60), in stretches: the round has 5 hours in all, and resumes the next
+night. Details and costs: [RICERCA-IBRIDA.md](RICERCA-IBRIDA.md).
 
 Each DB is updated holding the archive lock (`var/archivio.lock`), so never together with
 an ingest: if a queue job holds it, the round waits. If the archive stays busy for more
@@ -316,6 +317,9 @@ vps1777 indice-notturno --abilita          # accende il timer (opt-in)
 vps1777 indice-notturno --disabilita       # lo spegne
 vps1777 indice-notturno                    # un giro adesso
 vps1777 indice-notturno --db X --tutti     # one DB only, even if already aligned
+vps1777 indice-notturno --accoda X Y       # build (or rebuild) their index, in stretches, at night
+vps1777 indice-notturno --togli X          # out of the queue; the work done stays
+vps1777 indice-notturno --coda             # who is queued, and how far it is
 vps1777 indice-notturno --temi             # recompute the topic map now
 vps1777 indice-notturno --temi-da-zero     # from scratch: topics change, marks must be reviewed
 ```

@@ -48,7 +48,7 @@ onnxruntime, tokenizers e sqlite-vec che il server usa per leggere — e per
 questo sta in questo servizio e non in `tools/` alla radice (stdlib-only).
 Dalla 0.57.0 il Dockerfile lo copia anche nell'immagine di archive-mcp
 (`/app/tools/costruisci_indice.py`): lì lo fa girare il job notturno sulla VPS
-(servizio compose `indice-notturno`), solo in modo incrementale.
+(servizio compose `indice-notturno`): gli aggiornamenti e, a tratti, i DB messi in coda.
 
     cd services/archive-mcp
     uv sync --frozen

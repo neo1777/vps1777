@@ -1,0 +1,209 @@
+"""La coda delle prime costruzioni dell'indice, e il file degli esiti (22/12/2026).
+
+Il giro notturno aggiornava solo gli indici che esistono già: un DB nuovo non ne avrebbe mai avuto
+uno. Ora si accoda, e il giro lo costruisce a tratti. Qui: chi entra e chi esce dalla coda, in che
+ordine si lavora, che `--ricostruisci` non si ripassa ogni notte (la costruzione non finirebbe mai),
+e che gli esiti dicono ciò che è successo. Docker è finto; il costruttore vero ha le sue prove in
+services/archive-mcp/tests/test_indice_a_tratti.py.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+RADICE = Path(__file__).resolve().parents[2]
+VOLUME = [{"db": "storico", "byte": 10, "ruolo": "riscontro"},
+          {"db": "grande", "byte": 900, "ruolo": "primario"},
+          {"db": "piccolo", "byte": 20, "ruolo": "primario"},
+          {"db": "note", "byte": 5, "ruolo": ""}]
+
+
+class Banco:
+    """La CLI con docker finto. `esiti[db]` = i codici che il costruttore dà, uno per lancio."""
+
+    def __init__(self, cli, repo: Path) -> None:
+        self.cli, self.repo = cli, repo
+        self.volume = [dict(d) for d in VOLUME]
+        self.indici = ""                    # le righe `<mtime-db> <mtime-vec> <nome>`
+        self.esiti: dict[str, list[int]] = {}
+        self.lanci: list[tuple[str, list[str]]] = []
+
+    def run(self, cmd, **_kw):
+        if "python" in cmd and "exec" in cmd:
+            return SimpleNamespace(returncode=0, stderr="",
+                                   stdout="".join(json.dumps(d) + "\n" for d in self.volume))
+        if "exec" in cmd:
+            return SimpleNamespace(returncode=0, stdout=self.indici, stderr="")
+        nome = Path(cmd[cmd.index("--db") + 1]).stem
+        self.lanci.append((nome, cmd[cmd.index("--json") + 1:]))
+        codice = self.esiti.get(nome, [0]).pop(0) if self.esiti.get(nome) else 0
+        dati = {"messaggi": 5, "indicizzabili": 12, "vettori": 9, "vettori_aggiunti": 9}
+        return SimpleNamespace(returncode=codice, stdout=json.dumps(dati, indent=2) if codice in (0, 3) else "",
+                               stderr="onnxruntime: avviso\n🔴 metro diverso\n" if codice == 2 else "")
+
+    def notturno(self, **kw) -> int:
+        base = dict(abilita=False, disabilita=False, tutti=False, db=None, temi=False,
+                    temi_da_zero=False, accoda=None, togli=None, coda=False)
+        self.lanci.clear()
+        return self.cli.cmd_indice_notturno(self.repo, SimpleNamespace(**{**base, **kw}))
+
+    def in_coda(self) -> set[str]:
+        return {p.stem for p in (self.repo / "onboarding" / self.cli.INDICE_CODA).glob("*.json")}
+
+    def esito(self, nome: str) -> dict:
+        return json.loads((self.repo / "onboarding" / self.cli.INDICE_ESITI / f"{nome}.json").read_text())
+
+
+@pytest.fixture()
+def banco(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location("vps1777_cli_coda_indice", RADICE / "tools/vps1777.py")
+    cli = importlib.util.module_from_spec(spec)
+    sys.modules["vps1777_cli_coda_indice"] = cli
+    spec.loader.exec_module(cli)
+    (tmp_path / "onboarding").mkdir()
+    b = Banco(cli, tmp_path)
+    monkeypatch.setattr(cli, "run", b.run)
+    monkeypatch.setattr(cli, "compose_cmd", lambda repo: ["docker", "compose"])
+    monkeypatch.setattr(cli, "env_read", lambda repo: {})
+    return b
+
+
+def test_prima_i_primari_dal_piu_piccolo_poi_gli_altri(banco):
+    assert banco.notturno(accoda=["storico", "grande", "piccolo", "note"]) == 0
+    assert banco.lanci == [], "accodare non costruisce niente"
+    assert banco.notturno() == 0
+    assert [n for n, _ in banco.lanci] == ["piccolo", "grande", "note", "storico"]
+    assert banco.in_coda() == set(), "a indice pronto la voce esce dalla coda"
+    assert all(altro == ["--tutto"] for _, altro in banco.lanci)
+
+
+def test_una_costruzione_a_tratti_resta_in_coda_finche_non_e_pronta(banco):
+    banco.notturno(accoda=["grande"])
+    banco.esiti["grande"] = [3, 3, 0]
+    for notte in range(3):
+        assert banco.notturno() == 0
+        assert banco.lanci == [("grande", ["--tutto"])], "ripassando --ricostruisci non finirebbe mai"
+        assert banco.in_coda() == ({"grande"} if notte < 2 else set())
+        assert banco.esito("grande")["esito"] == ("a metà" if notte < 2 else "pronto")
+    assert banco.notturno() == 0 and banco.lanci == []
+
+
+def test_dopo_un_rifiuto_ricomincia_da_zero_una_volta_e_poi_riprende(banco, capsys):
+    banco.notturno(accoda=["grande"])
+    banco.esiti["grande"] = [2, 3, 0]
+    assert banco.notturno() == 0
+    assert banco.lanci == [("grande", ["--tutto"]), ("grande", ["--tutto", "--ricostruisci"])]
+    assert "metro diverso" in "".join(capsys.readouterr()), "buttare del lavoro si dice, col perché"
+    assert banco.notturno() == 0 and banco.lanci == [("grande", ["--tutto"])]
+
+
+def test_un_guasto_tiene_la_voce_e_conta_le_volte_di_fila(banco):
+    banco.notturno(accoda=["grande"])
+    banco.esiti["grande"] = [137, 1, 3, 137]
+    visti = []
+    for _ in range(4):
+        uscita = banco.notturno()
+        e = banco.esito("grande")
+        visti.append((uscita, e["esito"], e["fallite_di_fila"]))
+    assert visti == [(1, "ucciso", 1), (1, "fallito", 2), (0, "a metà", 0), (1, "ucciso", 1)]
+    assert banco.in_coda() == {"grande"}
+
+
+def test_anche_gli_aggiornamenti_lasciano_l_esito(banco):
+    """Il rifiuto di un indice vecchio stava solo nel registro di systemd: ogni notte, non visto."""
+    banco.indici = "200 100 grande\n"
+    banco.esiti["grande"] = [2, 2]
+    for volta in (1, 2):
+        assert banco.notturno() == 0 and banco.lanci == [("grande", [])]
+        e = banco.esito("grande")
+        assert e["esito"] == "rifiutato" and e["fallite_di_fila"] == volta
+    assert e["motivo"] == "🔴 metro diverso", "senza l'avviso di onnxruntime"
+
+
+def test_un_db_in_coda_non_si_aggiorna_anche(banco):
+    banco.indici = "200 100 grande\n200 100 piccolo\n"
+    banco.notturno(accoda=["grande"])
+    banco.notturno()
+    assert banco.lanci == [("piccolo", []), ("grande", ["--tutto"])], "prima gli aggiornamenti"
+
+
+def test_un_db_eliminato_esce_dalla_coda(banco):
+    banco.notturno(accoda=["grande", "note"])
+    banco.volume = [d for d in banco.volume if d["db"] != "grande"]
+    assert banco.notturno() == 0
+    assert [n for n, _ in banco.lanci] == ["note"] and banco.in_coda() == set()
+
+
+@pytest.mark.parametrize(("nome", "testo"), [
+    ("grande", "non è json"), ("grande", "[1]"), ("grande", '{"db": "piccolo"}'),
+    ("no me", '{"db": "no me"}')], ids=["rotta", "non un oggetto", "un altro DB", "nome non ammesso"])
+def test_una_voce_non_valida_si_salta_e_si_dice(banco, capsys, nome, testo):
+    """La cartella la scrive anche il gateway, che è esposto: ciò che si legge si rivalida."""
+    cartella = banco.repo / "onboarding" / banco.cli.INDICE_CODA
+    cartella.mkdir()
+    (cartella / f"{nome}.json").write_text(testo)
+    assert banco.notturno() == 0 and banco.lanci == []
+    assert "non è una voce valida" in "".join(capsys.readouterr())
+
+
+def test_accodare_un_db_che_non_c_e_e_un_errore(banco):
+    for nome in ("inventato", "../fuori"):
+        with pytest.raises(SystemExit):
+            banco.notturno(accoda=[nome])
+        with pytest.raises(SystemExit):
+            banco.notturno(togli=[nome])
+    assert banco.in_coda() == set()
+
+
+def test_togli_e_mostra(banco, capsys):
+    banco.notturno(accoda=["grande", "piccolo"])
+    banco.esiti["piccolo"] = [3]
+    banco.notturno(db="piccolo")
+    assert [n for n, _ in banco.lanci] == ["piccolo"], "--db vale anche per la coda"
+    capsys.readouterr()
+    assert banco.notturno(coda=True) == 0
+    detto = capsys.readouterr().out
+    assert "piccolo: a metà il " in detto and "5 messaggi su 12" in detto and "grande: mai lavorato" in detto
+    assert banco.notturno(togli=["grande"]) == 0 and banco.in_coda() == {"piccolo"}
+
+
+def test_i_file_non_si_leggono_da_tutti_e_non_restano_temporanei(banco):
+    banco.notturno(accoda=["grande"])
+    banco.notturno()
+    ob = banco.repo / "onboarding"
+    assert (ob / banco.cli.INDICE_ESITI / "grande.json").stat().st_mode & 0o777 == 0o640
+    assert not [p for p in ob.rglob("*") if p.name.endswith(".tmp")]
+
+
+def test_la_sonda_nel_gateway_legge_i_db_veri(tmp_path, banco):
+    """La sonda è testo che gira altrove: qui la si esegue davvero, col codice del gateway."""
+    import sqlite3
+    import subprocess
+    for nome, ruolo in (("uno", "primario"), ("due", "")):
+        c = sqlite3.connect(tmp_path / f"{nome}.db")
+        c.execute("CREATE TABLE messages(uuid TEXT)")
+        c.commit()
+        c.close()
+        if ruolo:
+            subprocess.run([sys.executable, "-c", "import sys; from app import archive_indexer as ai; "
+                            f"ai.set_meta({str(tmp_path / 'uno.db')!r}, 'ruolo', 'primario')"],
+                           cwd=RADICE / "services/gateway", check=True, capture_output=True)
+    (tmp_path / "uno.vec.db").write_bytes(b"")
+    (tmp_path / "rotto.db").write_bytes(b"non sono un db " * 100)
+    sonda = banco.cli._SONDA_DB.replace("/var/lib/archive/db", str(tmp_path))
+    r = subprocess.run([sys.executable, "-c", sonda], cwd=RADICE / "services/gateway",
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr[-400:]
+    visti = {d["db"]: d["ruolo"] for d in map(json.loads, r.stdout.splitlines())}
+    assert visti == {"uno": "primario", "due": "", "rotto": ""}
+
+
+def test_le_cartelle_nascono_con_la_coda_dei_caricamenti(banco):
+    """Create da systemd o da Docker sarebbero di root, e il gateway non ci scriverebbe."""
+    banco.cli.cartelle_coda_ingest(banco.repo)
+    assert {p.name for p in (banco.repo / "onboarding").iterdir()} >= {"indice_coda", "indice_esiti"}
