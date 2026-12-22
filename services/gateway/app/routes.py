@@ -345,6 +345,7 @@ routes = [
     Route("/admin/nlm/artifact/{name}", admin.nlm_artifact, methods=["GET"]),
     Route("/admin/archive", admin.archive_view, methods=["GET", "POST"]),
     Route("/admin/archive/delete", admin.archive_delete, methods=["POST"]),
+    Route("/admin/archive/indice", admin.archive_indice, methods=["POST"]),
     Route("/admin/update", admin.update_view, methods=["GET", "POST"]),
     Route("/admin/update/check", admin.update_check, methods=["POST"]),
     Route("/admin/update/state", admin.update_state, methods=["GET"]),

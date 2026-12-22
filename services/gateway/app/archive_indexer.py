@@ -1533,8 +1533,7 @@ def _sidecar(p: Path) -> bool:
 # estensione vec0, e la cache sta sulle date di modifica dei due file.
 _STATO_INDICE_CACHE: dict[str, tuple[tuple[int, int], dict]] = {}
 
-_CURA_PC = ("intanto si cerca per parole. Lo costruisce la VPS, di notte: `vps1777 indice-notturno "
-            "--accoda <db>`; più svelto sul PC (docs/RICERCA-IBRIDA.md, «Attivare la ricerca per senso»)")
+_CURA_ASSENTE = "intanto si cerca per parole (docs/RICERCA-IBRIDA.md, «Attivare la ricerca per senso»)"
 
 
 def _leggi_indice(db: Path, vec: Path, out: dict) -> None:
@@ -1582,7 +1581,7 @@ def stato_indice(db_path: Union[str, Path], *, cache: bool = True) -> dict:
     db = Path(db_path)
     vec = db.with_suffix(".vec.db")
     if not vec.is_file():
-        return {"stato": "assente", "cura": _CURA_PC}
+        return {"stato": "assente", "cura": _CURA_ASSENTE}
     try:
         chiave = (db.stat().st_mtime_ns, vec.stat().st_mtime_ns)
     except OSError:
