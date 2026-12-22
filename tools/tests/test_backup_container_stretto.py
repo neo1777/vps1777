@@ -81,6 +81,9 @@ def test_la_build_locale_la_costruisce_e_a_feature_spenta_non_parte():
     b = yaml.safe_load((REPO / "compose.build.yaml").read_text(encoding="utf-8"))["services"]["backup"]
     assert b["build"]["context"] == "./services/backup"
     assert b["profiles"] == _backup()["profiles"], "senza il profilo partirebbe anche a feature spenta"
+    tetti = ("mem_limit", "cpus", "pids_limit")
+    assert [b.get(t) for t in tetti] == [_backup()[t] for t in tetti], (
+        "ogni definizione porta i suoi tetti (SIC-06): questo file si può accendere anche senza l'overlay")
 
 
 def test_backup_sh_non_scrive_nel_repo():

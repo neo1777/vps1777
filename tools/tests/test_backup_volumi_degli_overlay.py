@@ -61,3 +61,19 @@ def test_i_dump_in_chiaro_del_container_non_entrano_e_solo_loro():
     (22/12/2026). Il nome si confronta intero: un volume che lo contiene è un volume come gli altri."""
     vols = _esegui()
     assert "backup-tmp" not in vols and "mio-backup-tmp" in vols, vols
+
+
+def test_una_voce_di_altri_che_sparisce_da_tmp_non_ferma_la_pulizia(tmp_path):
+    """`find` che scorre una /tmp condivisa esce 1 se una voce qualunque sparisce mentre la legge, e
+    con `set -e` il backup moriva lì (22/12/2026). La pulizia guarda solo i nomi suoi."""
+    testo = (RADICE / "tools" / "backup.sh").read_text(encoding="utf-8")
+    blocco = testo.split("# >>> cartella-di-lavoro\n", 1)[1].split("# <<< cartella-di-lavoro\n", 1)[0]
+    codice = "\n".join(r for r in blocco.splitlines() if not r.strip().startswith("#"))
+    assert "find " not in codice
+    (tmp_path / "vps1777-backup.vecchio").mkdir()
+    (tmp_path / "vps1777-backup.vecchio" / "segreto").write_text("x", encoding="utf-8")
+    (tmp_path / "di-un-altro").write_text("resta", encoding="utf-8")
+    subprocess.run(["bash", "-euc", f"PRUNE_ONLY=0\n{blocco}"], check=True, timeout=30,
+                   env={"PATH": "/usr/bin:/bin", "TMPDIR": str(tmp_path), "BACKUP_VOLUMES_DIR": "/x"})
+    nomi = sorted(f.name for f in tmp_path.iterdir())
+    assert "di-un-altro" in nomi and "vps1777-backup.vecchio" not in nomi and len(nomi) == 2, nomi

@@ -223,6 +223,11 @@ needs the **private** key. So:
   ```bash
   age-keygen -o ~/.config/age/keys.txt    # sul TUO computer, non sul server
   ```
+  With `age` 1.4 or newer add `-pq=false`: by itself it creates a hybrid key (`age1pq1…`), which the
+  `age` of Debian 12 and 13 and of Ubuntu 24.04 does not know. The nightly backup would use it; the one
+  that precedes every `vps1777 update` runs with the machine's own `age` and would stop, saying so. The
+  hybrid key is the stronger one: if your VPS has `age` 1.3 or newer, go ahead and use it. The two do not
+  mix: in `age-recipients.txt` they are either all hybrid or all classic.
 - **On the VPS put ONLY the recipient** (the `# public key:` line, `age1…`) in
   `tools/age-recipients.txt`. With that the VPS encrypts the backups without ever seeing
   the private key:
@@ -279,7 +284,7 @@ it is generated and kept on YOUR PC; only the new *recipient* goes on the VPS.
 
 ```bash
 # 1) sul TUO PC — genera la NUOVA coppia (non sovrascrivere subito la vecchia)
-age-keygen -o ~/.config/age/keys-new.txt
+age-keygen -o ~/.config/age/keys-new.txt            # da age 1.4: aggiungi -pq=false (vedi sopra)
 grep 'public key' ~/.config/age/keys-new.txt        # → age1…  (il nuovo recipient)
 
 # 2) sulla VPS — sostituisci il recipient in tools/age-recipients.txt col nuovo age1…
@@ -308,7 +313,8 @@ the recipient does **not** re-encrypt them. Therefore:
 - **Soft transition (optional)**: list **both** recipients (old + new) in
   `tools/age-recipients.txt` during the overlap period — that way every new backup is
   decryptable with **either** of the two private keys. Remove the old recipient at the
-  end of the transition.
+  end of the transition. It only works between two keys of the **same type**: `age` refuses to mix a
+  classic one and a hybrid one (`age1pq1…`), and moving from one type to the other happens in one go.
 - **Re-encrypting an old backup under the new key** (if you want a single one to
   safeguard): `age -d -i keys-old.txt vecchio.tar.age | age -r age1NUOVO… -o vecchio.rekey.tar.age`.
 

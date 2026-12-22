@@ -52,6 +52,11 @@ services:
   # del backup DOPO questo file, e il suo nome vincerebbe comunque.
   backup:
     profiles: [ops.backup]
+    # gli stessi tetti dell'overlay: ogni definizione porta i suoi (SIC-06 dello standard), perché
+    # questo file si può accendere anche senza quello
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 128
     build:
       context: ./services/backup
       dockerfile: Dockerfile

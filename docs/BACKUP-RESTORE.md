@@ -215,6 +215,11 @@ ha bisogno della chiave **privata**. Quindi:
   ```bash
   age-keygen -o ~/.config/age/keys.txt    # sul TUO computer, non sul server
   ```
+  Con `age` 1.4 o più nuovo aggiungi `-pq=false`: di suo crea una chiave ibrida (`age1pq1…`), che
+  l'`age` di Debian 12 e 13 e di Ubuntu 24.04 non conosce. Il backup notturno la userebbe, quello
+  che precede ogni `vps1777 update` gira con l'`age` della macchina e si fermerebbe, dicendolo. La
+  chiave ibrida è la più robusta: se sulla VPS hai `age` 1.3 o più nuovo, usala pure. Le due non si
+  mescolano: in `age-recipients.txt` stanno tutte ibride o tutte classiche.
 - **Sulla VPS metti SOLO il recipient** (la riga `# public key:`, `age1…`) in
   `tools/age-recipients.txt`. Con quello la VPS cifra i backup senza mai vedere la
   privata:
@@ -272,7 +277,7 @@ si genera e si custodisce sul TUO PC; sulla VPS va solo il nuovo *recipient*.
 
 ```bash
 # 1) sul TUO PC — genera la NUOVA coppia (non sovrascrivere subito la vecchia)
-age-keygen -o ~/.config/age/keys-new.txt
+age-keygen -o ~/.config/age/keys-new.txt            # da age 1.4: aggiungi -pq=false (vedi sopra)
 grep 'public key' ~/.config/age/keys-new.txt        # → age1…  (il nuovo recipient)
 
 # 2) sulla VPS — sostituisci il recipient in tools/age-recipients.txt col nuovo age1…
@@ -301,7 +306,8 @@ il recipient **non** li ri-cifra. Quindi:
 - **Transizione morbida (opzionale)**: elenca **entrambi** i recipient (vecchio +
   nuovo) in `tools/age-recipients.txt` durante il periodo di overlap — così ogni
   nuovo backup è decifrabile con **una qualsiasi** delle due private. Rimuovi il
-  vecchio recipient a fine transizione.
+  vecchio recipient a fine transizione. Vale solo fra due chiavi dello **stesso tipo**: `age` rifiuta di
+  mescolare una classica e una ibrida (`age1pq1…`), e da un tipo all'altro si passa in una volta.
 - **Ri-cifrare un backup vecchio sotto la chiave nuova** (se ne vuoi uno solo da
   custodire): `age -d -i keys-old.txt vecchio.tar.age | age -r age1NUOVO… -o vecchio.rekey.tar.age`.
 

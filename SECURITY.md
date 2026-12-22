@@ -1197,9 +1197,14 @@ datate, scritte perché chi adotta il progetto le trovi qui e non le scopra.
   diventa praticabile («raccogli ora, decifra poi»). Riguarda soprattutto le copie che escono
   dalla macchina. **Aggiornato il 25/11/2026:** dalla 1.3.0 (27/12/2025) `age` ha recipient
   post-quantum ibridi (ML-KEM-768 insieme a X25519, `age-keygen -pq`, chiavi pubbliche che
-  cominciano con `age1pq1`). vps1777 non li usa ancora: il container del backup installa `age`
-  1.2.1, e il passaggio chiede `age` ≥ 1.3 sia nel container sia dove si decifra, più una chiave
-  nuova. Il passaggio è rinviato con una data: **si rivede il 31/03/2027** (scelta del
+  cominciano con `age1pq1`). vps1777 non li usa ancora: gli installatori chiedono una chiave
+  classica, perché il passaggio vuole `age` ≥ 1.3 dappertutto. L'immagine del backup notturno ce l'ha
+  (1.4, dal 22/12/2026); il backup che precede ogni update usa invece l'`age` della macchina, e
+  Debian 12 e 13 e Ubuntu 24.04 sono fermi alla 1.1 e alla 1.2. Si sblocca quando anche quel backup
+  avrà `age` ≥ 1.3: dalla distribuzione, o usando la stessa immagine. `age` rifiuta di mescolare
+  destinatari classici e ibridi, quindi il passaggio si fa tutto in una volta, con una chiave nuova.
+  Chi ha già una chiave ibrida e `age` ≥ 1.3 sulla macchina la può usare. Il passaggio è rinviato con
+  una data: **si rivede il 31/03/2027** (scelta del
   25/11/2026), quando `age` 1.3 sarà nelle distribuzioni stabili; fino ad allora vale il rischio
   scritto sopra, soprattutto per le copie che escono dalla macchina.
 - **Il canale di aggiornamento è firmato con cosign classico** (ECDSA, firma senza chiave via

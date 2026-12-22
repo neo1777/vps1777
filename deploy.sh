@@ -1295,7 +1295,11 @@ case ",$FEATURES," in *,backup,*)
     AGE_KEY_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/vps1777"
     mkdir -p "$AGE_KEY_DIR" && chmod 700 "$AGE_KEY_DIR"
     AGE_KEY_FILE="$AGE_KEY_DIR/age-key.txt"
-    [ -f "$AGE_KEY_FILE" ] || { age-keygen -o "$AGE_KEY_FILE" >/dev/null 2>&1 && chmod 600 "$AGE_KEY_FILE"; }
+    # Una chiave CLASSICA, chiesta per nome: dalla 1.4 `age-keygen` ne crea di default una ibrida, che
+    # l'`age` di Debian 12 e 13 e di Ubuntu 24.04 non conosce (misurato il 22/12/2026), e il backup che
+    # precede ogni update si fermerebbe. È un passaggio, non la forma giusta: quella ibrida è più robusta,
+    # e si accende quando anche quel backup avrà age ≥ 1.3 (SECURITY.md, «Limiti crittografici»). Un age-keygen più vecchio non ha l'opzione: il secondo comando.
+    [ -f "$AGE_KEY_FILE" ] || { { age-keygen -pq=false -o "$AGE_KEY_FILE" || age-keygen -o "$AGE_KEY_FILE"; } >/dev/null 2>&1 && chmod 600 "$AGE_KEY_FILE"; }
     AGE_PUB="$(age-keygen -y "$AGE_KEY_FILE" 2>/dev/null || true)"
     if [ -n "$AGE_PUB" ]; then
       SSH "sudo -u $OPERATOR_USER bash -lc 'cd $REMOTE_DIR && printf %s\\\\n \"$AGE_PUB\" > tools/age-recipients.txt'" \

@@ -113,7 +113,9 @@ if [ -n "${BACKUP_VOLUMES_DIR:-}" ] && [ "$PRUNE_ONLY" -eq 0 ]; then
   # busybox `flock` non sa aspettare un tempo massimo: glielo mette `timeout`
   timeout "${ATTESA_ALTRO_BACKUP:-3600}" flock -x 9 \
     || { printf 'un altro backup è in corso da troppo tempo: questo non parte\n' >&2; exit 1; }
-  find "$BASE_TMP" -xdev -mindepth 1 -maxdepth 1 -name 'vps1777-backup.*' -exec rm -rf {} +
+  # il glob e non `find`: quello scorre tutta la cartella, e se intanto sparisce una voce di altri
+  # esce con un errore che fermerebbe il backup (visto il 22/12/2026 con una /tmp condivisa)
+  rm -rf "$BASE_TMP"/vps1777-backup.*
 fi
 TMP="$(mktemp -d "$BASE_TMP/vps1777-backup.XXXXXX")"
 # <<< cartella-di-lavoro
@@ -240,11 +242,36 @@ if [ ! -s "$RECIPIENTS_FILE" ]; then
   die "Nessun recipient age in $RECIPIENTS_FILE.
 
 Genera la coppia sul TUO PC (NON sulla VPS), la privata resta lì:
-    age-keygen -o ~/.config/age/keys.txt
+    age-keygen -o ~/.config/age/keys.txt        (age 1.4 o più nuovo: aggiungi -pq=false)
 poi copia SOLO la riga 'public key' nel file recipient della VPS:
     grep 'public key' ~/.config/age/keys.txt   # → age1...  in $RECIPIENTS_FILE
 
 Restore: porti la chiave privata dal PC e decifri (vedi docs/BACKUP-RESTORE.md)."
+fi
+RECIPIENT_ARGS=()
+# `|| [ -n "$r" ]`: un'ultima riga senza a capo `read` la legge ma esce ≠ 0. Con due chiavi, la
+# seconda spariva in silenzio, e chi ha solo quella privata lo scopriva al ripristino.
+while IFS= read -r r || [ -n "$r" ]; do
+  [ -n "$r" ] && [[ "$r" != \#* ]] && RECIPIENT_ARGS+=("-r" "$r")
+done < "$RECIPIENTS_FILE"
+[ ${#RECIPIENT_ARGS[@]} -eq 0 ] && die "Nessun recipient valido in $RECIPIENTS_FILE"
+# Si cifra una parola PRIMA dei dump: una chiave che `age` rifiuta si scoprirebbe altrimenti dopo
+# aver copiato i volumi in chiaro. Il caso vero (22/12/2026): `age-keygen` dalla 1.4 crea di default
+# una chiave ibrida (age1pq1…), che l'`age` di Debian 12 e 13 e di Ubuntu 24.04 non conosce, e il suo
+# errore parla di un plugin mancante.
+if ! PROVA_AGE="$(printf prova | age "${RECIPIENT_ARGS[@]}" -o /dev/null 2>&1)"; then
+  # Il perché lo dice l'errore di age, non la sola presenza di una chiave ibrida: una ibrida copiata
+  # male, o messa accanto a una classica, vuole un altro rimedio.
+  if grep -q '^age1pq1' "$RECIPIENTS_FILE" && grep '^age1' "$RECIPIENTS_FILE" | grep -qv '^age1pq1'; then
+    die "in $RECIPIENTS_FILE ci sono chiavi classiche e ibride insieme, e age non mescola i due tipi: lascia tutte ibride (age1pq1…) o tutte classiche."
+  fi
+  if grep -q '^age1pq1' "$RECIPIENTS_FILE" && [[ "$PROVA_AGE" == *plugin* ]]; then
+    die "la tua chiave va bene, ed è la più robusta (ibrida, age1pq1…): è l'age di questa macchina ($(age --version 2>/dev/null || echo '?')) che non la conosce ancora. Due strade:
+  1. installa qui age 1.3 o più nuovo: la chiave resta quella che hai;
+  2. finché non puoi, usa una chiave classica: sul TUO PC «age-keygen -pq=false -o keys.txt», e metti la sua riga pubblica in $RECIPIENTS_FILE al posto di questa (age rifiuta di mescolare i due tipi).
+In ogni caso conserva la chiave che hai: apre i backup già fatti con lei."
+  fi
+  die "age rifiuta la chiave in $RECIPIENTS_FILE: $PROVA_AGE"
 fi
 
 # ───── 1. dump volumi ─────
@@ -518,11 +545,6 @@ else
 fi
 
 log "Cifro con age (compressione: $COMPRESSIONE)..."
-RECIPIENT_ARGS=()
-while IFS= read -r r; do
-  [ -n "$r" ] && [[ "$r" != \#* ]] && RECIPIENT_ARGS+=("-r" "$r")
-done < "$RECIPIENTS_FILE"
-[ ${#RECIPIENT_ARGS[@]} -eq 0 ] && die "Nessun recipient valido in $RECIPIENTS_FILE"
 
 # SCRITTURA ATOMICA — il residuo dichiarato di H58, curato qui perché la ragione
 # per cui l'avevo rimandato è scaduta: volevo che la modifica della RITENZIONE
