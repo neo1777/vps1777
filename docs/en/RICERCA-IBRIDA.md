@@ -547,6 +547,11 @@ Since 0.57.0, after an ingest, the index can update itself, on the VPS, at night
   builder does not read a DB while something writes to it and the two caps (1300m and 2g)
   do not add up. If an ingest holds it, it waits; if the archive stays busy for more than
   2 hours, the remaining DBs are taken by the next night (it is not an error);
+- has **5 hours in all**, waits included (since 0.98.60). A DB that does not finish in time stays
+  halfway: the builder stops at the end of a batch (`--secondi`, exit code 3), the served index
+  stays the previous one and the next round resumes from the `.parziale`, reading the DB again as
+  it is at that moment. Before, the unit killed it at 6 hours; and if it died in the middle of a
+  write, the following rounds could no longer resume;
 - **never does a first build**: on the VPS, with one CPU, it would take days. That is
   done on the PC ("Turning on search by meaning"). An index the builder refuses (the
   prototype's, without a ledger, or built with another model) stays as it is, and the

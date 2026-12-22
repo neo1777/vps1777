@@ -58,6 +58,9 @@ Dalla 0.57.0 il Dockerfile lo copia anche nell'immagine di archive-mcp
 ESITO  0 = indice scritto (o, con --controlla, in pari col DB)
        1 = solo con --controlla: l'indice NON è in pari (i numeri dicono perché)
        2 = rifiutato o non misurabile (il messaggio dice cosa manca e come rimediare)
+       3 = solo con --secondi: il tempo è finito prima del lavoro. L'indice servito è quello di
+           prima, il lavoro fatto è nel `.parziale`: lo stesso comando, senza --ricostruisci,
+           riprende da lì
      130 = interrotto: il lavoro fatto resta nel `.parziale`, si riprende rilanciando
 """
 from __future__ import annotations
@@ -460,6 +463,7 @@ class Esito:
     vettori: int = 0
     in_pari: bool = True
     verificabile: bool = True       # False: indice senza registro, il controllo è a metà
+    completo: bool = True           # False: --secondi è finito prima, l'indice NON è pubblicato
     note: list[str] = field(default_factory=list)
 
 
@@ -506,13 +510,22 @@ def _controlla_vettori(blobs: list[bytes], n_testi: int) -> None:
             "(docs/RICERCA-IBRIDA.md), o il file è guasto: lo stesso modello serve le query.")
 
 
+def _scaduta(fine: float | None) -> bool:
+    return fine is not None and time.monotonic() >= fine
+
+
 def _aggiungi(conn: sqlite3.Connection, src: sqlite3.Connection, rowids: list[int],
-              embed: Embedder, *, lotto: int, progresso: Callable[[int, int, int], None] | None) -> int:
+              embed: Embedder, *, lotto: int, progresso: Callable[[int, int, int], None] | None,
+              fine: float | None = None) -> tuple[int, bool]:
     """Indicizza i rowid dati, un lotto per transazione: il registro e i vettori
     di un messaggio entrano INSIEME, quindi un'interruzione lascia un indice
-    coerente e il rilancio riprende da dove si era fermato."""
+    coerente e il rilancio riprende da dove si era fermato.
+
+    `fine` (time.monotonic) è la scadenza del tratto: si guarda DOPO ogni lotto, quindi un tratto
+    ne fa sempre almeno uno e una catena di tratti finisce. Rende (vettori aggiunti, ha finito)."""
     prossimo = (conn.execute(f"SELECT coalesce(max(rowid), 0) FROM {semantica.TABELLA}")
                 .fetchone()[0]) + 1
+    avanza = progresso or (lambda *_: None)
     aggiunti = fatti = 0
     buf: list[tuple[int, str, str, list[str]]] = []
     n_buf = 0
@@ -549,12 +562,12 @@ def _aggiungi(conn: sqlite3.Connection, src: sqlite3.Connection, rowids: list[in
         fatti += 1
         if n_buf >= lotto:
             svuota()
-            if progresso:
-                progresso(fatti, len(rowids), aggiunti)
+            avanza(fatti, len(rowids), aggiunti)
+            if _scaduta(fine) and fatti < len(rowids):
+                return aggiunti, False
     svuota()
-    if progresso:
-        progresso(fatti, len(rowids), aggiunti)
-    return aggiunti
+    avanza(fatti, len(rowids), aggiunti)
+    return aggiunti, True
 
 
 def _quadra(conn: sqlite3.Connection) -> tuple[int, int]:
@@ -639,11 +652,31 @@ def _indice_di_destinazione(db: Path, out: Path | None) -> Path:
     return out
 
 
+def _butta(parz: Path) -> None:
+    """Il `.parziale` e il suo journal: lasciato lì, sarebbe il journal di un altro file."""
+    parz.unlink(missing_ok=True)
+    parz.with_name(parz.name + "-journal").unlink(missing_ok=True)
+
+
+def _rianima(parz: Path) -> None:
+    """Un costruttore ucciso a metà di una transazione (tetto di memoria, tempo della unit) lascia un
+    journal accanto al `.parziale`. SQLite lo annulla da sé, ma solo a chi apre in SCRITTURA: la
+    lettura in `mode=ro` che viene dopo falliva, e falliva ogni notte. Riprodotto il 22/12/2026."""
+    c = sqlite3.connect(parz)
+    try:
+        c.execute("SELECT count(*) FROM sqlite_master").fetchone()
+    except sqlite3.DatabaseError as exc:
+        raise ErroreCostruttore(f"{parz.name} non si legge ({exc}): usa --ricostruisci.") from exc
+    finally:
+        c.close()
+
+
 def _modo_e_base(out: Path, parz: Path, ricostruisci: bool) -> tuple[str, Path | None]:
     """Ripresa di un lavoro interrotto, incrementale sull'indice che c'è, o ricostruzione da zero."""
-    if ricostruisci and parz.exists():
-        parz.unlink()
+    if ricostruisci:
+        _butta(parz)
     if parz.exists():
+        _rianima(parz)
         modo, base = "ripresa", parz
     elif out.exists() and not ricostruisci:
         modo, base = "incrementale", out
@@ -745,14 +778,19 @@ def _segna_chi_scrive(conn: sqlite3.Connection, impronta: str) -> None:
 
 def _chiudi_il_conto(conn: sqlite3.Connection, db: Path, out: Path, modo: str, perim: Perimetro,
                      bers: Bersaglio, registro: dict, d: Differenza, tolti: int, aggiunti: int,
-                     metro: dict[str, str]) -> Esito:
-    """Quadra l'indice, scrive ciò che dichiara di sé (`indice_meta`) e rende l'esito."""
+                     metro: dict[str, str], completo: bool) -> Esito:
+    """Quadra l'indice, scrive ciò che dichiara di sé (`indice_meta`) e rende l'esito.
+
+    Un tratto che non ha finito quadra lo stesso (ogni lotto è una transazione intera), ma non
+    dichiara niente: resta «in costruzione», e chi lo riapre lo riprende."""
     messaggi, vettori = _quadra(conn)
     esito = Esito(indice=out.name, modo=modo, perimetro=perim.descrizione(bers.senza_ts),
                   nel_perimetro=bers.nel_perimetro, indicizzabili=len(bers.righe),
                   corti=bers.corti, senza_ts=bers.senza_ts, registro_prima=len(registro),
                   differenza=d.numeri(), vettori_tolti=tolti, vettori_aggiunti=aggiunti,
-                  messaggi=messaggi, vettori=vettori)
+                  messaggi=messaggi, vettori=vettori, completo=completo)
+    if not completo:
+        return esito
     if messaggi != len(bers.righe):
         esito.note.append(
             f"{len(bers.righe) - messaggi} messaggi indicizzabili senza vettori "
@@ -793,10 +831,15 @@ def _chi_e(db: Path) -> tuple[int, int] | None:
 
 def costruisci(db: Path, embed: Embedder, perimetro: Perimetro | None = None, *,
                out: Path | None = None, ricostruisci: bool = False, lotto: int = LOTTO,
-               progresso: Callable[[int, int, int], None] | None = None) -> Esito:
+               progresso: Callable[[int, int, int], None] | None = None,
+               fine: float | None = None) -> Esito:
     """Costruisce o aggiorna `<db>.vec.db`. Lavora SEMPRE su `<indice>.parziale`
     e lo rinomina sull'indice solo a lavoro finito e quadrato: l'indice servito
-    non è mai un file a metà."""
+    non è mai un file a metà.
+
+    Con `fine` (time.monotonic) si ferma alla scadenza, `completo=False`, e il prossimo tratto
+    riprende. Ogni tratto rifà l'analisi del DB da capo: le righe arrivate fra un tratto e l'altro
+    entrano, e chi pubblica ha guardato il DB com'è adesso."""
     db = Path(db)
     out = _indice_di_destinazione(db, out)
     parz = out.with_name(out.name + ".parziale")
@@ -818,20 +861,23 @@ def costruisci(db: Path, embed: Embedder, perimetro: Perimetro | None = None, *,
             d = differenza(registro, bers, src)
             with conn:
                 tolti = _togli(conn, d.da_togliere)
-            aggiunti = _aggiungi(conn, src, d.da_indicizzare(bers), embed, lotto=lotto,
-                                 progresso=progresso)
-            esito = _chiudi_il_conto(conn, db, out, modo, perim, bers, registro, d, tolti, aggiunti, metro)
+            aggiunti, completo = _aggiungi(conn, src, d.da_indicizzare(bers), embed, lotto=lotto,
+                                           progresso=progresso, fine=fine)
+            esito = _chiudi_il_conto(conn, db, out, modo, perim, bers, registro, d, tolti, aggiunti,
+                                     metro, completo)
         finally:
             conn.close()
         # ③ Solo ora, a lavoro quadrato, l'indice nuovo prende il posto del vecchio. E solo se il DB
         #    è ancora quello: eliminarlo dal pannello non aspetta il costruttore, e l'indice di un
         #    DB che non c'è più terrebbe sul disco i vettori dei messaggi eliminati.
+        #    Vale anche per un tratto a metà: il `.parziale` di un DB eliminato ha gli stessi vettori.
         if _chi_e(db) != chi:
-            parz.unlink(missing_ok=True)
+            _butta(parz)
             raise ErroreCostruttore(
                 f"{db.name} è stato eliminato o sostituito durante la costruzione: "
                 "non pubblico il suo indice.")
-        os.replace(parz, out)
+        if completo:
+            os.replace(parz, out)
         return esito
     finally:
         src.close()
@@ -908,6 +954,9 @@ def _stampa(esito: Esito, out: Any = None) -> None:
         righe.append(f"vettori tolti: {esito.vettori_tolti} · aggiunti: {esito.vettori_aggiunti}")
         righe.append(f"dopo: {esito.messaggi} messaggi · {esito.vettori} vettori "
                      "(registro e tabella vec0 quadrano)")
+        if not esito.completo:
+            righe.append(f"A METÀ: {esito.messaggi} messaggi su {esito.indicizzabili}, tempo finito. "
+                         "Non pubblicato: lo stesso comando, senza --ricostruisci, riprende da qui")
     else:
         righe.append("in pari col DB" if esito.in_pari
                      else "NON in pari col DB" if esito.verificabile
@@ -944,6 +993,10 @@ def _parser() -> argparse.ArgumentParser:
                    help="pezzi per chiamata al modello (default 16). Più piccolo = meno RAM: "
                         "misurato il 26/09, ~0,9 GB di picco a 1-4 pezzi contro ~1,2 GB a 16 "
                         "(il job notturno sulla VPS usa 4)")
+    p.add_argument("--secondi", type=float, default=0, metavar="N",
+                   help="fermarsi dopo N secondi, a fine lotto (esito 3): il lavoro resta nel "
+                        "`.parziale` e lo stesso comando riprende (default: fino in fondo). "
+                        "--ricostruisci solo al primo lancio: ripassato, ricomincia da zero")
     p.add_argument("--json", action="store_true", help="esito in JSON su stdout")
     return p
 
@@ -960,6 +1013,7 @@ def main(argv: list[str] | None = None,
     a = _parser().parse_args(argv)
     perim = _perimetro_da_arg(a)
     t0 = time.time()
+    fine = time.monotonic() + a.secondi if a.secondi > 0 else None
 
     def progresso(fatti: int, totale: int, vettori: int) -> None:
         v = vettori / max(time.time() - t0, 1e-9)
@@ -978,7 +1032,7 @@ def main(argv: list[str] | None = None,
             except semantica.SemanticaNonPronta as exc:
                 raise ErroreCostruttore(str(exc)) from exc
             esito = costruisci(a.db, embed, perim, out=a.out, ricostruisci=a.ricostruisci,
-                               lotto=a.lotto, progresso=progresso)
+                               lotto=a.lotto, progresso=progresso, fine=fine)
     except ErroreCostruttore as exc:
         print(f"🔴 {exc}", file=sys.stderr)
         return 2
@@ -995,7 +1049,7 @@ def main(argv: list[str] | None = None,
         if not esito.verificabile and not esito.differenza.get("orfani"):
             return 2
         return 1
-    return 0
+    return 0 if esito.completo else 3
 
 
 if __name__ == "__main__":

@@ -522,6 +522,11 @@ lancia `vps1777 indice-notturno`, che:
   costruttore non legge un DB mentre qualcuno ci scrive e i due tetti (1300m e 2g) non si
   sommano. Se un ingest lo tiene, aspetta; se l'archivio resta occupato più di 2 ore, i DB
   rimasti li prende la notte dopo (non è un errore);
+- ha **5 ore in tutto**, attese comprese (dalla 0.98.60). Un DB che non finisce in tempo resta a
+  metà: il costruttore si ferma a fine lotto (`--secondi`, esito 3), l'indice servito resta quello
+  di prima e il giro dopo riprende dal `.parziale`, rileggendo il DB com'è in quel momento. Prima
+  la unit lo uccideva a 6 ore; e se moriva a metà di una scrittura, i giri successivi non
+  riuscivano più a riprendere;
 - **non fa mai una prima costruzione**: sulla VPS, con una CPU, sarebbero giorni. Quella
   si fa sul PC («Attivare la ricerca per senso»). Un indice che il costruttore rifiuta
   (del prototipo, senza registro, o costruito con un altro modello) resta com'è, e il

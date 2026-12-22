@@ -135,7 +135,7 @@ def test_tutti_i_comandi_sull_archivio_lo_prendono():
     src = CLI.read_text(encoding="utf-8")
     for nome in ("def _migra_un_db(", "def _archive_migra_telegram(",
                  "def cmd_archive_retag(", "def _indicizza_nel_lavoro(",
-                 "def cmd_indice_notturno(", "def cmd_ingest_coda("):
+                 "def _aggiorna_un_indice(", "def cmd_ingest_coda("):
         i = src.index(nome)
         corpo = src[i:src.index("\ndef ", i + 10)]
         assert "lucchetto_archivio(" in corpo, nome
@@ -198,6 +198,79 @@ def test_il_notturno_lascia_la_notte_se_l_archivio_resta_occupato(notturno, monk
     assert lanciati == [], "con l'archivio occupato il costruttore non deve partire"
     out = capsys.readouterr()
     assert "note, diario" in out.out + out.err and "prossimo giro" in out.out + out.err
+
+
+# ── il giro del notturno ha una scadenza sola (22/12/2026) ───────────────────────
+
+
+def _con_esiti(cli, monkeypatch, esiti, stdout=""):
+    """Il costruttore finto esce coi codici dati, uno per DB. Rende i comandi lanciati."""
+    lanciati = []
+
+    def run_finto(cmd, **kw):
+        if "exec" in cmd:
+            return SimpleNamespace(returncode=0, stdout="200 100 note\n200 100 diario\n", stderr="")
+        lanciati.append((list(cmd), kw))
+        return SimpleNamespace(returncode=esiti[len(lanciati) - 1], stdout=stdout, stderr="")
+    monkeypatch.setattr(cli, "run", run_finto)
+    return lanciati
+
+
+def test_il_costruttore_riceve_il_tempo_che_resta_al_giro(notturno, monkeypatch):
+    cli, repo, _ = notturno
+    lanciati = _con_esiti(cli, monkeypatch, [0, 0])
+    monkeypatch.setattr(cli, "GIRO_INDICE_S", 1000)
+    assert cli.cmd_indice_notturno(repo, _args_notturno()) == 0
+    for cmd, kw in lanciati:
+        secondi = int(cmd[cmd.index("--secondi") + 1])
+        assert 900 < secondi <= 1000 and kw["timeout"] > secondi
+        assert "--ricostruisci" not in cmd, "ripassato a ogni giro ricomincerebbe da zero"
+
+
+def test_un_db_a_meta_non_e_un_guasto_e_dice_quanto_manca(notturno, monkeypatch, capsys):
+    cli, repo, _ = notturno
+    _con_esiti(cli, monkeypatch, [cli.COSTRUTTORE_A_META] * 2,
+               "vettori tolti: 0\nA METÀ: 5 messaggi su 12, tempo finito. Non pubblicato: il resto\n")
+    assert cli.cmd_indice_notturno(repo, _args_notturno()) == 0
+    out = capsys.readouterr()
+    assert "note: A METÀ: 5 messaggi su 12, tempo finito. L'indice servito" in out.out + out.err
+
+
+@pytest.mark.parametrize(("esiti", "uscita"), [([137, 0], 1), ([1, 0], 1), ([2, 0], 0), ([0, 137], 1)],
+                         ids=["memoria, poi bene", "guasto, poi bene", "rifiuto", "bene, poi memoria"])
+def test_un_guasto_resta_un_guasto_anche_se_il_db_dopo_va_bene(notturno, monkeypatch, esiti, uscita):
+    cli, repo, _ = notturno
+    assert len(_con_esiti(cli, monkeypatch, esiti)) == 0
+    assert cli.cmd_indice_notturno(repo, _args_notturno()) == uscita
+
+
+def test_a_tempo_finito_non_parte_un_altro_db(notturno, monkeypatch, capsys):
+    cli, repo, lanciati = notturno
+    monkeypatch.setattr(cli, "GIRO_INDICE_S", cli.TRATTO_MINIMO_S - 1)
+    assert cli.cmd_indice_notturno(repo, _args_notturno()) == 0
+    out = capsys.readouterr()
+    assert lanciati == [] and "note, diario li prende il prossimo" in out.out + out.err
+
+
+def test_l_attesa_del_lucchetto_non_supera_la_fine_del_giro(notturno, monkeypatch):
+    cli, repo, lanciati = notturno
+    monkeypatch.setattr(cli, "TRATTO_MINIMO_S", 0)
+    monkeypatch.setattr(cli, "GIRO_INDICE_S", 0.3)
+    tenuto = _tieni(repo, "ingest-coda", 6.0)
+    inizio = time.monotonic()
+    try:
+        assert cli.cmd_indice_notturno(repo, _args_notturno()) == 0
+    finally:
+        tenuto.kill()
+        tenuto.wait()
+    assert lanciati == [] and time.monotonic() - inizio < 5.9
+
+
+def test_i_numeri_del_giro_stanno_con_la_unit_e_col_costruttore(cli):
+    unit = (RADICE / "systemd/vps1777-indice-notturno.service").read_text(encoding="utf-8")
+    assert "TimeoutStartSec=6h" in unit and cli.GIRO_INDICE_S + 3600 <= 6 * 3600
+    costruttore = (RADICE / "services/archive-mcp/tools/costruisci_indice.py").read_text(encoding="utf-8")
+    assert f"return 0 if esito.completo else {cli.COSTRUTTORE_A_META}\n" in costruttore
 
 
 # ── la coda aspetta, e non consuma l'intent prima di avere il lucchetto ──────────
