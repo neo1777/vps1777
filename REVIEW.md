@@ -26,7 +26,7 @@ Riserva la severità alta per ciò che in questo repo fa danni veri:
 ## ⚠️ Cosa sappiamo GIÀ — non serve ridircelo
 
 Questo repo tiene un registro dei rilievi di sicurezza in **`security/findings.yml`**:
-118 voci, **102 chiuse**, e le **16 qui sotto non chiuse** (12 parziali, 4 accettate, 0 aperte), ognuna con data, motivo e
+118 voci, **103 chiuse**, e le **15 qui sotto non chiuse** (11 parziali, 4 accettate, 0 aperte), ognuna con data, motivo e
 stato. Sono già state trovate, discusse e classificate: segnalarle di nuovo consuma il
 giro senza aggiungere niente.
 
@@ -44,7 +44,6 @@ giro senza aggiungere niente.
 | H51 | partial | la finestra cieca fra due giri del check giornaliero; una sonda continua verso Internet si può fare, non è decisa |
 | H52 | partial | le voci senza `natura` restano fuori dalla regola «un comportamento si chiude con una prova eseguita»: quante sono lo dice il contatore ◍ di `security/check_findings.py` |
 | H56 | **accepted** | seconda metà di H14: nello snapshot pre-update `archive-data` resta in chiaro |
-| H82 | partial | il container di backup resta root, con rootfs scrivibile e uscita su Internet, per l'`apk add` all'avvio; `no-new-privileges`, tre capability misurate e repo `:ro` sono fatti |
 | H83 | **accepted** | col profilo `cloudflared` Cloudflare termina il TLS e vede tutto in chiaro: è il funzionamento del tunnel, e i tre installer lo dicono al momento della scelta |
 | H102 | partial | dove l'uid 1000 è già di un altro utente i segreti sono leggibili al gruppo 1000 dell'host (rimedio provvisorio, scelta del 24/11/2026); la cura pulita è far girare i servizi col numero dell'operatore |
 | H117 | partial | i servizi interni hanno ognuno una rete sua col gateway (fatto); manca il segreto per destinazione, la seconda difesa |

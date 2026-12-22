@@ -19,7 +19,7 @@ docker() {
   case "$*" in
     "compose config --volumes") printf 'gateway-data\narchive-data\ngateway-uploads\nnlm-artifacts\n' ;;
     "volume ls -q --filter label=com.docker.compose.project=vps1777")
-      printf 'vps1777_gateway-data\nvps1777_archive-data\nvps1777_gateway-uploads\nvps1777_nlm-artifacts\nvps1777_caddy-data\nvps1777_caddy-config\n' ;;
+      printf 'vps1777_gateway-data\nvps1777_archive-data\nvps1777_gateway-uploads\nvps1777_nlm-artifacts\nvps1777_caddy-data\nvps1777_caddy-config\nvps1777_backup-tmp\nvps1777_mio-backup-tmp\n' ;;
     *) return 1 ;;
   esac
 }
@@ -53,4 +53,11 @@ def test_i_volumi_del_base_restano():
 
 def test_nessun_doppione():
     script_out = _esegui()
-    assert len(script_out) == 6, script_out
+    assert len(script_out) == 7, script_out
+
+
+def test_i_dump_in_chiaro_del_container_non_entrano_e_solo_loro():
+    """`backup-tmp` ha l'etichetta del progetto, ma tiene i file temporanei del container dei backup
+    (22/12/2026). Il nome si confronta intero: un volume che lo contiene è un volume come gli altri."""
+    vols = _esegui()
+    assert "backup-tmp" not in vols and "mio-backup-tmp" in vols, vols

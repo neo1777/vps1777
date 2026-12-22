@@ -350,12 +350,18 @@ findings:
       - file: tools/backup.sh
         contains: ["BACKUP_VOLUMES_DIR"]
       - file: tools/backup-container-setup.sh
-        contains: ["apk add --no-cache age=1.2.1-r0 bash=5.2.26-r0"]
+        contains: ["for strumento in age bash zstd sqlite3 tar crond; do"]
+      # 22/12/2026 (VER-04, H82): i pacchetti non si scaricano più all'avvio con la revisione
+      # fissata, stanno nell'immagine del progetto, e ciò che gira lo fissa il suo digest.
+      - file: compose.ops.backup.yaml
+        contains: ["/vps1777-backup:${VPS1777_TAG:-dev}${VPS1777_DIGEST_BACKUP:+@${VPS1777_DIGEST_BACKUP}}"]
     note: >
-      Versioni apk pinnate (verificate sugli indici Alpine 3.20 x86_64+aarch64).
+      Dal 22/12/2026 gli strumenti (age, bash, zstd, sqlite) sono cotti nell'immagine
+      services/backup, firmata e nel lock come le altre. Prima erano pacchetti apk con la
+      revisione fissata, scaricati a ogni avvio da un ramo di Alpine fuori supporto dal
+      01/04/2026: il pin reggeva solo perché quel ramo non cambiava più.
       Rimossi py3-pip/py3-bcrypt/tini, dipendenze del gateway finite qui per
-      copia-incolla e mai usate dal backup. Un rebuild upstream farà fallire l'apk
-      con messaggio chiaro, non con un pacchetto diverso in silenzio.
+      copia-incolla e mai usate dal backup.
 
   - id: H14
     severity: medium
@@ -538,7 +544,7 @@ findings:
     since: v0.59.0
     evidence:
       - file: compose.ops.backup.yaml
-        contains: ["@sha256:"]
+        contains: ["${VPS1777_DIGEST_BACKUP:+@${VPS1777_DIGEST_BACKUP}}"]
       - file: compose.ingress.caddy.yaml
         contains: ["@sha256:"]
       # le immagini vps1777: tag + digest dal .env, scritti solo dalla CLI
@@ -4059,15 +4065,12 @@ findings:
   - id: H82
     severity: medium
     title: "Il container di backup girava come root senza cap_drop né no-new-privileges, col repo (secrets/ e .env compresi) montato in scrittura"
-    status: partial
+    status: closed
     natura: comportamento
-    resta_aperto: >
-      Resta root, con rootfs scrivibile e la rete di default che esce su Internet: servono
-      all'`apk add` a ogni avvio. Toglierli vuol dire un'immagine di backup del progetto.
-    missing: >
-      Un'immagine di backup del progetto, firmata e in images.lock come le altre, con age,
-      bash, zstd e sqlite già dentro: niente `apk add` all'avvio, quindi rootfs read-only e
-      nessuna uscita su Internet. Oggi non c'è; finché non c'è, root serve ad apk e a crond.
+    residuo: >
+      Resta root, con tre capability: crond lo vuole, e i volumi sono di utenti diversi. È
+      senza rete, col rootfs e il repo in sola lettura. Non si sfrutta da solo: per arrivarci
+      serve già un altro varco, e di lì non si esce né si cambia ciò che l'host esegue.
     scoperta:
       quando: "2026-10-12"
       come: lettura
@@ -4088,8 +4091,17 @@ findings:
           - "cap_drop: [ALL]"
           - "cap_add: [DAC_OVERRIDE, SETUID, SETGID]"
           - "- .:/vps1777:ro"
+          - "network_mode: none"
+          - "read_only: true"
+          - "- backup-tmp:/tmp"
+      - file: services/backup/Dockerfile
+        contains: ["RUN apk upgrade --no-cache && apk add --no-cache age bash zstd sqlite"]
+      - file: tools/tests/test-immagine-backup.sh
+        contains: ["nessuna rete, rootfs in sola lettura", "il lavoro di cron è partito ed è uscito 0"]
       - file: tools/tests/test_backup_container_stretto.py
         contains:
+          - "def test_niente_rete_e_rootfs_in_sola_lettura("
+          - "def test_i_dump_in_chiaro_stanno_in_un_volume_col_nome("
           - "def test_le_capability_sono_esattamente_le_tre_misurate("
           - "def test_il_repo_si_monta_in_sola_lettura_e_backups_a_parte("
     fix: >
@@ -4097,6 +4109,10 @@ findings:
       dell'utente app e scrivere in backups/), SETUID e SETGID (crond cambia identità prima
       di lanciare un lavoro). Il repo si monta `:ro`: backup.sh scrive solo in /backups. Le
       capability sono misurate, non indovinate, e un test tiene l'elenco.
+      Dal 22/12/2026 l'immagine è del progetto, con gli strumenti già dentro: niente rete,
+      rootfs in sola lettura, la tabella di cron in memoria. I dump in chiaro, prima della
+      cifratura, stanno nel volume `backup-tmp`, che si svuota a ogni avvio e a ogni giro e
+      che nessun backup salva.
     prova:
       - comando: "docker compose run del servizio backup con cap_drop ALL + {CHOWN,DAC_OVERRIDE,DAC_READ_SEARCH,FOWNER,SETUID,SETGID}, repo :ro, no-new-privileges: apk add, backup.sh in una cartella temporanea, un lavoro di cron ogni minuto"
         dove: "VPS di riferimento, 0.88.0"
@@ -4113,6 +4129,11 @@ findings:
         output: "backup.sh esito 0, ma il lavoro di cron NON parte: per questo SETUID e SETGID restano"
         exit: 0
         quando: "2026-10-13"
+      - comando: "bash tools/tests/test-immagine-backup.sh"
+        dove: "in locale, con l'overlay vero e volumi finti"
+        output: "16 verifiche su 16: solo l'interfaccia lo, il rootfs non si scrive, il backup parte dal cron ed esce 0, core e archivio si aprono interi, /tmp vuota dopo il giro e dopo down e up"
+        exit: 0
+        quando: "2026-12-22"
   - id: H83
     severity: medium
     title: "Col profilo cloudflared Cloudflare termina il TLS e vede in chiaro tutto il traffico del gateway (token OAuth, URL col gateway_secret, contenuti MCP, Mini App)"

@@ -25,7 +25,7 @@
                         un insieme scritto a mano quattro volte è il modo in cui `ocr` è
                         rimasta fuori dalla scansione (trivy.yml lo racconta).
    · immagini_stack     quelle della matrice che compose.yaml usa (`vps1777-<nome>`); le
-                        altre sono le OPZIONALI (oggi `caddy-dns01`).
+                        altre sono di una FEATURE (oggi `backup` e `caddy-dns01`).
    · servizi_stack      i servizi di compose.yaml senza `profiles:`.
    · container_default  DEFINIZIONE, dichiarata qui e non lasciata al lettore: i container
                         che un'installazione nuova avvia con le feature di default
@@ -101,6 +101,7 @@ FATTI = {
     "archive_tool": "tool MCP di archive (`@mcp.tool` in services/archive-mcp/app/server.py)",
     "immagini": "immagini pubblicate (matrice di .github/workflows/release.yml)",
     "immagini_stack": "immagini della matrice che compose.yaml usa",
+    "immagini_default": "immagini della matrice che usa chi installa coi default (stack e backup)",
     "servizi_stack": "servizi di compose.yaml senza profilo",
     "container_default": "container con le feature di default e l'ingresso Tailscale",
     "rilievi": "voci di security/findings.yml",
@@ -153,8 +154,8 @@ FRASI = [
     Frase("features.yaml", r"Trivy settimanale sulle (?P<immagini>{N}) immagini pubblicate"),
     Frase(".github/workflows/release.yml", r"\(le (?P<immagini_stack>{N}) dello stack \+"),
     Frase(".github/workflows/rebuild-mensile.yml", r"la SOMMA sulle (?P<immagini>{N}) immagini"),
-    Frase("docs/PRIMI-15-MINUTI.md", r"si scaricano (?P<immagini_stack>{N}) immagini da GHCR"),
-    Frase("docs/PRIMI-15-MINUTI.md", r"\(le (?P<immagini_stack>{N}) dello stack, più `alpine`"),
+    Frase("docs/PRIMI-15-MINUTI.md", r"si scaricano (?P<immagini_default>{N}) immagini da GHCR"),
+    Frase("docs/PRIMI-15-MINUTI.md", r"\(le (?P<immagini_stack>{N}) dello stack, più quella del backup"),
     # ── i container ───────────────────────────────────────────────────────────
     Frase("docs/PRIMI-15-MINUTI.md", r"I \*\*(?P<servizi_stack>{N}) servizi\*\* dello stack"),
     Frase("docs/PRIMI-15-MINUTI.md", r"i (?P<servizi_stack>{N}) dello stack `Up"),
@@ -365,6 +366,9 @@ def conta(repo: Path) -> tuple[dict[str, int], list[str]]:
         "archive_tool": _tool(repo, "services/archive-mcp/app/server.py"),
         "immagini": len(immagini),
         "immagini_stack": len(stack),
+        # chi installa coi default scarica anche quella del backup, che sta nel suo overlay
+        "immagini_default": len({s for s in immagini if re.search(
+            rf"/vps1777-{re.escape(s)}:", compose + _leggi(repo, "compose.ops.backup.yaml"))}),
         "servizi_stack": sum(1 for p in servizi.values() if not p),
         "container_default": len(container_default(repo)),
         "rilievi": len(reg),
@@ -432,7 +436,7 @@ def stampa(e: Esito) -> int:
           + (f" · {e.saltate} righe storiche saltate (versione o data)" if e.saltate else ""))
     opz = e.conti["immagini"] - e.conti["immagini_stack"]
     print(f"   nb1777 {e.conti['nb1777_tool']} tool · archive {e.conti['archive_tool']} tool · "
-          f"{e.conti['immagini']} immagini ({opz} opzionali) · "
+          f"{e.conti['immagini']} immagini ({opz} di una feature) · "
           f"{e.conti['servizi_stack']} servizi nello stack, "
           f"{e.conti['container_default']} container di default · "
           f"{e.conti['rilievi']} rilievi ({e.conti['rilievi_chiusi']} chiusi)\n")

@@ -1,6 +1,6 @@
 name: Immagini di terzi (overlay compose)
 
-# Caddy, cloudflared, alpine e Portainer stanno negli overlay compose fissati per digest, e nessuno
+# Caddy, cloudflared e Portainer stanno negli overlay compose fissati per digest, e nessuno
 # li spostava: Dependabot non legge quei file e l'app Renovate (.github/renovate.json) non è
 # installata. Il 21/12/2026 Caddy era indietro di 168 vulnerabilità già corrette a monte.
 # Ogni lunedì si confronta ogni digest con quello che il registro dà oggi: oltre 30 giorni si apre

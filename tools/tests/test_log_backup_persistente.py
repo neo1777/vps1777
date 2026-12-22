@@ -29,7 +29,7 @@ def _riga_del_cron_resa() -> str:
     la si fa espandere a una shell vera invece di leggerla dal sorgente."""
     import subprocess
     testo = SETUP.read_text(encoding="utf-8")
-    corpo = testo.split("cat > /etc/crontabs/root <<EOF\n", 1)[1].split("\nEOF\n", 1)[0]
+    corpo = testo.split("cat > /cron/root <<EOF\n", 1)[1].split("\nEOF\n", 1)[0]
     resa = subprocess.run(["sh", "-c", f"cat <<EOF\n{corpo}\nEOF\n"], capture_output=True,
                           text=True, check=True, timeout=30).stdout
     righe = [r for r in resa.splitlines() if "backup.sh" in r and not r.startswith("#")]

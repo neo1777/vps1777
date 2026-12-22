@@ -3,7 +3,7 @@
 > **English overview.** vps1777 is a self-hosted OAuth 2.1 gateway for MCP servers.
 > Security posture in brief: only the gateway faces the network (backend on
 > `internal:true` Docker networks, one per service, shared only with the gateway: `H117`); non-root containers with `cap_drop: ALL` (exceptions:
-> the backup job, root with only three capabilities and the repo read-only, `H82`; the optional Caddy
+> the backup job, root with only three capabilities, no network and the repo read-only, `H82`; the optional Caddy
 > proxy, root with `NET_BIND_SERVICE` only (plus `DAC_OVERRIDE` with the `caddy-dns01` feature, to read its token); the optional Portainer, root with the Docker socket, loopback-only);
 > secrets via Docker `secrets:` (files mounted read-only in `/run/secrets/`), never env vars; releases are
 > cosign-signed and verified **fail-closed**, images pinned by digest from the first
@@ -172,12 +172,13 @@ Threat model dichiarato:
   — vedi [docs/MINIAPP.md](docs/MINIAPP.md)
 - Container dei servizi di `compose.yaml` non-root (UID 1000 `app`), `cap_drop: ALL`, `no-new-privileges`,
   rootfs read-only. **Eccezione**: il container `backup` (`compose.ops.backup.yaml`, acceso per
-  default) gira come root nell'immagine alpine, perché `apk add` a ogni avvio e crond lo vogliono.
+  default) gira come root, perché crond lo vuole e i volumi che legge sono di utenti diversi.
   Dalla 0.89.0 (`H82`) ha `no-new-privileges`, `cap_drop: ALL` e tre sole capability misurate
   (`DAC_OVERRIDE` per leggere i volumi e scrivere in `backups/`, `SETUID` e `SETGID` per crond), e
   monta il repo in **sola lettura** (`.:/vps1777:ro`: legge `secrets/` e `.env` per il core, non li
-  può cambiare). Restano: rootfs scrivibile e la rete di default del progetto, che esce su Internet
-  (l'`apk add`). Fra i container accesi per default resta il più privilegiato dopo l'host; con la
+  può cambiare). Dal 22/12/2026 la sua immagine è del progetto, con gli strumenti già dentro: nessuna
+  rete e rootfs in sola lettura. I dump in chiaro, prima della cifratura, stanno nel volume
+  `backup-tmp`, svuotato a ogni avvio e a ogni giro. Fra i container accesi per default resta il più privilegiato dopo l'host; con la
   feature opzionale `portainer` lo supera Portainer, che monta il socket Docker (equivale a root
   sull'host) ed è pubblicato solo sul loopback (`H47`)
 - Il gateway (unico servizio esposto) non ha accesso al Docker socket né al filesystem dell'host,
@@ -389,7 +390,7 @@ tutti i default. Ogni voce cita la versione in cui è entrata.
   `ops.backup` ora monta i volumi dati **direttamente in sola lettura** e li tara
   da lì — niente `docker.sock`, niente `docker-cli`.
 - Container dei servizi **non-root** (UID 1000), `cap_drop: ALL`, `no-new-privileges`
-  (il container `backup` gira come root, con `no-new-privileges` e tre sole capability: vedi *Threat model dichiarato*), backend su reti
+  (il container `backup` gira come root, senza rete, con `no-new-privileges` e tre sole capability: vedi *Threat model dichiarato*), backend su reti
   `internal: true`, una per servizio, gateway senza accesso al socket Docker né al filesystem
   dell'host salvo `onboarding/`, dove scrive gli intent (baseline). I 5 secret Docker assegnati al gateway, però,
   lui li **vede** — fra cui `telegram_webapp_secret`, la chiave derivata che verifica
@@ -400,7 +401,7 @@ tutti i default. Ogni voce cita la versione in cui è entrata.
 ### Supply-chain & aggiornamenti
 
 - **Scansione vulnerabilità delle immagini** (`v0.44.2`): Trivy ogni lunedì
-  sulle 6 immagini **pubblicate** (le 5 dello stack e `caddy-dns01`, opzionale: ciò che
+  sulle 7 immagini **pubblicate** (le 5 dello stack, `backup` e `caddy-dns01`: ciò che
   gli utenti eseguono, non un build
   ad-hoc), con `--ignore-unfixed`: in pagina Security va **solo ciò su cui si
   può agire** — le CVE con una versione corretta pubblicata. Le CVE senza fix
@@ -440,8 +441,8 @@ tutti i default. Ogni voce cita la versione in cui è entrata.
   Dependabot legge solo i `FROM`, e il digest di un tag di versione non ha ragioni di
   cambiare. I plugin di esempio restano col tag, perché sono punti di partenza fuori da
   Dependabot.
-- **CI obbligatoria su `main`** (27/09/2026, decisione dell'owner): i 10 job della CI
-  (lint, contract, verify-features, chiusura-issue, le 6 build) sono *required status
+- **CI obbligatoria su `main`** (27/09/2026, decisione dell'owner): gli 11 job della CI
+  (lint, contract, verify-features, chiusura-issue, le 7 build) sono *required status
   checks* con `enforce_admins`, quindi nessun commit entra in `main` senza CI verde,
   nemmeno quelli dell'owner: anche il commit che apre una versione passa da una PR.
   Prima «merge solo dopo la CI verde» era tenuta dalla disciplina, non da un blocco.
@@ -547,8 +548,7 @@ vps1777 non è un'isola: per erogare le sue funzioni fa transitare dati verso du
 servizi esterni (tre, se l'ingresso è `cloudflared`). Nessuno è telemetria, ma è bene
 sapere **cosa esce verso chi** — e il confine che lo applica, fra i servizi di
 `compose.yaml`, sono le due reti d'uscita (`uscita-notebook`, `uscita-bot`): fra loro chi non ci sta sopra non esce. Il confine
-non copre tutto: escono anche il container `backup` (rete di default del progetto, per
-l'`apk add` a ogni avvio), i proxy `caddy` e `cloudflared` (rete `ingress`) e, con quei
+non copre tutto: escono anche i proxy `caddy` e `cloudflared` (rete `ingress`) e, con quei
 due ingressi, il gateway stesso (`H50`, parziale). La tabella dice cosa esce *per
 funzionamento*; quelle uscite sono la superficie di chi riuscisse a prendere uno di
 quei container.
@@ -700,8 +700,8 @@ Nessuna è aperta. Il conteggio, verificato contro il codice dal gate in CI:
 
 | | |
 |---|---|
-| **chiusi** | 102 |
-| **parziali** | 12 |
+| **chiusi** | 103 |
+| **parziali** | 11 |
 | **accettati** | 4 |
 | **aperti** | 0 |
 
@@ -1046,7 +1046,7 @@ difetto non è nel lettore.*
 
 Ora ogni voce parziale porta **una riga sola** che dice cosa resta aperto oggi, separata dal
 racconto — con un tetto di lunghezza, *perché se serve un paragrafo quello che hai scritto è
-un altro racconto e il problema torna identico*. Tutte e quattordici (quante erano quel giorno; oggi i parziali sono 12) sono state compilate
+un altro racconto e il problema torna identico*. Tutte e quattordici (quante erano quel giorno; oggi i parziali sono 11) sono state compilate
 rileggendo la loro storia, non a memoria. ⚠️ *Limite dichiarato: questo cura le voci
 parziali. Una voce chiusa il cui titolo nomina una cosa sola di un insieme che ne ha due
 resta illeggibile allo stesso modo — ed è una forma che abbiamo già incontrato due volte.*
@@ -1106,9 +1106,6 @@ il loro *perché* nel registro:
 - **Parziale, con la seconda difesa da fare** (`H117`, 20/12/2026): ogni servizio interno sta su
   una rete sua, condivisa col solo gateway, ma il confine è ancora solo la rete. Manca il segreto per
   destinazione che il servizio chiamato verifica, scelto dal proprietario insieme alle reti.
-- **Parziale per come è fatta l'immagine** (`H82`): il container dei backup resta root, col
-  rootfs scrivibile e una rete che esce su Internet, perché a ogni avvio installa i suoi
-  strumenti. Toglierli vuol dire costruire un'immagine di backup del progetto.
 - E, fuori dai parziali, un **rischio accettato con data di revisione**: l'approvazione
   manuale dei rilasci in `H24`. Con un solo account non sarebbe un confine; il rischio che copriva lo copre la
   **quarantena di 48 ore** dell'auto-update (postilla sotto).

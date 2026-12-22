@@ -1,49 +1,39 @@
 #!/usr/bin/env sh
 # tools/backup-container-setup.sh — eseguito DENTRO il container backup all'avvio.
 #
-# Setup:
-#   1. installa age + bash (alpine apk; niente docker-cli: vedi sotto)
-#   2. crea cron job: ogni notte 03:00 UTC → bash /vps1777/tools/backup.sh
-#   3. esegue cron in foreground
+#   1. controlla che gli strumenti di backup.sh ci siano (li porta l'immagine, services/backup)
+#   2. svuota /tmp dai resti di un giro interrotto
+#   3. scrive la tabella di cron (ogni notte 03:00 UTC → bash /vps1777/tools/backup.sh)
+#   4. esegue cron in foreground
+#
+# Non installa niente (22/12/2026, H82): il container non ha rete e il suo rootfs è in sola
+# lettura. Niente docker-cli: i volumi sono montati (ro) e backup.sh li tara da
+# $BACKUP_VOLUMES_DIR → niente docker.sock (H13).
 
 set -e
 
-# NON installiamo docker-cli: i volumi dati sono montati direttamente (ro) e
-# backup.sh li tara da $BACKUP_VOLUMES_DIR → niente docker.sock (H13).
-#
-# Pin delle versioni (H13). Il container installa i pacchetti a RUNTIME
-# (`apk add --no-cache`): l'immagine base è digest-pinnata in compose, ma ciò NON
-# congela ciò che apk scarica dal mirror live — solo un pin esplicito lo fa.
-# Verificato su Alpine 3.20 (main+community), identico su x86_64 e aarch64:
-#     age  1.2.1-r0   (community)
-#     bash 5.2.26-r0  (main)
-# Installiamo SOLO ciò che backup.sh usa davvero — age, bash, e busybox `tar`
-# (già nell'immagine). Rimossi py3-pip/py3-bcrypt/tini: erano dipendenze del
-# gateway finite qui per copia-incolla (con docker-cli, tolto in #37), MAI usate
-# dal backup — ogni pacchetto in più è superficie della catena di fornitura.
-#
-# CAVEAT dichiarato: i mirror stabili di Alpine tengono UNA sola `-rN` per
-# pacchetto; a un rebuild upstream (1.2.1-r0 → -r1) questo `apk add` fallisce con
-# un messaggio chiaro, non con un pacchetto silenziosamente diverso — a quel punto
-# si bumpa il pin di proposito. Il fix più robusto (fuori dal mio scope: tocca il
-# Dockerfile/compose) è cuocere questi pacchetti in un'immagine custom a build-time
-# invece di apk-a-runtime. Vedi la nota nel report.
-# zstd (29/08, backup a due livelli): comprime l'archivio prima di cifrarlo —
-# 2-3× su SQLite+FTS, l'unico livello che pesa. sqlite: esporta le `description`
-# dei DB nel core notturno (la sola parte dell'archivio che il re-ingest non
-# rigenera). Entrambi pinnati come age/bash, stessa ragione e stesso caveat.
-#     zstd   1.5.6-r0   (main)
-#     sqlite 3.45.3-r3  (main)
-echo "[backup] installing age + bash + zstd + sqlite (pinned)..."
-apk add --no-cache age=1.2.1-r0 bash=5.2.26-r0 zstd=1.5.6-r0 sqlite=3.45.3-r3 >/dev/null
+# Uno strumento che manca si dice QUI, a ogni avvio, e non alle 03:00: senza `sqlite3` backup.sh
+# proseguirebbe con un avviso nel log, e senza `zstd` ripiegherebbe su gzip.
+# >>> strumenti
+for strumento in age bash zstd sqlite3 tar crond; do
+  command -v "$strumento" >/dev/null 2>&1 || {
+    echo "[backup] ERRORE: nell'immagine manca «$strumento»: il backup non può partire." >&2
+    exit 1
+  }
+done
+# <<< strumenti
+
+# /tmp tiene i dump IN CHIARO finché age non li ha cifrati. backup.sh li toglie quando esce, ma un
+# giro ucciso a metà (riavvio della macchina, memoria finita) non esce: e il volume di /tmp
+# sopravvive al container. All'avvio nessun backup può essere in corso, quindi è tutto un resto.
+find /tmp -xdev -mindepth 1 -delete
 
 # Il fuso (03/12/2026). `.env.example` offriva `TZ` come «fuso del cron del backup», ma l'immagine
 # alpine non porta i fusi (/usr/share/zoneinfo non c'è) e un nome sconosciuto vale UTC, in
 # silenzio: misurato con `TZ=Europe/Rome`, `date` risponde in UTC. Chi lo impostava aveva il
-# backup alle 03:00 UTC credendolo alle 03:00 di casa. Installare `tzdata` qui vorrebbe un pin
-# che si rompe a ogni aggiornamento dei fusi (più volte l'anno), e un pin rotto ferma il
-# contenitore del backup: finché i pacchetti non sono cotti in un'immagine, l'ora è UTC e lo si
-# DICE, qui e nei documenti.
+# backup alle 03:00 UTC credendolo alle 03:00 di casa. L'immagine del progetto (22/12/2026) potrebbe
+# portarli, ma accendere un'impostazione rimasta senza effetto sposterebbe l'ora del backup a chi ha
+# `TZ` nel `.env` senza saperlo: l'ora resta UTC e lo si DICE, qui e nei documenti.
 # >>> avviso-fuso
 avvisa_del_fuso() {
   if [ -n "${TZ:-}" ] && [ "$TZ" != "UTC" ] && [ ! -e "/usr/share/zoneinfo/$TZ" ]; then
@@ -60,15 +50,16 @@ avvisa_del_fuso
 # `tail` che riscriverebbe `$?`: `vps1777 check` lo legge ogni giorno e avvisa al primo fallimento.
 # Prima un backup fallito si vedeva solo dopo due notti senza copie (rilievo di Sagoma). Il `\$?`
 # è scritto così perché l'heredoc qui sotto espande: nel crontab deve arrivare `$?`.
+# In /cron (tmpfs), perché il rootfs è in sola lettura.
 echo "[backup] writing crontab..."
-cat > /etc/crontabs/root <<EOF
+cat > /cron/root <<EOF
 # vps1777 daily backup at 03:00 UTC
 0 3 * * * cd /vps1777 && bash tools/backup.sh >> /backups/backup.log 2>&1; echo \$? > /backups/ultimo-esito; tail -n 5000 /backups/backup.log > /backups/backup.log.tmp && mv /backups/backup.log.tmp /backups/backup.log
 EOF
 
 touch /backups/backup.log
 echo "[backup] cron schedule:"
-crontab -l
+cat /cron/root
 
 echo "[backup] starting crond in foreground..."
-exec crond -f -d 8
+exec crond -f -d 8 -c /cron

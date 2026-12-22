@@ -175,7 +175,8 @@ features:
            proteggevano 250 KB). «7 giorni», non «7 file»: fino al 27/07 la riga diceva
            '7 giornalieri' e il codice teneva gli ultimi 7 FILE — con quattro update
            nella stessa mattina la finestra si era ristretta a 3 giorni (H57)."
-    dove: ["compose-profile:compose.ops.backup.yaml#ops.backup", "tools/backup.sh"]
+    dove: ["compose-profile:compose.ops.backup.yaml#ops.backup", "tools/backup.sh",
+           "services/backup/Dockerfile", "tools/tests/test-immagine-backup.sh"]
     status: active-default    # default-on via VPS1777_FEATURES (DEFAULT_FEATURES in tools/vps1777.py)
     since: "0.26.0 (opt-in) → default-on (branch feat/installer-autoupdate-backup)"
     decisione: "reso default-on il 17/07: un backup opt-in che il reinstall perde in
@@ -2000,7 +2001,7 @@ features:
       file_contains: {path: "docs/en/MANIFEST.json", pattern: "sorgente_sha256"}
   - id: sec.scan-azionabile-e-rebuild
     nome: "Scan Trivy solo-azionabile + rebuild mensile delle immagini"
-    cosa: "Trivy settimanale sulle 6 immagini pubblicate, caddy-dns01 compresa
+    cosa: "Trivy settimanale sulle 7 immagini pubblicate, backup e caddy-dns01 comprese
            (opzionale, dalla 0.66.0; e ocr: fino a 0.44.1 la matrice ne scandiva 4 su 5),
            con ignore-unfixed + limit-severities-for-sarif:
            in pagina Security solo le CVE con fix disponibile — al 01/09 la pagina

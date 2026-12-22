@@ -4,6 +4,23 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **Il container dei backup non ha più rete e gira col rootfs in sola lettura** (H82, chiusa). La sua
+  immagine ora è del progetto (`vps1777-backup`), firmata e nel lock come le altre, con `age`, `bash`,
+  `zstd` e `sqlite` già dentro. Prima era un Alpine 3.20, fuori supporto dal 01/04/2026, che li scaricava
+  da Internet a ogni avvio. Resta root, con le tre capability di prima. **Chi aggiorna non deve fare
+  niente**; i backup vecchi si aprono con gli strumenti nuovi e viceversa (provato nei due versi).
+- **I dump in chiaro non restano sul disco se un backup viene ucciso a metà.** Stavano nel container fino
+  alla sua ricreazione; ora stanno in un volume loro, `backup-tmp`, svuotato a ogni avvio e a ogni giro.
+- **Un rilascio non esce se una sua immagine non si scarica senza credenziali**: un pacchetto nuovo su
+  GHCR nasce privato, e avrebbe fermato l'aggiornamento di tutti.
+
+### Corretto
+- **Dentro ogni backup finiva `.cp-err`**, il file con gli avvisi di `cp`. Non serviva a niente e non conteneva
+  segreti.
+- **Una chiave dei backup ibrida** (quella che `age` genera di default dalla 1.4) ora funziona nel backup
+  notturno: l'age 1.2 di prima non la conosceva.
+
 ## [0.98.58] — 2026-12-21
 
 ### Sicurezza

@@ -44,7 +44,6 @@
 | `egress` | bridge | ❌ false | the plugins that need to go out to the Internet; no `compose.yaml` service |
 | `gestione` | bridge without masquerade | ❌ false | only Portainer (`ops.portainer` profile, since 0.98.46): it publishes 9443 on the loopback, with no way out to the Internet |
 | `funnel` | bridge without masquerade | ❌ false | only with the Tailscale profile: the gateway. Ingress yes, no outbound connections; external names still resolve (H50) |
-| `default` (implicit) | bridge | ❌ false | only the `backup` container (`ops.backup` profile): it needs egress for `apk add` at every start; no other service sits on it |
 
 In `compose.yaml` the gateway sits **only** on the internal networks (H50): declaring `ingress` for it
 gave it a NAT exit towards any host, measured live on 26/07. The ingress network is given
@@ -52,6 +51,9 @@ back by the overlay of the chosen profile (`compose.ingress.caddy.yaml`,
 `compose.ingress.cloudflared.yaml`); with the Tailscale profile the gateway publishes a
 port on the host's loopback and sits on the `funnel` network, which accepts incoming
 connections and lets nothing out.
+
+The `backup` container (`ops.backup` profile) sits on no network (`network_mode: none`): it reads
+the mounted volumes and writes to `backups/` (H82).
 
 The networks have distinct roles (H25, H117):
 - **The internal networks** are `internal: true` → world-isolated: whoever lives only there (`archive-mcp`, the OCR) cannot exfiltrate anything. **One per service**, shared with the gateway alone (and, for the OCR, with `ingest`, which calls it): a compromised container does not see the other services (H117). Until 20/12/2026 they all sat on `backend`, and a compromised service could see the others.
@@ -159,9 +161,10 @@ only in the `compose.build.yaml` overlay, dev/CI). After an update the `.env` ca
 next to the tag, the digest of every image (`VPS1777_DIGEST_<SERVICE>`, H22): even a
 hand-made `docker compose up` runs the verified images. A fresh installation does not
 have them until its first update. Besides the five of the stack, the release publishes
-an **optional** image, `vps1777-caddy-dns01` (Caddy with Cloudflare's DNS plugin, for the
-`caddy-dns01` feature: see [INGRESS.md](INGRESS.md)): signed and in the lock like the
-others, it runs only where the feature is declared with the Caddy ingress. Full user manual:
+two images tied to a feature, signed and in the lock like the others: `vps1777-backup` (the tools of
+the nightly backup, `backup` feature, on by default) and `vps1777-caddy-dns01` (Caddy with
+Cloudflare's DNS plugin, for the `caddy-dns01` feature: see [INGRESS.md](INGRESS.md)), which runs
+only where it is declared with the Caddy ingress. Full user manual:
 [UPDATE.md](UPDATE.md).
 
 ## Healthcheck
@@ -208,7 +211,7 @@ it does not open — proven on the simplest case (no `gateway_secret` → the pr
 everything) by `services/gateway/tests/test_fail_closed_senza_config.py`. What follows is the summary of the hardening: first the defensive review (July 2026,
 `v0.19.1 → v0.33.0`, which at the closing of the dossier counted **35 closed · 7
 partial · 1 accepted · 0 open** out of 43), then what came after. Today the register
-holds 118 findings: 102 closed, 12 partial, 4 accepted, 0 open. The operational detail
+holds 118 findings: 103 closed, 11 partial, 4 accepted, 0 open. The operational detail
 lives in [../../SECURITY.md](../../SECURITY.md), which is the source of truth — here is
 the summary, there the register that CI verifies.
 
@@ -223,8 +226,8 @@ the summary, there the register that CI verifies.
 - OAuth 2.1 + DCR + PKCE; JWTs with separate `typ` values (`access` ≠ `refresh` ≠ `admin` ≠ `miniapp` ≠ `csrf`).
 - `GATEWAY_SECRET` as the path-namespace of the MCP proxy.
 - Stack services non-root, `cap_drop: ALL`, `no-new-privileges`. The operational
-  overlays are exceptions and say so: `backup` still runs as root (`apk add` and crond need it) but
-  with `no-new-privileges`, `cap_drop: ALL` and only three capabilities added back (`DAC_OVERRIDE`,
+  overlays are exceptions and say so: `backup` still runs as root (crond needs it) but
+  with no network, a read-only rootfs, `no-new-privileges`, `cap_drop: ALL` and only three capabilities added back (`DAC_OVERRIDE`,
   `SETUID`, `SETGID`: H82); `watchtower`, which ran without these options, was removed in 0.67.0; `caddy` (if you choose that ingress) runs as root with `cap_drop: ALL` and only `NET_BIND_SERVICE` added back, plus `DAC_OVERRIDE` with `caddy-dns01`; `portainer` has only `no-new-privileges` (and the Docker socket: it is root
   access to the host, which is why it is an opt-in profile on loopback).
 - Gateway **without** `docker.sock`; of the host it sees only the `onboarding/` folder

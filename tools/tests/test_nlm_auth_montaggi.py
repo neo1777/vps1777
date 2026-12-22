@@ -63,6 +63,7 @@ _ATTESI = {
 _FILE_CHE_LO_NOMINANO = {
     "tools/vps1777.py": "volume, mount della migrazione, esclusione dallo snapshot, nlm_cookie_status",
     "tools/backup.sh": "dump dei volumi (host e container)",
+    "tools/tests/test-immagine-backup.sh": "un volume finto con quel nome, vuoto, per accendere l'overlay del backup",
     "systemd/vps1777-secrets-check.service": "commento: legge la freschezza dei cookie",
     "services/nb1777-mcp/app/nlm_profile.py": "il servizio che li usa",
     "services/gateway/tests/test_nlm_artifact_ponte.py": "test: il gateway NON deve vederlo",
