@@ -187,7 +187,7 @@ _bcrypt_procurabile() {
   [ $rc -eq 0 ] && return 0
   # pip troppo vecchio per --dry-run: NON e' un verdetto sulla capacita' di installare.
   # Si riprova senza, che e' l'unica cosa che risponde alla domanda vera.
-  if printf '%s' "$out" | grep -qi 'no such option'; then
+  if grep -qi 'no such option' <<<"$out"; then
     out=$(python3 -m pip install --user --quiet bcrypt 2>&1) && return 0
   fi
   printf '%s' "$out" | tail -3 >&2

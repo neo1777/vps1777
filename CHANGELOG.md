@@ -15,6 +15,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   ore. Il costruttore ha l'opzione `--secondi` (esito 3 = a metà, non pubblicato).
 
 ### Corretto
+- **`deploy.sh` non può più dire «fallito» di un'installazione riuscita, per caso.** Leggeva la risposta della VPS
+  con `echo … | grep -q`: se `grep` trova subito la riga ed esce, `echo` può morire mentre scrive ancora, e
+  con `pipefail` il «trovato» diventava «non trovato». Visto in una prova col PC carico; tolto da ogni script.
 - **Un indice interrotto male non resta più fermo per sempre.** Se il costruttore veniva ucciso a metà di una
   scrittura (il tetto di memoria, il tempo della unit), ogni giro successivo falliva invece di riprendere.
 - **La ricerca per senso controlla che l'indice e la domanda siano dello stesso modello.** Prima non lo faceva

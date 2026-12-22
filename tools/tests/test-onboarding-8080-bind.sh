@@ -42,7 +42,7 @@ prova_compose() {
     return
   fi
   local piatto; piatto="$(printf '%s' "$out" | tr '\n' '~')"
-  if printf '%s' "$piatto" | grep -qE "$atteso"; then ok "$nome"
+  if grep -qE "$atteso" <<<"$piatto"; then ok "$nome"
   else fail "$nome" "atteso /$atteso/ nella config risolta"; fi
 }
 
@@ -73,7 +73,7 @@ prova_istruzione() {
   local blocco; blocco="$(estrai_istruzioni)"
   # il blocco giusto è quello che ASSEGNA ISTR_PANNELLO: se il marcatore cambia,
   # meglio un rosso rumoroso che un verde su un blocco vuoto.
-  if ! printf '%s' "$blocco" | grep -q "ISTR_PANNELLO="; then
+  if ! grep -q "ISTR_PANNELLO=" <<<"$blocco"; then
     fail "$nome" "blocco non estratto da deploy.sh: il marcatore è cambiato?"
     return
   fi
@@ -97,10 +97,10 @@ CODA
   out="$(env "$@" bash "$box/p.sh" 2>&1)"
   rm -rf "$box"
   local piatto; piatto="$(printf '%s' "$out" | tr '\n' '~')"
-  if ! printf '%s' "$piatto" | grep -qE "$atteso"; then
+  if ! grep -qE "$atteso" <<<"$piatto"; then
     fail "$nome" "manca /$atteso/ — ottenuto: ${out:0:200}"; return
   fi
-  if [ -n "$nonatteso" ] && printf '%s' "$piatto" | grep -qE "$nonatteso"; then
+  if [ -n "$nonatteso" ] && grep -qE "$nonatteso" <<<"$piatto"; then
     fail "$nome" "NON doveva contenere /$nonatteso/ — ottenuto: ${out:0:200}"; return
   fi
   ok "$nome"

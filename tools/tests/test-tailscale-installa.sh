@@ -40,11 +40,11 @@ OUT="$(timeout 600 docker run --rm -v "$STRUMENTI:/t:ro" "$IMG" bash -c '
   bash /t/tailscale-installa.sh > /tmp/b.log 2>&1; echo "B esito: $? · dice: $(grep -c "non tocco niente" /tmp/b.log)"
 ' 2>&1)"
 while IFS= read -r riga; do printf '    %s\n' "$riga"; done <<<"$OUT"
-if echo "$OUT" | grep -q "^RETE:"; then
+if grep -q "^RETE:" <<<"$OUT"; then
   echo "  ⊘ SALTATO — $(echo "$OUT" | grep "^RETE:" | head -1) (exit 2 = non eseguito, NON è un verde)"; exit 2
 fi
 ESITO=0
-atteso() { if echo "$OUT" | grep -Eq -- "$1"; then echo "  ✓ $2"; else echo "  ✗ $2 — NON visto"; ESITO=1; fi; }
+atteso() { if grep -Eq -- "$1" <<<"$OUT"; then echo "  ✓ $2"; else echo "  ✗ $2 — NON visto"; ESITO=1; fi; }
 atteso '^C esito: 1 · lista: no · portachiavi: no · comando: no · dice: 1$' "una chiave diversa da quella registrata ferma tutto prima di aggiungere il repository"
 atteso '^D esito: 1 · comando: no$' "non da root non fa niente"
 atteso '^E esito: 2$' "una distribuzione che non serve esce 2"

@@ -92,7 +92,7 @@ else
     FALLITI=$((FALLITI+1))
   fi
   # e NON deve aver avviato niente: la conferma finale ha ricevuto «n»
-  if printf '%s' "$uscita" | grep -q "OK, avvialo a mano quando vuoi"; then
+  if grep -q "OK, avvialo a mano quando vuoi" <<<"$uscita"; then
     echo "✅ ① nessun container avviato (SETUP_YES=n rispettato)"
   else
     echo "🔴 ① la conferma finale non ha rispettato SETUP_YES=n"
@@ -129,7 +129,7 @@ printf 'ADMIN_EMAIL=test@example.com\nTELEGRAM_OWNER_ID=123456789\n' > "$BANCO/r
 u3="$(cd "$BANCO/repo" && SETUP_ADMIN_PWD="$PWD_FORTE" SETUP_YES=n \
       VPS1777_INSTALL_VERSION="0.0.0-banco" \
       timeout 120 bash setup.sh < /dev/null 2>&1)"; rc3=$?
-if printf '%s' "$u3" | grep -q "non contiene INGRESS_PROFILE"; then
+if grep -q "non contiene INGRESS_PROFILE" <<<"$u3"; then
   echo "✅ ③ .env incompleto: lo dice invece di morire muto"
 elif [ "$rc3" -ne 0 ]; then
   echo "🔴 ③ .env incompleto: esce ($rc3) SENZA spiegare — è la morte muta"
