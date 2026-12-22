@@ -829,7 +829,7 @@ def _avvisa_del_rilascio(findings: list[dict]) -> None:
 
 def _modo_rilascio() -> int:
     """`--rilascio`: 0 se il registro lascia uscire una versione, 1 se la ferma."""
-    findings = []
+    findings: list[dict] = []
     if REGISTRY.is_file():
         findings = (yaml.safe_load(REGISTRY.read_text(encoding="utf-8")) or {}).get("findings") or []
     if not findings:
