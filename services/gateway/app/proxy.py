@@ -117,8 +117,33 @@ _RispostaChiusa = RispostaChiusa      # il nome di prima, per chi lo usa già
 def _filter_headers(headers: dict[str, str]) -> dict[str, str]:
     # `x-vps1777-*` è il canale gateway↔servizio (il segreto degli endpoint interni viaggia lì):
     # quello che manda il CLIENT non si inoltra mai, lo aggiunge solo il gateway dove serve.
-    return {k: v for k, v in headers.items()
-            if k.lower() not in HOP_BY_HOP and not k.lower().startswith("x-vps1777-")}
+    out = {k: v for k, v in headers.items()
+           if k.lower() not in HOP_BY_HOP and not k.lower().startswith("x-vps1777-")}
+    return _senza_i_nostri_cookie(out)
+
+
+# I cookie del gateway (la sessione del pannello, l'attesa della conferma) cominciano tutti così.
+COOKIE_NOSTRI = "vps1777_"
+
+
+def _senza_i_nostri_cookie(headers: dict[str, str]) -> dict[str, str]:
+    """I cookie del gateway non passano dal proxy, in nessuno dei due versi (23/12/2026).
+
+    Hanno `path=/`, quindi un browser li manda anche sotto l'indirizzo di un connettore. Con OAuth
+    acceso la richiesta si ferma prima (non ha il Bearer), ma la regola non deve dipendere da quello:
+    un servizio dietro il gateway non riceve la sessione del pannello, e non può scriverne una. I
+    cookie SUOI passano: il proxy serve anche servizi non MCP."""
+    out = {}
+    for k, v in headers.items():
+        if k.lower() == "cookie":
+            v = "; ".join(c for c in (x.strip() for x in v.split(";"))
+                          if c and not c.lower().startswith(COOKIE_NOSTRI))
+            if not v:
+                continue
+        elif k.lower() == "set-cookie" and COOKIE_NOSTRI in v.lower():
+            continue
+        out[k] = v
+    return out
 
 
 def _segmenti_a_punti(sub_path: str) -> bool:
