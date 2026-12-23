@@ -82,7 +82,7 @@ def _biscotto(request: Request) -> dict[str, Any] | None:
     except JWTError:
         return None
     if not hmac.compare_digest(str(c.get("pw") or "").encode("utf-8", "surrogatepass"),
-                               admin._impronta_password().encode()):
+                               admin._impronta_password().encode("utf-8", "surrogatepass")):
         return None
     return c
 

@@ -21,6 +21,7 @@ Sottocomandi:
   indice-modello, indice-notturno, ingest-coda   ricerca per senso e coda dei caricamenti
   campanello, avvisa-fallimento, secrets-status  avvisi e promemoria
   memoria    il blocco di memoria servito da nb1777 (stato | mostra | importa)
+  login-codice      un codice monouso per /admin quando la conferma su Telegram non arriva
   canale-verifica   giudica un canale.json già sul disco: firma e scadenza, senza rete
   unit-installa     dopo un ripristino su una macchina nuova: rimette CLI e unit systemd
 (l'elenco vero lo dà `vps1777 help`; un test lo confronta con questo)

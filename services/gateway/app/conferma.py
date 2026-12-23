@@ -148,7 +148,8 @@ class Registro:
         if r is None or r.stato != APPROVATA or not self._viva(r) or r.tipo != tipo:
             return None
         del self._voci[rid]
-        return r if hmac.compare_digest(r.impronta.encode(), impronta.encode()) else None
+        return r if hmac.compare_digest(r.impronta.encode("utf-8", "surrogatepass"),
+                                        impronta.encode("utf-8", "surrogatepass")) else None
 
     def da_annunciare(self) -> list[Richiesta]:
         """Quelle che il bot non ha ancora portato su Telegram. Si segnano qui: se il messaggio non
@@ -210,7 +211,8 @@ def usa_codice(file: Path, usato: Path, codice: str, ora: float | None = None) -
     adesso = time.time() if ora is None else ora
     if not adesso < scade <= adesso + CODICE_S or atteso == _gia_usato(usato):    # anche un NaN è scaduto
         return "no"
-    if not hmac.compare_digest(impronta_codice(codice).encode(), atteso.encode()):
+    if not hmac.compare_digest(impronta_codice(codice).encode("utf-8", "surrogatepass"),
+                               atteso.encode("utf-8", "surrogatepass")):
         return "no"
     try:
         tmp = usato.with_name(f".{usato.name}.tmp")
