@@ -68,10 +68,10 @@ def telegram_pronto() -> bool:
 
 # ───── il biscotto che lega il browser alla richiesta ─────
 
-def _dai_biscotto(resp: Response, rid: str, tipo: str) -> None:
+def _dai_biscotto(resp: Response, rid: str, tipo: str, legame: str = "") -> None:
     # path "/": la conferma di un connettore torna a /authorize, fuori da /admin
     tok = issue(typ="attesa", sub=get_settings().admin_email, aud="attesa", ttl=BISCOTTO_S,
-                extra={"rid": rid, "per": tipo, "pw": admin._impronta_password()})
+                extra={"rid": rid, "per": tipo, "legame": legame, "pw": admin._impronta_password()})
     resp.set_cookie(BISCOTTO, tok, max_age=BISCOTTO_S, httponly=True, samesite="strict", path="/",
                     secure=get_settings().gateway_public_base.startswith("https://"))
 
@@ -95,10 +95,10 @@ _JS = """<script>
   var esito=document.getElementById('esito'), fine=document.getElementById('fine');
   function giro(){
     fetch('/admin/login/stato',{cache:'no-store'}).then(function(r){return r.json();}).then(function(d){
-      if(d.stato==='approvata'){ esito.textContent='Confermato: entro…'; fine.submit(); return; }
+      if(d.stato==='approvata'){ esito.textContent='Confermato: vado avanti…'; fine.submit(); return; }
       if(d.stato==='attesa'){ esito.textContent='In attesa della conferma ('+d.resta+' s)'; setTimeout(giro,1500); return; }
       esito.textContent = d.stato==='negata'
-        ? 'Dal telefono è arrivato un no. Se il numero era sbagliato, ricomincia. Se non eri tu a entrare, cambia la password.'
+        ? 'Dal telefono è arrivato un no. Se il numero era sbagliato, ricomincia. Se non eri tu, cambia la password: chi ci ha provato ha la password o una sessione aperta.'
         : 'La richiesta è scaduta: ricomincia.';
     }).catch(function(){ setTimeout(giro,3000); });
   }
@@ -162,7 +162,8 @@ def _campi_in_sospeso(tipo: str) -> str:
             "poi accendila." if campi else "")
 
 
-def _apri(request: Request, tipo: str, *, dettaglio: str = "", legame: str = "") -> tuple[conferma.Richiesta | None, str]:
+def _apri(request: Request, tipo: str, *, dettagli: list[tuple[str, str]] | None = None,
+          legame: str = "") -> tuple[conferma.Richiesta | None, str]:
     """La richiesta nuova, o il motivo per cui non si apre."""
     fermo = _campi_in_sospeso(tipo)
     if fermo:
@@ -178,7 +179,7 @@ def _apri(request: Request, tipo: str, *, dettaglio: str = "", legame: str = "")
     if not _APERTURE.allow(ip, time.time()):
         audit({"event": "conferma_troppe", "ip": ip, "reason": tipo})
         return None, "Troppe richieste di conferma da qui: riprova fra un quarto d'ora."
-    r = registro.apri(tipo, dettaglio=dettaglio, legame=legame, chi=ratelimit.chiave(ip), da=ip, impronta=admin._impronta_password(),
+    r = registro.apri(tipo, dettagli=dettagli, legame=legame, chi=ratelimit.chiave(ip), da=ip, impronta=admin._impronta_password(),
                       browser=conferma.browser_in_parole(request.headers.get("user-agent", "")))
     if r is None:
         audit({"event": "conferma_troppe", "ip": ip, "reason": tipo})
@@ -208,9 +209,10 @@ async def stato(request: Request) -> Response:
 
 def _prova(request: Request, form: Any, tipo: str, legame: str = "") -> tuple[str, dict[str, str]]:
     """Come il proprietario ha confermato («telegram», «codice», o «» se non l'ha fatto) e, per
-    Telegram, con quale bot e quale utente. Il biscotto (cioè la password) serve sempre."""
+    Telegram, con quale bot e quale utente. Il biscotto (cioè la password) serve sempre, e porta
+    il `legame`: così anche il codice vale solo per ciò che la pagina mostrava."""
     c = _biscotto(request)
-    if c is None or c.get("per") != tipo:
+    if c is None or c.get("per") != tipo or c.get("legame") != legame:
         return "", {}
     codice = str(form.get("codice", "")).strip()
     if codice:
@@ -251,26 +253,27 @@ async def entra(request: Request) -> Response:
 
 # ───── un connettore nuovo ─────
 
-def connettore(request: Request, form: Any, email: str, *, campi: dict[str, str], dettaglio: str,
-               legame: str) -> Response | None:
-    """Il sì per un connettore, dopo «Autorizza» sul consenso. None = si può emettere il codice (la
-    conferma è spenta, o è appena arrivata); altrimenti la pagina da mostrare.
+def connettore(request: Request, form: Any, email: str, *, campi: dict[str, str],
+               dettagli: list[tuple[str, str]], legame: str) -> tuple[Response | None, str]:
+    """Il sì per un connettore, dopo «Autorizza» sul consenso: (la pagina da mostrare, «»), oppure
+    (None, come) quando si può emettere il codice. `come`: «sessione» se la conferma è spenta,
+    «telegram» o «codice» se è appena arrivata.
 
     La chiama `oauth` DOPO i suoi controlli, e il modulo che torna li ripassa tutti. `legame` è
     l'impronta di chi riceve che cosa: un sì dato per leggere l'archivio non ne copre un altro."""
     if not accesa():
-        return None
+        return None, "sessione"
     csrf = admin._csrf_token(email)
     if form.get("azione") == "fine":
         come, _ = _prova(request, form, CONNETTORE, legame)
         if come:
-            return None
+            return None, come
         return _pagina(None, CONNETTORE, azione="/authorize", campi=campi, csrf=csrf, flash="Non confermato",
-                       motivo="La conferma non è arrivata, o è già stata usata. Ricomincia il collegamento dall'applicazione.")
-    r, motivo = _apri(request, CONNETTORE, dettaglio=dettaglio, legame=legame)
+                       motivo="La conferma non è arrivata, o è già stata usata. Ricomincia il collegamento dall'applicazione."), ""
+    r, motivo = _apri(request, CONNETTORE, dettagli=dettagli, legame=legame)
     resp = _pagina(r, CONNETTORE, azione="/authorize", campi=campi, motivo=motivo, csrf=csrf)
-    _dai_biscotto(resp, r.id if r else "", CONNETTORE)
-    return resp
+    _dai_biscotto(resp, r.id if r else "", CONNETTORE, legame)
+    return resp, ""
 
 
 # ───── /admin/accesso: accendere e spegnere ─────
@@ -353,7 +356,7 @@ async def api_conferme(request: Request) -> Response:
     if not miniapp._bearer_claims(request):
         return miniapp._unauthorized()
     return JSONResponse({"richieste": [
-        {"id": r.id, "cosa": _CHE_COSA[r.tipo], "dettaglio": r.dettaglio, "scelte": r.scelte, "da": r.da, "browser": r.browser,
+        {"id": r.id, "cosa": _CHE_COSA[r.tipo], "dettagli": r.dettagli, "scelte": r.scelte, "da": r.da, "browser": r.browser,
          "nata": int(r.nata) - conferma.OROLOGIO_S, "resta": registro.resta(r)} for r in registro.in_attesa()]}, headers={"Cache-Control": "no-store"})
 
 

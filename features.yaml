@@ -2067,7 +2067,7 @@ features:
     nome: "La conferma su Telegram per entrare nel pannello (secondo fattore, a scelta)"
     cosa: "Accesa da /admin/accesso, dopo la password chiede di toccare nella Mini App il numero
            mostrato sullo schermo. Decide la firma Ed25519 di Telegram, verificata dal gateway: il
-           token del bot non basta. Nasce spenta; per accenderla bisogna riuscire una conferma.
+           token del bot non basta. La chiede anche un connettore nuovo, al consenso. Nasce spenta; per accenderla bisogna riuscire una conferma.
            Strada d'emergenza: `vps1777 login-codice`, monouso, dieci minuti."
     dove: ["services/gateway/app/accesso.py", "services/gateway/app/conferma.py",
            "services/nb1777-bot/app/bot.py#_conferme_loop", "docs/MINIAPP.md"]

@@ -943,24 +943,29 @@ async def _modulo_o_niente(request: Request) -> Any:
 
 
 def _il_telefono(request: Request, form: Any, email: str, params: dict[str, str], proposto: str,
-                 servizio: str, permesso: str) -> Response | None:
-    """Con la conferma su Telegram accesa «Autorizza» non basta: serve anche il telefono (H28). None =
-    si può emettere il codice. Il sì è legato a chi riceve, dove, e che cosa: client, indirizzo di
+                 servizio: str, permesso: str) -> tuple[Response | None, str]:
+    """Con la conferma su Telegram accesa «Autorizza» non basta: serve anche il telefono (H28). Torna
+    ciò che torna `accesso.connettore`. Il sì è legato a chi riceve, dove, e che cosa: client, indirizzo di
     ritorno, `state`, sfida PKCE, servizio e permesso. Cambiarne uno chiede un sì nuovo."""
     from . import accesso  # import qui: evita circular
     concessione = [params[k] for k in ("client_id", "redirect_uri", "state", "code_challenge")]
-    dove, _ = _destinazione(params["redirect_uri"])
-    pagina = accesso.connettore(
+    dove, tipo = _destinazione(params["redirect_uri"])
+    pagina, come = accesso.connettore(
         request, form, email,
         campi={**{k: params[k] for k in _CAMPI_DEL_CONSENSO}, "decision": "allow", _CAMPO_SERVIZIO: proposto,
                "concessione": f"{servizio}:{permesso}",
                "conferma_destinazione": str(form.get("conferma_destinazione", ""))},
-        dettaglio=f"Dice di chiamarsi «{params['client_name']}», verso {dove}. {_concedi(servizio, permesso)}",
+        dettagli=[("il permesso va a", dove),
+                  *([("⚠️ attenzione", "questa destinazione non è fra quelle note: conferma solo se il "
+                      "collegamento l'hai appena avviato tu")] if tipo in _DA_CONFERMARE else []),
+                  ("servizio", servizio), ("potrà", permessi.dice(servizio, permesso)),
+                  ("nome dichiarato, non verificato", params["client_name"])],
         legame=hashlib.sha256(json.dumps([*concessione, servizio, permesso]).encode()).hexdigest())
-    return None if pagina is None else _lascia_tornare(pagina, params["redirect_uri"])
+    return (None if pagina is None else _lascia_tornare(pagina, params["redirect_uri"])), come
 
 
-def _emetti_il_codice(params: dict[str, str], email: str, servizio: str, permesso: str) -> Response:
+def _emetti_il_codice(params: dict[str, str], email: str, servizio: str, permesso: str,
+                      come: str) -> Response:
     """Il consenso è dato: il codice nasce qui, e solo qui, dopo tutti i controlli di `_authorize_decide`."""
     redirect_uri, state = params["redirect_uri"], params["state"]
     sep = "&" if "?" in redirect_uri else "?"
@@ -973,9 +978,9 @@ def _emetti_il_codice(params: dict[str, str], email: str, servizio: str, permess
     # Telegram (il bot preleva la coda) con chi e dove, e dove revocarlo.
     base = get_settings().gateway_public_base.rstrip("/")
     notifiche.accoda("oauth", (
-        f"🔐 Nuovo connettore autorizzato: «{params['client_name']}» verso {dove} "
-        f"({_SPIEGA[tipo].rstrip('.')}), per il servizio «{servizio}», permesso: {permesso}. Se non sei stato tu, revocalo da "
-        f"{base}/admin/connettori"))
+        f"🔐 Nuovo connettore autorizzato.\nVerso: {dove} ({_SPIEGA[tipo].rstrip('.')})\n"
+        f"Servizio «{servizio}», permesso: {permesso}\nNome dichiarato, non verificato: «{params['client_name']}»\n"
+        f"Se non sei stato tu, revocalo da {base}/admin/connettori"))
     adesso = int(time.time())
     for vecchio in [c for c, v in _codes.items() if v["expires_at"] < adesso]:
         del _codes[vecchio]      # i codici mai scambiati non restano in memoria oltre la scadenza
@@ -991,7 +996,7 @@ def _emetti_il_codice(params: dict[str, str], email: str, servizio: str, permess
     }
     audit({"event": "oauth_code_issued", "client_id": params["client_id"], "sub": email,
            "redirect_host": dove, "destinazione": tipo, "service": servizio,
-           "permesso": permesso})
+           "permesso": permesso, "come": come})
     return RedirectResponse(
         f"{redirect_uri}{sep}code={code}&state={quote(state, safe='')}", status_code=302)
 
@@ -1078,11 +1083,11 @@ async def _authorize_decide(request: Request) -> Response:
                          "di quel servizio." if valida and fuori
                     else "Scegli che cosa concedi: una riga."))
 
-    attesa = _il_telefono(request, form, email, params, proposto, servizio, permesso)
+    attesa, come = _il_telefono(request, form, email, params, proposto, servizio, permesso)
     if attesa is not None:
         return attesa
 
-    return _emetti_il_codice(params, email, servizio, permesso)
+    return _emetti_il_codice(params, email, servizio, permesso, come)
 
 
 # ───── connettori: elenco e revoca (/admin/connettori) ─────

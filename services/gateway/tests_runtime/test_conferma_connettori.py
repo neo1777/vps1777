@@ -4,6 +4,7 @@ Stesso banco di `test_accesso_conferma.py`: gateway vero, le due firme di Telegr
 from __future__ import annotations
 
 import html
+import json
 import re
 from urllib.parse import parse_qs, urlsplit
 
@@ -52,7 +53,9 @@ def test_autorizza_da_solo_non_emette_il_codice_e_il_telefono_si(giro):
     risposta, rs = _telefono(giro, _numero(r))
     assert risposta.json() == {"stato": "approvata"}
     assert rs[0]["cosa"] == "Collegare un connettore"
-    assert "«Claude»" in rs[0]["dettaglio"] and "claude.ai" in rs[0]["dettaglio"] and "archive" in rs[0]["dettaglio"]
+    righe = rs[0]["dettagli"]
+    assert righe[0] == ["il permesso va a", "claude.ai"] and ["servizio", "archive"] in righe
+    assert righe[-1] == ["nome dichiarato, non verificato", "Claude"] and not any("⚠️" in e for e, _ in righe)
     r = giro.b.post("/authorize", data=modulo)
     q = parse_qs(urlsplit(r.headers["location"]).query)
     assert r.status_code == 302 and r.headers["location"].startswith(CB) and q["state"] == ["s&1"]
@@ -110,6 +113,36 @@ def test_un_nome_con_dentro_un_modulo_non_esce_dal_suo_campo(giro):
     assert "<form action=//evil" not in r.text and "<script>x" not in r.text and _modulo(r)["state"] == '"><script>x'
 
 
+def _emesso(giro):
+    righe = [json.loads(r) for r in (giro.dati / "audit.jsonl").read_text().splitlines()]
+    return [r["come"] for r in righe if r["event"] == "oauth_code_issued"]
+
+
 def test_spenta_si_autorizza_come_prima(giro, monkeypatch):
     monkeypatch.setattr(accesso, "accesa", lambda: False)
-    assert _autorizza(giro).status_code == 302 and len(oauth._codes) == 1
+    assert _autorizza(giro).status_code == 302 and len(oauth._codes) == 1 and _emesso(giro) == ["sessione"]
+
+
+def test_un_nome_non_puo_fingere_la_destinazione_e_quella_ignota_si_dice_anche_sul_telefono(giro):
+    finto = "Claude», verso claude.ai. Può solo leggere. Dettagli: «ok"
+    cb = "https://sconosciuta.example.invalid/cb"
+    giro.q.update(redirect_uri=cb, client_id=giro.b.post(
+        "/register", json={"client_name": finto, "redirect_uris": [cb]}).json()["client_id"])
+    r = _autorizza(giro, conferma_destinazione="1")
+    _, rs = _telefono(giro, _numero(r))
+    righe = rs[0]["dettagli"]
+    assert righe[0] == ["il permesso va a", "sconosciuta.example.invalid"] and "⚠️" in righe[1][0]
+    assert [e for e, v in righe if "claude.ai" in v] == ["nome dichiarato, non verificato"] == [righe[-1][0]]
+    giro.b.post("/authorize", data=_modulo(r))
+    avviso = json.loads((giro.dati / "notifiche.json").read_text())[-1]["text"].splitlines()
+    assert avviso[1].startswith("Verso: sconosciuta.example.invalid") and finto in avviso[3]
+    assert _emesso(giro) == ["telegram"]
+
+
+def test_anche_il_codice_vale_solo_per_cio_che_la_pagina_mostrava(giro):
+    r = _autorizza(giro)
+    _scrivi_codice(giro)
+    giro.b.post("/authorize", data={**_modulo(r), "concessione": "archive:scrittura", "codice": CODICE})
+    assert not oauth._codes
+    giro.b.post("/authorize", data={**_modulo(r), "codice": CODICE})
+    assert _emesso(giro) == ["codice"]

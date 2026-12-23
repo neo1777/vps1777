@@ -373,7 +373,7 @@ _CHIAVI_NOTE = frozenset({
     "resource", "scope", "scope_altri", "scope_indirizzi",
     # 04/12/2026, tappa 1 del login: `come` un connettore è stato legato al suo servizio (una di
     # due parole, `consenso` o `storia`), e dal 23/12 come si è entrati nel pannello (`password`,
-    # `telegram`, `codice`); `ripetuti`, quante chiamate verso un servizio non
+    # `telegram`, `codice`) o si è confermato un connettore (`sessione`, `telegram`, `codice`); `ripetuti`, quante chiamate verso un servizio non
     # concesso sono state rifiutate senza scrivere una riga ciascuna.
     "come", "ripetuti",
     # tappa 2: il livello di un connettore sul suo servizio (lettura, domande, scrittura)

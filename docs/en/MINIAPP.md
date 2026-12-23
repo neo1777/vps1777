@@ -112,7 +112,8 @@ of an hour.
 
 **For connectors too.** While the confirmation is on, «Autorizza» on the consent page of a new connector shows
 another number: the Mini App says what the application calls itself, where the permission goes, which service and
-what it will be able to do. The yes is valid only for that combination. Connectors already linked do not ask for it.
+what it will be able to do. The yes is valid only for that combination. Connectors already linked do not ask
+for it to work; if the application links again from scratch, they do.
 
 **What holds it up.** The gateway verifies the Ed25519 signature that Telegram puts in `initData` (the
 `signature` field), with Telegram's public key and the id of the bot the confirmation was turned on with. The

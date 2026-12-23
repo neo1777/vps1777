@@ -9,6 +9,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   pannello mostra un numero, il bot manda un messaggio, e si entra solo toccando quel numero nella Mini App. Con
   la password da sola non si passa più. Nasce spenta: per accenderla la si prova subito, così un aggiornamento
   non chiude fuori nessuno, e chi non ha il bot resta com'è. Accenderla chiude le altre sessioni aperte.
+- **La stessa conferma per un connettore nuovo.** Con la conferma accesa, «Autorizza» non basta più: il telefono
+  mostra dove va il permesso, per quale servizio e che cosa potrà fare, e il sì vale solo per quello. L'avviso
+  «Nuovo connettore autorizzato» dice prima la destinazione e per ultimo il nome, che lo sceglie chi chiede.
 - **`vps1777 login-codice`**: un codice che vale dieci minuti e una volta, per entrare quando il telefono o il bot
   non funzionano.
 

@@ -51,7 +51,9 @@ class Richiesta:
     stato: str = ATTESA
     annunciata: bool = False
     firmatario: dict[str, str] = field(default_factory=dict)   # il bot e il proprietario del sì
-    dettaglio: str = ""      # che cosa si concede, per la Mini App (solo i connettori)
+    # che cosa si concede, per la Mini App (solo i connettori): righe (etichetta, testo). Separate,
+    # non una frase: un nome scelto da chi chiede potrebbe finirla lui, con una destinazione finta
+    dettagli: list[tuple[str, str]] = field(default_factory=list)
     legame: str = ""         # l'impronta di ciò che si concede: il sì vale per quello e basta
 
 
@@ -80,7 +82,8 @@ class Registro:
         return r.scade > self._ora()
 
     def apri(self, tipo: str, *, chi: str, da: str = "", browser: str = "",
-             impronta: str = "", dettaglio: str = "", legame: str = "") -> Richiesta | None:
+             impronta: str = "", dettagli: list[tuple[str, str]] | None = None,
+             legame: str = "") -> Richiesta | None:
         """Una richiesta nuova, o None se ce ne sono già troppe. Quella di prima della STESSA
         sorgente cade: è la stessa persona che riprova. Quelle delle altre no, o chi ha rubato la
         password potrebbe cancellare la richiesta del proprietario."""
@@ -99,7 +102,7 @@ class Registro:
         adesso = self._ora()
         r = Richiesta(id=pysecrets.token_urlsafe(24), tipo=tipo, numero=pysecrets.choice(scelte),
                       scelte=scelte, chi=chi, da=da, browser=browser, impronta=impronta,
-                      nata=adesso, scade=adesso + DURATA_S, dettaglio=dettaglio, legame=legame)
+                      nata=adesso, scade=adesso + DURATA_S, dettagli=dettagli or [], legame=legame)
         self._voci[r.id] = r
         return r
 
