@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.64] — 2026-12-23
+
 ### Aggiunto
 - **La conferma su Telegram per entrare nel pannello.** Si accende da `/admin/accesso`: dopo la password il
   pannello mostra un numero, il bot manda un messaggio, e si entra solo toccando quel numero nella Mini App. Con
