@@ -2073,6 +2073,9 @@ features:
            "services/nb1777-bot/app/bot.py#_conferme_loop", "docs/MINIAPP.md"]
     status: opt-in
     since: "0.98.64"
+    decisione: "04/12/2026 e 23/12/2026, scelte del proprietario: in più alla password, col numero nella
+                Mini App, a ogni ingresso. Sostituisce «niente 2FA» del 14/07. [security/findings.yml, H28]"
+    al_posto_suo: "la password sola, col blocco dei tentativi: chi la rubasse entrerebbe."
     verify:
       file_contains: {path: "services/gateway/app/admin.py", pattern: "accesso\\.accesa\\(\\)"}
 

@@ -305,3 +305,20 @@ def test_il_ritorno_verso_un_altro_sito_non_passa(banco):
     _telefono(banco, _numero(_password(b)))
     r = b.post("/admin/login/entra", data={"next": "https://evil.example.net/"})
     assert r.headers["location"] == "/admin/setup"
+
+
+def test_il_codice_vuole_il_biscotto_di_quella_password_e_di_quel_gesto(banco, monkeypatch):
+    """Il codice salta Telegram, non la password: un'attesa nata con la password di prima, o per un
+    altro gesto, non basta ad accompagnarlo."""
+    dentro = _accendi(banco)
+    _scrivi_codice(banco)
+    dentro.post("/admin/accesso", data={"azione": "spegni", "csrf": _csrf(dentro.get("/admin/accesso"))})
+    altro = banco.browser()
+    altro.cookies.set(accesso.BISCOTTO, dentro.cookies[accesso.BISCOTTO])       # nato per spegnere
+    altro.post("/admin/login/entra", data={"codice": CODICE})
+    assert not _dentro(altro)
+    vecchio = banco.browser()
+    _password(vecchio)
+    monkeypatch.setattr(settings.get_settings(), "oauth_pwd_hash", "$2b$12$" + "b" * 53)
+    vecchio.post("/admin/login/entra", data={"codice": CODICE})
+    assert not _dentro(vecchio) and (banco.onb / conferma.CODICE_FILE).exists()
