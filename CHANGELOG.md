@@ -4,6 +4,18 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Aggiunto
+- **La conferma su Telegram per entrare nel pannello.** Si accende da `/admin/accesso`: dopo la password il
+  pannello mostra un numero, il bot manda un messaggio, e si entra solo toccando quel numero nella Mini App. Con
+  la password da sola non si passa più. Nasce spenta: per accenderla la si prova subito, così un aggiornamento
+  non chiude fuori nessuno, e chi non ha il bot resta com'è. Accenderla chiude le altre sessioni aperte.
+- **`vps1777 login-codice`**: un codice che vale dieci minuti e una volta, per entrare quando il telefono o il bot
+  non funzionano.
+
+### Cambiato
+- Con la conferma accesa, `/admin/setup` non cambia il bot, il suo proprietario e l'indirizzo pubblico: prima si
+  spegne la conferma, che chiede a sua volta una conferma.
+
 ## [0.98.63] — 2026-12-22
 
 ### Aggiunto

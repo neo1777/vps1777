@@ -92,6 +92,7 @@ solo `nb1777-bot`.
 | gateway → nb1777-mcp (profilo nlm, artefatti Studio, link firmati) | HTTP interno + segreto condiviso | `/internal/nlm/{status,profile,artifacts,artifact,link,carica}` |
 | bot → gateway → nb1777-mcp (stato del profilo, notifiche #30, ack) | HTTP interno + segreto condiviso; il bot sta sulla rete del solo gateway, che inoltra tre percorsi fissi (H117) | `/internal/nb1777/{nlm/status,notifications,canonico/ack}` → `/internal/{nlm/status,notifications,canonico/ack}` |
 | bot → gateway (avvisi dei connettori OAuth autorizzati, 0.93.0) | HTTP interno + lo stesso segreto | `/internal/notifications` del gateway: il gateway accoda, il bot preleva e manda; il gateway non parla con Telegram |
+| bot → gateway (conferma dell'ingresso nel pannello) | HTTP interno + lo stesso segreto, attesa lunga di 8 s | `/internal/conferme`: il bot sa che c'è una richiesta, non il numero, e non può approvarla |
 | archive-mcp → gateway (scheda del DB: `set_description`, `set_ruolo`) | HTTP interno + segreto condiviso | `/internal/archive/{description,ruolo}` — le uniche scritture di archive-mcp, che ha il volume in sola lettura |
 | ingest (job, dalla 0.84; prima il gateway) → ocr (immagini da indicizzare) | HTTP interno, bytes→testo | `http://ocr:8004/ocr` (env `OCR_URL`; né il gateway né il job eseguono processi — presidio `test_gateway_non_tocca_docker`) |
 | Telegram cloud → bot | long-poll outbound HTTPS | `api.telegram.org` |
@@ -220,7 +221,7 @@ registro che la CI verifica.
   ciascuno — vedi **Rete** sopra. Chi resta solo sulla sua rete interna, come
   `archive-mcp`, non può esfiltrare nulla: è quello il punto, e per lui vale ancora alla
   lettera. E dal 20/12/2026 ogni servizio interno ha la sua rete col gateway (H117).)*
-- OAuth 2.1 + DCR + PKCE; JWT con `typ` separati (`access` ≠ `refresh` ≠ `admin` ≠ `miniapp` ≠ `csrf`).
+- OAuth 2.1 + DCR + PKCE; JWT con `typ` separati (`access` ≠ `refresh` ≠ `admin` ≠ `miniapp` ≠ `csrf` ≠ `attesa`).
 - `GATEWAY_SECRET` come path-namespace del proxy MCP.
 - Servizi dello stack non-root, `cap_drop: ALL`, `no-new-privileges`. Gli overlay
   operativi fanno eccezione e lo dichiarano: `backup` resta root (lo vuole crond) ma senza rete, col rootfs in sola lettura,
@@ -271,7 +272,7 @@ quella versione, non lo stato di oggi (per quello, la tabella dopo e SECURITY.md
 > Lo stato `accepted` nel registro (v0.33.0) è la terza casella accanto a
 > `closed`/`open`: un rischio **deciso di non chiudere** non è né fatto né
 > dimenticato, e il gate pretende che porti la sua motivazione. Il primo è il
-> no-2FA (H28).
+> secondo fattore sul pannello (H28), che dal 23/12/2026 c'è ma nasce spento.
 
 ### IP client e header proxy (v0.28.0)
 

@@ -21,6 +21,7 @@ Sottocomandi:
   indice-modello, indice-notturno, ingest-coda   ricerca per senso e coda dei caricamenti
   campanello, avvisa-fallimento, secrets-status  avvisi e promemoria
   memoria    il blocco di memoria servito da nb1777 (stato | mostra | importa)
+  login-codice      un codice monouso per /admin quando la conferma su Telegram non arriva
   canale-verifica   giudica un canale.json già sul disco: firma e scadenza, senza rete
   unit-installa     dopo un ripristino su una macchina nuova: rimette CLI e unit systemd
 (l'elenco vero lo dà `vps1777 help`; un test lo confronta con questo)
@@ -7138,6 +7139,32 @@ def cmd_campanello(repo: Path, args) -> int:
     return 0
 
 
+LOGIN_CODICE = "login_codice.json"      # in onboarding/, letto da services/gateway/app/conferma.py
+LOGIN_CODICE_S = 600
+
+
+def cmd_login_codice(repo: Path, args) -> int:
+    """Un codice per entrare in /admin quando la conferma su Telegram non può arrivare (telefono
+    perso, bot giù). Si scrive nella pagina di attesa, DOPO la password; vale dieci minuti e una
+    volta sola. Sul disco ne resta solo l'impronta: 100 bit casuali, niente da provare a tentativi."""
+    import secrets as _s
+    alfabeto = "ABCDEFGHJKMNPQRSTVWXYZ0123456789"       # 32 segni, senza I L O U che si confondono
+    codice = "-".join("".join(_s.choice(alfabeto) for _ in range(4)) for _ in range(5))
+    dati = {"sha256": hashlib.sha256(codice.replace("-", "").encode()).hexdigest(),
+            "scade": time.time() + LOGIN_CODICE_S}
+    dove = onboarding_dir(repo) / LOGIN_CODICE
+    tmp = dove.with_name(f".{LOGIN_CODICE}.tmp")
+    try:
+        tmp.write_text(json.dumps(dati), encoding="utf-8")
+        tmp.chmod(0o644)        # il gateway gira con un altro utente; dentro c'è solo l'impronta
+        tmp.replace(dove)
+    except OSError as exc:
+        die(f"non riesco a scrivere {dove}: {exc}")
+    print(f"\n  {codice}\n")
+    log("vale dieci minuti e una volta sola: entra in /admin con la password e scrivilo dove chiede la conferma")
+    return 0
+
+
 def cmd_avvisa_fallimento(repo: Path, args) -> int:
     """Dice a @Neo che una unit è fallita, con la coda del journal.
 
@@ -7521,6 +7548,8 @@ def build_parser() -> "argparse.ArgumentParser":
     p.add_argument("--url", required=True, help="il link della porta (https://claude.ai/…)")
     p.add_argument("--quando", default="", help="l'ora della cottura (ISO), solo per lo stato")
     p.add_argument("--prova", action="store_true", help="stampa il messaggio senza mandarlo")
+    sub.add_parser("login-codice",
+                   help="un codice monouso per entrare in /admin quando la conferma su Telegram non arriva")
     p = sub.add_parser("avvisa-fallimento",
                        help="dice su Telegram che una unit systemd è fallita (usato da OnFailure=)")
     p.add_argument("--unit", required=True, help="nome della unit fallita (il segnaposto %%n di systemd)")
@@ -7587,7 +7616,8 @@ def main() -> int:
                 "canale-verifica": cmd_canale_verifica,
                 "unit-installa": cmd_unit_installa,
                 "avvisa-fallimento": cmd_avvisa_fallimento,
-                "campanello": cmd_campanello}
+                "campanello": cmd_campanello,
+                "login-codice": cmd_login_codice}
     try:
         return handlers[args.cmd](repo, args)
     except KeyboardInterrupt:

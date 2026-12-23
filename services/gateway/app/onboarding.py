@@ -34,7 +34,7 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 
 from .admin import _csrf_token, _layout, _read_json, _require_admin
-from . import admin_core, nlm_client
+from . import accesso, admin_core, nlm_client
 from .audit import audit
 from .settings import get_settings
 
@@ -214,6 +214,31 @@ _ATTESO = {
 }
 
 
+# I campi da cui dipende CHI conferma l'ingresso (accesso.py): il bot, il suo proprietario e
+# l'indirizzo che il messaggio apre.
+_DELLA_CONFERMA = ("telegram_bot_token", "telegram_owner_id", "public_base")
+
+
+def _rifiuto(pending: dict[str, str], email: str | None) -> Response | None:
+    """Perché questi valori non si salvano, o None. Due motivi: dipendono dalla conferma su Telegram
+    accesa (chi avesse una sessione per una volta sola la sposterebbe sul proprio Telegram), o non
+    hanno la forma del loro campo."""
+    bloccati = [k for k in _DELLA_CONFERMA if k in pending] if accesso.accesa() else []
+    storti = _senza_forma(pending)
+    if bloccati:
+        campi, perche = bloccati, "La conferma su Telegram è accesa e dipende da questi campi: "
+        poi = ". Spegnila in Accesso, salva, e riaccendila."
+    elif storti:
+        campi, perche = storti, "Non hanno la forma attesa: "
+        poi = (". Se non li hai scritti tu, li ha compilati il gestore delle password del browser: "
+               "svuotali e riprova.")
+    else:
+        return None
+    audit({"event": "onboarding_pending_rifiutato", "by": email, "fields": campi})
+    messaggio = "Niente è stato salvato. " + perche + "; ".join(_ATTESO[k] for k in campi) + poi
+    return RedirectResponse(f"/admin/setup?msg={quote_plus(messaggio)}&kind=err", status_code=303)
+
+
 def _senza_forma(valori: dict[str, Any]) -> list[str]:
     """I campi compilati con qualcosa che non ha la loro forma, nell'ordine della pagina. Vale
     anche per ciò che si legge da `pending.json`, dove un valore può non essere una stringa."""
@@ -228,6 +253,18 @@ def _senza_i_malformati(existing: dict[str, Any]) -> tuple[dict[str, Any], list[
     (`submitted_at`, H36)."""
     vecchi = _senza_forma(existing)
     return {k: v for k, v in existing.items() if k not in vecchi}, vecchi
+
+
+def _riga_della_conferma() -> str:
+    stato, testo = ("ok", "accesa") if accesso.accesa() else ("warn", "spenta: basta la password")
+    return (f'<div class="status-row"><span class="dot {stato}"></span><span class="lbl">Conferma su Telegram '
+            f'all\'ingresso</span><span class="val"><a href="/admin/accesso">{testo}</a></span></div>')
+
+
+def in_sospeso_per_la_conferma() -> list[str]:
+    """I campi da cui dipende la conferma che aspettano `deploy.sh --apply`, coi nomi della pagina:
+    la conferma non si accende finché ci sono, o il prossimo apply cambierebbe chi conferma."""
+    return [_ATTESO[k].split(" (")[0] for k in _DELLA_CONFERMA if _read_pending().get(k)]
 
 
 async def setup_view(request: Request) -> Response:
@@ -249,15 +286,9 @@ async def setup_view(request: Request) -> Response:
                 pending[key] = val
         # Tutto o niente: se un campo non ha la sua forma non si salva nemmeno il resto, così
         # «salvato» vuol dire che è entrato ogni campo compilato.
-        rifiutati = _senza_forma(pending)
-        if rifiutati:
-            audit({"event": "onboarding_pending_rifiutato", "by": email, "fields": rifiutati})
-            messaggio = ("Niente è stato salvato. Non hanno la forma attesa: "
-                         + "; ".join(_ATTESO[k] for k in rifiutati)
-                         + ". Se non li hai scritti tu, li ha compilati il gestore delle "
-                           "password del browser: svuotali e riprova.")
-            return RedirectResponse(f"/admin/setup?msg={quote_plus(messaggio)}&kind=err",
-                                    status_code=303)
+        rifiuto = _rifiuto(pending, email)
+        if rifiuto is not None:
+            return rifiuto
         # Ciò che era già in attesa passa dallo stesso controllo; l'audit dei campi scartati si
         # scrive DOPO la scrittura riuscita: prima, una scrittura fallita avrebbe lasciato nel
         # registro «scartati» e nel file i valori.
@@ -321,6 +352,7 @@ async def setup_view(request: Request) -> Response:
     <div class="status-row">{dot(st['url'][0])}<span class="lbl">URL pubblico</span><span class="val">{html.escape(st['url'][1])}</span></div>
     <div class="status-row">{dot(st['nlm'][0])}<span class="lbl">NotebookLM auth</span><span class="val">{html.escape(st['nlm'][1])}</span></div>
     <div class="status-row">{dot(st['bot'][0])}<span class="lbl">Bot Telegram</span><span class="val">{html.escape(st['bot'][1])}</span></div>
+    {_riga_della_conferma()}
   </div>
 </section>
 

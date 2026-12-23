@@ -725,14 +725,15 @@ findings:
     severity: medium
     title: "Secondo fattore (TOTP o passkey) sul pannello admin"
     status: accepted
-    si_sfrutta_oggi: "no, senza la password. Serve la password dell'admin (policy forte, limite di tentativi per IP); con la password in mano sì, ed è il rischio accettato: non c'è un secondo fattore a fermare chi l'ha rubata."
-    # si è deciso di NON fare: non c'è niente da eseguire
+    si_sfrutta_oggi: "no, senza la password. Con la password in mano sì, finché il proprietario non accende la conferma su Telegram (/admin/accesso): nasce spenta, e chi la tiene spenta ha il rischio di prima."
+    # si è deciso di NON imporla: per chi non l'accende non c'è niente da eseguire
     natura: decisione
     missing: >
-      DECISIONE Neo (14 lug): NIENTE 2FA. Gateway mono-utente dietro Tailscale Funnel;
-      difese = password bcrypt-12 + lockout per-IP + CSRF + revoca reale sessione (H20).
-      Il 2FA aggiungerebbe attrito + un secret per guadagno marginale su questo profilo.
-      Rischio accettato, non dimenticato.
+      Il secondo fattore ESISTE dal 23/12/2026 (la conferma su Telegram: services/gateway/app/accesso.py),
+      e sostituisce la decisione del 14 luglio, che diceva «niente 2FA». Resta accettato ciò che manca: è a
+      scelta, non imposto, perché il bot è facoltativo e un aggiornamento non deve chiudere fuori nessuno.
+      Finché è spenta il pannello lo dice nella pagina Setup. Tornando a una versione che non la conosce
+      (rollback) si rientra con la sola password. TOTP e passkey non ci sono.
 
   - id: H29
     severity: medium

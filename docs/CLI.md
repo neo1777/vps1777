@@ -487,6 +487,17 @@ vps1777 memoria importa fatti mio-file.md  # carica (SOSTITUISCE) uno strato (o:
 atomico, e verifica i byte scritti; un file vuoto viene rifiutato (cancellerebbe
 lo strato buono in silenzio).
 
+## vps1777 login-codice
+
+Un codice per entrare in `/admin` quando la [conferma su Telegram](MINIAPP.md#la-conferma-per-entrare-nel-pannello)
+è accesa e non può arrivare: telefono perso, bot giù, Telegram fuori servizio. Si scrive nella pagina della
+conferma, **dopo** la password. Vale dieci minuti e una volta sola; un codice nuovo annulla quello di prima. Sul
+disco resta solo la sua impronta (`onboarding/login_codice.json`), e quando viene usato parte un avviso.
+
+```bash
+vps1777 login-codice
+```
+
 ## vps1777 avvisa-fallimento
 
 Manda su Telegram «la unit X è fallita» con le ultime righe di journal. Non si

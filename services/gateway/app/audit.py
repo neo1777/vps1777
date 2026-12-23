@@ -156,7 +156,7 @@ _ANONIMI = frozenset({"proxy_secret_mismatch", "proxy_internal_blocked", "proxy_
                       "oauth_register", "oauth_register_scaduta", "oauth_refresh_reuse",
                       "oauth_clients_persist_error", "link_scarica", "link_carica",
                       "proxy_scoperta_servizio", "nb1777_inoltro_denied",
-                      "admin_login_occupato"})
+                      "admin_login_occupato", "conferme_denied"})
 _ANONIMI_AL_MINUTO = 60
 # Una finestra PER TIPO di evento: con una sola per tutti, 60 richieste a un indirizzo qualunque
 # (un tipo) esaurivano il minuto e nascondevano gli eventi degli altri tipi, per esempio i
@@ -372,7 +372,8 @@ _CHIAVI_NOTE = frozenset({
     # (`scope_indirizzi`), mai il testo. Niente di ciò che il client scrive entra com'è.
     "resource", "scope", "scope_altri", "scope_indirizzi",
     # 04/12/2026, tappa 1 del login: `come` un connettore è stato legato al suo servizio (una di
-    # due parole, `consenso` o `storia`); `ripetuti`, quante chiamate verso un servizio non
+    # due parole, `consenso` o `storia`), e dal 23/12 come si è entrati nel pannello (`password`,
+    # `telegram`, `codice`); `ripetuti`, quante chiamate verso un servizio non
     # concesso sono state rifiutate senza scrivere una riga ciascuna.
     "come", "ripetuti",
     # tappa 2: il livello di un connettore sul suo servizio (lettura, domande, scrittura)

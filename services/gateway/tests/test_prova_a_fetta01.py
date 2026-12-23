@@ -94,6 +94,9 @@ def test_i_dinieghi_delle_rotte_interne_hanno_il_freno(monkeypatch, tmp_path):
 # deve stare O in `audit._ANONIMI` (frenato) O qui sotto (vuole credenziali, o lo scrive il gateway
 # da sé): un evento nuovo non classificato fa diventare rossa la prova, e chi lo scrive deve scegliere.
 NON_ANONIMI = {
+    # dopo la password giusta (la richiesta, il codice) o dopo il gettone della Mini App (la risposta)
+    "conferma_chiesta", "conferma_troppe", "conferma_codice_no", "conferma_firma_no", "conferma_risposta",
+    "conferma_senza_telegram",
     # dopo il cookie del pannello (e il CSRF)
     "admin_archive_accodato", "admin_archive_delete", "admin_archive_delete_err",
     "admin_archive_ingest", "admin_archive_ingest_err", "admin_archive_upload_rifiutato_dichiarato",
@@ -101,7 +104,7 @@ NON_ANONIMI = {
     "admin_nlm_artifact", "admin_nlm_artifact_err", "admin_nlm_upload", "admin_nlm_upload_err",
     "admin_revoked_unreadable", "admin_sessions_closed", "admin_update_check",
     "admin_update_check_err", "admin_update_check_incomplete", "admin_update_rejected",
-    "admin_update_requested", "onboarding_pending_expire_err", "onboarding_pending_expired",
+    "conferma_cambiata", "admin_update_requested", "onboarding_pending_expire_err", "onboarding_pending_expired",
     "onboarding_pending_saved", "onboarding_pending_rifiutato", "onboarding_pending_scartati",
     "onboarding_pending_write_err", "temi_marchio", "temi_marchio_err", "oauth_authorize_richiesta",
     "oauth_client_revoked", "oauth_code_issued", "oauth_consent_csrf_fail", "oauth_consent_denied",
@@ -122,8 +125,8 @@ NON_ANONIMI = {
     "oauth_legami_dalla_storia", "oauth_legami_storia_illeggibile", "oauth_state_unreadable",
 }
 # eventi il cui nome passa in una variabile: il grep qui sotto non li vede, li si nomina
-INDIRETTI = {"notifiche_denied", "archive_desc_denied", "archive_ruolo_denied", "nb1777_inoltro_denied",
-             "oauth_clients_persist_error", "oauth_revoked_persist_error",
+# (quelli della guardia interna no: li trova `_eventi_nel_codice`, e una rotta nuova non le sfugge)
+INDIRETTI = {"oauth_clients_persist_error", "oauth_revoked_persist_error",
              "proxy_permesso_negato", "proxy_servizio_negato"}
 
 
@@ -132,7 +135,11 @@ def _eventi_nel_codice() -> tuple[set[str], str]:
     file di app/ (anche nelle sottocartelle, se un giorno ce ne saranno)."""
     import re
     testo = "".join(f.read_text(encoding="utf-8") for f in sorted((RADICE / "app").rglob("*.py")))
-    return set(re.findall(r"""["']event["']\s*:\s*["']([a-z0-9_]+)["']""", testo)), testo
+    diretti = set(re.findall(r"""["']event["']\s*:\s*["']([a-z0-9_]+)["']""", testo))
+    # il nome dell'evento passato alla guardia delle rotte interne: lo provoca chiunque bussi
+    guardia = set(re.findall(r"""_guardia_interna\(\s*request,\s*["']([a-z0-9_]+)["']""", testo))
+    assert len(guardia) >= 5, "il grep non trova più le chiamate alla guardia interna"
+    return diretti | guardia, testo
 
 
 def test_ogni_evento_di_audit_del_gateway_e_classificato():
@@ -159,7 +166,8 @@ def test_gli_eventi_che_provoca_un_anonimo_sono_frenati():
               "admin_login_locked", "miniapp_auth_fail", "miniapp_auth_bad_user",
               "miniapp_auth_denied", "miniapp_auth_no_owner", "oauth_register",
               "oauth_register_scaduta", "oauth_refresh_reuse", "oauth_clients_persist_error",
-              "link_scarica", "link_carica", "nb1777_inoltro_denied", "admin_login_occupato"}
+              "link_scarica", "link_carica", "nb1777_inoltro_denied", "admin_login_occupato",
+              "conferme_denied"}
     assert attesi <= audit._ANONIMI
 
 

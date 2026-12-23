@@ -13,8 +13,8 @@
     },
     "docs/en/ARCHITECTURE.md": {
       "sorgente": "docs/ARCHITECTURE.md",
-      "sorgente_sha256": "3aba9baf8d66917fc5a907f4de34662d169d85a4fdb28bc66cfa387a4f8f9273",
-      "traduzione_sha256": "117fff684e58acd3d5465ef6ccba921495298d8adae3491eb929daa48bf86737"
+      "sorgente_sha256": "7dc81dd1809359912a5e9065028bbb60434d907dce5cdc7f0339c7cf4ddcedea",
+      "traduzione_sha256": "66d89ff792c638fee6c75ab545b0aa7d7c31e01a2af2e9076f93717667f1265e"
     },
     "docs/en/ARCHIVE.md": {
       "sorgente": "docs/ARCHIVE.md",
@@ -38,8 +38,8 @@
     },
     "docs/en/CLI.md": {
       "sorgente": "docs/CLI.md",
-      "sorgente_sha256": "58b6cf99315810a74fd4f4a7fe97820bd2599f963cd1bccfe645497831f8acdb",
-      "traduzione_sha256": "7826492da111ee7259bd0d6747778cc3e78070038974737a5d4a641849f2b0ac"
+      "sorgente_sha256": "4b544130717aa7593d7f43b5ed9af06ccaf36c77fd547f415e7ce46a9f8a673c",
+      "traduzione_sha256": "b5060eb9989a0258ae66940b68249a7d491dd4bc6f42e7c088cdc50192b57b7b"
     },
     "docs/en/MEMORIA-1777.md": {
       "sorgente": "docs/MEMORIA-1777.md",
@@ -53,8 +53,8 @@
     },
     "docs/en/PRIMI-15-MINUTI.md": {
       "sorgente": "docs/PRIMI-15-MINUTI.md",
-      "sorgente_sha256": "c6da99c0a6c9795d61d0906f664893b91dc272f5d6d6a5aff38ca4b614e20585",
-      "traduzione_sha256": "816570891ee4f0dc262bfd2fd53b9aeedcd0cf8ab216117aba1fd417acf7ce20"
+      "sorgente_sha256": "13686e2f137ff86a716be9934d6a36f38b10dd87af63c731f1af7f82f1f651b1",
+      "traduzione_sha256": "9a918f4fa9c9f4f6274a228897d82dcd63181e0c585d851c34dbd2a2676ab48a"
     },
     "docs/en/THREAT-MODEL.md": {
       "sorgente": "docs/THREAT-MODEL.md",
@@ -73,8 +73,8 @@
     },
     "docs/en/MINIAPP.md": {
       "sorgente": "docs/MINIAPP.md",
-      "sorgente_sha256": "d15fe7ab42edd414812768b99152a6d10b980374b305b1984b8297bcfc271782",
-      "traduzione_sha256": "38a1a33e14da7c2ec70eee4651ad375bca965f6fe92af5230f848b9d6bf2086b"
+      "sorgente_sha256": "1baea336b1afb0f9b1285f9380418ed8ed9d7e4c7e4b1144a4591fd97398839f",
+      "traduzione_sha256": "e502cc3032e07ee6e9f405b543e6b4ae380afa95687ad107dd27a4e3b2b68d70"
     },
     "docs/en/INGRESS.md": {
       "sorgente": "docs/INGRESS.md",
@@ -98,8 +98,8 @@
     },
     "docs/en/TROUBLESHOOTING.md": {
       "sorgente": "docs/TROUBLESHOOTING.md",
-      "sorgente_sha256": "c7ff7e0b8c602fa15d868bdedd20f8caed0348aae108989bd96f0e4947f8f477",
-      "traduzione_sha256": "de048d1ec93e8b87a38c268a12db063431dd8e82edd176471ffe79cec14251c6"
+      "sorgente_sha256": "f1ac8b54437b7ba4b18c46b7d93319d16b12dc690feda7ce34e4b399e79670c0",
+      "traduzione_sha256": "9181af4e90fdd15683704dc9fe4f9fbe94bf16bc682a99ff9845ef3c61ac08bf"
     }
   },
   "solo_italiano": {

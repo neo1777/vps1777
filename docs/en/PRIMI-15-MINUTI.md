@@ -141,14 +141,14 @@ If one of the containers stays `Restarting`, jump to *[If it doesn't add up](#if
 Open **`http://127.0.0.1:8080/admin/login`** and sign in with the email you gave and the
 password the wizard printed (or put in the file it pointed you to).
 
-> **You must see**: the login succeeds (redirect), and the tabs answer — there are nine:
-> `/admin/setup`, `/admin/salute`, `/admin/nlm`, `/admin/archive`, `/admin/update`, `/admin/secrets`, `/admin/connettori`, `/admin/temi`,
+> **You must see**: the login succeeds (redirect), and the tabs answer — there are ten:
+> `/admin/setup`, `/admin/salute`, `/admin/nlm`, `/admin/archive`, `/admin/update`, `/admin/secrets`, `/admin/connettori`, `/admin/accesso`, `/admin/temi`,
 > `/admin/audit`.
 > *(measured on 2026-09-07 on four of them: `GET /admin/login` → `200`; `POST` with the real
 > login → `302`; `/admin/nlm`, `/admin/update`, `/admin/audit`, `/admin/archive`, with the
 > session, → `200`, with the titles `vps1777 · NotebookLM`, `· update`, `· audit`,
 > `· Archive`. Setup and Secrets were already there, and were not in the measurement; Salute,
-> Connettori and Temi came later)*
+> Connettori, Accesso and Temi came later)*
 
 And the two MCP connectors, which are the heart of the product:
 

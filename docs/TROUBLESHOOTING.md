@@ -76,6 +76,13 @@ Se ti ricapita, verifica che `PUBLIC_BASE` nel `.env` combaci con lo schema con 
 accedi davvero (http vs https) e ricrea il gateway (voce sotto: un `restart` non
 rilegge il `.env`).
 
+## Login admin: la conferma su Telegram non arriva
+
+1. Apri il «Pannello» dal bot: la richiesta è lì anche se il messaggio non è partito.
+2. «Telegram non ha firmato questa finestra»: la Mini App era già aperta. Chiudila e riaprila dal messaggio.
+3. Sul server, `vps1777 login-codice` dà un codice da scrivere nella pagina della conferma, dopo la password.
+4. Il bot non sente il gateway? `docker logs vps1777-nb1777-bot | grep conferme`.
+
 ## Ricreare il gateway dopo un cambio del `.env`
 
 Il gateway legge `PUBLIC_BASE`, `TELEGRAM_OWNER_ID`, `GATEWAY_FORWARDED_ALLOW_IPS` e le

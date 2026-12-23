@@ -1,6 +1,6 @@
 """
 Pannello admin — /admin/{login,logout,setup,nlm,archive,update,secrets,audit,salute,
-connettori,temi}: le rotte vere stanno in routes.py, e le schede in `_layout`.
+connettori,accesso,temi}: le rotte vere stanno in routes.py, e le schede in `_layout`.
 
 Tutto dietro `admin_cookie` (JWT typ=admin) settato dopo bcrypt verify.
 
@@ -444,6 +444,7 @@ def _layout(title: str, body: str, current: str = "", flash: str = "",
             ("update", "Update"),
             ("secrets", "Secrets"),
             ("connettori", "Connettori"),
+            ("accesso", "Accesso"),
             ("temi", "Temi"),
             ("audit", "Audit"),
         ]
@@ -597,13 +598,24 @@ async def login(request: Request) -> Response:
         )
 
     _login_record_ok(chi)
-    # `insecure` (H10): traccia se il login è avvenuto su canale NON cifrato
-    # (fallback http). Così un accesso in chiaro lascia un segno nell'audit.
-    _https = get_settings().gateway_public_base.startswith("https://")
-    audit({"event": "admin_login_ok", "email": email, "ip": ip, "insecure": not _https})
     # anti open-redirect (H30): logica pura e TESTATA in admin_core (un bypass di
     # prefisso-vs-origine è già tornato una volta qui — mai più senza test).
     next_url = safe_next_url(next_url, s.gateway_public_base)
+    # H28: con la conferma accesa la password da sola non apre niente (accesso.py).
+    from . import accesso  # import qui: accesso importa admin
+    if accesso.accesa():
+        return accesso.chiedi(request, next_url)
+    return apri_sessione(request, next_url, "password")
+
+
+def apri_sessione(request: Request, next_url: str, come: str) -> Response:
+    """La sessione del pannello, per chi ha già provato chi è. `come`: password, telegram, codice."""
+    email = get_settings().admin_email
+    # `insecure` (H10): traccia se il login è avvenuto su canale NON cifrato
+    # (fallback http). Così un accesso in chiaro lascia un segno nell'audit.
+    _https = get_settings().gateway_public_base.startswith("https://")
+    audit({"event": "admin_login_ok", "email": email, "ip": _client_ip(request), "insecure": not _https,
+           "come": come})
     resp = RedirectResponse(next_url, status_code=302)
     _set_admin_cookie(resp, email)
     return resp

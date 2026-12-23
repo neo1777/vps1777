@@ -500,6 +500,17 @@ vps1777 memoria importa fatti mio-file.md  # carica (SOSTITUISCE) uno strato (o:
 and verifies the bytes written; an empty file is rejected (it would silently
 wipe the good layer).
 
+## vps1777 login-codice
+
+A code to enter `/admin` when the [Telegram confirmation](MINIAPP.md#the-confirmation-to-enter-the-panel) is on
+and cannot arrive: phone lost, bot down, Telegram out of service. You type it on the confirmation page, **after**
+the password. It is valid for ten minutes and only once; a new code cancels the previous one. Only its
+fingerprint stays on disk (`onboarding/login_codice.json`), and a notice is sent when it is used.
+
+```bash
+vps1777 login-codice
+```
+
 ## vps1777 avvisa-fallimento
 
 Sends «unit X failed» to Telegram with the last journal lines. Not meant to be
