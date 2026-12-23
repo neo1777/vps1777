@@ -63,7 +63,8 @@ def banco(monkeypatch):
         corpo = json.dumps({"metodo": req.method, "percorso": req.url.path,
                             "query": req.url.query.decode(), "corpo": req.content.decode()})
         return httpx.Response(200, stream=_Pezzi((corpo.encode(),)),
-                              headers={"content-type": "application/json"})
+                              headers=[("content-type", "application/json"),
+                                       *(("set-cookie", c) for c in req.headers.get("x-scrivi", "").split("|") if c)])
 
     monkeypatch.setattr(proxy.httpx, "AsyncClient",
                         lambda **kw: vero(transport=httpx.MockTransport(echo), **kw))
@@ -177,6 +178,33 @@ def test_una_risposta_a_pezzi_arriva_intera(banco):
     chiama, _ = banco
     r = chiama("GET", "a-pezzi")
     assert r.status_code == 200 and r.text == "uno-due-tre"
+
+
+@pytest.mark.parametrize("arriva,passa", [
+    ("vps1777_admin=segreto", None), ("suo=1; vps1777_admin=segreto; VPS1777_ATTESA=x; altro=2", "suo=1; altro=2"),
+    ("suo=vps1777_admin", "suo=vps1777_admin")])
+def test_i_cookie_del_gateway_non_arrivano_al_servizio_e_i_suoi_si(banco, arriva, passa):
+    chiama, visti = banco
+    assert chiama("GET", "v1/x", extra={"cookie": arriva}).status_code == 200
+    assert visti[0].headers.get("cookie") == passa
+
+
+def test_un_servizio_non_scrive_i_cookie_del_gateway(banco):
+    chiama, _ = banco
+    assert "set-cookie" not in chiama("GET", "v1/x", extra={"x-scrivi": "suo=1|vps1777_admin=falso; Path=/"}).headers
+    assert chiama("GET", "v1/x", extra={"x-scrivi": "suo=1; Path=/"}).headers["set-cookie"] == "suo=1; Path=/"
+
+
+def test_ogni_cookie_del_gateway_ha_il_nome_che_il_proxy_riconosce():
+    """Un cookie nuovo del gateway con un altro nome passerebbe: si guardano le chiamate vere."""
+    import re
+    from pathlib import Path
+    testo = {p.name: p.read_text(encoding="utf-8") for p in Path(proxy.__file__).parent.glob("*.py")}
+    nomi = [n for t in testo.values() for n in re.findall(r"set_cookie\(\s*([A-Z_]+)", t)]
+    assert len(nomi) == sum(t.count(".set_cookie(") for t in testo.values()) >= 2, "un nome non è una costante"
+    for nome in nomi:
+        (valore,) = {v for t in testo.values() for v in re.findall(rf'^{nome} = "([^"]+)"', t, re.M)}
+        assert valore.startswith(proxy.COOKIE_NOSTRI), nome
 
 
 def test_un_flusso_aperto_si_ferma_quando_il_connettore_viene_revocato(banco, monkeypatch):

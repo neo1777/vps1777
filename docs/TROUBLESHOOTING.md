@@ -81,7 +81,7 @@ rilegge il `.env`).
 1. Apri il «Pannello» dal bot: la richiesta è lì anche se il messaggio non è partito.
 2. «Telegram non ha firmato questa finestra»: la Mini App era già aperta. Chiudila e riaprila dal messaggio.
 3. Sul server, `vps1777 login-codice` dà un codice da scrivere nella pagina della conferma, dopo la password.
-4. Il bot non sente il gateway? `docker logs vps1777-nb1777-bot | grep conferme`.
+4. Il bot non sente il gateway? `docker compose logs nb1777-bot --tail 200 | grep conferm`.
 
 ## Ricreare il gateway dopo un cambio del `.env`
 

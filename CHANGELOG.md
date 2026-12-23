@@ -15,6 +15,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 - **`vps1777 login-codice`**: un codice che vale dieci minuti e una volta, per entrare quando il telefono o il bot
   non funzionano.
 
+### Sicurezza
+- **I cookie del gateway si fermano al gateway.** Il proxy avrebbe inoltrato a un servizio anche la sessione del
+  pannello. Non succedeva nell'uso (chi chiama un connettore presenta un gettone, e un browser senza gettone si
+  ferma prima), ed è una difesa in più: ora non passano, né all'andata né al ritorno. Quelli del servizio sì.
+
 ### Cambiato
 - Con la conferma accesa, `/admin/setup` non cambia il bot, il suo proprietario e l'indirizzo pubblico: prima si
   spegne la conferma, che chiede a sua volta una conferma.

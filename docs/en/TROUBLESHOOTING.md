@@ -84,7 +84,7 @@ reread the `.env`).
 2. «Telegram non ha firmato questa finestra» ("Telegram did not sign this window"): the Mini App was already
    open. Close it and reopen it from the message.
 3. On the server, `vps1777 login-codice` gives a code to type on the confirmation page, after the password.
-4. The bot does not hear the gateway? `docker logs vps1777-nb1777-bot | grep conferme`.
+4. The bot does not hear the gateway? `docker compose logs nb1777-bot --tail 200 | grep conferm`.
 
 ## Recreating the gateway after a change to `.env`
 
