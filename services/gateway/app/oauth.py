@@ -869,10 +869,10 @@ def _consent_page(email: str, p: dict[str, str], manca_conferma: bool = False,
 </form>
 """
     # csrf=... → _layout inietta <input name="csrf"> in OGNI form + CSP con nonce.
-    return _lascia_tornare(_layout("consenso", body, csrf=_csrf_token(email)), p["redirect_uri"])
+    return _lascia_tornare(_layout("consenso", body, csrf=_csrf_token(email)), p)
 
 
-def _lascia_tornare(resp: Response, redirect_uri: str) -> Response:
+def _lascia_tornare(resp: Response, p: dict[str, str]) -> Response:
     # `form-action 'self'` (la CSP di _layout, giusta per l'admin) blocca in
     # Chrome ANCHE il redirect che segue il submit: il 302 del POST /authorize
     # verso redirect_uri muore in silenzio e «Autorizza» non fa nulla — l'unico
@@ -880,7 +880,7 @@ def _lascia_tornare(resp: Response, redirect_uri: str) -> Response:
     # contro i client registrati (mai un jolly), solo su questa pagina.
     # Trovato al collaudo su macchina vergine (27/08): primo esercizio
     # end-to-end della consent (H8) con un client OAuth reale.
-    o = urlsplit(redirect_uri)
+    o = urlsplit(p["redirect_uri"])
     csp = resp.headers.get("Content-Security-Policy", "")
     if o.scheme and o.netloc and "form-action 'self'" in csp:
         resp.headers["Content-Security-Policy"] = csp.replace(
@@ -961,7 +961,7 @@ def _il_telefono(request: Request, form: Any, email: str, params: dict[str, str]
                   ("servizio", servizio), ("potrà", permessi.dice(servizio, permesso)),
                   ("nome dichiarato, non verificato", params["client_name"])],
         legame=hashlib.sha256(json.dumps([*concessione, servizio, permesso]).encode()).hexdigest())
-    return (None if pagina is None else _lascia_tornare(pagina, params["redirect_uri"])), come
+    return (None if pagina is None else _lascia_tornare(pagina, params)), come
 
 
 def _emetti_il_codice(params: dict[str, str], email: str, servizio: str, permesso: str,
