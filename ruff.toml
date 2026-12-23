@@ -7,4 +7,8 @@
 # l'eccezione catturata con «During handling of the above exception, another exception
 # occurred», come se il nostro messaggio fosse un secondo guasto. `from err` quando la causa
 # serve a chi legge, `from None` quando il messaggio dice già tutto.
-extend-select = ["S602", "S604", "S605", "B904"]
+# PGH004, RUF006, DTZ005, S324 (23/12/2026): quattro regole che il codice rispetta già, accese perché
+# resti così. Un `noqa` senza il codice della regola, che zittisce tutto; un `asyncio.create_task`
+# senza nessuno che lo tenga, che Python può buttare a metà; `datetime.now()` senza fuso orario;
+# sha1 e md5 senza dire che non servono alla sicurezza.
+extend-select = ["S602", "S604", "S605", "B904", "PGH004", "RUF006", "DTZ005", "S324"]
