@@ -29,8 +29,8 @@ DURATA_S = 180.0             # quanto vive una richiesta
 MASSIMO = 5                  # richieste vive in tutto, da qualunque sorgente
 NO_MASSIMI, PAUSA_S = 2, 900.0    # dopo due «no» in un quarto d'ora, niente richieste per un quarto d'ora
 OROLOGIO_S = 60              # quanto può differire l'orologio di Telegram dal nostro
-INGRESSO, ACCENDI, SPEGNI = "ingresso", "accendi", "spegni"
-TIPI = (INGRESSO, ACCENDI, SPEGNI)
+INGRESSO, ACCENDI, SPEGNI, CONNETTORE = "ingresso", "accendi", "spegni", "connettore"
+TIPI = (INGRESSO, ACCENDI, SPEGNI, CONNETTORE)
 
 ATTESA, APPROVATA, NEGATA, SCADUTA = "attesa", "approvata", "negata", "scaduta"
 VECCHIA = "vecchia"          # l'initData non è di adesso, o ha già detto un sì: si riapre la Mini App
@@ -51,6 +51,8 @@ class Richiesta:
     stato: str = ATTESA
     annunciata: bool = False
     firmatario: dict[str, str] = field(default_factory=dict)   # il bot e il proprietario del sì
+    dettaglio: str = ""      # che cosa si concede, per la Mini App (solo i connettori)
+    legame: str = ""         # l'impronta di ciò che si concede: il sì vale per quello e basta
 
 
 class Registro:
@@ -78,7 +80,7 @@ class Registro:
         return r.scade > self._ora()
 
     def apri(self, tipo: str, *, chi: str, da: str = "", browser: str = "",
-             impronta: str = "") -> Richiesta | None:
+             impronta: str = "", dettaglio: str = "", legame: str = "") -> Richiesta | None:
         """Una richiesta nuova, o None se ce ne sono già troppe. Quella di prima della STESSA
         sorgente cade: è la stessa persona che riprova. Quelle delle altre no, o chi ha rubato la
         password potrebbe cancellare la richiesta del proprietario."""
@@ -97,7 +99,7 @@ class Registro:
         adesso = self._ora()
         r = Richiesta(id=pysecrets.token_urlsafe(24), tipo=tipo, numero=pysecrets.choice(scelte),
                       scelte=scelte, chi=chi, da=da, browser=browser, impronta=impronta,
-                      nata=adesso, scade=adesso + DURATA_S)
+                      nata=adesso, scade=adesso + DURATA_S, dettaglio=dettaglio, legame=legame)
         self._voci[r.id] = r
         return r
 
@@ -141,11 +143,11 @@ class Registro:
         r.stato, r.firmatario = APPROVATA, dict(firmatario or {})
         return APPROVATA
 
-    def consuma(self, rid: str, tipo: str, impronta: str) -> Richiesta | None:
-        """La richiesta, UNA volta, se è approvata, è di quel tipo ed è nata con la password di
-        adesso. Dopo non c'è più: un biscotto d'attesa copiato non fa entrare una seconda volta."""
+    def consuma(self, rid: str, tipo: str, impronta: str, legame: str = "") -> Richiesta | None:
+        """La richiesta, UNA volta, se è approvata, è di quel tipo e per quella cosa, ed è nata con
+        la password di adesso. Dopo non c'è più: un biscotto d'attesa copiato non fa entrare una seconda volta."""
         r = self._voci.get(rid)
-        if r is None or r.stato != APPROVATA or not self._viva(r) or r.tipo != tipo:
+        if r is None or r.stato != APPROVATA or not self._viva(r) or r.tipo != tipo or r.legame != legame:
             return None
         del self._voci[rid]
         return r if hmac.compare_digest(r.impronta.encode("utf-8", "surrogatepass"),

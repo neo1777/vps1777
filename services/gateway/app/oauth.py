@@ -869,7 +869,10 @@ def _consent_page(email: str, p: dict[str, str], manca_conferma: bool = False,
 </form>
 """
     # csrf=... → _layout inietta <input name="csrf"> in OGNI form + CSP con nonce.
-    resp = _layout("consenso", body, csrf=_csrf_token(email))
+    return _lascia_tornare(_layout("consenso", body, csrf=_csrf_token(email)), p["redirect_uri"])
+
+
+def _lascia_tornare(resp: Response, redirect_uri: str) -> Response:
     # `form-action 'self'` (la CSP di _layout, giusta per l'admin) blocca in
     # Chrome ANCHE il redirect che segue il submit: il 302 del POST /authorize
     # verso redirect_uri muore in silenzio e «Autorizza» non fa nulla — l'unico
@@ -877,7 +880,7 @@ def _consent_page(email: str, p: dict[str, str], manca_conferma: bool = False,
     # contro i client registrati (mai un jolly), solo su questa pagina.
     # Trovato al collaudo su macchina vergine (27/08): primo esercizio
     # end-to-end della consent (H8) con un client OAuth reale.
-    o = urlsplit(p["redirect_uri"])
+    o = urlsplit(redirect_uri)
     csp = resp.headers.get("Content-Security-Policy", "")
     if o.scheme and o.netloc and "form-action 'self'" in csp:
         resp.headers["Content-Security-Policy"] = csp.replace(
@@ -937,6 +940,60 @@ async def _modulo_o_niente(request: Request) -> Any:
         return await request.form()
     except Exception:  # noqa: BLE001 — il parser dei form solleva tipi suoi; qui conta solo che non c'è niente da riportare
         return {}
+
+
+def _il_telefono(request: Request, form: Any, email: str, params: dict[str, str], proposto: str,
+                 servizio: str, permesso: str) -> Response | None:
+    """Con la conferma su Telegram accesa «Autorizza» non basta: serve anche il telefono (H28). None =
+    si può emettere il codice. Il sì è legato a chi riceve, dove, e che cosa: client, indirizzo di
+    ritorno, `state`, sfida PKCE, servizio e permesso. Cambiarne uno chiede un sì nuovo."""
+    from . import accesso  # import qui: evita circular
+    concessione = [params[k] for k in ("client_id", "redirect_uri", "state", "code_challenge")]
+    dove, _ = _destinazione(params["redirect_uri"])
+    pagina = accesso.connettore(
+        request, form, email,
+        campi={**{k: params[k] for k in _CAMPI_DEL_CONSENSO}, "decision": "allow", _CAMPO_SERVIZIO: proposto,
+               "concessione": f"{servizio}:{permesso}",
+               "conferma_destinazione": str(form.get("conferma_destinazione", ""))},
+        dettaglio=f"Dice di chiamarsi «{params['client_name']}», verso {dove}. {_concedi(servizio, permesso)}",
+        legame=hashlib.sha256(json.dumps([*concessione, servizio, permesso]).encode()).hexdigest())
+    return None if pagina is None else _lascia_tornare(pagina, params["redirect_uri"])
+
+
+def _emetti_il_codice(params: dict[str, str], email: str, servizio: str, permesso: str) -> Response:
+    """Il consenso è dato: il codice nasce qui, e solo qui, dopo tutti i controlli di `_authorize_decide`."""
+    redirect_uri, state = params["redirect_uri"], params["state"]
+    sep = "&" if "?" in redirect_uri else "?"
+    dove, tipo = _destinazione(redirect_uri)
+    client = _clients.get(params["client_id"]) or {}
+    if client.pop("pendente", None):
+        client["autorizzato_il"] = int(time.time())
+        _save_clients()
+    # Un consenso dato per sbaglio si vede solo se qualcuno lo dice: l'avviso arriva su
+    # Telegram (il bot preleva la coda) con chi e dove, e dove revocarlo.
+    base = get_settings().gateway_public_base.rstrip("/")
+    notifiche.accoda("oauth", (
+        f"🔐 Nuovo connettore autorizzato: «{params['client_name']}» verso {dove} "
+        f"({_SPIEGA[tipo].rstrip('.')}), per il servizio «{servizio}», permesso: {permesso}. Se non sei stato tu, revocalo da "
+        f"{base}/admin/connettori"))
+    adesso = int(time.time())
+    for vecchio in [c for c, v in _codes.items() if v["expires_at"] < adesso]:
+        del _codes[vecchio]      # i codici mai scambiati non restano in memoria oltre la scadenza
+    code = pysecrets.token_urlsafe(32)
+    _codes[code] = {
+        "client_id": params["client_id"],
+        "redirect_uri": redirect_uri,
+        "sub": email,
+        "servizio": servizio,
+        "permesso": permesso,
+        "code_challenge": params["code_challenge"],
+        "expires_at": int(time.time()) + 300,
+    }
+    audit({"event": "oauth_code_issued", "client_id": params["client_id"], "sub": email,
+           "redirect_host": dove, "destinazione": tipo, "service": servizio,
+           "permesso": permesso})
+    return RedirectResponse(
+        f"{redirect_uri}{sep}code={code}&state={quote(state, safe='')}", status_code=302)
 
 
 async def _authorize_decide(request: Request) -> Response:
@@ -1021,36 +1078,11 @@ async def _authorize_decide(request: Request) -> Response:
                          "di quel servizio." if valida and fuori
                     else "Scegli che cosa concedi: una riga."))
 
-    # Autorizza → emette il code (stessa logica di prima, ora dietro consenso).
-    client = _clients.get(params["client_id"]) or {}
-    if client.pop("pendente", None):
-        client["autorizzato_il"] = int(time.time())
-        _save_clients()
-    # Un consenso dato per sbaglio si vede solo se qualcuno lo dice: l'avviso arriva su
-    # Telegram (il bot preleva la coda) con chi e dove, e dove revocarlo.
-    base = get_settings().gateway_public_base.rstrip("/")
-    notifiche.accoda("oauth", (
-        f"🔐 Nuovo connettore autorizzato: «{params['client_name']}» verso {dove} "
-        f"({_SPIEGA[tipo].rstrip('.')}), per il servizio «{servizio}», permesso: {permesso}. Se non sei stato tu, revocalo da "
-        f"{base}/admin/connettori"))
-    adesso = int(time.time())
-    for vecchio in [c for c, v in _codes.items() if v["expires_at"] < adesso]:
-        del _codes[vecchio]      # i codici mai scambiati non restano in memoria oltre la scadenza
-    code = pysecrets.token_urlsafe(32)
-    _codes[code] = {
-        "client_id": params["client_id"],
-        "redirect_uri": redirect_uri,
-        "sub": email,
-        "servizio": servizio,
-        "permesso": permesso,
-        "code_challenge": params["code_challenge"],
-        "expires_at": int(time.time()) + 300,
-    }
-    audit({"event": "oauth_code_issued", "client_id": params["client_id"], "sub": email,
-           "redirect_host": dove, "destinazione": tipo, "service": servizio,
-           "permesso": permesso})
-    return RedirectResponse(
-        f"{redirect_uri}{sep}code={code}&state={quote(state, safe='')}", status_code=302)
+    attesa = _il_telefono(request, form, email, params, proposto, servizio, permesso)
+    if attesa is not None:
+        return attesa
+
+    return _emetti_il_codice(params, email, servizio, permesso)
 
 
 # ───── connettori: elenco e revoca (/admin/connettori) ─────

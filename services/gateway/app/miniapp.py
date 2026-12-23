@@ -894,7 +894,7 @@ function renderConferme(){
       var el=document.createElement('div'); el.className='item';
       // aperta prima della richiesta: Telegram non l'ha firmata per questa, e un sì non varrebbe
       var vecchia=Number(new URLSearchParams(TG.initData).get('auth_date'))<r.nata;
-      el.innerHTML='<div class="pn">'+esc(r.cosa)+'</div><div class="pm">dice di essere '+esc(r.browser)+' · '+esc(r.da)+
+      el.innerHTML='<div class="pn">'+esc(r.cosa)+'</div>'+(r.dettaglio ? '<div style="font-size:14px;margin:6px 0">'+esc(r.dettaglio)+'</div>' : '')+'<div class="pm">dice di essere '+esc(r.browser)+' · '+esc(r.da)+
         ' · scade fra '+esc(r.resta)+' s</div><div class="pm" style="margin:10px 0 6px">'+(vecchia ?
           'Se sei tu: chiudi questa finestra e riaprila dal messaggio del bot, poi tocca il numero.' :
           'Tocca il numero che vedi sull\'altro schermo:')+'</div>'+
@@ -941,7 +941,7 @@ function renderStato(){
   if (TG && TG.initData) api('/app/api/conferme').then(function(d){
     if (S.tab!=='stato' || !(d.richieste||[]).length) return;
     var a=document.createElement('div'); a.className='card';
-    a.innerHTML='<div class="pn">Qualcuno chiede di entrare nel pannello</div><button class="b" style="margin-top:10px">Guarda la richiesta</button>';
+    a.innerHTML='<div class="pn">Una richiesta aspetta la tua conferma</div><button class="b" style="margin-top:10px">Guarda la richiesta</button>';
     a.querySelector('button').onclick=function(){ show('conferme'); };
     view.insertBefore(a, view.firstChild);
   }).catch(function(){ /* il riquadro è un aiuto: la scheda Stato vale anche senza */ });
