@@ -1771,6 +1771,15 @@ features:
     since: "0.42.0 (round-17)"
     verify: {systemd_unit: "vps1777-avvisa-fallimento@.service"}
 
+  - id: cli.login-codice
+    nome: "vps1777 login-codice"
+    cosa: "Un codice monouso (100 bit, dieci minuti) per entrare in /admin quando la conferma su Telegram
+           è accesa e non può arrivare. Si scrive dopo la password; sul disco ne resta l'impronta."
+    dove: ["cli:login-codice", "tools/vps1777.py", "tools/tests/test_login_codice.py"]
+    status: active-default
+    since: "0.98.64"
+    verify: {cli_command: login-codice}
+
   - id: cli.check
     nome: "vps1777 check"
     cosa: "Controlla l'ultima release su GitHub e scrive onboarding/update_status.json (la
@@ -2053,6 +2062,19 @@ features:
     since: "0.45.0"
     verify:
       file_contains: {path: "services/gateway/app/proxy.py", pattern: 'headers\.pop\("authorization"'}
+
+  - id: sec.conferma-telegram
+    nome: "La conferma su Telegram per entrare nel pannello (secondo fattore, a scelta)"
+    cosa: "Accesa da /admin/accesso, dopo la password chiede di toccare nella Mini App il numero
+           mostrato sullo schermo. Decide la firma Ed25519 di Telegram, verificata dal gateway: il
+           token del bot non basta. Nasce spenta; per accenderla bisogna riuscire una conferma.
+           Strada d'emergenza: `vps1777 login-codice`, monouso, dieci minuti."
+    dove: ["services/gateway/app/accesso.py", "services/gateway/app/conferma.py",
+           "services/nb1777-bot/app/bot.py#_conferme_loop", "docs/MINIAPP.md"]
+    status: opt-in
+    since: "0.98.64"
+    verify:
+      file_contains: {path: "services/gateway/app/admin.py", pattern: "accesso\\.accesa\\(\\)"}
 
   # ── il bot Telegram ────────────────────────────────────────────────────────
   - id: bot.comandi-rag

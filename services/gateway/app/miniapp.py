@@ -878,7 +878,41 @@ function show(tab){
     b.classList.toggle('on', b.getAttribute('data-tab')===tab);
   });
   ({stato:renderStato, notebook:renderNotebook,
-    archivio:renderArchivio, sistema:renderSistema}[tab])();
+    archivio:renderArchivio, sistema:renderSistema, conferme:renderConferme}[tab])();
+}
+// ══ conferme (H28): il sì per entrare nel pannello. Non è una scheda: si apre dal messaggio del
+// bot (`?vista=conferme`) o dal riquadro in cima a Stato quando c'è una richiesta.
+function renderConferme(){
+  if (!TG || !TG.initData) return needTelegram();
+  view.innerHTML='<div class="card"><h2>Conferma</h2><div id="conf">'+spin()+'</div></div>';
+  api('/app/api/conferme').then(function(d){
+    var b=$('conf'); if(!b) return;
+    var rs=d.richieste||[];
+    if(!rs.length){ b.innerHTML='<div class="empty">Nessuna richiesta in attesa: è scaduta, o hai già risposto.</div>'; return; }
+    b.innerHTML='';
+    rs.forEach(function(r){
+      var el=document.createElement('div'); el.className='item';
+      el.innerHTML='<div class="pn">'+esc(r.cosa)+'</div><div class="pm">'+esc(r.browser)+' · '+esc(r.da)+
+        ' · scade fra '+esc(r.resta)+' s</div><div class="pm" style="margin:10px 0 6px">Tocca il numero che vedi sull\'altro schermo:</div>'+
+        '<div style="display:flex;gap:8px">'+(r.scelte||[]).map(function(n){
+          return '<button class="b" style="flex:1;font-size:22px" data-n="'+esc(n)+'">'+esc(n)+'</button>'; }).join('')+'</div>'+
+        '<button class="b sm ghost" style="width:100%;margin-top:10px" data-no="1">Non sono io</button>';
+      Array.prototype.forEach.call(el.querySelectorAll('button'), function(btn){
+        btn.onclick=function(){ rispondiConferma(el, r.id, btn.hasAttribute('data-no') ? null : Number(btn.getAttribute('data-n'))); };
+      });
+      b.appendChild(el);
+    });
+  }).catch(function(e){ var b=$('conf'); if(b) b.innerHTML='<div class="empty">'+esc(err(e))+'</div>'; });
+}
+function rispondiConferma(el, id, numero){
+  Array.prototype.forEach.call(el.querySelectorAll('button'), function(b){ b.disabled=true; });
+  post('/app/api/conferme/rispondi', {id:id, numero:numero, init_data:TG.initData}).then(function(d){
+    var t = d.stato==='approvata' ? '✓ Confermato: torna all\'altro schermo.'
+      : d.stato!=='negata' ? 'La richiesta era già scaduta: rifai il login.'
+      : numero===null ? 'Rifiutato. Chi ha provato conosce la password: cambiala subito, sul server, con tools/rotate-secret.sh admin_password.'
+      : 'Numero sbagliato: la richiesta è annullata. Se eri tu, rifai il login.';
+    el.innerHTML='<div class="empty">'+esc(t)+'</div>';
+  }).catch(function(e){ el.innerHTML='<div class="empty">'+esc(err(e))+'</div>'; });
 }
 function needTelegram(){
   view.innerHTML = '<div class="card"><div class="empty">Questa sezione richiede '+
@@ -900,6 +934,13 @@ function renderStato(){
     'L\'URL contiene il <b>segreto</b> del gateway: resta mascherato finché non tocchi '+
     '“Mostra”, e torna mascherato da solo dopo 30s.</div></div>';
   $('rePl').onclick = function(){ S.plugins=null; loadPlugins(); };
+  if (TG && TG.initData) api('/app/api/conferme').then(function(d){
+    if (S.tab!=='stato' || !(d.richieste||[]).length) return;
+    var a=document.createElement('div'); a.className='card';
+    a.innerHTML='<div class="pn">Qualcuno chiede di entrare nel pannello</div><button class="b" style="margin-top:10px">Guarda la richiesta</button>';
+    a.querySelector('button').onclick=function(){ show('conferme'); };
+    view.insertBefore(a, view.firstChild);
+  }).catch(function(){ /* il riquadro è un aiuto: la scheda Stato vale anche senza */ });
 
   // /health pubblico: solo il segnale online. Gli upstream li prende
   // dall'overview AUTENTICATO (sotto) — così il body pubblico di /health non
@@ -1367,6 +1408,8 @@ function err(e){
   var m=String((e&&e.message)||e);
   if (m==='not_owner') return 'Questo account Telegram non è l\'owner del gateway.';
   if (m==='no_telegram') return 'Apri dal bot Telegram.';
+  if (m==='init_data_vecchia') return 'Telegram non ha firmato questa finestra per la richiesta di adesso (era già '+
+    'aperta, o ha già detto un sì): chiudila e riaprila dal messaggio del bot.';
   // Una voce per ogni causa che /app/auth dichiara in `error` con 401, 403 o 503 (le
   // richieste malformate, 400, la pagina non le produce e ricadono nella frase generica; il presidio è
   // tests/test_miniapp_auth_cause.py: un codice nuovo lato server senza la sua
@@ -1407,7 +1450,7 @@ function err(e){
 // nel fragment: il fragment lo usa Telegram per l'initData.
 var VISTA0 = (function(){
   var v = ''; try { v = new URLSearchParams(location.search).get('vista') || ''; } catch(e) {}
-  return ({stato:1, notebook:1, archivio:1, sistema:1})[v] ? v : 'stato';
+  return ({stato:1, notebook:1, archivio:1, sistema:1, conferme:1})[v] ? v : 'stato';
 })();
 if (TG && TG.initData){
   authenticate().then(function(){ show(VISTA0); })

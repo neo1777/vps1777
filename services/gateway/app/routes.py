@@ -11,7 +11,7 @@ from starlette.routing import Route
 import re
 from pathlib import Path
 
-from . import (admin, archive_indexer, carica, miniapp, notifiche, oauth, onboarding, permessi,
+from . import (accesso, admin, archive_indexer, carica, miniapp, notifiche, oauth, onboarding, permessi,
                proxy, scarica)
 from .audit import audit
 from .asgi_security import ip_is_internal
@@ -315,6 +315,7 @@ routes = [
     # #278 — stessa strada per il campo `ruolo` (vocabolario chiuso)
     Route("/internal/archive/ruolo", internal_archive_ruolo, methods=["POST"]),
     Route("/internal/notifications", internal_notifications, methods=["GET"]),
+    Route("/internal/conferme", accesso.internal_conferme, methods=["GET"]),
     # H117 — le tre chiamate del bot a nb1777-mcp, ognuna con la sua destinazione fissa
     Route("/internal/nb1777/nlm/status", internal_nb1777_nlm_status, methods=["GET"]),
     Route("/internal/nb1777/notifications", internal_nb1777_notifications, methods=["GET"]),
@@ -338,6 +339,10 @@ routes = [
     Route("/admin", admin.admin_root, methods=["GET"]),
     Route("/admin/", admin.admin_root, methods=["GET"]),
     Route("/admin/login", admin.login, methods=["GET", "POST"]),
+    # H28: la conferma su Telegram, fra la password e la sessione
+    Route("/admin/login/stato", accesso.stato, methods=["GET"]),
+    Route("/admin/login/entra", accesso.entra, methods=["POST"]),
+    Route("/admin/accesso", accesso.view, methods=["GET", "POST"]),
     Route("/admin/logout", admin.logout, methods=["POST"]),
     Route("/admin/setup", onboarding.setup_view, methods=["GET", "POST"]),
     Route("/admin/nlm", admin.nlm_view, methods=["GET", "POST"]),
@@ -379,6 +384,8 @@ routes = [
     Route("/app/api/secrets", miniapp.api_secrets, methods=["GET"]),
     Route("/app/api/secrets/posticipa", miniapp.api_secrets_posticipa, methods=["POST"]),
     Route("/app/api/audit", miniapp.api_audit, methods=["GET"]),
+    Route("/app/api/conferme", accesso.api_conferme, methods=["GET"]),
+    Route("/app/api/conferme/rispondi", accesso.api_rispondi, methods=["POST"]),
     Route("/app/api/update/state", miniapp.api_update_state, methods=["GET"]),
     Route("/app/api/update", miniapp.api_update_trigger, methods=["POST"]),
 

@@ -92,6 +92,10 @@ def main() -> None:
     from .logredact import segreti_da_redigere
     _da_togliere, _corti, _mancanti = segreti_da_redigere(s)
     _install_redact(_da_togliere)
+    # Il bot chiede le conferme di continuo (`/internal/conferme`, una riga ogni otto secondi):
+    # quelle andate bene non dicono niente, e coprirebbero le altre.
+    logging.getLogger("uvicorn.access").addFilter(
+        lambda r: not ("/internal/conferme" in str(r.args) and str(r.args).rstrip(")").endswith("200")))
 
     log = logging.getLogger("gateway")
     log.info("vps1777-gateway starting")

@@ -6,6 +6,8 @@ typ:
   - "refresh"  — token long-lived per rinnovo access (claude.ai)
   - "admin"    — cookie del pannello /admin/*
   - "miniapp"  — JWT short-lived per Telegram Mini App
+  - "attesa"   — il browser che ha dato la password e aspetta la conferma su Telegram (accesso.py):
+                 non è una sessione
 """
 from __future__ import annotations
 
@@ -18,7 +20,7 @@ import jwt
 from .settings import get_settings
 
 
-VALID_TYPS = {"access", "refresh", "admin", "miniapp", "csrf"}
+VALID_TYPS = {"access", "refresh", "admin", "miniapp", "csrf", "attesa"}
 
 
 class JWTError(Exception):

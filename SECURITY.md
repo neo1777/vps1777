@@ -112,7 +112,7 @@ Threat model dichiarato:
   claude.ai, claude.com o il loopback, chiede una conferma in più; le registrazioni mai autorizzate scadono in 24 h: dopo, la pagina di consenso le rifiuta e le toglie (`H84`; fino alla 0.98.45 venivano tolte solo all'arrivo di una registrazione nuova, e nel frattempo restavano autorizzabili).
   A ogni autorizzazione viene messo in coda un avviso per Telegram con nome e destinazione (arriva se il bot è configurato e raggiungibile: la coda tiene 50 avvisi e ne scarta uno dopo 30 tentativi), e `/admin/connettori` elenca i client e li
   revoca: da quel momento si rifiutano sia il rinnovo sia i gettoni d'accesso già emessi (`H109`; fino alla 0.98.41 questi restavano buoni fino a 15 minuti), una richiesta di cui il gateway sta ancora aspettando il corpo non parte più (fino alla 0.98.45 partiva), e una risposta in streaming già aperta si chiude al primo dato che passa (fino alla 0.98.44 continuava). Se il disco non salva la revoca, il pannello lo dice: vale finché il gateway resta acceso, e al riavvio il connettore tornerebbe. Si ferma ciò che torna al client: un'operazione che il servizio ha già cominciato (una scrittura, un caricamento) va avanti. In una frase: la revoca vale dalla richiesta successiva e ferma le risposte in corso; una richiesta già in partenza verso il servizio (il gateway sta aprendo la connessione, al più 5 secondi) parte. La scadenza del gettone invece non si riguarda né dopo l'attesa del corpo (al più 120 secondi) né a risposta aperta, e un flusso aperto non ha una durata massima
-- JWT con `typ` separati: access_token (15min), refresh_token (30gg), admin (8h), miniapp (1h)
+- JWT con `typ` separati: access_token (15min), refresh_token (30gg), admin (8h), miniapp (1h), attesa (15min: il browser che aspetta la conferma, non è una sessione)
 - I permessi `mcp:read` e `mcp:write` sono **annunciati** nella discovery (alcuni client li vogliono
   vedere) ma non sono ciò che decide: non sono scritti nel gettone, e ciò che un client chiede
   nello `scope` non concede niente. Decide la scelta del proprietario sulla pagina di consenso
@@ -166,6 +166,9 @@ Threat model dichiarato:
 - Bcrypt rounds=12 per password admin (file `secrets/admin_password_bcrypt.txt`)
 - Pannello admin: token **CSRF** (synchronizer, verificato centralmente su ogni POST),
   **CSP** con nonce per-risposta, lockout per-IP sul login, `Cache-Control: no-store`
+- Pannello admin, a scelta: **conferma su Telegram** dopo la password (`/admin/accesso`). Decide la firma
+  Ed25519 di Telegram, che il gateway verifica con la chiave pubblica di Telegram: il token del bot da solo
+  non basta a confermare. La richiesta vive tre minuti, vale una volta e per quel browser
 - Mini App: `initData` Telegram **verificata server-side** (HMAC con la chiave derivata
   dal token, `telegram_webapp_secret` — `H54` —, finestra di 12 ore) + **owner-only**
   (`TELEGRAM_OWNER_ID`); API dietro Bearer `typ=miniapp`
@@ -559,7 +562,7 @@ quei container.
 | Comandi **testuali** del bot | — | — | tolti dalla v0.86.0 (prima `/lista` e `/chiedi` facevano passare titoli e risposte da **Telegram**, che non è E2E) |
 | Ogni richiesta, solo col profilo `cloudflared` | tutto il traffico del gateway in chiaro: il path col `gateway_secret`, i token OAuth, le risposte MCP (contenuti di archivio e notebook), la Mini App | **Cloudflare** | il tunnel termina il TLS sul bordo di Cloudflare ([docs/SECRETS.md](docs/SECRETS.md)); con `caddy` il TLS termina sulla VPS, e con `tailscale` il Funnel lo inoltra cifrato fino alla VPS. Rischio accettato per costruzione (`H83`): i tre installer lo dicono al momento della scelta |
 | Mini App (`/app/*`) | — | **nessun terzo** (con `cloudflared`: Cloudflare, vedi sopra) | parla solo col tuo gateway: è la superficie più privata |
-| Avvisi operativi (accesi per default se ci sono il token del bot e `TELEGRAM_OWNER_ID`) | nuova versione disponibile (con un estratto delle note di rilascio), esito di update e rollback, servizio giù/su con la durata, copertura dei backup, esito del backup notturno (fallito o tornato riuscito), copia fuori macchina, Portainer che non risponde (solo con la feature), disco, secret da ruotare (solo i nomi), unit systemd fallite, un comando della CLI uscito in errore (con la sua riga di comando); dal bot: sessione Google scaduta, promemoria del canonico | **Telegram** | i timer spediti passano `--notify` e gli altri avvisi non chiedono flag; il testo della CLI passa dalla redazione dei secret (`_redigi`), che toglie i valori dei secret, non ogni dato: l'esito di un update fallito porta l'uscita del comando. Senza token o owner non parte niente |
+| Avvisi operativi (accesi per default se ci sono il token del bot e `TELEGRAM_OWNER_ID`) | nuova versione disponibile (con un estratto delle note di rilascio), esito di update e rollback, servizio giù/su con la durata, copertura dei backup, esito del backup notturno (fallito o tornato riuscito), copia fuori macchina, Portainer che non risponde (solo con la feature), disco, secret da ruotare (solo i nomi), unit systemd fallite, un comando della CLI uscito in errore (con la sua riga di comando); dal bot: sessione Google scaduta, promemoria del canonico, e con la conferma d'ingresso accesa che qualcuno ha messo la password giusta (senza numero, indirizzo o browser: quelli li mostra la Mini App) | **Telegram** | i timer spediti passano `--notify` e gli altri avvisi non chiedono flag; il testo della CLI passa dalla redazione dei secret (`_redigi`), che toglie i valori dei secret, non ogni dato: l'esito di un update fallito porta l'uscita del comando. Senza token o owner non parte niente |
 | Check versione | — | GitHub | GET pubblica, nessun dato personale |
 
 **Massima privacy** è il default dalla v0.86.0: i notebook si interrogano solo dalla Mini
@@ -714,12 +717,11 @@ I due **critici** — owner-gating fail-closed (`H1`) e verifica cosign obbligat
 (`H2`) — sono chiusi e verificati in produzione. Della fascia alta restano **parziali**
 `H4`, `H5`, `H50` e `H51`, ognuno col suo residuo scritto nel registro.
 
-I quattro **accettati** sono decisioni, non dimenticanze. Niente 2FA sul pannello admin
-(`H28`): è un gateway mono-utente (la decisione è del 14/07, quando l'ingresso era solo
-Tailscale Funnel; con `caddy` e `cloudflared` il pannello sta su un dominio pubblico, e
-questa premessa va riletta alla revisione della voce), con password bcrypt-12 +
-lockout per-IP + CSRF + revoca reale della sessione — il 2FA aggiungerebbe attrito per
-un guadagno marginale su questo profilo. E lo snapshot pre-update con l'archivio in
+I quattro **accettati** sono decisioni, non dimenticanze. Il secondo fattore sul pannello admin
+(`H28`) c'è, la [conferma su Telegram](docs/MINIAPP.md#la-conferma-per-entrare-nel-pannello), ma nasce
+spento: il bot è facoltativo e un aggiornamento non deve chiudere fuori nessuno. Chi non lo accende ha
+password bcrypt-12, lockout per-IP, CSRF e revoca reale della sessione, e chi gli rubasse la password
+entrerebbe. (Fino al 23/12/2026 la decisione, del 14/07, era «niente 2FA».) E lo snapshot pre-update con l'archivio in
 chiaro (`H56`, deciso il 23/08 al format: la storia più sotto). E il gate umano sulla
 creazione dei tag (`H24`, 27/09): con un solo account non sarebbe un confine, e il rischio
 lo copre la quarantena di 48 ore dell'auto-update (la postilla più sotto). E il TLS terminato

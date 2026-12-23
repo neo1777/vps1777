@@ -45,7 +45,7 @@ duplicated logic to maintain.
   0.83.0), **one-tap update** (same mechanism as the admin button: intent + host CLI,
   with confirmation and real-time progress), latest audit events.
 
-The page can be opened on a specific tab with `?vista=stato|notebook|archivio|sistema`
+The page can be opened on a specific tab with `?vista=stato|notebook|archivio|sistema|conferme`
 (in the query, not in the fragment, which Telegram uses for `initData`): this is what the
 secrets notification button does, opening **System**.
 
@@ -96,6 +96,35 @@ Why it is solid:
 - `typ=miniapp` is a separate boundary: that token is valid neither as `access`
   (MCP proxy) nor as `admin` (web panel).
 
+## The confirmation to enter the panel
+
+You turn it on from `/admin/accesso`. From then on the password alone does not open the panel:
+
+1. after the password, the page shows a two-digit number;
+2. the bot sends a message with a button, which opens the Mini App on `?vista=conferme`;
+3. the Mini App says which address the request comes from and which browser it claims to be, and shows three
+   numbers: you tap the one you saw on the other screen. A wrong number, or «Non sono io» ("It's not me"),
+   cancels the request;
+4. the panel opens by itself.
+
+The request lives three minutes. After two refusals within a quarter of an hour, no new ones start for a quarter
+of an hour.
+
+**What holds it up.** The gateway verifies the Ed25519 signature that Telegram puts in `initData` (the
+`signature` field), with Telegram's public key and the id of the bot the confirmation was turned on with. The
+HMAC of the other routes is computed from the bot token; this signature is not, so whoever had the token could
+not confirm. The signature must be newer than the request and confirms only once: if the Mini App was already
+open, close it and reopen it from the message.
+
+**If the phone or the bot does not work**: `vps1777 login-codice` on the server ([CLI.md](CLI.md#vps1777-login-codice)).
+You type the code on the confirmation page, after the password.
+
+**If you change bot** (a new bot, not a new token of the same one): enter with the code, turn the confirmation
+off from `/admin/accesso`, configure the bot and turn it on again. While the confirmation is on, `/admin/setup`
+does not change the bot, its owner or the public address.
+
+**Limit**: going back to a version that does not know it, the password alone is enough again.
+
 ## Endpoints
 
 | Endpoint | Method | Auth | What it does |
@@ -113,6 +142,8 @@ Why it is solid:
 | `/app/api/secrets` | GET | Bearer | secret expirations (from `secrets_status.json`) and, since 0.83.0, `posticipato_fino_a` |
 | `/app/api/secrets/posticipa` | POST | Bearer | `{giorni}` (1-30, 0 cancels): the daily reminder of `secrets-status` stays silent until that date; writes `onboarding/secrets_posticipa.json`, audit `secrets_posticipa` (P18) |
 | `/app/api/audit` | GET | Bearer | latest audit events |
+| `/app/api/conferme` | GET | Bearer | the requests to enter the panel still alive: three numbers to choose from, never the right one |
+| `/app/api/conferme/rispondi` | POST | Bearer + fresh `init_data` | `{id, numero, init_data}` (`numero` null = "it's not me"); 403 `init_data_vecchia` if Telegram's signature is not from now |
 | `/app/api/update/state` | GET | Bearer | running vs latest + updater progress |
 | `/app/api/update` | POST | Bearer | requests the update (intent → host CLI); rejects downgrades |
 

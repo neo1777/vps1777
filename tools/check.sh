@@ -276,7 +276,7 @@ fase_test() {
   # 2013 caratteri qui (3.14) e 2070 in CI, oltre il tetto di 2048 del client, e questo controllo
   # era verde su un rosso vero (03/12/2026, PR 723).
   passo "nb1777-bot comandi (deps del lock)" \
-    uv run --locked --python 3.12 --directory services/nb1777-bot --with pytest==9.2.0 pytest -q tests/test_comandi.py tests/test_notifiche_due_code.py tests/test_bot_chiama_solo_il_gateway.py
+    uv run --locked --python 3.12 --directory services/nb1777-bot --with pytest==9.2.0 pytest -q tests/test_comandi.py tests/test_notifiche_due_code.py tests/test_bot_chiama_solo_il_gateway.py tests/test_conferme.py
   passo "archive-mcp /health e indice (deps del lock)" \
     uv run --locked --python 3.12 --directory services/archive-mcp --with pytest==9.2.0 pytest -q \
       tests/test_health.py tests/test_superficie_tool.py tests/test_temi.py tests/test_costruisci_indice.py \

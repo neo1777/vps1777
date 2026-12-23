@@ -8,9 +8,11 @@ Spec: https://core.telegram.org/bots/webapps#validating-data-received-via-the-mi
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json as _json
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qsl
@@ -134,6 +136,37 @@ def verify_init_data(
         return None
 
     return dict(data_pairs)
+
+
+# La chiave pubblica con cui Telegram firma initData (core.telegram.org/bots/webapps, «Validating
+# data for Third-Party Use», letta il 23/12/2026). È pubblica: sta qui, non fra i segreti.
+CHIAVE_TELEGRAM = "e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d"
+
+
+def firmata_da_telegram(init_data: str, bot_id: str, chiave_hex: str = CHIAVE_TELEGRAM) -> bool:
+    """Il campo `signature`: una firma Ed25519 che può fare SOLO Telegram.
+
+    `hash`, che controlla `verify_init_data`, si calcola dal token del bot: chi avesse il token
+    potrebbe farsi un initData del proprietario. Per la Mini App il token è già di fascia massima
+    (H29); per un secondo fattore no, deve reggere anche a quello. `bot_id` è la parte del token
+    prima dei due punti, e non è un segreto."""
+    from cryptography.exceptions import InvalidSignature  # qui: il resto del modulo è solo stdlib
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    if not re.fullmatch(r"[0-9]{5,20}", bot_id) or len(init_data) > INIT_DATA_MAX_BYTE:
+        return False
+    try:
+        campi = parse_qsl(init_data, keep_blank_values=True, max_num_fields=INIT_DATA_MAX_CAMPI)
+        firme = [v for k, v in campi if k == "signature"]
+        if len(firme) != 1:
+            return False
+        firma = base64.b64decode(firme[0].rstrip("=") + "=" * (-len(firme[0].rstrip("=")) % 4),
+                                 altchars=b"-_", validate=True)
+        coppie = sorted((kv for kv in campi if kv[0] not in ("hash", "signature")), key=lambda kv: kv[0])
+        testo = f"{bot_id}:WebAppData\n" + "\n".join(f"{k}={v}" for k, v in coppie)
+        Ed25519PublicKey.from_public_bytes(bytes.fromhex(chiave_hex)).verify(firma, testo.encode())
+    except (ValueError, InvalidSignature):      # binascii.Error e UnicodeEncodeError sono ValueError
+        return False
+    return True
 
 
 def is_owner(user_id: object, owner_id: int) -> bool:

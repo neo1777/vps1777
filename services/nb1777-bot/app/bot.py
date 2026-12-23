@@ -265,6 +265,61 @@ async def _consegna(app: Application, owner: int, items: list[dict]) -> list[dic
     return restano[-_SOSPESE_MAX:]
 
 
+# ───── la conferma dell'ingresso nel pannello (H28) ─────
+# Un ciclo suo, e non quello delle notifiche: chi ha appena messo la password aspetta davanti allo
+# schermo, e un minuto è troppo. Il gateway tiene aperta la richiesta fino a 8 s e risponde appena
+# c'è qualcosa. Il bot porta solo il bottone: il numero non lo conosce e non può confermare niente.
+
+async def _chiedi_conferme(app: Application) -> list[dict]:
+    """Le richieste nuove. Solleva se il gateway non risponde come ci si aspetta: decide il ciclo."""
+    s = get_settings()
+    async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
+        r = await client.get(f"{s.gateway_internal_base.rstrip('/')}/internal/conferme",
+                             params={"bot": str(app.bot.id)},
+                             headers={"x-vps1777-internal": s.effective_gateway_secret})
+    r.raise_for_status()
+    corpo = r.json()
+    items = corpo.get("items") if isinstance(corpo, dict) else None
+    if not isinstance(items, list):
+        raise ValueError("forma inattesa")
+    return [x for x in items[:5] if isinstance(x, dict)]
+
+
+async def _manda_conferma(app: Application, owner: int, item: dict, url: str) -> None:
+    kb = InlineKeyboardMarkup([[InlineKeyboardButton(
+        "Guarda la richiesta", web_app=WebAppInfo(url=f"{url}?vista=conferme"))]])
+    testo = (f"🔐 {item.get('cosa') or 'Entrare nel pannello'}: qualcuno ha appena messo la password giusta e "
+             "aspetta la tua conferma.\n\nSe sei tu, apri e tocca il numero che vedi sull'altro schermo. Se non "
+             "sei tu, apri e tocca «Non sono io». Scade fra tre minuti.")
+    for tentativo in range(3):
+        try:
+            await app.bot.send_message(chat_id=owner, text=testo, reply_markup=kb)
+            return
+        except Exception as exc:  # noqa: BLE001 — rete o Telegram: si riprova subito, poi basta
+            log.warning("conferma non mandata (%s), tentativo %d", type(exc).__name__, tentativo + 1)
+            await asyncio.sleep(2)
+
+
+async def _conferme_loop(app: Application) -> None:
+    attesa = 5.0
+    while True:
+        s = get_settings()
+        url = _miniapp_url()
+        if not s.telegram_owner_id or not s.gateway_internal_base or not url:
+            await asyncio.sleep(60)
+            continue
+        try:
+            for item in await _chiedi_conferme(app):
+                await _manda_conferma(app, s.telegram_owner_id, item, url)
+            attesa = 5.0
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 — il ciclo non deve morire: senza, nessuna conferma arriva più
+            log.warning("conferme: il gateway non risponde (%s), riprovo fra %.0f s", type(exc).__name__, attesa)
+            await asyncio.sleep(attesa)
+            attesa = min(attesa * 2, 60.0)
+
+
 async def cmd_ack(update: Update, _ctx: ContextTypes.DEFAULT_TYPE) -> None:
     """Tap su «✓ Fatto»: registra l'ack presso nb1777-mcp e conferma. Owner-only
     anche qui — solo Neo può segnare che le superfici cloud sono aggiornate."""
@@ -356,17 +411,17 @@ async def run() -> None:
                         type(exc).__name__, attesa)
             await asyncio.sleep(attesa)
             attesa = min(attesa * 2, 300.0)
-    notify: asyncio.Task | None = None
+    cicli: list[asyncio.Task] = []
     try:
         await app.start()
         await _install_menu_button(app)
         await app.updater.start_polling()
-        notify = asyncio.create_task(_notify_loop(app))
+        cicli = [asyncio.create_task(_notify_loop(app)), asyncio.create_task(_conferme_loop(app))]
         await asyncio.Event().wait()          # blocca fino a SIGTERM
     finally:
         heartbeat.cancel()
-        if notify is not None:
-            notify.cancel()
+        for ciclo in cicli:
+            ciclo.cancel()
         if app.updater is not None and app.updater.running:
             await app.updater.stop()
         if app.running:

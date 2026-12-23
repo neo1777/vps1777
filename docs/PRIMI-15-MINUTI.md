@@ -140,14 +140,14 @@ Se uno dei container resta `Restarting`, salta a *[Se non torna](#se-non-torna)*
 Apri **`http://127.0.0.1:8080/admin/login`** e accedi con l'email che hai dato e la
 password che il wizard ha stampato (o messo nel file che ti ha indicato).
 
-> **Deve apparire**: il login riesce (redirect), e le schede rispondono — sono nove:
-> `/admin/setup`, `/admin/salute`, `/admin/nlm`, `/admin/archive`, `/admin/update`, `/admin/secrets`, `/admin/connettori`, `/admin/temi`,
+> **Deve apparire**: il login riesce (redirect), e le schede rispondono — sono dieci:
+> `/admin/setup`, `/admin/salute`, `/admin/nlm`, `/admin/archive`, `/admin/update`, `/admin/secrets`, `/admin/connettori`, `/admin/accesso`, `/admin/temi`,
 > `/admin/audit`.
 > *(misurato il 07/09 su quattro di loro: `GET /admin/login` → `200`; `POST` col login
 > vero → `302`; `/admin/nlm`, `/admin/update`, `/admin/audit`, `/admin/archive`, con la
 > sessione, → `200`, coi titoli `vps1777 · NotebookLM`, `· update`, `· audit`,
-> `· Archive`. Setup e Secrets c'erano già, e non erano nella misura; Salute, Connettori e
-> Temi sono arrivate dopo)*
+> `· Archive`. Setup e Secrets c'erano già, e non erano nella misura; Salute, Connettori,
+> Accesso e Temi sono arrivate dopo)*
 
 E i due connettori MCP, che sono il cuore del prodotto:
 

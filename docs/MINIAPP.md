@@ -43,7 +43,7 @@ duplicata da mantenere.
   0.83.0), **update a un tap** (stesso meccanismo del pulsante admin: intent + CLI host,
   con conferma e progress in tempo reale), ultimi eventi audit.
 
-La pagina si può aprire su una scheda precisa con `?vista=stato|notebook|archivio|sistema`
+La pagina si può aprire su una scheda precisa con `?vista=stato|notebook|archivio|sistema|conferme`
 (nella query, non nel fragment, che Telegram usa per l'`initData`): è quello che fa il
 bottone della notifica dei secret, che apre **Sistema**.
 
@@ -94,6 +94,33 @@ Perché è solido:
 - `typ=miniapp` è un boundary separato: quel token non vale né come `access`
   (proxy MCP) né come `admin` (pannello web).
 
+## La conferma per entrare nel pannello
+
+Si accende da `/admin/accesso`. Da lì in poi la password da sola non apre il pannello:
+
+1. dopo la password la pagina mostra un numero di due cifre;
+2. il bot manda un messaggio con un bottone, che apre la Mini App su `?vista=conferme`;
+3. la Mini App dice da quale indirizzo arriva la richiesta e che browser dichiara di essere, e mostra tre
+   numeri: si tocca quello visto sull'altro schermo. Un numero sbagliato, o «Non sono io», annulla la richiesta;
+4. il pannello si apre da solo.
+
+La richiesta vive tre minuti. Dopo due rifiuti in un quarto d'ora non ne partono altre per un quarto d'ora.
+
+**Che cosa la tiene su.** Il gateway verifica la firma Ed25519 che Telegram mette in `initData` (campo
+`signature`), con la chiave pubblica di Telegram e l'id del bot con cui la conferma è stata accesa. L'HMAC delle
+altre rotte si calcola dal token del bot; questa firma no, quindi chi avesse il token non potrebbe confermare. La
+firma deve essere nata dopo la richiesta e conferma una volta sola: se la Mini App era già aperta, si chiude e si
+riapre dal messaggio.
+
+**Se il telefono o il bot non funzionano**: `vps1777 login-codice` sul server ([CLI.md](CLI.md#vps1777-login-codice)).
+Il codice si scrive nella pagina della conferma, dopo la password.
+
+**Se cambi bot** (un bot nuovo, non un token nuovo dello stesso): entra col codice, spegni la conferma da
+`/admin/accesso`, configura il bot e riaccendila. Con la conferma accesa `/admin/setup` non cambia il bot, il
+proprietario e l'indirizzo pubblico.
+
+**Limite**: tornando a una versione che non la conosce si rientra con la sola password.
+
 ## Endpoint
 
 | Endpoint | Metodo | Auth | Cosa fa |
@@ -111,6 +138,8 @@ Perché è solido:
 | `/app/api/secrets` | GET | Bearer | scadenze secret (da `secrets_status.json`) e, dalla 0.83.0, `posticipato_fino_a` |
 | `/app/api/secrets/posticipa` | POST | Bearer | `{giorni}` (1-30, 0 annulla): il promemoria quotidiano di `secrets-status` tace fino a quella data; scrive `onboarding/secrets_posticipa.json`, audit `secrets_posticipa` (P18) |
 | `/app/api/audit` | GET | Bearer | ultimi eventi audit |
+| `/app/api/conferme` | GET | Bearer | le richieste di entrare nel pannello ancora vive: tre numeri fra cui scegliere, mai quello giusto |
+| `/app/api/conferme/rispondi` | POST | Bearer + `init_data` nuova | `{id, numero, init_data}` (`numero` null = «non sono io»); 403 `init_data_vecchia` se la firma di Telegram non è di adesso |
 | `/app/api/update/state` | GET | Bearer | running vs latest + progress updater |
 | `/app/api/update` | POST | Bearer | richiede l'update (intent → CLI host); rifiuta i downgrade |
 
