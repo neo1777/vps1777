@@ -68,7 +68,7 @@ def test_le_impronte_non_crittografiche_lo_dichiarano():
     assert codice.count("hashlib.sha1(") == codice.count("usedforsecurity=False") >= 3
     import hashlib
     # dichiararlo non cambia l'impronta: gli id già indicizzati restano quelli
-    assert ai._uid("a", "b") == hashlib.sha1(b"a\x1fb").hexdigest()
+    assert ai._uid("a", "b") == hashlib.sha1(b"a\x1fb", usedforsecurity=False).hexdigest()
 
 
 def test_l_ora_dei_file_ha_il_fuso(tmp_path):
