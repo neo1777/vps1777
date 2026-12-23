@@ -71,6 +71,13 @@ def test_il_si_vale_per_quel_gesto_e_per_quella_password(reg, ora):
         assert not reg.consuma(r.id, tipo, pw)
 
 
+def test_il_si_per_una_concessione_non_ne_copre_un_altra(reg, ora):
+    r = reg.apri(c.CONNETTORE, chi="a", legame="questa")
+    _si(reg, r, ora)
+    assert reg.consuma(r.id, c.CONNETTORE, "", "altra") is None and reg.consuma(r.id, c.CONNETTORE, "") is None
+    assert reg.consuma(r.id, c.CONNETTORE, "", "questa") is r
+
+
 def test_una_firma_di_prima_della_richiesta_o_del_futuro_non_vale(reg, ora):
     r = reg.apri(c.INGRESSO, chi="a")
     assert _si(reg, r, ora, quando=ora.t - c.OROLOGIO_S - 1) == c.VECCHIA
