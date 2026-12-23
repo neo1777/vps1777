@@ -18,7 +18,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from starlette.testclient import TestClient
 
-from app import accesso, admin, conferma, miniapp, miniapp_core, ratelimit, settings
+from app import accesso, admin, conferma, jwt_helpers, miniapp, miniapp_core, ratelimit, settings
 from app import __main__ as gateway_main
 from app.__main__ import build_app
 
@@ -201,18 +201,22 @@ def test_la_mini_app_vuole_il_suo_gettone(banco):
     assert t.post("/app/api/conferme/rispondi", json={}).status_code == 401
 
 
-def test_accenderla_chiude_le_altre_sessioni_anche_nate_in_questo_secondo(banco, monkeypatch):
+def test_accenderla_chiude_le_altre_sessioni_anche_nate_in_questo_secondo(banco):
     b, altro = banco.browser(), banco.browser()
     _password(b)
     _bot(banco)
     r = b.post("/admin/accesso", data={"azione": "accendi", "csrf": _csrf(b.get("/admin/accesso"))})
     _telefono(banco, _numero(r))
-    time.sleep(1.02 - time.time() % 1)                      # l'inizio di un secondo: login e accensione ci stanno
-    _password(altro)
-    nata = int(time.time())
     b.post("/admin/accesso", data={"azione": "fine", "csrf": _csrf(r)})
-    assert accesso.accesa() and json.loads(banco.stato.read_text())["dal"] == nata, "la prova ha perso il secondo"
-    assert _dentro(b) and not _dentro(altro)
+    assert accesso.accesa() and _dentro(b)
+    # una sessione buona in tutto, nata nel secondo esatto dell'accensione
+    dal = json.loads(banco.stato.read_text())["dal"]
+    altro.cookies.set(admin.ADMIN_COOKIE, jwt_helpers.issue(typ="admin", sub=EMAIL, aud="admin", ttl=600, extra={
+        "iat": dal, "pw": admin._impronta_password()}))
+    assert not _dentro(altro)
+    altro.cookies.set(admin.ADMIN_COOKIE, jwt_helpers.issue(typ="admin", sub=EMAIL, aud="admin", ttl=600, extra={
+        "iat": dal + 1, "pw": admin._impronta_password()}))
+    assert _dentro(altro), "la prova non prova niente: la sessione di confronto non è buona"
 
 
 def test_il_proprietario_e_fissato_all_accensione(banco, monkeypatch):
