@@ -22,7 +22,7 @@ import re
 import secrets as pysecrets
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 DURATA_S = 180.0             # quanto vive una richiesta
@@ -50,6 +50,7 @@ class Richiesta:
     scade: float
     stato: str = ATTESA
     annunciata: bool = False
+    firmatario: dict[str, str] = field(default_factory=dict)   # il bot e il proprietario del sì
 
 
 class Registro:
@@ -84,14 +85,14 @@ class Registro:
         if tipo not in TIPI:
             raise ValueError(f"tipo di conferma sconosciuto: {tipo!r}")
         self._pota()
-        for k in [k for k, r in self._voci.items() if r.chi == chi]:
-            del self._voci[k]
+        tolte = [self._voci.pop(k) for k in [k for k, r in self._voci.items() if r.chi == chi]]
         vive = self.in_attesa()
         if len(vive) >= MASSIMO or self.in_pausa():
             return None
         # nessun numero in comune con le altre richieste vive: con due sullo schermo, il numero che
-        # il proprietario ha davanti compare solo nella sua
-        liberi = [n for n in range(10, 100) if not any(n in r.scelte for r in vive)]
+        # il proprietario ha davanti compare solo nella sua. Vale anche per quella appena sostituita:
+        # può essere ancora sullo schermo di un altro, dietro lo stesso indirizzo
+        liberi = [n for n in range(10, 100) if not any(n in r.scelte for r in [*vive, *tolte])]
         scelte = [liberi.pop(pysecrets.randbelow(len(liberi))) for _ in range(3)]
         adesso = self._ora()
         r = Richiesta(id=pysecrets.token_urlsafe(24), tipo=tipo, numero=pysecrets.choice(scelte),
@@ -112,17 +113,21 @@ class Registro:
     def resta(self, r: Richiesta) -> int:
         return max(0, int(r.scade - self._ora()))
 
-    def rispondi(self, rid: str, numero: int | None, *, firma: str, firmata: float) -> str:
+    def rispondi(self, rid: str, numero: int | None, *, firma: str, firmata: float,
+                 firmatario: dict[str, str] | None = None) -> str:
         """La risposta del proprietario. `None` è «non sono io». Un numero sbagliato NEGA: non c'è
         un secondo tentativo, o i tre numeri si proverebbero uno per uno.
 
         `firma` e `firmata` sono l'initData e la sua ora. Deve essere nata DOPO la richiesta (una
-        presa prima approverebbe ciò che il proprietario non ha ancora visto) e dà un sì solo."""
+        presa prima approverebbe ciò che il proprietario non ha ancora visto) e dà un sì solo. Per
+        «non sono io» no: un no non apre niente, e chi vede un attacco dalla Mini App già aperta
+        deve poterlo fermare lì. `firmatario` resta scritto nella richiesta: chi accende la
+        conferma fissa QUELLO, non ciò che vale un momento dopo."""
         r = self._voci.get(rid)
         if r is None or not self._viva(r) or r.stato != ATTESA:
             return SCADUTA
         adesso = self._ora()
-        if not r.nata - OROLOGIO_S <= firmata <= adesso + OROLOGIO_S:
+        if numero is not None and not r.nata - OROLOGIO_S <= firmata <= adesso + OROLOGIO_S:
             return VECCHIA
         if numero is None or numero != r.numero:
             self._no.append(adesso)
@@ -133,17 +138,17 @@ class Registro:
         if chiave in self._firme:
             return VECCHIA
         self._firme[chiave] = adesso + DURATA_S + 2 * OROLOGIO_S
-        r.stato = APPROVATA
+        r.stato, r.firmatario = APPROVATA, dict(firmatario or {})
         return APPROVATA
 
-    def consuma(self, rid: str, tipo: str, impronta: str) -> bool:
-        """True UNA volta, se la richiesta è approvata, è di quel tipo ed è nata con la password di
+    def consuma(self, rid: str, tipo: str, impronta: str) -> Richiesta | None:
+        """La richiesta, UNA volta, se è approvata, è di quel tipo ed è nata con la password di
         adesso. Dopo non c'è più: un biscotto d'attesa copiato non fa entrare una seconda volta."""
         r = self._voci.get(rid)
         if r is None or r.stato != APPROVATA or not self._viva(r) or r.tipo != tipo:
-            return False
+            return None
         del self._voci[rid]
-        return hmac.compare_digest(r.impronta.encode(), impronta.encode())
+        return r if hmac.compare_digest(r.impronta.encode(), impronta.encode()) else None
 
     def da_annunciare(self) -> list[Richiesta]:
         """Quelle che il bot non ha ancora portato su Telegram. Si segnano qui: se il messaggio non
@@ -156,12 +161,14 @@ class Registro:
 
 # ───── accesa o spenta ─────
 
-def bot_fissato(stato: Path) -> str:
-    """L'id del bot con cui la conferma è stata accesa, o «»."""
+def firmatario_fissato(stato: Path) -> dict[str, str]:
+    """Il bot e il proprietario con cui la conferma è stata accesa: da lì in poi vale il sì di
+    quelli, qualunque cosa dica dopo il `.env`. Vuoti se non si leggono: allora non vale nessuno."""
     try:
-        return str(json.loads(stato.read_text(encoding="utf-8")).get("bot") or "")
+        dati = json.loads(stato.read_text(encoding="utf-8"))
+        return {k: str(dati.get(k) or "") for k in ("bot", "proprietario")}
     except (OSError, ValueError, AttributeError):
-        return ""
+        return {"bot": "", "proprietario": ""}
 
 
 def accesa(stato: Path) -> bool:

@@ -892,9 +892,13 @@ function renderConferme(){
     b.innerHTML='';
     rs.forEach(function(r){
       var el=document.createElement('div'); el.className='item';
-      el.innerHTML='<div class="pn">'+esc(r.cosa)+'</div><div class="pm">'+esc(r.browser)+' · '+esc(r.da)+
-        ' · scade fra '+esc(r.resta)+' s</div><div class="pm" style="margin:10px 0 6px">Tocca il numero che vedi sull\'altro schermo:</div>'+
-        '<div style="display:flex;gap:8px">'+(r.scelte||[]).map(function(n){
+      // aperta prima della richiesta: Telegram non l'ha firmata per questa, e un sì non varrebbe
+      var vecchia=Number(new URLSearchParams(TG.initData).get('auth_date'))<r.nata;
+      el.innerHTML='<div class="pn">'+esc(r.cosa)+'</div><div class="pm">dice di essere '+esc(r.browser)+' · '+esc(r.da)+
+        ' · scade fra '+esc(r.resta)+' s</div><div class="pm" style="margin:10px 0 6px">'+(vecchia ?
+          'Se sei tu: chiudi questa finestra e riaprila dal messaggio del bot, poi tocca il numero.' :
+          'Tocca il numero che vedi sull\'altro schermo:')+'</div>'+
+        '<div style="display:flex;gap:8px">'+(vecchia ? [] : r.scelte||[]).map(function(n){
           return '<button class="b" style="flex:1;font-size:22px" data-n="'+esc(n)+'">'+esc(n)+'</button>'; }).join('')+'</div>'+
         '<button class="b sm ghost" style="width:100%;margin-top:10px" data-no="1">Non sono io</button>';
       Array.prototype.forEach.call(el.querySelectorAll('button'), function(btn){

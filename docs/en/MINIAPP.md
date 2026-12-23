@@ -123,7 +123,9 @@ You type the code on the confirmation page, after the password.
 off from `/admin/accesso`, configure the bot and turn it on again. While the confirmation is on, `/admin/setup`
 does not change the bot, its owner or the public address.
 
-**Limit**: going back to a version that does not know it, the password alone is enough again.
+**Limits**: going back to a version that does not know it, the password alone is enough again, and if the gateway
+volume is lost it starts turned off (the Setup page says so). Turning it on closes the other panel sessions, not
+the connectors already authorized: those are revoked from `/admin/connettori`.
 
 ## Endpoints
 

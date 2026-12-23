@@ -44,8 +44,8 @@ def test_il_numero_giusto_apre_una_volta_sola(reg, ora):
     assert r.numero in r.scelte and len(set(r.scelte)) == 3
     assert reg.stato(r.id) == c.ATTESA and not reg.consuma(r.id, c.INGRESSO, "p")
     assert _si(reg, r, ora) == c.APPROVATA
-    assert reg.consuma(r.id, c.INGRESSO, "p") is True
-    assert reg.consuma(r.id, c.INGRESSO, "p") is False
+    assert reg.consuma(r.id, c.INGRESSO, "p") is r
+    assert reg.consuma(r.id, c.INGRESSO, "p") is None
 
 
 @pytest.mark.parametrize("numero", ["altro", None])
@@ -94,6 +94,32 @@ def test_una_per_sorgente_e_cinque_in_tutto_senza_numeri_in_comune(reg):
     assert all(reg.stato(r.id) == c.ATTESA for r in vive)
     numeri = [n for r in vive for n in r.scelte]
     assert len(numeri) == len(set(numeri)) == 15
+
+
+def test_un_no_vale_anche_da_una_finestra_aperta_prima(reg, ora):
+    r = reg.apri(c.INGRESSO, chi="a")
+    assert reg.rispondi(r.id, None, firma="f", firmata=ora.t - 3600) == c.NEGATA
+
+
+def test_la_richiesta_sostituita_non_presta_i_suoi_numeri(reg, monkeypatch):
+    prima = reg.apri(c.INGRESSO, chi="a")
+    visti = []
+    monkeypatch.setattr(c.pysecrets, "randbelow", lambda n: visti.append(n) or 0)
+    reg.apri(c.INGRESSO, chi="a")
+    assert visti == [87, 86, 85] and len(prima.scelte) == 3      # 90 meno i tre di prima
+
+
+def test_chi_ha_firmato_resta_scritto_nella_richiesta(reg, ora):
+    r = reg.apri(c.ACCENDI, chi="a")
+    reg.rispondi(r.id, r.numero, firma="f", firmata=ora.t, firmatario={"bot": "1"})
+    assert reg.consuma(r.id, c.ACCENDI, "").firmatario == {"bot": "1"}
+
+
+@pytest.mark.parametrize("testo", [None, "{rotto", "[]", "{}"])
+def test_un_firmatario_che_non_si_legge_e_nessuno(tmp_path, testo):
+    if testo is not None:
+        (tmp_path / "s.json").write_text(testo)
+    assert c.firmatario_fissato(tmp_path / "s.json") == {"bot": "", "proprietario": ""}
 
 
 def test_due_no_fermano_le_richieste_per_un_quarto_d_ora(reg, ora):

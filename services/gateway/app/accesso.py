@@ -12,8 +12,9 @@ Chi decide è la firma di Telegram, che il gateway verifica da sé con la chiave
 negli indirizzi dei connettori) sa al più che una richiesta esiste: la rotta interna non dice il
 numero, e non ce n'è una per approvare.
 
-Quale bot: la firma vale per un `bot_id`, che dice il bot stesso quando chiede le richieste. Quello
-con cui il proprietario ACCENDE la conferma si fissa nello stato, e da lì in poi vale solo quello."""
+Quale bot e quale proprietario: la firma vale per un `bot_id`, che dice il bot stesso quando chiede
+le richieste. Il bot e il proprietario che ACCENDONO la conferma si fissano nello stato, e da lì in
+poi vale solo il loro sì, anche se il `.env` cambia."""
 from __future__ import annotations
 
 import asyncio
@@ -32,7 +33,7 @@ from .admin_core import safe_next_url
 from .audit import audit
 from .conferma import ACCENDI, INGRESSO, SPEGNI
 from .jwt_helpers import JWTError, issue, verify
-from .miniapp_core import firmata_da_telegram, is_owner, verify_init_data
+from .miniapp_core import INIT_DATA_MAX_AGE_S, firmata_da_telegram, is_owner, verify_init_data
 from .settings import get_settings
 
 BISCOTTO = "vps1777_attesa"
@@ -146,9 +147,23 @@ def _pagina(r: conferma.Richiesta | None, tipo: str, *, azione: str, next_url: s
     return resp
 
 
+def _campi_in_sospeso(tipo: str) -> str:
+    """Accendere con un bot, un proprietario o un indirizzo che aspettano `deploy.sh --apply`
+    vorrebbe dire fissare chi sta per cambiare: al prossimo apply nessuno potrebbe confermare."""
+    from . import onboarding  # import qui: onboarding importa questo modulo
+    campi = onboarding.in_sospeso_per_la_conferma() if tipo == ACCENDI else []
+    return ("In Setup ci sono valori salvati e non ancora applicati da cui la conferma dipende: "
+            + ", ".join(campi) + ". Applicali con ./deploy.sh --apply (o aspetta che scadano, un giorno), "
+            "poi accendila." if campi else "")
+
+
 def _apri(request: Request, tipo: str) -> tuple[conferma.Richiesta | None, str]:
     """La richiesta nuova, o il motivo per cui non si apre."""
+    fermo = _campi_in_sospeso(tipo)
+    if fermo:
+        return None, fermo
     if not telegram_pronto():
+        audit({"event": "conferma_senza_telegram", "ip": admin._client_ip(request), "reason": tipo})
         return None, ("Telegram non è configurato su questo server (bot, proprietario o HTTPS): "
                       "qui la conferma non può arrivare.")
     if tipo == ACCENDI and not _bot_id:
@@ -186,16 +201,20 @@ async def stato(request: Request) -> Response:
                         headers={"Cache-Control": "no-store"})
 
 
-def _prova(request: Request, form: Any, tipo: str) -> str:
-    """Come il proprietario ha confermato: «telegram», «codice», o «» se non l'ha fatto. Il
-    biscotto (cioè la password) serve in tutti e due i casi."""
+def _prova(request: Request, form: Any, tipo: str) -> tuple[str, dict[str, str]]:
+    """Come il proprietario ha confermato («telegram», «codice», o «» se non l'ha fatto) e, per
+    Telegram, con quale bot e quale utente. Il biscotto (cioè la password) serve sempre."""
     c = _biscotto(request)
     if c is None or c.get("per") != tipo:
-        return ""
+        return "", {}
     codice = str(form.get("codice", "")).strip()
-    if not codice:
-        return "telegram" if registro.consuma(str(c.get("rid") or ""), tipo,
-                                              admin._impronta_password()) else ""
+    if codice:
+        return _prova_codice(request, codice, tipo), {}
+    r = registro.consuma(str(c.get("rid") or ""), tipo, admin._impronta_password())
+    return ("telegram", r.firmatario) if r else ("", {})
+
+
+def _prova_codice(request: Request, codice: str, tipo: str) -> str:
     ip = admin._client_ip(request)
     if tipo == ACCENDI or not _CODICI.allow(ip, time.time()):
         return ""
@@ -213,7 +232,7 @@ async def entra(request: Request) -> Response:
     """POST /admin/login/entra — la richiesta confermata diventa una sessione, una volta."""
     form = await request.form()
     next_url = safe_next_url(str(form.get("next", "")), get_settings().gateway_public_base)
-    come = _prova(request, form, INGRESSO)
+    come, _ = _prova(request, form, INGRESSO)
     if not come:
         if _biscotto(request) is None:
             return RedirectResponse(f"/admin/login?next={admin.quote(next_url, safe='')}", status_code=303)
@@ -251,7 +270,8 @@ async def view(request: Request) -> Response:
     corpo = (f'<header><h1>vps1777 <em>accesso</em></h1><div class="who">{html.escape(email)}</div></header>'
              f'<section><div class="kicker"><span class="dot {"ok" if su else "off"}"></span>conferma su '
              f'Telegram: {"accesa" if su else "spenta"}</div><p>{testo}</p>{gesto}</section>')
-    msg = {"acceso": "Conferma accesa.", "spento": "Conferma spenta.",
+    msg = {"acceso": "Conferma accesa, e chiuse le altre sessioni del pannello. I connettori già autorizzati "
+                     "restano: se non li riconosci tutti, revocali in Connettori.", "spento": "Conferma spenta.",
            "disco": "Non riesco a salvare: la conferma resta com'era."}.get(request.query_params.get("esito", ""), "")
     return admin._layout("accesso", corpo, current="accesso", csrf=admin._csrf_token(email), flash=msg,
                          flash_kind="err" if request.query_params.get("esito") == "disco" else "ok")
@@ -265,23 +285,29 @@ async def _cambia(request: Request, email: str) -> Response:
         resp = _pagina(r, tipo, azione="/admin/accesso", motivo=motivo, csrf=admin._csrf_token(email))
         _dai_biscotto(resp, r.id if r else "", tipo)
         return resp
-    come = _prova(request, form, tipo)
-    if not come:
+    come, firmatario = _prova(request, form, tipo)
+    fermo = _campi_in_sospeso(tipo)
+    if not come or fermo:
         return _pagina(None, tipo, azione="/admin/accesso", csrf=admin._csrf_token(email), flash="Non confermato",
-                       motivo="La conferma non è arrivata, o è già stata usata. Torna ad Accesso e ricomincia.")
+                       motivo=fermo or "La conferma non è arrivata, o è già stata usata. Torna ad Accesso e ricomincia.")
     adesso_su = tipo == ACCENDI
     # Accenderla chiude le sessioni nate con la sola password, prima di dichiararla accesa: chi fosse
     # già dentro con una password rubata resterebbe dentro. Questa prosegue con un biscotto nuovo.
-    salvato = not adesso_su or admin._revocations().chiudi_tutte()
+    # La soglia è il secondo DOPO questo: `iat` è un intero, e una sessione nata in questo stesso
+    # secondo resterebbe buona. Niente `await` fino allo stato scritto.
+    soglia = int(time.time()) + 1
+    salvato = not adesso_su or admin._revocations().chiudi_tutte(soglia)
     salvato = salvato and admin._scrivi_json(
-        _stato_file(), {"accesa": adesso_su, "dal": int(time.time()), "bot": _bot_id if adesso_su else ""}, modo=0o600)
-    audit({"event": f"conferma_{tipo}", "sub": email, "come": come, "persisted": salvato})
+        _stato_file(), {"accesa": adesso_su, "dal": int(time.time()), **firmatario}, modo=0o600)
+    audit({"event": "conferma_cambiata", "sub": email, "come": come, "status": "accesa" if adesso_su else "spenta",
+           "persisted": salvato})
     if salvato and not adesso_su:
         notifiche.accoda("accesso", "🔓 La conferma su Telegram per entrare nel pannello è stata spenta: "
                                     "da adesso basta la password.")
     esito = ("acceso" if adesso_su else "spento") if salvato else "disco"
     resp = RedirectResponse(f"/admin/accesso?esito={esito}", status_code=303)
     if adesso_su:
+        await asyncio.sleep(max(0.0, soglia - time.time()))      # il biscotto nuovo nasce dopo la soglia
         admin._set_admin_cookie(resp, email)
     resp.delete_cookie(BISCOTTO, path="/admin")
     return resp
@@ -299,23 +325,25 @@ async def api_conferme(request: Request) -> Response:
         return miniapp._unauthorized()
     return JSONResponse({"richieste": [
         {"id": r.id, "cosa": _CHE_COSA[r.tipo], "scelte": r.scelte, "da": r.da, "browser": r.browser,
-         "resta": registro.resta(r)} for r in registro.in_attesa()]}, headers={"Cache-Control": "no-store"})
+         "nata": int(r.nata) - conferma.OROLOGIO_S, "resta": registro.resta(r)} for r in registro.in_attesa()]}, headers={"Cache-Control": "no-store"})
 
 
-def _firmata_il(init_data: str) -> float | None:
+def _firmata_il(init_data: str, eta_massima: int, firmatario: dict[str, str]) -> float | None:
     """Quando Telegram ha firmato questa initData del proprietario; None se non è sua, non è firmata
-    da Telegram per il bot giusto, o è troppo vecchia."""
+    da Telegram per il bot giusto, o è troppo vecchia. Il proprietario è quello del `.env` E quello
+    con cui la conferma è stata accesa."""
     s = get_settings()
     dati = verify_init_data(init_data, s.effective_bot_token, webapp_secret_hex=s.effective_webapp_secret,
-                            max_age_s=INIT_DATA_FRESCA_S)
-    bot = conferma.bot_fissato(_stato_file()) if accesa() else _bot_id
-    if not dati or not firmata_da_telegram(init_data, bot):
+                            max_age_s=eta_massima)
+    if not dati or not firmata_da_telegram(init_data, firmatario["bot"]):
         return None
     try:
         utente = json.loads(dati.get("user", "{}"))
     except ValueError:
         return None
     if not isinstance(utente, dict) or not is_owner(utente.get("id"), s.telegram_owner_id):
+        return None
+    if str(utente.get("id")) != firmatario["proprietario"]:
         return None
     return float(dati["auth_date"])
 
@@ -332,9 +360,12 @@ async def api_rispondi(request: Request) -> Response:
         return JSONResponse({"error": "invalid_request"}, status_code=400)
     ip, numero = admin._client_ip(request), body.get("numero")
     init_data = str(body.get("init_data", ""))
-    firmata = _firmata_il(init_data)
+    firmatario = (conferma.firmatario_fissato(_stato_file()) if accesa()
+                  else {"bot": _bot_id, "proprietario": str(get_settings().telegram_owner_id)})
+    firmata = _firmata_il(init_data, INIT_DATA_MAX_AGE_S if numero is None else INIT_DATA_FRESCA_S, firmatario)
     esito = conferma.VECCHIA if firmata is None else registro.rispondi(
-        str(body.get("id", "")), numero if type(numero) is int else None, firma=init_data, firmata=firmata)
+        str(body.get("id", "")), numero if type(numero) is int else None, firma=init_data, firmata=firmata,
+        firmatario=firmatario)
     if esito == conferma.VECCHIA:
         audit({"event": "conferma_firma_no", "ip": ip})
         return JSONResponse({"error": "init_data_vecchia"}, status_code=403)

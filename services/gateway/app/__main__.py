@@ -79,6 +79,16 @@ def build_app() -> Starlette:
     return Starlette(routes=routes, middleware=middleware, debug=False)
 
 
+def _da_registrare(r: logging.LogRecord) -> bool:
+    """Il bot chiede le conferme di continuo (`/internal/conferme`, una riga ogni otto secondi):
+    quelle andate bene non dicono niente e coprirebbero le altre. Si guarda il PERCORSO esatto, non
+    il testo: con quello, chiunque scrivesse quel nome nella query sparirebbe dal registro.
+    `args` di uvicorn: (chi, metodo, percorso con la query, versione, stato)."""
+    a = r.args
+    return not (isinstance(a, tuple) and len(a) == 5 and a[4] == 200
+                and str(a[2]).split("?", 1)[0] == "/internal/conferme")
+
+
 def main() -> None:
     s = get_settings()
     logging.basicConfig(
@@ -92,10 +102,7 @@ def main() -> None:
     from .logredact import segreti_da_redigere
     _da_togliere, _corti, _mancanti = segreti_da_redigere(s)
     _install_redact(_da_togliere)
-    # Il bot chiede le conferme di continuo (`/internal/conferme`, una riga ogni otto secondi):
-    # quelle andate bene non dicono niente, e coprirebbero le altre.
-    logging.getLogger("uvicorn.access").addFilter(
-        lambda r: not ("/internal/conferme" in str(r.args) and str(r.args).rstrip(")").endswith("200")))
+    logging.getLogger("uvicorn.access").addFilter(_da_registrare)
 
     log = logging.getLogger("gateway")
     log.info("vps1777-gateway starting")

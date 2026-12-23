@@ -7,6 +7,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import re
 import time
 from types import SimpleNamespace
@@ -18,6 +19,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from starlette.testclient import TestClient
 
 from app import accesso, admin, conferma, miniapp, miniapp_core, ratelimit, settings
+from app import __main__ as gateway_main
 from app.__main__ import build_app
 
 BASE = "https://gw.example.invalid"
@@ -199,15 +201,82 @@ def test_la_mini_app_vuole_il_suo_gettone(banco):
     assert t.post("/app/api/conferme/rispondi", json={}).status_code == 401
 
 
-def test_accenderla_chiude_le_altre_sessioni(banco, monkeypatch):
-    altro = banco.browser()
-    vera = time.time
-    monkeypatch.setattr("app.jwt_helpers.time.time", lambda: vera() - 5)
+def test_accenderla_chiude_le_altre_sessioni_anche_nate_in_questo_secondo(banco, monkeypatch):
+    b, altro = banco.browser(), banco.browser()
+    _password(b)
+    _bot(banco)
+    r = b.post("/admin/accesso", data={"azione": "accendi", "csrf": _csrf(b.get("/admin/accesso"))})
+    _telefono(banco, _numero(r))
+    time.sleep(1.02 - time.time() % 1)                      # l'inizio di un secondo: login e accensione ci stanno
     _password(altro)
-    monkeypatch.setattr("app.jwt_helpers.time.time", vera)
-    assert _dentro(altro)
-    b = _accendi(banco)
+    nata = int(time.time())
+    b.post("/admin/accesso", data={"azione": "fine", "csrf": _csrf(r)})
+    assert accesso.accesa() and json.loads(banco.stato.read_text())["dal"] == nata, "la prova ha perso il secondo"
     assert _dentro(b) and not _dentro(altro)
+
+
+def test_il_proprietario_e_fissato_all_accensione(banco, monkeypatch):
+    """Cambiare il proprietario nelle impostazioni non sposta la conferma sul nuovo, e nemmeno la
+    lascia al vecchio: resta il codice."""
+    _accendi(banco)
+    assert json.loads(banco.stato.read_text())["proprietario"] == str(PADRONE)
+    b = banco.browser()
+    n = _numero(_password(b))
+    rid = accesso.registro.in_attesa()[0].id
+    monkeypatch.setattr(settings.get_settings(), "telegram_owner_id", 777)
+    t = banco.browser("198.51.100.5")
+    tok = t.post("/app/auth", json={"init_data": _init_data(utente=777)}).json()["access_token"]
+    for utente in (777, PADRONE):
+        r = t.post("/app/api/conferme/rispondi", headers={"Authorization": f"Bearer {tok}"},
+                   json={"id": rid, "numero": n, "init_data": _init_data(utente=utente)})
+        assert r.status_code == 403, utente
+    b.post("/admin/login/entra", data={"next": "/"})
+    assert not _dentro(b)
+
+
+@pytest.mark.parametrize("quando", ["prima", "durante"])
+def test_non_si_accende_con_valori_della_conferma_in_sospeso(banco, quando):
+    b = banco.browser()
+    _password(b)
+    _bot(banco)
+    salva = {"telegram_owner_id": "777"}
+    if quando == "prima":
+        b.post("/admin/setup", data={**salva, "csrf": _csrf(b.get("/admin/setup"))})
+    r = b.post("/admin/accesso", data={"azione": "accendi", "csrf": _csrf(b.get("/admin/accesso"))})
+    if quando == "durante":
+        _telefono(banco, _numero(r))
+        b.post("/admin/setup", data={**salva, "csrf": _csrf(b.get("/admin/setup"))})
+        r = b.post("/admin/accesso", data={"azione": "fine", "csrf": _csrf(r)})
+    assert "TELEGRAM_OWNER_ID" in r.text and 'id="numero"' not in r.text and not accesso.accesa()
+
+
+def test_si_fissa_il_bot_che_ha_confermato_non_quello_di_un_momento_dopo(banco):
+    b = banco.browser()
+    _password(b)
+    _bot(banco)
+    r = b.post("/admin/accesso", data={"azione": "accendi", "csrf": _csrf(b.get("/admin/accesso"))})
+    _telefono(banco, _numero(r))
+    _bot(banco, bot="999999999")
+    b.post("/admin/accesso", data={"azione": "fine", "csrf": _csrf(r)})
+    assert json.loads(banco.stato.read_text())["bot"] == BOT
+
+
+def test_non_sono_io_vale_da_una_finestra_aperta_prima_ma_non_senza_firma(banco):
+    _accendi(banco)
+    b = banco.browser()
+    _password(b)
+    assert _telefono(banco, None, init=_init_data(quando=time.time() - 3600, firma=False))[0].status_code == 403
+    assert _telefono(banco, None, init=_init_data(quando=time.time() - 3600))[0].json() == {"stato": "negata"}
+    assert b.get("/admin/login/stato").json()["stato"] == "negata"
+
+
+def test_il_registro_degli_accessi_tace_solo_quella_rotta():
+    def riga(percorso, stato=200):
+        return logging.LogRecord("uvicorn.access", 20, "", 0, "", ("1.2.3.4:5", "GET", percorso, "1.1", stato), None)
+    assert not gateway_main._da_registrare(riga("/internal/conferme?bot=1"))
+    for percorso, stato in (("/admin/login?x=/internal/conferme", 200), ("/app/api/audit?/internal/conferme", 200),
+                            ("/internal/conferme/altro", 200), ("/internal/conferme", 404)):
+        assert gateway_main._da_registrare(riga(percorso, stato)), percorso
 
 
 def _scrivi_codice(banco, scade=300):
@@ -252,6 +321,8 @@ def test_il_campo_del_codice_c_e_anche_quando_la_richiesta_non_nasce(banco, monk
     assert 'id="numero"' not in r.text and 'name="codice"' in r.text and not _dentro(b)
     b.post("/admin/login/entra", data={"codice": CODICE})
     assert _dentro(b)
+    if guasto == "senza-telegram":
+        assert "conferma_senza_telegram" in (banco.dati / "audit.jsonl").read_text()
 
 
 def test_accesa_i_campi_da_cui_dipende_non_si_cambiano_dal_setup(banco):

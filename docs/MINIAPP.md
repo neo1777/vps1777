@@ -119,7 +119,9 @@ Il codice si scrive nella pagina della conferma, dopo la password.
 `/admin/accesso`, configura il bot e riaccendila. Con la conferma accesa `/admin/setup` non cambia il bot, il
 proprietario e l'indirizzo pubblico.
 
-**Limite**: tornando a una versione che non la conosce si rientra con la sola password.
+**Limiti**: tornando a una versione che non la conosce si rientra con la sola password, e se si perde il volume
+del gateway rinasce spenta (la pagina Setup lo dice). Accenderla chiude le altre sessioni del pannello, non i
+connettori già autorizzati: quelli si revocano da `/admin/connettori`.
 
 ## Endpoint
 

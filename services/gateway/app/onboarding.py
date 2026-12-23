@@ -234,8 +234,7 @@ def _rifiuto(pending: dict[str, str], email: str | None) -> Response | None:
                "svuotali e riprova.")
     else:
         return None
-    audit({"event": "onboarding_pending_rifiutato", "by": email, "fields": campi,
-           **({"reason": "conferma_accesa"} if bloccati else {})})
+    audit({"event": "onboarding_pending_rifiutato", "by": email, "fields": campi})
     messaggio = "Niente è stato salvato. " + perche + "; ".join(_ATTESO[k] for k in campi) + poi
     return RedirectResponse(f"/admin/setup?msg={quote_plus(messaggio)}&kind=err", status_code=303)
 
@@ -260,6 +259,12 @@ def _riga_della_conferma() -> str:
     stato, testo = ("ok", "accesa") if accesso.accesa() else ("warn", "spenta: basta la password")
     return (f'<div class="status-row"><span class="dot {stato}"></span><span class="lbl">Conferma su Telegram '
             f'all\'ingresso</span><span class="val"><a href="/admin/accesso">{testo}</a></span></div>')
+
+
+def in_sospeso_per_la_conferma() -> list[str]:
+    """I campi da cui dipende la conferma che aspettano `deploy.sh --apply`, coi nomi della pagina:
+    la conferma non si accende finché ci sono, o il prossimo apply cambierebbe chi conferma."""
+    return [_ATTESO[k].split(" (")[0] for k in _DELLA_CONFERMA if _read_pending().get(k)]
 
 
 async def setup_view(request: Request) -> Response:
