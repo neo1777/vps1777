@@ -894,7 +894,8 @@ function renderConferme(){
       var el=document.createElement('div'); el.className='item';
       // aperta prima della richiesta: Telegram non l'ha firmata per questa, e un sì non varrebbe
       var vecchia=Number(new URLSearchParams(TG.initData).get('auth_date'))<r.nata;
-      el.innerHTML='<div class="pn">'+esc(r.cosa)+'</div><div class="pm">dice di essere '+esc(r.browser)+' · '+esc(r.da)+
+      el.innerHTML='<div class="pn">'+esc(r.cosa)+'</div>'+(r.dettagli||[]).map(function(x){
+          return '<div class="kv"><span class="k">'+esc(x[0])+'</span><span style="text-align:right">'+esc(x[1])+'</span></div>'; }).join('')+'<div class="pm">dice di essere '+esc(r.browser)+' · '+esc(r.da)+
         ' · scade fra '+esc(r.resta)+' s</div><div class="pm" style="margin:10px 0 6px">'+(vecchia ?
           'Se sei tu: chiudi questa finestra e riaprila dal messaggio del bot, poi tocca il numero.' :
           'Tocca il numero che vedi sull\'altro schermo:')+'</div>'+
@@ -913,7 +914,7 @@ function rispondiConferma(el, id, numero){
   post('/app/api/conferme/rispondi', {id:id, numero:numero, init_data:TG.initData}).then(function(d){
     var t = d.stato==='approvata' ? '✓ Confermato: torna all\'altro schermo.'
       : d.stato!=='negata' ? 'La richiesta era già scaduta: rifai il login.'
-      : numero===null ? 'Rifiutato. Chi ha provato conosce la password: cambiala subito, sul server, con tools/rotate-secret.sh admin_password.'
+      : numero===null ? 'Rifiutato. Chi ha provato ha la password o una sessione aperta: cambia subito la password, sul server, con tools/rotate-secret.sh admin_password.'
       : 'Numero sbagliato: la richiesta è annullata. Se eri tu, rifai il login.';
     el.innerHTML='<div class="empty">'+esc(t)+'</div>';
   }).catch(function(e){ el.innerHTML='<div class="empty">'+esc(err(e))+'</div>'; });
@@ -941,7 +942,7 @@ function renderStato(){
   if (TG && TG.initData) api('/app/api/conferme').then(function(d){
     if (S.tab!=='stato' || !(d.richieste||[]).length) return;
     var a=document.createElement('div'); a.className='card';
-    a.innerHTML='<div class="pn">Qualcuno chiede di entrare nel pannello</div><button class="b" style="margin-top:10px">Guarda la richiesta</button>';
+    a.innerHTML='<div class="pn">Una richiesta aspetta la tua conferma</div><button class="b" style="margin-top:10px">Guarda la richiesta</button>';
     a.querySelector('button').onclick=function(){ show('conferme'); };
     view.insertBefore(a, view.firstChild);
   }).catch(function(){ /* il riquadro è un aiuto: la scheda Stato vale anche senza */ });

@@ -168,7 +168,8 @@ Threat model dichiarato:
   **CSP** con nonce per-risposta, lockout per-IP sul login, `Cache-Control: no-store`
 - Pannello admin, a scelta: **conferma su Telegram** dopo la password (`/admin/accesso`). Decide la firma
   Ed25519 di Telegram, che il gateway verifica con la chiave pubblica di Telegram: il token del bot da solo
-  non basta a confermare. La richiesta vive tre minuti, vale una volta e per quel browser
+  non basta a confermare. La richiesta vive tre minuti, vale una volta e per quel browser. Con la conferma
+  accesa la chiede anche un connettore nuovo, sulla pagina di consenso
 - Mini App: `initData` Telegram **verificata server-side** (HMAC con la chiave derivata
   dal token, `telegram_webapp_secret` — `H54` —, finestra di 12 ore) + **owner-only**
   (`TELEGRAM_OWNER_ID`); API dietro Bearer `typ=miniapp`
