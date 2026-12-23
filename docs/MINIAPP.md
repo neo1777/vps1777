@@ -106,6 +106,11 @@ Si accende da `/admin/accesso`. Da lì in poi la password da sola non apre il pa
 
 La richiesta vive tre minuti. Dopo due rifiuti in un quarto d'ora non ne partono altre per un quarto d'ora.
 
+**Anche per i connettori.** Con la conferma accesa, «Autorizza» sulla pagina di consenso di un connettore nuovo
+mostra un altro numero: la Mini App dice come si presenta l'applicazione, dove va il permesso, quale servizio e che
+cosa potrà fare. Il sì vale solo per quella combinazione. I connettori già collegati non la chiedono per lavorare; se
+l'applicazione rifà il collegamento da capo, sì.
+
 **Che cosa la tiene su.** Il gateway verifica la firma Ed25519 che Telegram mette in `initData` (campo
 `signature`), con la chiave pubblica di Telegram e l'id del bot con cui la conferma è stata accesa. L'HMAC delle
 altre rotte si calcola dal token del bot; questa firma no, quindi chi avesse il token non potrebbe confermare. La

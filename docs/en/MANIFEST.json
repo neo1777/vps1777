@@ -73,8 +73,8 @@
     },
     "docs/en/MINIAPP.md": {
       "sorgente": "docs/MINIAPP.md",
-      "sorgente_sha256": "1baea336b1afb0f9b1285f9380418ed8ed9d7e4c7e4b1144a4591fd97398839f",
-      "traduzione_sha256": "e502cc3032e07ee6e9f405b543e6b4ae380afa95687ad107dd27a4e3b2b68d70"
+      "sorgente_sha256": "5ddc16e6f3a25fa71cf6703ac3422849ee7a34a05af3897f6fdecdf465007d28",
+      "traduzione_sha256": "ef77c5ae010dce9b421c6ad83e250ca9f0af72f7d5b7233c39a649d66eb4a5d5"
     },
     "docs/en/INGRESS.md": {
       "sorgente": "docs/INGRESS.md",

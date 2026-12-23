@@ -122,6 +122,8 @@ def _install_stubs() -> types.ModuleType:
     _submod("settings", get_settings=lambda: _Settings())
 
     # admin stub: le funzioni che oauth importa lazy. I test le sovrascrivono.
+    # la conferma su Telegram, spenta: il giro col telefono è in tests_runtime/test_conferma_connettori.py
+    _submod("accesso", connettore=lambda *a, **k: (None, "sessione"))
     admin = _submod(
         "admin",
         verify_admin_cookie=lambda req: "admin@example.com",

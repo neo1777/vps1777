@@ -288,8 +288,8 @@ async def _chiedi_conferme(app: Application) -> list[dict]:
 async def _manda_conferma(app: Application, owner: int, item: dict, url: str) -> None:
     kb = InlineKeyboardMarkup([[InlineKeyboardButton(
         "Guarda la richiesta", web_app=WebAppInfo(url=f"{url}?vista=conferme"))]])
-    testo = (f"🔐 {item.get('cosa') or 'Entrare nel pannello'}: qualcuno ha appena messo la password giusta e "
-             "aspetta la tua conferma.\n\nSe sei tu, apri e tocca il numero che vedi sull'altro schermo. Se non "
+    testo = (f"🔐 {item.get('cosa') or 'Entrare nel pannello'}: serve la tua conferma. La password giusta è già "
+             "stata data.\n\nSe sei tu, apri e tocca il numero che vedi sull'altro schermo. Se non "
              "sei tu, apri e tocca «Non sono io». Scade fra tre minuti.")
     for tentativo in range(3):
         try:

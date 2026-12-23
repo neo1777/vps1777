@@ -30,6 +30,7 @@ def test_transcribe_cleanup_ok_true_quando_delete_riesce(monkeypatch) -> None:
     deleted: list[str] = []
     monkeypatch.setattr(core, "nb_create", lambda title: "nb-xyz")
     monkeypatch.setattr(core, "source_add_file", lambda *a, **k: "sid")
+    monkeypatch.setattr(core, "source_contenuto", lambda *a, **k: {})
     monkeypatch.setattr(core, "notebook_query", lambda nb, q, **k: {"answer": "CIAO"})
     monkeypatch.setattr(core, "nb_delete", lambda nb_id: deleted.append(nb_id))
 
@@ -45,6 +46,7 @@ def test_transcribe_usa_il_prefisso_reale(monkeypatch) -> None:
     seen: dict = {}
     monkeypatch.setattr(core, "nb_create", lambda title: seen.setdefault("title", title) or "nb")
     monkeypatch.setattr(core, "source_add_file", lambda *a, **k: "sid")
+    monkeypatch.setattr(core, "source_contenuto", lambda *a, **k: {})
     monkeypatch.setattr(core, "notebook_query", lambda nb, q, **k: {"answer": "t"})
     monkeypatch.setattr(core, "nb_delete", lambda nb_id: None)
 
@@ -55,6 +57,7 @@ def test_transcribe_usa_il_prefisso_reale(monkeypatch) -> None:
 def test_transcribe_cleanup_ok_false_quando_delete_fallisce_sempre(monkeypatch) -> None:
     monkeypatch.setattr(core, "nb_create", lambda title: "nb-xyz")
     monkeypatch.setattr(core, "source_add_file", lambda *a, **k: "sid")
+    monkeypatch.setattr(core, "source_contenuto", lambda *a, **k: {})
     monkeypatch.setattr(core, "notebook_query", lambda nb, q, **k: {"answer": "T"})
 
     def boom(nb_id):
