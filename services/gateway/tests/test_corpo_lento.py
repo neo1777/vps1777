@@ -173,11 +173,11 @@ def test_la_risposta_parte_prima_di_buttare_il_resto_e_finisce_dopo():
 
 
 def test_chi_aspetta_il_via_non_viene_invitato_a_mandare():
-    letto = []
+    letto = []                          # uvicorn manda «100 Continue» a chi legge prima della risposta
 
     async def spia(scope, receive, send):
         async def r():
-            letto.append(1)
+            letto.append(len(uscita))
             return await receive()
         await a.BodyCapASGI(_rifiuta)(scope, r, send)
     uscita = []
@@ -190,7 +190,7 @@ def test_chi_aspetta_il_via_non_viene_invitato_a_mandare():
     scope = {"type": "http", "path": "/carica/x", "client": ("203.0.113.7", 1),
              "headers": [(b"content-length", b"9000"), (b"Expect", b"100-continue")]}
     _corri(spia(scope, mai, send))
-    assert letto == [] and _chiude(uscita)
+    assert 0 not in letto and _chiude(uscita)
 
 
 def test_una_sorgente_ha_un_conto_solo():

@@ -290,9 +290,10 @@ class _RichiestaContata:
         """La risposta è partita e il client sta ancora mandando: si legge e si butta per qualche secondo,
         poi si chiude. Chiudere subito può far perdere la risposta: misurato dietro Caddy, un caricamento
         grande a sessione scaduta dava ogni tanto 502 invece del rimando al login. Aspettare chiede un
-        posto, come altrove. A chi aspetta il nostro via (`Expect`) non si legge: vorrebbe dire invitarlo."""
+        posto, come altrove. Vale anche per chi aspettava il nostro via (`Expect`, come `curl -T`): a
+        risposta partita uvicorn non invita più nessuno, e legge solo ciò che arriva."""
         fine = time.monotonic() + _RESTO_S
-        while self.corpo_atteso and not self.aspetta_il_via and self._prendi_un_posto():
+        while self.corpo_atteso and self._prendi_un_posto():
             try:
                 self._segna(await asyncio.wait_for(self._receive(), max(0.0, fine - time.monotonic())))
             except asyncio.TimeoutError:

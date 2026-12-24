@@ -5857,7 +5857,9 @@ findings:
       espone senza ingresso non ha quella difesa. I flussi di risposta di un connettore già autorizzato
       non hanno una scadenza: la loro quota sta in proxy.py. La sorgente è quella che uvicorn ricava
       dall'ingresso. Il tetto di uvicorn conta anche le connessioni ferme, che da qui non si vedono:
-      le ferma l'ingresso, che ne apre una verso il gateway solo per una richiesta.
+      le ferma l'ingresso, che ne apre una verso il gateway solo per una richiesta. Chi ha UN link di
+      caricamento buono può aprire più caricamenti insieme prima che il primo lo spenda, entro il freno
+      di venti richieste ogni cinque minuti.
     scoperta:
       quando: "2026-12-20"
       come: campagna
