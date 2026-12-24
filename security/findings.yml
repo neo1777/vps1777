@@ -5844,3 +5844,54 @@ findings:
         output: "11 passed; tre mutazioni su una copia (un evento tolto dai frenati, un altro tolto, un evento nuovo non classificato), tutte viste"
         exit: 0
         quando: "2026-12-20"
+
+  - id: H119
+    severity: medium
+    title: "Cento richieste col corpo che non arriva, senza credenziali e da un solo indirizzo, facevano rispondere 503 al gateway per tutti"
+    status: closed
+    natura: comportamento
+    residuo: >
+      Chi ha molte sorgenti può tenere occupati i quaranta posti di chi aspetta un corpo: in quei
+      momenti un login o un rinnovo che non arriva tutto insieme riceve 503, gli altri passano. Le
+      intestazioni lente le assorbe l'ingresso (Tailscale, Caddy, cloudflared), non il gateway: chi lo
+      espone senza ingresso non ha quella difesa. I flussi di risposta di un connettore già autorizzato
+      non hanno una scadenza: la loro quota sta in proxy.py. La sorgente è quella che uvicorn ricava
+      dall'ingresso.
+    scoperta:
+      quando: "2026-12-20"
+      come: campagna
+      nota: >
+        Dalla campagna di ricerca alla cieca di dicembre (D11). Il tetto di uvicorn conta le richieste
+        aperte di tutto il processo, e gli endpoint che si chiamano senza credenziali (OAuth, il login,
+        la Mini App) leggevano il corpo senza una scadenza. Riprodotto il 24/12 col server vero: cento
+        richieste da un indirizzo, un byte ogni due secondi, e 503 a tutti per tutta la prova, anche a
+        `/health`. `medium`: senza credenziali si spegne il servizio finché dura, non si legge e non si
+        scrive niente.
+    since: unreleased
+    why: >
+      Il gateway è l'unica porta: se non risponde sono fermi i connettori, il pannello e la Mini App, e
+      il controllo di salute lo dà per malato.
+    evidence:
+      - file: services/gateway/app/asgi_security.py
+        contains:
+          - '_SENZA_CREDENZIALI = ("/register", "/token", "/authorize", "/app", "/admin/login")'
+          - "if sum(_lente.values()) >= LENTE_MAX or _lente.get(self.sorgente, 0) >= LENTE_PER_SORGENTE:"
+          - "if self.corpo_atteso and not await self._fine_del_corpo():"
+      - file: services/gateway/tests/test_corpo_lento.py
+        contains:
+          - "def test_senza_credenziali_il_corpo_ha_una_scadenza(pezzi):"
+          - "def test_i_posti_sono_pochi_per_sorgente_e_in_tutto_e_tornano():"
+      - file: services/gateway/tests_runtime/test_corpo_lento_col_server.py
+        contains:
+          - "def test_cento_richieste_lente_non_spengono_il_gateway(monkeypatch):"
+    fix: >
+      Dove il corpo si legge prima di sapere chi è ha quindici secondi per arrivare tutto; altrove non
+      può restare fermo più di un minuto. Chi aspetta un corpo occupa uno di quaranta posti, al più otto
+      per sorgente (IPv6: la rete /64). Una risposta data senza aver visto la fine del corpo chiude la
+      connessione. Nel registro va una riga al minuto, col conto.
+    prova:
+      - comando: "uv run --with pytest==9.2.0 pytest -q tests_runtime/test_corpo_lento_col_server.py  e  uvx pytest@9.2.0 -q tests/test_corpo_lento.py  (da services/gateway)"
+        dove: "PC"
+        output: "1 passed; 14 passed; quindici sabotaggi su una copia: tredici visti; uno lo copre un secondo controllo nella stessa funzione, uno non cambia niente che si possa vedere (un corpo già arrivato è pronto comunque). Col gateway intero e uvicorn vero: prima della cura 503 a /health, /token e login per tutti i 25 s; dopo, 200/400/200 con cento richieste lente da una sorgente e con trecento da trecento"
+        exit: 0
+        quando: "2026-12-24"

@@ -4,6 +4,13 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **Il gateway non si spegne più con cento richieste lente** (voce `H119`, media). Chi mandava, senza credenziali,
+  richieste col corpo che non arriva mai occupava tutti i posti del gateway: bastava un indirizzo solo, e pannello,
+  connettori e controllo di salute rispondevano 503 finché durava. Ora sul login, su OAuth e sulla Mini App il corpo
+  ha quindici secondi per arrivare, chi lo aspetta occupa pochi posti contati per indirizzo, e i caricamenti possono
+  durare quanto serve purché non restino fermi un minuto. Trovato dalla prima campagna di ricerca alla cieca.
+
 ## [0.98.64] — 2026-12-23
 
 ### Aggiunto
