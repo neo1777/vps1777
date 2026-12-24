@@ -10,8 +10,10 @@ le deps pesanti — starlette NON è disponibile lì.
 """
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import logging
+import time
 
 log = logging.getLogger("gateway.tetto")
 
@@ -96,6 +98,72 @@ def body_cap_for(path: str, *, default: int, upload: int) -> int:
     return default
 
 
+# ───── Il corpo deve arrivare in fretta (24/12/2026) ─────
+#
+# Il tetto di uvicorn (`GATEWAY_LIMIT_CONCURRENCY`, 100) conta le connessioni aperte di tutto il processo, e
+# senza una scadenza una richiesta che promette 500 byte e ne manda uno ogni due secondi resta aperta quanto
+# vuole chi la manda. Misurato col server vero: cento così, da UN indirizzo, senza credenziali, e il gateway
+# risponde 503 a tutti, `/health` compreso. Gli ingressi assorbono le INTESTAZIONI lente, non il corpo.
+# Tre regole, tutte qui perché ogni richiesta passa di qui:
+#   · dove il corpo si legge PRIMA di sapere chi è (login, OAuth, Mini App) ha una scadenza per arrivare tutto;
+#     dove si sa già (il resto del pannello vuole la sessione, `/carica` un link che vale, chiesto a nb1777-mcp
+#     prima di leggere) conta solo che non si fermi. Il proxy ha la sua;
+#   · chi aspetta un corpo occupa uno di pochi posti, e una sorgente sola ne ha ancora meno;
+#   · una risposta data senza aver visto la fine del corpo chiude la connessione.
+CORPO_ENTRO_S = 15.0
+CORPO_FERMO_S = 60.0
+LENTE_MAX = 40               # su 100: le altre restano per chi manda il corpo subito, e per i connettori
+LENTE_PER_SORGENTE = 8
+_SUBITO_S = 0.05             # un corpo già arrivato non occupa un posto
+_RESTO_S = 3.0               # quanto si legge a vuoto dopo aver risposto, prima di chiudere
+_SENZA_CREDENZIALI = ("/register", "/token", "/authorize", "/app", "/admin/login")
+
+_lente: dict[str, int] = {}
+
+
+def tempi_del_corpo(path: str) -> tuple[float | None, float | None]:
+    """(entro quanto deve arrivare tutto, quanto può restare fermo). None = nessun limite qui."""
+    if any(path == p or path.startswith(p + "/") for p in _SENZA_CREDENZIALI):
+        return CORPO_ENTRO_S, None
+    if any(path == p or path.startswith(p + "/") for p in ("/admin", *UPLOAD_PREFIXES)):
+        return None, CORPO_FERMO_S
+    return None, None
+
+
+def _promette_un_corpo(headers) -> bool:
+    h = {k.lower(): v for k, v in headers or []}
+    return b"transfer-encoding" in h or h.get(b"content-length", b"0").strip() not in (b"0", b"")
+
+
+def _sorgente(scope) -> str:
+    """IPv4: l'indirizzo; IPv6: la sua rete /64, come `ratelimit.chiave` (qui niente import: il modulo
+    si prova da solo)."""
+    ip = (scope.get("client") or ("?",))[0]
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if a.version == 6:
+        return str(a.ipv4_mapped or ipaddress.ip_network((int(a) >> 64 << 64, 64)))
+    return str(a)
+
+
+class _Avviso:
+    """Una riga di log al minuto, col conto: chi attacca non deve poter riempire anche il registro."""
+
+    def __init__(self) -> None:
+        self.dal, self.quante = float("-inf"), 0
+
+    def conta(self, motivo: str) -> None:
+        self.quante += 1
+        if time.monotonic() - self.dal >= 60:
+            log.warning("corpo lento: %s (%d richieste dall'ultima riga)", motivo, self.quante)
+            self.dal, self.quante = time.monotonic(), 0
+
+
+_avviso = _Avviso()
+
+
 def dichiara_piu_del_tetto(headers, tetto: int) -> bool:
     """True se il client DICHIARA, col suo `Content-Length`, più byte del tetto.
 
@@ -134,7 +202,9 @@ class _RichiestaContata:
     200. Nel log va il tetto e se è quello degli upload, MAI il percorso (l'URL del
     connettore porta dentro il segreto del gateway) e niente del corpo."""
 
-    def __init__(self, receive, send, tetto: int, *, upload: bool = False) -> None:
+    def __init__(self, receive, send, tetto: int, *, upload: bool = False,
+                 tempi: tuple[float | None, float | None] = (None, None),
+                 sorgente: str = "", corpo_atteso: bool = False, aspetta_il_via: bool = False) -> None:
         self._receive = receive
         self._send = send
         self.tetto = tetto
@@ -143,27 +213,128 @@ class _RichiestaContata:
         self.risposto = False
         self.app_ha_iniziato = False
         self.oltre = False
+        self.entro, self.fermo = tempi
+        self.nata = time.monotonic()
+        self.sorgente = sorgente
+        self.posto = False
+        self.corpo_atteso = corpo_atteso    # il client ne ha promesso uno, e non è ancora finito
+        self.chiudi = False                     # risposto senza vedere la fine del corpo
+        self.aspetta_il_via = aspetta_il_via    # `Expect: 100-continue`: manda solo se leggiamo
+        self.in_coda: list[dict] = []       # letti da noi prima dell'app: li riceve lei per primi
+
+    # ── il tempo ──
+
+    def lascia_il_posto(self) -> None:
+        if self.posto:
+            self.posto = False
+            _lente[self.sorgente] -= 1
+            if not _lente[self.sorgente]:
+                del _lente[self.sorgente]
+
+    def _prendi_un_posto(self) -> bool:
+        if not self.posto:
+            if sum(_lente.values()) >= LENTE_MAX or _lente.get(self.sorgente, 0) >= LENTE_PER_SORGENTE:
+                return False
+            _lente[self.sorgente] = _lente.get(self.sorgente, 0) + 1
+            self.posto = True
+        return True
+
+    async def _basta(self, stato: int, testo: bytes, motivo: str) -> dict:
+        """Si smette di aspettare: una risposta nostra, se l'app non ha già iniziato la sua."""
+        self.oltre = True
+        self.lascia_il_posto()
+        _avviso.conta(motivo)
+        if not self.risposto and not self.app_ha_iniziato:
+            await self._rispondi(stato, testo)
+        return {"type": "http.disconnect"}
+
+    async def _prossimo(self) -> dict:
+        """Il messaggio successivo, entro il tempo che questo percorso concede al corpo."""
+        if not self.corpo_atteso or (self.entro is None and self.fermo is None):
+            return await self._receive()        # dopo il corpo c'è solo la fine della connessione: si aspetta
+        arrivo = asyncio.ensure_future(self._receive())
+        try:
+            pronto, _ = await asyncio.wait({arrivo}, timeout=_SUBITO_S)
+            if not pronto:
+                if self.entro is not None and not self._prendi_un_posto():
+                    return await self._basta(503, b"troppe richieste lente\n", "posti finiti")
+                resta = (self.fermo if self.entro is None
+                         else max(0.0, self.nata + self.entro - time.monotonic()))
+                pronto, _ = await asyncio.wait({arrivo}, timeout=resta)
+            if not pronto:
+                return await self._basta(408, b"il corpo non arriva\n", "scadenza passata")
+            if self.entro is not None and time.monotonic() - self.nata > self.entro + _SUBITO_S:
+                return await self._basta(408, b"il corpo non arriva\n", "scadenza passata")
+            return arrivo.result()
+        finally:
+            if not arrivo.done():
+                arrivo.cancel()
+
+    async def _corpo_gia_arrivato(self) -> bool:
+        """L'app risponde senza aver letto tutto: il resto è già qui? Si guarda per un attimo, con una
+        scadenza fissa (chi manda a gocce non la sposta). Ciò che si legge resta in coda per l'app."""
+        fine = time.monotonic() + _SUBITO_S
+        while self.corpo_atteso and not self.oltre and not self.aspetta_il_via:
+            resta = fine - time.monotonic()
+            if resta <= 0:
+                break
+            try:
+                msg = await asyncio.wait_for(self._receive(), resta)
+            except asyncio.TimeoutError:
+                break
+            self._segna(msg)
+            self.in_coda.append(msg)
+        return not self.corpo_atteso
+
+    async def _butta_il_resto(self) -> None:
+        """La risposta è partita e il client sta ancora mandando: si legge e si butta per qualche secondo,
+        poi si chiude. Chiudere subito può far perdere la risposta: misurato dietro Caddy, un caricamento
+        grande a sessione scaduta dava ogni tanto 502 invece del rimando al login. Aspettare chiede un
+        posto, come altrove. Vale anche per chi aspettava il nostro via (`Expect`, come `curl -T`): a
+        risposta partita uvicorn non invita più nessuno, e legge solo ciò che arriva."""
+        fine = time.monotonic() + _RESTO_S
+        while self.corpo_atteso and self._prendi_un_posto():
+            try:
+                self._segna(await asyncio.wait_for(self._receive(), max(0.0, fine - time.monotonic())))
+            except asyncio.TimeoutError:
+                break
+            if time.monotonic() >= fine:
+                break
+        self.lascia_il_posto()
+
+    def _segna(self, msg) -> None:
+        self.aspetta_il_via = False
+        if msg.get("type") != "http.request" or not msg.get("more_body", False):
+            self.corpo_atteso = False
+            self.lascia_il_posto()
 
     def _annota(self, come: str) -> None:
         log.warning("body oltre il tetto di %d byte (%s): %s", self.tetto,
                     "percorso di upload" if self.upload else "percorso ordinario", come)
 
     async def rispondi_413(self) -> None:
+        await self._rispondi(413, b"body oltre il tetto consentito\n")
+
+    async def _rispondi(self, stato: int, testo: bytes) -> None:
         self.risposto = True
         await self._send({
             "type": "http.response.start",
-            "status": 413,
+            "status": stato,
             "headers": [(b"content-type", b"text/plain; charset=utf-8"),
-                        (b"connection", b"close")],
+                        (b"connection", b"close"),
+                        *([(b"retry-after", b"15")] if stato == 503 else [])],
         })
-        await self._send({"type": "http.response.body",
-                          "body": b"body oltre il tetto consentito\n"})
+        await self._send({"type": "http.response.body", "body": testo})
 
     async def receive(self):
         """Il `receive` che vede l'app: lo stesso messaggio, finché si sta sotto."""
         if self.oltre:
             return {"type": "http.disconnect"}      # il receive vero non si tocca più
-        msg = await self._receive()
+        if self.in_coda:
+            msg = self.in_coda.pop(0)
+        else:
+            msg = await self._prossimo()
+            self._segna(msg)
         if msg.get("type") == "http.request":
             self.letti += len(msg.get("body", b"") or b"")
             if self.letti > self.tetto:
@@ -187,6 +358,15 @@ class _RichiestaContata:
             return
         if message.get("type") == "http.response.start":
             self.app_ha_iniziato = True
+            if self.corpo_atteso and not await self._corpo_gia_arrivato():
+                self.chiudi = True
+                message = {**message, "headers": [*(h for h in message.get("headers", [])
+                                                    if h[0].lower() != b"connection"), (b"connection", b"close")]}
+        elif self.chiudi and not message.get("more_body", False):
+            # i byte partono adesso, la fine della risposta (e con lei la chiusura) dopo aver smaltito
+            await self._send({**message, "more_body": True})
+            await self._butta_il_resto()
+            message = {"type": "http.response.body", "body": b""}
         await self._send(message)
 
 
@@ -218,13 +398,24 @@ class BodyCapASGI:
         path = scope.get("path", "")
         tetto = body_cap_for(path, default=self.default_max, upload=self.upload_max)
         richiesta = _RichiestaContata(receive, send, tetto,
-                                      upload=body_cap_for(path, default=0, upload=1) == 1)
+                                      upload=body_cap_for(path, default=0, upload=1) == 1,
+                                      tempi=tempi_del_corpo(path), sorgente=_sorgente(scope),
+                                      corpo_atteso=_promette_un_corpo(scope.get("headers")),
+                                      aspetta_il_via=any(k.lower() == b"expect" for k, _ in scope.get("headers") or []))
         # Un Content-Length assente o mentito cade nel conteggio dei byte veri.
         if dichiara_piu_del_tetto(scope.get("headers"), tetto):
             richiesta._annota("dichiarati dal Content-Length, risposto 413 senza leggere")
             await richiesta.rispondi_413()
             return
-        await self.app(scope, richiesta.receive, richiesta.send)
+        try:
+            await self.app(scope, richiesta.receive, richiesta.send)
+        except Exception:
+            # Abbiamo già risposto noi (413, 408, 503) e all'app è arrivato `disconnect`: ciò che solleva
+            # smettendo non è un guasto, e una traccia per ogni richiesta lenta riempirebbe il registro.
+            if not richiesta.risposto:
+                raise
+        finally:
+            richiesta.lascia_il_posto()
 
 
 class SecurityHeadersASGI:

@@ -25,6 +25,10 @@ TETTO_BYTE = 200 * 1024 * 1024      # il limite di NotebookLM per una fonte cari
 MARGINE_DISCO = 512 * 1024 * 1024   # oltre al file, quanto deve restare libero
 MAX_APERTI = 50
 
+MOTIVO_NON_VALE = ("il link di caricamento non vale (già usato, inventato, o nb1777 è "
+                   "ripartito): chiedine uno nuovo con source_upload_link")
+MOTIVO_SCADUTO = "il link di caricamento è scaduto (15 minuti): chiedine uno nuovo"
+
 # gettone → (notebook_id, titolo, scade). Solo memoria: niente si conserva.
 _APERTI: dict[str, tuple[str, str, float]] = {}
 
@@ -57,15 +61,23 @@ def scade_di(t: str) -> float:
     return _APERTI[t][2]
 
 
+def vale(t: str, *, ora: float | None = None) -> str:
+    """«» se il gettone vale, o il motivo per cui no. NON lo consuma: lo chiede il gateway prima di
+    toccare il corpo, che chi carica potrebbe non mandare mai."""
+    voce = _APERTI.get(t)
+    if voce is None:
+        return MOTIVO_NON_VALE
+    return MOTIVO_SCADUTO if (time.time() if ora is None else ora) > voce[2] else ""
+
+
 def consuma(t: str, *, ora: float | None = None) -> tuple[str, str] | str:
     """(notebook_id, titolo) e il gettone non vale più; oppure il motivo, in una stringa."""
     voce = _APERTI.pop(t, None)
     if voce is None:
-        return ("il link di caricamento non vale (già usato, inventato, o nb1777 è "
-                "ripartito): chiedine uno nuovo con source_upload_link")
+        return MOTIVO_NON_VALE
     nb_id, titolo, scade = voce
     if (time.time() if ora is None else ora) > scade:
-        return "il link di caricamento è scaduto (15 minuti): chiedine uno nuovo"
+        return MOTIVO_SCADUTO
     return nb_id, titolo
 
 

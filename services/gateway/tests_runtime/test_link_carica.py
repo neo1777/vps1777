@@ -63,7 +63,9 @@ def test_il_file_passa_a_nb1777_col_nome_e_la_lunghezza(monkeypatch):
     chiama, visti, audit = _banco(monkeypatch)
     r = chiama("PUT", "/carica/abc?nome=relazione%20finale.pdf", corpo=b"%PDF-1")
     assert r.status_code == 200 and r.json()["source_id"] == "s1"
-    metodo, percorso, params, lunghezza, corpo = visti[0]
+    domanda, (metodo, percorso, params, lunghezza, corpo) = visti
+    # prima si chiede, senza corpo e senza spendere il link; poi si manda
+    assert domanda == ("GET", "/internal/nlm/carica", {"nome": "relazione finale.pdf"}, None, b"")
     assert (metodo, percorso) == ("PUT", "/internal/nlm/carica")
     assert params == {"nome": "relazione finale.pdf"}      # il gettone non sta più nella query
     assert lunghezza == "6" and corpo == b"%PDF-1"
@@ -78,11 +80,25 @@ def test_un_rifiuto_di_nb1777_torna_leggibile(monkeypatch):
     assert audit[0]["esito"] == "rifiutato"
 
 
+def test_su_un_rifiuto_il_corpo_non_si_tocca(monkeypatch):
+    """Un gettone inventato non deve bastare a tenere aperta una richiesta: la risposta parte prima di
+    leggere il corpo, che chi chiama può non mandare mai."""
+    chiama, visti, _ = _banco(monkeypatch, risposta=(403, {"error": "link_non_valido", "reason": "no"}))
+    letti = []
+
+    async def corpo():
+        letti.append(1)
+        yield b"x"
+    # l'ASGITransport legge il corpo solo quando l'app lo chiede
+    assert chiama("PUT", "/carica/inventato?nome=a.txt", corpo=corpo()).status_code == 403
+    assert letti == [] and [v[0] for v in visti] == ["GET"]
+
+
 def test_il_ritmo_per_ip_ha_un_tetto(monkeypatch):
     chiama, visti, _ = _banco(monkeypatch)
     monkeypatch.setattr(carica, "_LIMITE", RateLimiter(max_calls=2, window_s=300))
     stati = [chiama("PUT", "/carica/abc", corpo=b"x").status_code for _ in range(3)]
-    assert stati == [200, 200, 429] and len(visti) == 2
+    assert stati == [200, 200, 429] and [v[0] for v in visti] == ["GET", "PUT"] * 2
 
 
 def test_carica_prende_il_tetto_degli_upload():

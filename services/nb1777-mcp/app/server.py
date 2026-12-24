@@ -460,7 +460,8 @@ def _su_una_riga(exc: BaseException) -> str:
 
 
 def _carica_rifiuto_prima_del_gettone(request: "Request") -> "JSONResponse | None":
-    """I tre rifiuti che NON consumano il link: segreto interno, auth di Google, dimensione dichiarata."""
+    """I quattro rifiuti che NON consumano il link: segreto interno, auth di Google, dimensione
+    dichiarata, un nome senza tipo."""
     if not _internal_ok(request):
         return JSONResponse({"error": "forbidden"}, status_code=403)
     try:
@@ -471,13 +472,20 @@ def _carica_rifiuto_prima_del_gettone(request: "Request") -> "JSONResponse | Non
         log.warning("caricamento monouso rifiutato, auth: %s", _su_una_riga(exc))
         return JSONResponse({"error": "auth", "reason": MOTIVO_CARICA_AUTH}, status_code=503)
     try:
-        dichiarati = int(request.headers.get("content-length") or 0)
+        # alla domanda del gateway (GET) la lunghezza arriva a parte: quella richiesta un corpo non ce l'ha
+        dichiarati = int(request.headers.get("x-carica-lunghezza") or request.headers.get("content-length") or 0)
     except ValueError:
         dichiarati = 0
     if dichiarati > caricamenti.TETTO_BYTE:
         return JSONResponse({"error": "troppo_grande", "reason": (
             f"il file supera {caricamenti.TETTO_BYTE // (1024 * 1024)} MB, il limite di "
             "NotebookLM per una fonte")}, status_code=413)
+    # Il nome che NotebookLM vedrà si decide QUI, prima di spendere il link: riconosce un file
+    # dalla sua estensione, e senza lo rifiuta a link già speso (provato sul vero il 30/11/2026:
+    # `curl -T file '<url>'` non manda il nome).
+    if _nome_con_estensione(request.query_params.get("nome") or "") is None:
+        return JSONResponse({"error": "nome_senza_tipo", "reason": MOTIVO_CARICA_SENZA_NOME},
+                            status_code=400)
     return None
 
 
@@ -509,6 +517,20 @@ async def _carica_e_aggiungi(request: "Request", nb_id: str, titolo: str, nome: 
     return JSONResponse({"source_id": sid, "notebook_id": nb_id, "nome": nome, "bytes": n})
 
 
+@mcp.custom_route("/internal/nlm/carica", methods=["GET"])
+async def internal_nlm_carica_si_puo(request: "Request") -> "Response":
+    """Questo caricamento sarebbe accettato? Gli stessi controlli del PUT qui sotto, senza spendere il
+    link. Il gateway lo chiede PRIMA di leggere il corpo: chi ha un gettone inventato non deve poter
+    tenere aperta una richiesta mandando il file a gocce."""
+    rifiuto = _carica_rifiuto_prima_del_gettone(request)
+    if rifiuto is not None:
+        return rifiuto
+    motivo = caricamenti.vale(request.headers.get("x-carica-gettone", ""))
+    if motivo:
+        return JSONResponse({"error": "link_non_valido", "reason": motivo}, status_code=403)
+    return JSONResponse({"ok": True})
+
+
 @mcp.custom_route("/internal/nlm/carica", methods=["PUT", "POST"])
 async def internal_nlm_carica(request: "Request") -> "Response":
     """Riceve un file da un link di caricamento monouso (P15) e lo aggiunge come fonte.
@@ -520,13 +542,7 @@ async def internal_nlm_carica(request: "Request") -> "Response":
     rifiuto = _carica_rifiuto_prima_del_gettone(request)
     if rifiuto is not None:
         return rifiuto
-    # Il nome che NotebookLM vedrà si decide QUI, prima di spendere il link: riconosce un file
-    # dalla sua estensione, e senza lo rifiuta a link già speso (provato sul vero il 30/11/2026:
-    # `curl -T file '<url>'` non manda il nome).
-    nome = _nome_con_estensione(request.query_params.get("nome") or "")
-    if nome is None:
-        return JSONResponse({"error": "nome_senza_tipo", "reason": MOTIVO_CARICA_SENZA_NOME},
-                            status_code=400)
+    nome = str(_nome_con_estensione(request.query_params.get("nome") or ""))     # None: già rifiutato qui sopra
     # solo dall'intestazione: nella query finirebbe nell'access-log (il gateway lo manda così)
     esito = caricamenti.consuma(request.headers.get("x-carica-gettone", ""))
     if isinstance(esito, str):

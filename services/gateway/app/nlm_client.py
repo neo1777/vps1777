@@ -97,7 +97,12 @@ async def link_stream(name: str, gettone: str) -> AsyncIterator[tuple[httpx.Resp
 
 async def carica(gettone: str, nome: str, corpo, lunghezza: str | None) -> httpx.Response:
     """Passa a nb1777-mcp il file di un link di caricamento monouso (P15), in streaming:
-    il gateway non tiene il file in memoria né su disco. La risposta è piccola (JSON)."""
+    il gateway non tiene il file in memoria né su disco. La risposta è piccola (JSON).
+
+    Prima si chiede se il link vale, SENZA toccare il corpo, e un no torna subito a chi chiama. Senza
+    questa domanda il rifiuto di nb1777-mcp non arrivava finché il corpo non era finito (httpx legge
+    la risposta dopo aver mandato tutto): un gettone inventato e un byte ogni tanto tenevano occupata
+    la richiesta quanto si voleva."""
     base, headers = _base_and_headers()
     # il gettone viaggia in un'intestazione, non nella query: l'access-log di nb1777-mcp scrive
     # l'indirizzo intero, e un rifiuto che non consuma il link ci lasciava un gettone ancora buono
@@ -106,6 +111,12 @@ async def carica(gettone: str, nome: str, corpo, lunghezza: str | None) -> httpx
         headers = {**headers, "content-length": lunghezza}
     # 15 minuti: il trasferimento più l'aggiunta della fonte su NotebookLM
     async with httpx.AsyncClient(timeout=httpx.Timeout(900.0, connect=5.0)) as client:
+        si_puo = await client.get(
+            f"{base}/internal/nlm/carica", params={"nome": nome}, timeout=15.0,
+            headers={**{k: v for k, v in headers.items() if k != "content-length"},
+                     **({"x-carica-lunghezza": lunghezza} if lunghezza else {})})
+        if si_puo.status_code != 200:
+            return si_puo
         return await client.put(f"{base}/internal/nlm/carica",
                                 params={"nome": nome}, headers=headers,
                                 content=corpo)

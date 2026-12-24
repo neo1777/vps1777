@@ -3,8 +3,9 @@
 `source_upload_link` (nb1777) apre un link valido 15 minuti e una volta sola. In GET qui
 c'è una pagina minima per scegliere il file; in PUT o POST il corpo è il file grezzo
 (`curl -T file URL/`) e passa in streaming a nb1777-mcp, che consuma il gettone, scrive il
-file con un tetto, lo aggiunge come fonte e lo cancella. Il gateway non verifica niente
-(non ha il registro dei gettoni): limita il ritmo per IP, passa, scrive l'audit.
+file con un tetto, lo aggiunge come fonte e lo cancella. Il gateway non ha il registro dei
+gettoni: limita il ritmo per IP, chiede a nb1777-mcp se il link vale prima di leggere il file,
+passa, scrive l'audit.
 """
 from __future__ import annotations
 
