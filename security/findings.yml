@@ -5872,7 +5872,7 @@ findings:
         inventato il rifiuto di nb1777-mcp non arrivava finché il corpo non era finito. `high`: un
         indirizzo, nessuna credenziale, pochi byte al secondo, e si ferma tutto finché si vuole, anche il
         pannello da cui accorgersene; non si legge e non si scrive niente, quindi non `critical`.
-    since: unreleased
+    since: v0.98.65
     why: >
       Il gateway è l'unica porta: se non risponde sono fermi i connettori, il pannello e la Mini App, e
       il controllo di salute lo dà per malato.

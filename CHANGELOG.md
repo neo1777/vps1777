@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.65] — 2026-12-24
+
 ### Sicurezza
 - **Il gateway non si spegne più con cento richieste lente** (voce `H119`, alta). Chi mandava, senza credenziali,
   richieste col corpo che non arriva mai occupava tutti i posti del gateway: bastava un indirizzo solo, e pannello,
