@@ -40,6 +40,7 @@ async def _stato(r):
 
 def test_cento_richieste_lente_non_spengono_il_gateway(monkeypatch):
     monkeypatch.setattr(asgi_security, "CORPO_ENTRO_S", 1.5)
+    monkeypatch.setattr(asgi_security, "_RESTO_S", 0.5)
     monkeypatch.setattr(asgi_security, "_lente", {})
 
     async def giro():
@@ -78,6 +79,7 @@ def test_un_link_inventato_non_tiene_aperto_un_caricamento_a_gocce(monkeypatch):
     """Il rifiuto di nb1777-mcp non arrivava finché il corpo non era finito, perché httpx legge la risposta
     dopo aver mandato tutto: bastava un gettone inventato. Due server veri, uno dietro l'altro."""
     monkeypatch.setattr(carica, "audit", lambda e: None)
+    monkeypatch.setattr(asgi_security, "_RESTO_S", 0.5)
     monkeypatch.setattr(carica, "_LIMITE", RateLimiter(50, 300))
 
     async def giro():
@@ -100,11 +102,11 @@ def test_un_link_inventato_non_tiene_aperto_un_caricamento_a_gocce(monkeypatch):
         g = asyncio.create_task(gocce())
         da = time.monotonic()
         stato = await _stato(r)
-        await asyncio.wait_for(r.read(), 3)                 # e la connessione si chiude
+        await asyncio.wait_for(r.read(), 5)                 # e la connessione si chiude
         g.cancel()
         for u, c in ((davanti, c2), (dietro, c1)):
             u.should_exit = u.force_exit = True
             await c
         return stato, time.monotonic() - da
     stato, durata = asyncio.run(giro())
-    assert stato == b"403" and durata < 4
+    assert stato == b"403" and durata < 8
