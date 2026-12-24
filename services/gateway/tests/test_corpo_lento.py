@@ -16,7 +16,7 @@ MAI = object()
 
 @pytest.fixture(autouse=True)
 def tempi_corti(monkeypatch):
-    for k, v in {"CORPO_ENTRO_S": 0.25, "CORPO_FERMO_S": 0.2, "_SUBITO_S": 0.02, "_CODA_S": 0.05,
+    for k, v in {"CORPO_ENTRO_S": 0.25, "CORPO_FERMO_S": 0.2, "_SUBITO_S": 0.02, "_RESTO_S": 0.1,
                  "LENTE_MAX": 5, "LENTE_PER_SORGENTE": 2}.items():
         monkeypatch.setattr(a, k, v)
     monkeypatch.setattr(a, "_lente", {})
@@ -36,7 +36,7 @@ async def _app_che_legge(scope, receive, send):
     await send({"type": "http.response.body", "body": corpo})
 
 
-def _richiesta(path="/token", pezzi=(), app=_app_che_legge, ip="203.0.113.7", lungo=b"100"):
+def _richiesta(path="/token", pezzi=(), app=_app_che_legge, ip="203.0.113.7", lungo=b"100", altre=()):
     """`pezzi`: (attesa, corpo, more_body), oppure MAI. Torna la corsa e ciò che il client riceve."""
     coda, uscita = list(pezzi), []
 
@@ -49,7 +49,7 @@ def _richiesta(path="/token", pezzi=(), app=_app_che_legge, ip="203.0.113.7", lu
 
     async def send(m):
         uscita.append(m)
-    scope = {"type": "http", "path": path, "client": (ip, 1), "headers": [(b"content-length", lungo)]}
+    scope = {"type": "http", "path": path, "client": (ip, 1), "headers": [(b"content-length", lungo), *altre]}
     return a.BodyCapASGI(app)(scope, receive, send), uscita
 
 
@@ -124,9 +124,10 @@ def test_i_posti_sono_pochi_per_sorgente_e_in_tutto_e_tornano():
         buona, ok = _richiesta(pezzi=[(0, b"grant", False)], ip="203.0.113.1")
         await buona                                     # chi manda il corpo subito non chiede un posto
         await tutte
-        return [_stato(u) for _, u in corse], durante, _stato(ok)
-    stati, durante, ok = asyncio.run(asyncio.wait_for(giro(), 5))
+        return [_stato(u) for _, u in corse], durante, _stato(ok), [u for _, u in corse]
+    stati, durante, ok, uscite = asyncio.run(asyncio.wait_for(giro(), 5))
     assert durante == {"203.0.113.1": 2, "2001:db8::/64": 2, "198.51.100.1": 1}     # cinque in tutto
+    assert all((b"retry-after", b"15") in u[0]["headers"] for u in uscite if _stato(u) == 503)
     assert sorted(stati) == [408] * 5 + [503] * 4 and ok == 200 and a._lente == {}
 
 
@@ -142,6 +143,61 @@ def test_chi_risponde_senza_leggere_chiude_solo_se_il_corpo_non_e_arrivato():
     corsa, uscita = _richiesta("/segreto/archive/mcp", pezzi=[(0, b"{", True), MAI], app=_rifiuta)
     _corri(corsa)
     assert _chiude(uscita) and [k for k, _ in uscita[0]["headers"]].count(b"connection") == 1
+
+
+def test_aspettare_la_fine_di_un_corpo_chiede_un_posto_e_ha_una_scadenza_fissa():
+    """Un 404 a cui il corpo non finisce mai di arrivare: la risposta parte subito, poi si butta il resto per
+    poco. A gocce fitte non sposta la scadenza, e a posti finiti non si aspetta."""
+    async def giro():
+        gocce = [(0.01, b"x", True)] * 200                      # due secondi di gocce
+        corse = [_richiesta("/inventato", pezzi=gocce, app=_rifiuta) for _ in range(4)]
+        tutte = asyncio.gather(*(c for c, _ in corse))
+        await asyncio.sleep(0.035)
+        durante = dict(a._lente)
+        await asyncio.wait_for(tutte, 1)
+        return durante, [_chiude(u) for _, u in corse]
+    durante, chiuse = asyncio.run(giro())
+    assert durante == {"203.0.113.7": 2} and all(chiuse) and a._lente == {}
+
+
+def test_la_risposta_parte_prima_di_buttare_il_resto_e_finisce_dopo():
+    async def giro():
+        corsa, uscita = _richiesta("/admin/archive", pezzi=[(0.03, b"x" * 9, True)] * 50, app=_rifiuta)
+        t = asyncio.ensure_future(corsa)
+        await asyncio.sleep(0.05)
+        prima = [m.get("more_body") for m in uscita]
+        await asyncio.wait_for(t, 2)
+        return prima, [m.get("more_body", False) for m in uscita]
+    prima, dopo = asyncio.run(giro())
+    assert prima == [None, True] and dopo == [False, True, False]
+
+
+def test_chi_aspetta_il_via_non_viene_invitato_a_mandare():
+    letto = []
+
+    async def spia(scope, receive, send):
+        async def r():
+            letto.append(1)
+            return await receive()
+        await a.BodyCapASGI(_rifiuta)(scope, r, send)
+    uscita = []
+
+    async def send(m):
+        uscita.append(m)
+
+    async def mai():
+        await asyncio.Event().wait()
+    scope = {"type": "http", "path": "/carica/x", "client": ("203.0.113.7", 1),
+             "headers": [(b"content-length", b"9000"), (b"Expect", b"100-continue")]}
+    _corri(spia(scope, mai, send))
+    assert letto == [] and _chiude(uscita)
+
+
+def test_una_sorgente_ha_un_conto_solo():
+    def di(ip):
+        return a._sorgente({"client": (ip, 1)})
+    assert di("::ffff:203.0.113.7") == di("203.0.113.7") == "203.0.113.7"
+    assert di("2001:db8::1") == di("2001:db8::ffff") != di("2001:db8:0:1::1")
 
 
 def test_cio_che_si_e_letto_aspettando_arriva_comunque_all_app():

@@ -344,3 +344,22 @@ def test_il_tool_da_il_link(monkeypatch):
     assert out["notebook"] == "Prova" and "curl -T" in out["come"]
     t = out["url"].rsplit("/", 1)[1]
     assert caricamenti.consuma(t) == ("nb-1", "T")
+
+
+def test_la_domanda_del_gateway_da_gli_stessi_no_del_caricamento_e_non_spende_il_link(servizio, monkeypatch):
+    """Il gateway la fa prima di leggere il corpo: un sì qui e un no al PUT vorrebbe dire far mandare 200 MB
+    per niente; un link speso qui, un caricamento perso."""
+    def chiedi(t, nome="a.pdf", **intestazioni):
+        r = _richiesta(t, nome, b"")
+        r.scope["method"] = "GET"
+        r.scope["headers"] += [(k.replace("_", "-").encode(), v.encode()) for k, v in intestazioni.items()]
+        return asyncio.run(server.internal_nlm_carica_si_puo(r)).status_code
+    t = caricamenti.apri("nb1", "")
+    assert [chiedi(t), chiedi(t)] == [200, 200]
+    assert chiedi("inventato") == 403 and chiedi(t, nome="senza-tipo") == 400
+    assert chiedi(t, x_carica_lunghezza=str(caricamenti.TETTO_BYTE + 1)) == 413
+    monkeypatch.setitem(caricamenti._APERTI, "vecchio", ("nb1", "", 0.0))
+    assert chiedi("vecchio") == 403
+    assert t in caricamenti._APERTI
+    monkeypatch.setattr(server, "_internal_ok", lambda r: False)
+    assert chiedi(t) == 403

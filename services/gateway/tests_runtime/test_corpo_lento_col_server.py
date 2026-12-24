@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import asyncio
 import socket
+import time
 
 import uvicorn
 
-from app import asgi_security
+from starlette.applications import Starlette
+from starlette.routing import Route
+
+from app import asgi_security, carica, nlm_client
 from app.asgi_security import BodyCapASGI
+from app.ratelimit import RateLimiter
 
 
 async def _app(scope, receive, send):
@@ -54,7 +59,52 @@ def test_cento_richieste_lente_non_spengono_il_gateway(monkeypatch):
         assert await _stato(r) == b"200"
         stati = [await _stato(r) for r, _ in lente]
         await asyncio.gather(*(asyncio.wait_for(r.read(), 5) for r, _ in lente))     # tutte chiuse dal server
-        assert {x: stati.count(x) for x in set(stati)} == {b"408": 8, b"503": 42, b"200": 50}
+        # chi ha già la sua risposta occupa un posto per mezzo secondo: quanti ne restano agli altri varia
+        assert stati.count(b"200") == 50 and stati.count(b"408") + stati.count(b"503") == 50
+        assert stati.count(b"408") <= asgi_security.LENTE_PER_SORGENTE
         server.should_exit = server.force_exit = True
         await corsa
     asyncio.run(giro())
+
+
+async def _nb1777_che_rifiuta(scope, receive, send):
+    """Come quello vero con un gettone inventato: risponde 403 senza leggere il corpo."""
+    if scope["type"] == "http":
+        await send({"type": "http.response.start", "status": 403, "headers": [(b"content-length", b"2")]})
+        await send({"type": "http.response.body", "body": b"{}"})
+
+
+def test_un_link_inventato_non_tiene_aperto_un_caricamento_a_gocce(monkeypatch):
+    """Il rifiuto di nb1777-mcp non arrivava finché il corpo non era finito, perché httpx legge la risposta
+    dopo aver mandato tutto: bastava un gettone inventato. Due server veri, uno dietro l'altro."""
+    monkeypatch.setattr(carica, "audit", lambda e: None)
+    monkeypatch.setattr(carica, "_LIMITE", RateLimiter(50, 300))
+
+    async def giro():
+        def accendi(app):
+            s = socket.socket()
+            s.bind(("127.0.0.1", 0))
+            u = uvicorn.Server(uvicorn.Config(app, log_level="error", lifespan="off"))
+            return u, asyncio.create_task(u.serve(sockets=[s])), s.getsockname()[1]
+        dietro, c1, p1 = accendi(_nb1777_che_rifiuta)
+        monkeypatch.setattr(nlm_client, "_base_and_headers", lambda: (f"http://127.0.0.1:{p1}", {}))
+        davanti, c2, p2 = accendi(BodyCapASGI(Starlette(routes=[Route("/carica/{t}", carica.carica, methods=["PUT"])])))
+        while not (dietro.started and davanti.started):
+            await asyncio.sleep(0.02)
+        r, w = await _chiedi(p2, "PUT", "/carica/inventato?nome=a.pdf", b"x", 5000)
+
+        async def gocce():
+            while True:
+                await asyncio.sleep(0.2)
+                w.write(b"x")
+        g = asyncio.create_task(gocce())
+        da = time.monotonic()
+        stato = await _stato(r)
+        await asyncio.wait_for(r.read(), 3)                 # e la connessione si chiude
+        g.cancel()
+        for u, c in ((davanti, c2), (dietro, c1)):
+            u.should_exit = u.force_exit = True
+            await c
+        return stato, time.monotonic() - da
+    stato, durata = asyncio.run(giro())
+    assert stato == b"403" and durata < 4

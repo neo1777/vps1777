@@ -5846,7 +5846,7 @@ findings:
         quando: "2026-12-20"
 
   - id: H119
-    severity: medium
+    severity: high
     title: "Cento richieste col corpo che non arriva, senza credenziali e da un solo indirizzo, facevano rispondere 503 al gateway per tutti"
     status: closed
     natura: comportamento
@@ -5856,17 +5856,20 @@ findings:
       intestazioni lente le assorbe l'ingresso (Tailscale, Caddy, cloudflared), non il gateway: chi lo
       espone senza ingresso non ha quella difesa. I flussi di risposta di un connettore già autorizzato
       non hanno una scadenza: la loro quota sta in proxy.py. La sorgente è quella che uvicorn ricava
-      dall'ingresso.
+      dall'ingresso. Il tetto di uvicorn conta anche le connessioni ferme, che da qui non si vedono:
+      le ferma l'ingresso, che ne apre una verso il gateway solo per una richiesta.
     scoperta:
       quando: "2026-12-20"
       come: campagna
       nota: >
-        Dalla campagna di ricerca alla cieca di dicembre (D11). Il tetto di uvicorn conta le richieste
+        Dalla campagna di ricerca alla cieca di dicembre (D11). Il tetto di uvicorn conta le connessioni
         aperte di tutto il processo, e gli endpoint che si chiamano senza credenziali (OAuth, il login,
         la Mini App) leggevano il corpo senza una scadenza. Riprodotto il 24/12 col server vero: cento
         richieste da un indirizzo, un byte ogni due secondi, e 503 a tutti per tutta la prova, anche a
-        `/health`. `medium`: senza credenziali si spegne il servizio finché dura, non si legge e non si
-        scrive niente.
+        `/health`. La rilettura ha trovato la stessa strada nei link di caricamento: con un gettone
+        inventato il rifiuto di nb1777-mcp non arrivava finché il corpo non era finito. `high`: un
+        indirizzo, nessuna credenziale, pochi byte al secondo, e si ferma tutto finché si vuole, anche il
+        pannello da cui accorgersene; non si legge e non si scrive niente, quindi non `critical`.
     since: unreleased
     why: >
       Il gateway è l'unica porta: se non risponde sono fermi i connettori, il pannello e la Mini App, e
@@ -5876,7 +5879,10 @@ findings:
         contains:
           - '_SENZA_CREDENZIALI = ("/register", "/token", "/authorize", "/app", "/admin/login")'
           - "if sum(_lente.values()) >= LENTE_MAX or _lente.get(self.sorgente, 0) >= LENTE_PER_SORGENTE:"
-          - "if self.corpo_atteso and not await self._fine_del_corpo():"
+          - "if self.corpo_atteso and not await self._corpo_gia_arrivato():"
+      - file: services/gateway/app/nlm_client.py
+        contains:
+          - "if si_puo.status_code != 200:"
       - file: services/gateway/tests/test_corpo_lento.py
         contains:
           - "def test_senza_credenziali_il_corpo_ha_una_scadenza(pezzi):"
@@ -5884,14 +5890,16 @@ findings:
       - file: services/gateway/tests_runtime/test_corpo_lento_col_server.py
         contains:
           - "def test_cento_richieste_lente_non_spengono_il_gateway(monkeypatch):"
+          - "def test_un_link_inventato_non_tiene_aperto_un_caricamento_a_gocce(monkeypatch):"
     fix: >
       Dove il corpo si legge prima di sapere chi è ha quindici secondi per arrivare tutto; altrove non
       può restare fermo più di un minuto. Chi aspetta un corpo occupa uno di quaranta posti, al più otto
-      per sorgente (IPv6: la rete /64). Una risposta data senza aver visto la fine del corpo chiude la
-      connessione. Nel registro va una riga al minuto, col conto.
+      per sorgente (IPv6: la rete /64). Una risposta data senza aver visto la fine del corpo parte
+      subito e poi chiude la connessione, dopo aver buttato il resto per tre secondi al più. Per un link di
+      caricamento il gateway chiede a nb1777-mcp se vale prima di leggere il file. Nel registro va una riga al minuto, col conto.
     prova:
       - comando: "uv run --with pytest==9.2.0 pytest -q tests_runtime/test_corpo_lento_col_server.py  e  uvx pytest@9.2.0 -q tests/test_corpo_lento.py  (da services/gateway)"
         dove: "PC"
-        output: "1 passed; 14 passed; quindici sabotaggi su una copia: tredici visti; uno lo copre un secondo controllo nella stessa funzione, uno non cambia niente che si possa vedere (un corpo già arrivato è pronto comunque). Col gateway intero e uvicorn vero: prima della cura 503 a /health, /token e login per tutti i 25 s; dopo, 200/400/200 con cento richieste lente da una sorgente e con trecento da trecento"
+        output: "2 passed; 18 passed; diciannove sabotaggi su una copia, diciotto visti e uno coperto da un secondo controllo nella stessa funzione. Col gateway intero e uvicorn vero: prima della cura 503 a /health, /token e login per tutti i 25 s; dopo, 200/400/200 con cento richieste lente da una sorgente e con trecento da trecento. Dietro Caddy, un caricamento da 60 MB a sessione scaduta torna al login 14 volte su 14"
         exit: 0
         quando: "2026-12-24"

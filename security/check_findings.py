@@ -202,7 +202,7 @@ VALID_SEVERITY = {"critical", "high", "medium", "low"}
 # SECURITY col codice; due scadenze dichiarate (24 ore per le registrazioni mai autorizzate, 90
 # giorni per l'audit) che il codice applicava solo quando succedeva qualcos'altro.
 EXPECTED_TOTAL = 119
-EXPECTED_BY_SEVERITY = {"critical": 2, "high": 16, "medium": 64, "low": 37}
+EXPECTED_BY_SEVERITY = {"critical": 2, "high": 17, "medium": 63, "low": 37}
 
 RED, GRN, YEL, DIM, OFF = "\033[31m", "\033[32m", "\033[33m", "\033[2m", "\033[0m"
 if not sys.stdout.isatty():

@@ -100,13 +100,14 @@ def body_cap_for(path: str, *, default: int, upload: int) -> int:
 
 # ───── Il corpo deve arrivare in fretta (24/12/2026) ─────
 #
-# Il tetto di uvicorn (`GATEWAY_LIMIT_CONCURRENCY`, 100) conta le richieste aperte di tutto il processo, e
+# Il tetto di uvicorn (`GATEWAY_LIMIT_CONCURRENCY`, 100) conta le connessioni aperte di tutto il processo, e
 # senza una scadenza una richiesta che promette 500 byte e ne manda uno ogni due secondi resta aperta quanto
 # vuole chi la manda. Misurato col server vero: cento così, da UN indirizzo, senza credenziali, e il gateway
 # risponde 503 a tutti, `/health` compreso. Gli ingressi assorbono le INTESTAZIONI lente, non il corpo.
 # Tre regole, tutte qui perché ogni richiesta passa di qui:
 #   · dove il corpo si legge PRIMA di sapere chi è (login, OAuth, Mini App) ha una scadenza per arrivare tutto;
-#     dove si sa già chi è (il resto del pannello, i caricamenti) conta solo che non si fermi. Il proxy ha la sua;
+#     dove si sa già (il resto del pannello vuole la sessione, `/carica` un link che vale, chiesto a nb1777-mcp
+#     prima di leggere) conta solo che non si fermi. Il proxy ha la sua;
 #   · chi aspetta un corpo occupa uno di pochi posti, e una sorgente sola ne ha ancora meno;
 #   · una risposta data senza aver visto la fine del corpo chiude la connessione.
 CORPO_ENTRO_S = 15.0
@@ -114,7 +115,7 @@ CORPO_FERMO_S = 60.0
 LENTE_MAX = 40               # su 100: le altre restano per chi manda il corpo subito, e per i connettori
 LENTE_PER_SORGENTE = 8
 _SUBITO_S = 0.05             # un corpo già arrivato non occupa un posto
-_CODA_S, _CODA_BYTE = 0.5, 64 * 1024     # quanto si aspetta la fine del corpo prima di chiudere
+_RESTO_S = 3.0               # quanto si legge a vuoto dopo aver risposto, prima di chiudere
 _SENZA_CREDENZIALI = ("/register", "/token", "/authorize", "/app", "/admin/login")
 
 _lente: dict[str, int] = {}
@@ -142,8 +143,8 @@ def _sorgente(scope) -> str:
         a = ipaddress.ip_address(ip)
     except ValueError:
         return ip
-    if a.version == 6 and a.ipv4_mapped is None:
-        return str(ipaddress.ip_network((int(a) >> 64 << 64, 64)))
+    if a.version == 6:
+        return str(a.ipv4_mapped or ipaddress.ip_network((int(a) >> 64 << 64, 64)))
     return str(a)
 
 
@@ -203,7 +204,7 @@ class _RichiestaContata:
 
     def __init__(self, receive, send, tetto: int, *, upload: bool = False,
                  tempi: tuple[float | None, float | None] = (None, None),
-                 sorgente: str = "", corpo_atteso: bool = False) -> None:
+                 sorgente: str = "", corpo_atteso: bool = False, aspetta_il_via: bool = False) -> None:
         self._receive = receive
         self._send = send
         self.tetto = tetto
@@ -217,6 +218,8 @@ class _RichiestaContata:
         self.sorgente = sorgente
         self.posto = False
         self.corpo_atteso = corpo_atteso    # il client ne ha promesso uno, e non è ancora finito
+        self.chiudi = False                     # risposto senza vedere la fine del corpo
+        self.aspetta_il_via = aspetta_il_via    # `Expect: 100-continue`: manda solo se leggiamo
         self.in_coda: list[dict] = []       # letti da noi prima dell'app: li riceve lei per primi
 
     # ── il tempo ──
@@ -267,21 +270,39 @@ class _RichiestaContata:
             if not arrivo.done():
                 arrivo.cancel()
 
-    async def _fine_del_corpo(self) -> bool:
-        """L'app risponde senza aver letto tutto: il resto è già qui? Si guarda per poco. Se no, la
-        connessione si chiude dopo la risposta, o resterebbe di chi non finisce mai di mandare."""
-        fine, letti = time.monotonic() + _CODA_S, 0
-        while self.corpo_atteso and not self.oltre and letti <= _CODA_BYTE:
+    async def _corpo_gia_arrivato(self) -> bool:
+        """L'app risponde senza aver letto tutto: il resto è già qui? Si guarda per un attimo, con una
+        scadenza fissa (chi manda a gocce non la sposta). Ciò che si legge resta in coda per l'app."""
+        fine = time.monotonic() + _SUBITO_S
+        while self.corpo_atteso and not self.oltre and not self.aspetta_il_via:
+            resta = fine - time.monotonic()
+            if resta <= 0:
+                break
             try:
-                msg = await asyncio.wait_for(self._receive(), max(0.0, fine - time.monotonic()))
+                msg = await asyncio.wait_for(self._receive(), resta)
             except asyncio.TimeoutError:
                 break
             self._segna(msg)
             self.in_coda.append(msg)
-            letti += len(msg.get("body", b"") or b"")
         return not self.corpo_atteso
 
+    async def _butta_il_resto(self) -> None:
+        """La risposta è partita e il client sta ancora mandando: si legge e si butta per qualche secondo,
+        poi si chiude. Chiudere subito può far perdere la risposta: misurato dietro Caddy, un caricamento
+        grande a sessione scaduta dava ogni tanto 502 invece del rimando al login. Aspettare chiede un
+        posto, come altrove. A chi aspetta il nostro via (`Expect`) non si legge: vorrebbe dire invitarlo."""
+        fine = time.monotonic() + _RESTO_S
+        while self.corpo_atteso and not self.aspetta_il_via and self._prendi_un_posto():
+            try:
+                self._segna(await asyncio.wait_for(self._receive(), max(0.0, fine - time.monotonic())))
+            except asyncio.TimeoutError:
+                break
+            if time.monotonic() >= fine:
+                break
+        self.lascia_il_posto()
+
     def _segna(self, msg) -> None:
+        self.aspetta_il_via = False
         if msg.get("type") != "http.request" or not msg.get("more_body", False):
             self.corpo_atteso = False
             self.lascia_il_posto()
@@ -299,7 +320,8 @@ class _RichiestaContata:
             "type": "http.response.start",
             "status": stato,
             "headers": [(b"content-type", b"text/plain; charset=utf-8"),
-                        (b"connection", b"close")],
+                        (b"connection", b"close"),
+                        *([(b"retry-after", b"15")] if stato == 503 else [])],
         })
         await self._send({"type": "http.response.body", "body": testo})
 
@@ -335,9 +357,15 @@ class _RichiestaContata:
             return
         if message.get("type") == "http.response.start":
             self.app_ha_iniziato = True
-            if self.corpo_atteso and not await self._fine_del_corpo():
+            if self.corpo_atteso and not await self._corpo_gia_arrivato():
+                self.chiudi = True
                 message = {**message, "headers": [*(h for h in message.get("headers", [])
                                                     if h[0].lower() != b"connection"), (b"connection", b"close")]}
+        elif self.chiudi and not message.get("more_body", False):
+            # i byte partono adesso, la fine della risposta (e con lei la chiusura) dopo aver smaltito
+            await self._send({**message, "more_body": True})
+            await self._butta_il_resto()
+            message = {"type": "http.response.body", "body": b""}
         await self._send(message)
 
 
@@ -371,7 +399,8 @@ class BodyCapASGI:
         richiesta = _RichiestaContata(receive, send, tetto,
                                       upload=body_cap_for(path, default=0, upload=1) == 1,
                                       tempi=tempi_del_corpo(path), sorgente=_sorgente(scope),
-                                      corpo_atteso=_promette_un_corpo(scope.get("headers")))
+                                      corpo_atteso=_promette_un_corpo(scope.get("headers")),
+                                      aspetta_il_via=any(k.lower() == b"expect" for k, _ in scope.get("headers") or []))
         # Un Content-Length assente o mentito cade nel conteggio dei byte veri.
         if dichiara_piu_del_tetto(scope.get("headers"), tetto):
             richiesta._annota("dichiarati dal Content-Length, risposto 413 senza leggere")
