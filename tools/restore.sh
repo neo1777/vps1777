@@ -3,7 +3,7 @@
 #
 # Uso:
 #   ./tools/restore.sh backups/vps1777-YYYY-MM-DD-HHMMSS.tar.age
-#   ./tools/restore.sh --yes --volumes-only vol1,vol2 backups/pre-update/<dir>
+#   ./tools/restore.sh --yes --volumes-only vol1,vol2 var/snapshot/pre-update/<dir>
 #
 # Input:
 #   - archivio .tar.age  → decifrato con la chiave age: AGE_KEY se la dai, altrimenti
@@ -56,6 +56,7 @@ ARCHIVE=""
 ASSUME_YES=0
 SOLO_COMANDO=0
 VOLUMES_ONLY=""
+IMPRONTE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --yes) ASSUME_YES=1 ;;
@@ -65,6 +66,8 @@ while [ $# -gt 0 ]; do
       printf '[✗] chiave age non trovata. Cercata in: %s. Passa AGE_KEY=<file>.\n' \
         "${_CHIAVI_CANDIDATE[*]}" >&2
       exit 1 ;;
+    --impronte) shift; IMPRONTE="${1:-}" ;;
+    --impronte=*) IMPRONTE="${1#*=}" ;;
     --volumes-only) shift; VOLUMES_ONLY="${1:-}" ;;
     --volumes-only=*) VOLUMES_ONLY="${1#*=}" ;;
     -*) printf '[✗] flag sconosciuta: %s\n' "$1" >&2; exit 1 ;;
@@ -164,6 +167,65 @@ if [ "$ASSUME_YES" != "1" ]; then
   case "$ack" in s|S|si|SI|y|Y|yes|YES) ;; *) die "Annullato" ;; esac
 fi
 
+# L'impronta che `backup-pull.sh` ha annotato sul PC quando ha preso l'archivio: `--impronte <file>`, o il file
+# `impronte.sha256` accanto (o una cartella sopra, per il livello archivio). Se c'è e non torna, ci si ferma qui.
+controlla_impronta() {
+  local elenco="$IMPRONTE" cartella nome attesa
+  cartella="$(cd "$(dirname "$ARCHIVE")" && pwd)"; nome="$(basename "$ARCHIVE")"
+  if [ -z "$elenco" ]; then
+    # dentro `backups/` della macchina l'elenco non si cerca: lì scrive il contenitore dei backup, che potrebbe
+    # averlo messo apposta, per far passare un archivio falso o per bloccarne uno buono
+    case "$cartella/" in "$(cd "$REPO_ROOT" && pwd -P)/backups/"*|"$REPO_ROOT/backups/"*) return 0 ;; esac
+    for elenco in "$cartella/impronte.sha256" "$(dirname "$cartella")/impronte.sha256" ""; do
+      if [ -z "$elenco" ] || [ -f "$elenco" ]; then break; fi
+    done
+    [ -n "$elenco" ] || return 0
+  fi
+  [ -r "$elenco" ] || die "non riesco a leggere le impronte ($elenco): non fermo lo stack"
+  attesa="$(awk -v n="$nome" '{ f = $2; sub(/.*\//, "", f); if (f == n) { print $1; exit } }' "$elenco")"
+  [ -n "$attesa" ] || die "$nome non è fra le impronte di $elenco: non so se è quello prelevato. Lo stack NON è stato fermato. Se sai da dove viene: «cd» nella sua cartella, «sha256sum $nome > elenco», e rilancia con --impronte <quell'elenco>."
+  [ "$(sha256sum "$ARCHIVE" | cut -d' ' -f1)" = "$attesa" ] \
+    || die "$nome NON è più il file prelevato: l'impronta non torna con $elenco. Lo stack NON è stato fermato. Se la copia si è rovinata sul disco: cancella il file e rilancia il prelievo (tools/backup-pull.sh)."
+  ok "impronta: è il file annotato in $elenco (non dice chi l'ha fatto)"
+}
+
+# Che cosa cambierebbe nella configurazione, PRIMA di scriverla: i nomi delle variabili e dei file, mai i valori.
+# Un archivio si cifra con la chiave PUBBLICA: aprirsi con la tua chiave non prova che l'abbia fatto la tua
+# macchina, e dentro ci sono i compose, cioè che cosa gira e con quali permessi (26/12/2026).
+mostra_la_config() {
+  local f nome cambiate=0
+  [ -d "$TMP/config" ] || return 0
+  if [ ! -f .env ]; then
+    warn "Qui non c'è una configurazione con cui confrontare quella del backup: è normale su una macchina nuova."
+    return 0
+  fi
+  log "Che cosa cambierebbe nella configurazione:"
+  if [ -f "$TMP/config/.env" ]; then
+    while IFS= read -r nome; do
+      [ -n "$nome" ] || continue
+      printf '    .env: %s\n' "$nome"; cambiate=1
+    done < <(comm -3 <(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' .env | sort) \
+                     <(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$TMP/config/.env" | sort) | tr -d '\t' | cut -d= -f1 | sort -u)
+  fi
+  for f in "$TMP/config/"compose*.yaml "$TMP/config/ingress"; do
+    [ -e "$f" ] || continue
+    nome="$(basename "$f")"
+    diff -rq "$f" "$nome" >/dev/null 2>&1 || { printf '    %s\n' "$nome" | tr -cd '[:print:]\n'; cambiate=1; }
+  done
+  # i segreti: solo quali cambiano, nascono o restano fuori dal backup, mai il contenuto
+  if [ -d "$TMP/secrets" ]; then
+    while IFS= read -r nome; do
+      cmp -s "$TMP/secrets/$nome" "secrets/$nome" && continue
+      [ -f "$TMP/secrets/$nome" ] || nome="$nome (nel backup non c'è: resta quello di adesso)"
+      printf '    secrets/%s\n' "$nome" | tr -d '\033\r'; cambiate=1
+    done < <( { cd "$TMP/secrets" && ls -1; cd "$REPO_ROOT/secrets" 2>/dev/null && ls -1; } 2>/dev/null | grep '\.txt$' | sort -u)
+  fi
+  [ "$cambiate" = 1 ] || { ok "niente: è la stessa di adesso"; return 0; }
+  [ "$ASSUME_YES" = 1 ] && return 0
+  read -r -p "La scrivo? [s/N]: " ack
+  case "$ack" in s|S|si|SI|y|Y|yes|YES) ;; *) die "Annullato: configurazione, segreti e volumi sono com'erano. Lo stack è FERMO: per riavviarlo, vps1777 up" ;; esac
+}
+
 # ───── 1. stop stack ─────
 # 🔴 `--remove-orphans` NON è una rifinitura: senza, questo `down` lasciava ACCESO
 #    l'ingress. Misurato il 09/08 (docker 29.4.1, A/B in sandbox): un `down` senza gli
@@ -188,6 +250,7 @@ if [ -d "$ARCHIVE" ]; then
   ls "$ARCHIVE"/*.tar >/dev/null 2>&1 || die "nessun .tar nello snapshot ($ARCHIVE): non fermo lo stack"
 else
   [ -r "$ARCHIVE" ] || die "non riesco a leggere $ARCHIVE (permessi?): non fermo lo stack"
+  controlla_impronta
   magic="$( (age -d -i "$AGE_KEY" "$ARCHIVE" 2>/dev/null || true) | head -c 4 | od -An -tx1 | tr -d ' \n')"
   [ -n "$magic" ] || die "decifratura fallita: chiave sbagliata, file troncato o non è un backup age ($ARCHIVE). Lo stack NON è stato fermato."
 fi
@@ -288,6 +351,7 @@ elif [ -z "$VOLUMES_ONLY" ]; then
   fi
   unset _d _op _non_pronte
 
+  mostra_la_config
   log "Ripristino config..."
   # ⚠️ Prima diceva `ok "Config ripristinata"` INCONDIZIONATO dopo tre `cp` con
   #   `2>/dev/null || true`: ogni fallimento era silenziato E forzato a successo,

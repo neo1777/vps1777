@@ -72,7 +72,7 @@ IN_CORSO="$(python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get('
 
 # Un rollback ha bisogno di qualcosa a cui tornare. Se non c'è, la prova non si fa:
 # collaudare un ritorno senza punto di ritorno è il modo di scoprire che non c'era.
-SNAP="$REPO/backups/pre-update"
+SNAP="$REPO/var/snapshot/pre-update"
 N_SNAP=$( (ls -1d "$SNAP"/*/ 2>/dev/null || true) | grep -c . || true)
 [ "${N_SNAP:-0}" -gt 0 ] || non_misurato "nessuno snapshot in $SNAP: senza punto di ritorno questa prova non si lancia"
 

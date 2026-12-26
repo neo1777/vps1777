@@ -27,7 +27,7 @@ separated by the nature of the data — because 99.99% of the weight is regenera
 > Owner decision: *«basta n, n-1 per paranoia… dobbiamo
 > farci stare quel che serve»* ("n, n-1 is enough for paranoia… we have to fit what we
 > need"). Between one archive backup and the next the net is double: the sources off the
-> VPS + the pre-update snapshot (`backups/pre-update/`, unencrypted, n and n-1).
+> VPS + the pre-update snapshot (`var/snapshot/pre-update/`, unencrypted, n and n-1).
 
 > **"All volumes" depends on WHERE `backup.sh` runs**, and the two contexts don't save
 > the same thing:
@@ -198,17 +198,17 @@ Default: interactive (asks for confirmation). Flags:
 
 - `--yes` — no confirmation (for scripts/automation)
 - `--volumes-only vol1,vol2` — restores ONLY the listed volumes (CSV, short or full names), skipping secrets/config
-- as input it also accepts an **unencrypted snapshot directory** (`backups/pre-update/<dir>`), besides the `.tar.age`
+- as input it also accepts an **unencrypted snapshot directory** (`var/snapshot/pre-update/<dir>`), besides the `.tar.age`
 - `--chiave` — prints the private key it would use and exits, touching nothing
 - `--comando-riavvio` — prints the command to restart the stack (ingress + features) and exits
 - the `AGE_KEY=<file>` variable points to the private key (without it, `~/.config/vps1777/age-key.txt`, then `~/.config/age/keys.txt`)
 
 ## Pre-update snapshot
 
-`vps1777 update` creates in `backups/pre-update/` an **unencrypted** local snapshot of the data volumes before every update — auto-rollback needs it, since it cannot depend on the age key. It contains `gateway-data` and `archive-data`; **`nlm-auth` is left out on purpose**: it holds the Google session cookies, and the snapshot is unencrypted (the NotebookLM profile is reloaded from `/admin/nlm`, and it is in the age backup anyway). Snapshots are pruned on every successful update, on every auto-rollback and on every `vps1777 check` (the daily timer): what stays is the latest of n and n-1 (owner decision of 29/08), plus the one in use as the return point and, always, the one of the running version (the only one `rollback --with-data` uses: after two failed updates towards different versions it fell outside n and n-1). See [UPDATE.md](UPDATE.md). Manual restore:
+`vps1777 update` creates in `var/snapshot/pre-update/` an **unencrypted** local snapshot of the data volumes before every update — auto-rollback needs it, since it cannot depend on the age key. It contains `gateway-data` and `archive-data`; **`nlm-auth` is left out on purpose**: it holds the Google session cookies, and the snapshot is unencrypted (the NotebookLM profile is reloaded from `/admin/nlm`, and it is in the age backup anyway). Snapshots are pruned on every successful update, on every auto-rollback and on every `vps1777 check` (the daily timer): what stays is the latest of n and n-1 (owner decision of 29/08), plus the one in use as the return point and, always, the one of the running version (the only one `rollback --with-data` uses: after two failed updates towards different versions it fell outside n and n-1). See [UPDATE.md](UPDATE.md). Manual restore:
 
 ```bash
-./tools/restore.sh --yes --volumes-only gateway-data,archive-data backups/pre-update/<dir>
+./tools/restore.sh --yes --volumes-only gateway-data,archive-data var/snapshot/pre-update/<dir>
 ```
 
 ## The age key — where everything lives (important)
@@ -258,6 +258,13 @@ It pulls both tiers and the `.meta` sidecars, **without** `pre-update/` (the une
 snapshots never leave the machine) and **without** `--delete`: the VPS prunes for space,
 your disk keeps the history. A user timer on the PC can run it daily: when the HD isn't
 mounted it exits 2 and says so, instead of copying to the wrong place.
+
+What is already on your disk is never overwritten, and the fingerprint of every archive is written down in
+`impronte.sha256` when it arrives. `tools/restore.sh` finds it by itself (or you pass it with `--impronte <file>`) and
+stops, before shutting the services down, if the file is no longer that one. On the machine, inside `backups/`, the list is
+not looked up by itself: there only the one you pass counts. **What it proves**: that it is the archive
+fetched that day. **What it does not**: who made it. An archive is encrypted with the public key, so opening with your
+key proves nothing: that is why the restore shows the names of the variables and files that would change, and asks.
 
 After a successful copy the script leaves on the VPS the date of the last off-machine copy
 (`backups/.ultima-copia-fuori`). The daily check reads it: if it is older than 3 days, or if
@@ -318,7 +325,7 @@ the recipient does **not** re-encrypt them. Therefore:
 - **Re-encrypting an old backup under the new key** (if you want a single one to
   safeguard): `age -d -i keys-old.txt vecchio.tar.age | age -r age1NUOVO… -o vecchio.rekey.tar.age`.
 
-> The **pre-update snapshots** (`backups/pre-update/`) are **not** age-encrypted
+> The **pre-update snapshots** (`var/snapshot/pre-update/`) are **not** age-encrypted
 > (they are local, unencrypted snapshots for auto-rollback): the age key rotation
 > doesn't concern them.
 

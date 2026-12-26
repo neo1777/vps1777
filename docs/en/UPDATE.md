@@ -45,7 +45,7 @@ Guarantees:
   (`tools/backup.sh --senza-archivio`: small volumes, secrets, config; the DB
   descriptions and roles and the theme marks are exported only by the nightly backup, see
   [BACKUP-RESTORE.md](BACKUP-RESTORE.md)) + an unencrypted local snapshot of 2 data volumes,
-  `gateway-data` and `archive-data` (`backups/pre-update/`). The third, `nlm-auth`, is
+  `gateway-data` and `archive-data` (`var/snapshot/pre-update/`). The third, `nlm-auth`, is
   left out on purpose (`H14`): it holds the Google session cookies, and an unencrypted
   snapshot would copy them onto the host's disk — they are in the age backup,
   encrypted, and the profile can be reloaded from `/admin/nlm`. The encrypted archive has its own weekly pass from
@@ -316,7 +316,7 @@ updating is the `autoupdate` feature (the timer, with quarantine and the safety 
 | Deployed version | `.env` → `VPS1777_TAG` (written ONLY by update/rollback/bootstrap/installer) |
 | Channel state (previous, history, nonce…) | `var/state.json` (`var/` directory in 0700) |
 | Staged releases (bundle + rollback-files) | `releases/vX.Y.Z/` (kept: current + previous) |
-| Pre-update snapshots | `backups/pre-update/` (kept: the latest of the last **2 versions** — n and n-1 —, the most recent one and always that of the version in service; the rest is pruned immediately. Owner decision of 29/08: the old 72h+3-versions rule didn't look at the WEIGHT, and 7 releases in 36h × 10 GB volumes filled the disk) |
+| Pre-update snapshots | `var/snapshot/pre-update/` (kept: the latest of the last **2 versions** — n and n-1 —, the most recent one and always that of the version in service; the rest is pruned immediately. Owner decision of 29/08: the old 72h+3-versions rule didn't look at the WEIGHT, and 7 releases in 36h × 10 GB volumes filled the disk) |
 | Check / intent / progress state (for the admin card) | `onboarding/update_{status,pending_update,progress}.json` |
 | Step history (one line per step, successful and overnight updates included; last 2,000 lines) | `onboarding/update_journal.ndjson` — `tail -n 20 onboarding/update_journal.ndjson` |
 | Migration registry | volume `gateway-data` → `state/migrations.json` |
@@ -347,6 +347,6 @@ updating is the `autoupdate` feature (the timer, with quarantine and the safety 
   and the release (attack or corrupted release): the update aborts BEFORE
   touching the stack. Check the release on GitHub and retry.
 - **Rollback not healthy (exit 2)** — the CLI stops without thrashing and
-  writes to you on Telegram. You have: the snapshot in `backups/pre-update/`,
+  writes to you on Telegram. You have: the snapshot in `var/snapshot/pre-update/`,
   the core age backup in `backups/` (and the archive one in `backups/archivio/`),
   and `docs/BACKUP-RESTORE.md` for disaster recovery.

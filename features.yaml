@@ -1780,6 +1780,15 @@ features:
     since: "0.98.64"
     verify: {cli_command: login-codice}
 
+  - id: cli.porta
+    nome: "vps1777 porta"
+    cosa: "Dice se la 8080 del gateway risponde a chiunque in HTTP (il ripiego dell'installazione) e con
+           --chiudi la lega al loopback, se l'indirizzo HTTPS risponde. `check` la guarda ogni giorno."
+    dove: ["cli:porta", "tools/vps1777.py", "tools/tests/test_porta_di_ripiego.py"]
+    status: active-default
+    since: "0.98.67"
+    verify: {cli_command: porta}
+
   - id: cli.check
     nome: "vps1777 check"
     cosa: "Controlla l'ultima release su GitHub e scrive onboarding/update_status.json (la

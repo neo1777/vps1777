@@ -97,6 +97,9 @@ From your PC, in the repo folder:
 ./deploy.sh --apply
 ```
 
+Before writing it shows what changes (Telegram owner and bot, public address, before and after) and asks whether that is
+what you typed: if you do not recognise it, answer no. Without a terminal it stops; `--apply --yes` does not ask.
+
 What it does (via SSH):
 - validates the format of every value in `pending.json`, then writes `TS_AUTHKEY` and
   `TELEGRAM_OWNER_ID` to `.env`, the Docker secret `telegram_bot_token` and the derived

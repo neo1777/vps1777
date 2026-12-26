@@ -340,7 +340,7 @@ fi
 # script, a stack già fermo. Nessuna prova percorreva questo ingresso: l'ha trovato il
 # 06/12/2026 il primo rollback coi dati fatto su una macchina vera. Qui lo si percorre
 # con gli stessi argomenti che usa la CLI.
-SNAP="$TMP/repo/backups/pre-update/0.0.1-prova"
+SNAP="$TMP/repo/var/snapshot/pre-update/0.0.1-prova"
 mkdir -p "$SNAP"
 for v in "${VOLUMI[0]}" "${VOLUMI[1]}"; do
   docker run --rm -v "$v:/src:ro" -v "$SNAP:/dst" --entrypoint sh busybox:latest \

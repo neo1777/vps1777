@@ -61,7 +61,7 @@ class Banco:
         m(v, "staging_dir", lambda repo, ver: self.staging / str(ver))
         m(v, "restore_rollback_files", reg("restore_rollback_files"))
         m(v, "versione_set", versione)
-        def ripristina(repo, snap):
+        def ripristina(repo, snap, **_k):
             self.eventi.append("snapshot_restore")
             self.ripristinato = snap.name
 
@@ -85,7 +85,7 @@ class Banco:
         import json
         import os
         import time
-        d = self.repo / "backups" / "pre-update" / (nome or f"{a}-{eta:06d}")
+        d = self.repo / "var" / "snapshot" / "pre-update" / (nome or f"{a}-{eta:06d}")
         d.mkdir(parents=True)
         (d / "meta.json").write_text(json.dumps({"from_version": da, "to_version": a,
                                                  "created_at": f"2026-01-01T00:00:{eta % 60:02d}Z"}))
@@ -266,7 +266,7 @@ def test_le_versioni_si_confrontano_con_o_senza_la_v(monkeypatch, tmp_path):
 
 def test_uno_snapshot_incompleto_o_col_meta_rotto_non_si_usa(monkeypatch, tmp_path):
     b = Banco(monkeypatch, tmp_path)
-    base = b.repo / "backups" / "pre-update"
+    base = b.repo / "var" / "snapshot" / "pre-update"
     giusto = b.snapshot("1.0.0", "1.1.0", 5000)
     (base / "1.1.0-a-meta").mkdir()                                   # senza meta.json
     rotto = base / "1.1.0-rotto"
@@ -287,7 +287,7 @@ def test_senza_with_data_gli_snapshot_non_si_guardano(monkeypatch, tmp_path):
 # ── la potatura non cancella lo snapshot della versione in esercizio ───────────────────────────
 
 def _nomi(repo: Path) -> set[str]:
-    return {d.name for d in (repo / "backups" / "pre-update").iterdir()}
+    return {d.name for d in (repo / "var" / "snapshot" / "pre-update").iterdir()}
 
 
 def test_due_tentativi_falliti_poi_il_check_giornaliero_lo_snapshot_utile_resta(monkeypatch, tmp_path):
@@ -362,7 +362,7 @@ def test_se_falliscono_i_dati_dice_come_ripristinarli_da_quello_snapshot(monkeyp
     with pytest.raises(SystemExit):
         b.corri(with_data=True)
     err = capsys.readouterr().err
-    snap = b.repo / "backups" / "pre-update" / "1.1.0-000500"
+    snap = b.repo / "var" / "snapshot" / "pre-update" / "1.1.0-000500"
     assert f"bash tools/restore.sh --yes --volumes-only {','.join(v.SNAPSHOT_VOLUMES)} {snap}" in err
     assert "Lo snapshot è ancora lì" in err and "possono essere parziali" in err
     # il gesto d'istinto farebbe il contrario: va detto

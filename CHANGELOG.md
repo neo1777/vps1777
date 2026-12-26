@@ -5,6 +5,20 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Sicurezza
+- **Un backup prelevato resta quello prelevato.** `backup-pull.sh` non sovrascrive più ciò che è già sul tuo disco e
+  annota l'impronta di ogni archivio quando arriva; `restore.sh` la confronta prima di spegnere i servizi, e prima di
+  scrivere la configurazione mostra che cosa cambierebbe (i nomi, mai i valori) e chiede.
+- **`deploy.sh --apply` mostra che cosa sta per cambiare, e chiede.** Prima controllava solo la forma di ciò che il
+  pannello aveva salvato: un gateway compromesso poteva far installare un bot e un proprietario non tuoi. Ora si vedono
+  il prima e il dopo, e serve un sì. Senza terminale si ferma; `--apply --yes` è per chi lo lancia da uno script.
+- **Gli snapshot prima di un aggiornamento stanno in `var/snapshot/`, non più fra i backup.** Il contenitore dei backup
+  scrive solo in `backups/`, e lì poteva cambiare anche ciò che un rollback avrebbe rimesso nei dati vivi. Quelli
+  rimasti nel posto di prima si usano solo con la conferma di una persona, e si potano come gli altri. Uno snapshot
+  rovinato si riconosce prima di spegnere i servizi.
+- **La porta di ripiego si vede e si chiude.** Quando all'installazione l'indirizzo HTTPS non risponde, la 8080 si apre
+  a tutti in HTTP; poi l'HTTPS parte, e nessuno la richiudeva né lo diceva. Ora `vps1777 check` la guarda ogni giorno,
+  la pagina Salute la mostra, parte un avviso su Telegram, e **`vps1777 porta --chiudi`** la chiude, tornando indietro
+  da sola se l'HTTPS non risponde. **Chi ha installato con Tailscale lanci `vps1777 porta` dopo l'aggiornamento.**
 - **I particolari di ciò che la 0.98.66 ha curato** (voce `H120`, alta), ora che è installabile da tutti. Il gateway
   toglie i segreti da ogni riga di registro, e il proxy controlla ogni percorso prima di guardare il segreto: su un
   testo fatto apposta i due controlli lavoravano col quadrato della sua lunghezza. Una richiesta di 64.000 byte, senza

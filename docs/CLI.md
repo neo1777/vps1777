@@ -34,7 +34,7 @@ comando del timer giornaliero `vps1777-check-update.timer`, e **non è di sola l
 prima di chiedere a GitHub fa anche la manutenzione e le sorveglianze che stanno sul suo
 giro.
 
-- **Pota gli snapshot pre-update** (`backups/pre-update/`): restano l'ultimo di ciascuna
+- **Pota gli snapshot pre-update** (`var/snapshot/pre-update/`): restano l'ultimo di ciascuna
   delle versioni n e n-1, più il più recente in assoluto e, sempre, quello della versione
   in esecuzione — il suo punto di ritorno ([BACKUP-RESTORE.md](BACKUP-RESTORE.md)).
 - **Otto sorveglianze**, con l'esito nel log: la raggiungibilità del servizio da
@@ -172,7 +172,7 @@ punto di non ritorno, finché il `vps1777 update` successivo non lo chiude). Con
 container e il deep health. Se l'aggiornamento automatico ha già sentito il canale firmato,
 l'uscita a schermo ne mostra l'ultimo esito (valido fino a quando, o fermo e perché); in
 `--json` quella riga non c'è. Snapshot ed esito dell'ultimo update non li mostra: stanno in
-`backups/pre-update/` e in `onboarding/update_journal.ndjson`.
+`var/snapshot/pre-update/` e in `onboarding/update_journal.ndjson`.
 
 ```bash
 vps1777 status
@@ -496,6 +496,19 @@ disco resta solo la sua impronta (`onboarding/login_codice.json`), e quando vien
 
 ```bash
 vps1777 login-codice
+```
+
+## vps1777 porta
+
+Dice se la porta 8080 del gateway risponde a chiunque, in HTTP e senza cifratura. L'installazione la apre da sola
+quando l'indirizzo HTTPS non risponde ancora ([SECURITY.md](../SECURITY.md#security-model)); quando poi l'HTTPS
+funziona va richiusa. `check` lo guarda ogni giorno: lo scrive nella pagina Salute e avvisa una volta su Telegram.
+Con `--chiudi` la lega alla macchina stessa: solo se l'HTTPS risponde, e se dopo il riavvio non risponde più rimette
+com'era. Esce 0 se è chiusa, 1 se è aperta, 2 se non l'ha potuto misurare.
+
+```bash
+vps1777 porta
+vps1777 porta --chiudi
 ```
 
 ## vps1777 avvisa-fallimento

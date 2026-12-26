@@ -37,7 +37,9 @@ echo "[*] pull da $HOST:$REMOTE_REPO/backups/ → $DEST/"
 # `--timeout`: una connessione che si pianta non resta appesa per sempre. `--partial-dir`: un
 # trasferimento interrotto lascia il pezzo in una cartella a parte, non un `.tar.age` troncato
 # col nome definitivo, che sembrerebbe un backup buono.
-rsync -a --partial --partial-dir=.rsync-parziale --timeout=300 \
+# `--ignore-existing`: un backup non cambia più dopo essere stato scritto, quindi una copia che c'è già non si
+# tocca. Senza, un file cambiato sulla macchina avrebbe sovrascritto quello buono preso prima (26/12/2026).
+rsync -a --ignore-existing --partial --partial-dir=.rsync-parziale --timeout=300 \
   -e "ssh -o ConnectTimeout=20" --human-readable --info=progress2,stats1 \
   --include='/vps1777-*.tar.age' --include='/vps1777-*.tar.age.meta' \
   --include='/archivio/' --include='/archivio/vps1777-archivio-*.tar.age' \
@@ -53,6 +55,18 @@ n_arch=0
 [ ! -d "$DEST/archivio" ] || n_arch="$(find "$DEST/archivio" -maxdepth 1 -name 'vps1777-archivio-*.tar.age' | wc -l)"
 echo "[✓] sul disco: $n_core backup core · $n_arch backup archivio · $(du -sh "$DEST" | cut -f1) totali"
 echo "    per ripristinare: tools/restore.sh <file> (serve la chiave privata age del PC)"
+
+# L'impronta di ogni archivio, presa QUI quando arriva: il ripristino la confronta, e dice se il file è ancora
+# quello prelevato quel giorno. Non dice chi l'ha fatto: chi aveva già la macchina in mano firma ciò che vuole.
+IMPRONTE="$DEST/impronte.sha256"
+touch "$IMPRONTE"
+nuove=0
+while IFS= read -r f; do
+  grep -qF "  $f" "$IMPRONTE" && continue
+  ( cd "$DEST" && sha256sum "$f" ) >> "$IMPRONTE"
+  nuove=$((nuove + 1))
+done < <(cd "$DEST" && find . -maxdepth 2 -name 'vps1777-*.tar.age' -not -path './.rsync-parziale/*' | sed 's#^\./##' | sort)
+echo "[✓] impronte: $nuove nuove in $IMPRONTE"
 
 # La data di questa copia resta sulla macchina: il suo controllo giornaliero la legge e avvisa
 # quando l'ultima copia fuori macchina invecchia (un gesto a mano che nessuno ricorda non fa

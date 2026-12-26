@@ -510,7 +510,7 @@ Dettagli in [UPDATE.md](UPDATE.md).
 Il caso peggiore: nemmeno il rollback torna in salute. La CLI si ferma senza
 thrashing e ti avvisa su Telegram. Hai tre paracadute:
 
-1. snapshot locale in `backups/pre-update/` (non cifrato)
+1. snapshot locale in `var/snapshot/pre-update/` (non cifrato)
 2. backup age in `backups/`
 3. [BACKUP-RESTORE.md](BACKUP-RESTORE.md) per il disaster recovery
 

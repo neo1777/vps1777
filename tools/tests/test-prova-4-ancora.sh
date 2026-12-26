@@ -20,18 +20,18 @@ ESEGUITI=0
 
 # Un repo finto: `prova-4` prende la radice da VPS1777_REPO, quindi non serve una VPS.
 # $1 versione dichiarata in update_status.json ("" = campo assente)
-# $2.. nomi delle directory-snapshot da creare sotto backups/pre-update
+# $2.. nomi delle directory-snapshot da creare sotto var/snapshot/pre-update
 finto_repo() {
   local vers="$1"; shift
   local r; r="$(mktemp -d)"
-  mkdir -p "$r/onboarding" "$r/backups/pre-update"
+  mkdir -p "$r/onboarding" "$r/var/snapshot/pre-update"
   if [ -n "$vers" ]; then
     printf '{"current": "%s", "latest": "%s"}\n' "$vers" "$vers" > "$r/onboarding/update_status.json"
   else
     printf '{}\n' > "$r/onboarding/update_status.json"
   fi
   local d
-  for d in "$@"; do mkdir -p "$r/backups/pre-update/$d"; done
+  for d in "$@"; do mkdir -p "$r/var/snapshot/pre-update/$d"; done
   printf '%s' "$r"
 }
 

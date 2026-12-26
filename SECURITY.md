@@ -82,6 +82,11 @@ finestra 8080 dell'onboarding, l'eccezione nota di questa riga).
 >
 > 🔎 Come si controlla, su una macchina qualsiasi: `grep ^GATEWAY_BIND= ~/vps1777/.env`
 > (`0.0.0.0` = il fallback è attivo) e `ss -tlnp | grep :8080`.
+>
+> 🔒 **Chi la richiude (26/12/2026).** Prima nessuno: quando l'indirizzo HTTPS cominciava a funzionare la
+> porta restava aperta, e niente lo diceva. Ora `vps1777 check` la guarda ogni giorno, la pagina Salute la
+> mostra e parte un avviso su Telegram; `vps1777 porta --chiudi` la chiude, e torna indietro da sola se
+> l'HTTPS non risponde.
 
 > **La porta del pannello di setup: dalla 0.41.0 è sul loopback su tutti e tre i profili.**
 > `compose.onboarding.yaml` pubblica il pannello su **`${ONBOARDING_BIND:-127.0.0.1}:8080`**: raggiungibile dalla macchina, non dalla rete. **Con `caddy` e `cloudflared` al pannello si arriva dal dominio HTTPS del proxy**, che è servito dal primo avvio perché la destinazione è configurata prima — `CADDY_DOMAIN` è obbligatorio in `.env` ([`compose.ingress.caddy.yaml`](compose.ingress.caddy.yaml), `CADDY_DOMAIN: ${CADDY_DOMAIN:?…}`), e per cloudflared il tunnel è pre-creato con l'hostname che punta a `http://gateway:8080` e il token in `secrets/cloudflared_token.txt`. **In ogni caso, e per `tailscale` prima che il tunnel esista, resta la via del tunnel SSH**: `ssh -L 8080:127.0.0.1:8080 <utente>@<vps>`, poi `http://127.0.0.1:8080/admin/setup` dal proprio computer.

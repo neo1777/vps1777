@@ -2,7 +2,7 @@
 
 Mancava perché lo script è solo letto da altre prove: nessuna lo lancia. Un rsync con `--delete`
 cancellerebbe a casa la storia che la VPS pota; un'inclusione sbagliata porterebbe fuori gli
-snapshot in chiaro di backups/pre-update/; una destinazione assente su un HD non montato
+snapshot in chiaro (fino al 26/12/2026 in backups/pre-update/); una destinazione assente su un HD non montato
 scriverebbe sul disco di sistema.
 
 Si esegue backup-pull.sh vero (copia in tmp). FINTI, ai bordi, nel PATH: `rsync` e `ssh`, che
