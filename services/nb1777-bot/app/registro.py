@@ -33,9 +33,14 @@ class MascheraToken(logging.Filter):
             record.msg = _TOKEN.sub("bot<redatto>", testo)
             record.args = None
         if record.exc_info and not record.exc_text:
-            record.exc_text = logging.Formatter().formatException(record.exc_info)
+            try:
+                record.exc_text = logging.Formatter().formatException(record.exc_info)
+            except Exception:  # noqa: BLE001 — una traccia che non si formatta non esce in chiaro
+                record.exc_text, record.exc_info = "(traccia non formattabile: tolta dal filtro del token)", None
         if record.exc_text and _TOKEN.search(record.exc_text):
             record.exc_text = _TOKEN.sub("bot<redatto>", record.exc_text)
+        if record.stack_info:
+            record.stack_info = _TOKEN.sub("bot<redatto>", record.stack_info)
         return True
 
 

@@ -93,3 +93,36 @@ def test_gli_argomenti_di_una_riga_pulita_restano():
     logredact.install([SEGRETO])
     r = logging.getLogger("prova.args").makeRecord("x", logging.INFO, "f", 1, "%s %s", ("a", 200), None)
     assert r.args == ("a", 200)
+
+
+def test_una_riga_si_ripulisce_una_volta_sola(monkeypatch):
+    """La fabbrica e il filtro sui gestori sono lo stesso filtro: chi è passato di qui non ripassa di là."""
+    buf, volte, vera = io.StringIO(), [], logredact.redigi
+    gestore, radice = logging.StreamHandler(buf), logging.getLogger()
+    radice.addHandler(gestore)
+    try:
+        logredact.install([SEGRETO])
+        monkeypatch.setattr(logredact, "redigi", lambda t, s: volte.append(1) or vera(t, s))
+        radice.warning("GET /%s", SEGRETO)
+    finally:
+        radice.removeHandler(gestore)
+    assert buf.getvalue() == "GET /***\n" and len(volte) == 1
+
+
+def _gettone(a: int = 8, b: int = 8, c: int = 8) -> str:
+    return "ey" + "J" + "a" * a + "." + "b" * b + "." + "c" * c
+
+
+@pytest.mark.parametrize("testo, atteso", [
+    (_gettone(), "***"),
+    (f"/x/{_gettone(40, 60, 43)}?q", "/x/***?q"),
+    (f"prefisso{_gettone()} e {_gettone()}", "prefisso*** e ***"),
+    (f"{_gettone()}.resto.{_gettone()}", "***.resto.***"),
+    (f"uno.{_gettone()}", "uno.***"),
+    (_gettone(a=7), _gettone(a=7)),
+    (_gettone(b=7), _gettone(b=7)),
+    (_gettone(c=7), _gettone(c=7)),
+    (_gettone().replace(".", ".."), _gettone().replace(".", "..")),
+])
+def test_un_gettone_firmato_si_riconosce_dalla_forma(testo, atteso):
+    assert logredact.redigi(testo, ()) == atteso

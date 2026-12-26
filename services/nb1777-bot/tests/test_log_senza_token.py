@@ -65,4 +65,6 @@ def test_un_gestore_nato_dopo_scrive_senza_token():
     log.handlers[:], log.propagate = [logging.StreamHandler(buf)], False
     log.warning("rifiutato https://api.telegram.org/%s/getMe", FINTO)
     log.warning("due posti %s %s", FINTO)            # scritta male: esce lo stesso, e senza token
+    r = log.makeRecord("x", logging.INFO, "f", 1, "pila", (), None, sinfo=f"File x, in getMe {FINTO}")
+    assert r.stack_info == "File x, in getMe bot<redatto>"
     assert "AAE0finto" not in buf.getvalue() and buf.getvalue().count("bot<redatto>") == 2

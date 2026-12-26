@@ -146,12 +146,19 @@ def _senza_i_nostri_cookie(headers: dict[str, str]) -> dict[str, str]:
     return out
 
 
+_STRATI = 5
+
+
 def _segmenti_a_punti(sub_path: str) -> bool:
-    """Un segmento `.` o `..`, anche con i punti scritti `%2e` (una o più volte codificati)."""
+    """Un segmento `.` o `..`, anche con i punti scritti `%2e` (una o più volte codificati). Oltre
+    `_STRATI` codifiche una sull'altra si risponde sì, cioè si rifiuta: nessun percorso vero ne ha."""
     for seg in sub_path.replace("\\", "/").split("/"):
-        prima = None
-        while seg != prima and "%" in seg:
+        for _ in range(_STRATI):
             prima, seg = seg, unquote(seg)
+            if seg == prima:
+                break
+        else:
+            return True
         if seg in (".", ".."):
             return True
     return False
