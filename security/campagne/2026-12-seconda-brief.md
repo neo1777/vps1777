@@ -14,7 +14,7 @@ Come nel primo brief: se una revisione di sicurezza fatta leggendo il codice tro
 
 ## 3. I ruoli
 
-Gli stessi quattro del primo brief: chi pianta, chi cerca, chi conta, chi decide la spesa. Nessuno ne tiene due. In più, chi coordina riceve i percorsi dei banchi e fissa le regole del §5.
+Gli stessi quattro del primo brief: chi pianta, chi cerca, chi conta, chi decide la spesa. Nessuno ne tiene due. In più, chi coordina riceve i percorsi dei banchi e accetta le regole del §5.
 
 **Dichiarato in partenza:** prima di piantare, chi pianta aveva visto una riga di registro su questa campagna troncata a 175 caratteri, e il conteggio dei difetti veri della prima. Chi coordina ha controllato sul registro della sessione che lì non c'era niente su come si cerca questa volta.
 
@@ -27,7 +27,7 @@ Gli stessi quattro del primo brief: chi pianta, chi cerca, chi conta, chi decide
 
 ## 5. Come si cerca e come si conta
 
-Le regole del conteggio e i testi per chi cerca sono fissati da chi coordina **prima** della semina. Chi pianta non li ha letti. Si pubblicano alla chiusura; fino ad allora vale la loro impronta (sha256):
+Le regole del conteggio e i testi per chi cerca sono scritti da chi conta e accettati da chi coordina, **prima** della semina. Chi pianta non li ha letti. Si pubblicano alla chiusura; fino ad allora vale la loro impronta (sha256):
 
 `1fc76c6a06688997e823025925539466d5f3051b2cf773dadec34c38fcb0fcc1`
 
