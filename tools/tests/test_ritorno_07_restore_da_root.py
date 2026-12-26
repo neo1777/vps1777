@@ -35,7 +35,7 @@ def _repo_con_snapshot(tmp_path: Path) -> tuple[Path, Path]:
     repo = tmp_path / "repo"
     (repo / "tools").mkdir(parents=True)
     shutil.copy(ROOT / "tools" / "restore.sh", repo / "tools" / "restore.sh")
-    snap = repo / "backups" / "pre-update" / "1.1.0-20260101-000000"
+    snap = repo / "var" / "snapshot" / "pre-update" / "1.1.0-20260101-000000"
     snap.mkdir(parents=True)
     with tarfile.open(snap / "gateway-data.tar", "w") as t:
         dati = b"dato\n"

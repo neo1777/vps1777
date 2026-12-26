@@ -14,7 +14,7 @@
 # EXIT: 0 = nessuno snapshot oltre 72h · 1 = ce n'è almeno uno · 2 = non osservabile.
 set -uo pipefail
 REPO="${VPS1777_REPO:-$(cd "$(dirname "${BASH_SOURCE[0]:-.}")/../.." 2>/dev/null && pwd)}"
-BASE="$REPO/backups/pre-update"
+BASE="$REPO/var/snapshot/pre-update"
 
 echo "── prova-4 · stato degli snapshot pre-update   $(date -u '+%FT%TZ')"
 echo "   repo: $REPO"

@@ -100,7 +100,7 @@ def test_snapshot_create_poi_restore_riporta_i_volumi_byte_per_byte(monkeypatch,
 
     # ── andata: snapshot_create VERO ──
     snap = v.snapshot_create(repo, "1.0.0", "1.1.0")
-    assert snap.parent == repo / "backups" / "pre-update"
+    assert snap.parent == repo / "var" / "snapshot" / "pre-update"
     tar_scritti = sorted(p.name for p in snap.glob("*.tar"))
     # ciò che snapshot_create scrive: un tar per volume di SNAPSHOT_VOLUMES, niente nlm-auth
     assert tar_scritti == sorted(f"{n}.tar" for n in v.SNAPSHOT_VOLUMES)

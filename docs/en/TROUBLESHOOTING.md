@@ -511,7 +511,7 @@ Details in [UPDATE.md](UPDATE.md).
 The worst case: not even the rollback comes back healthy. The CLI stops without
 thrashing and notifies you on Telegram. You have three safety nets:
 
-1. local snapshot in `backups/pre-update/` (not encrypted)
+1. local snapshot in `var/snapshot/pre-update/` (not encrypted)
 2. age backup in `backups/`
 3. [BACKUP-RESTORE.md](BACKUP-RESTORE.md) for disaster recovery
 

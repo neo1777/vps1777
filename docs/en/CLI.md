@@ -35,7 +35,7 @@ Checks whether a release newer than the installed one exists (it asks GitHub). I
 the command of the daily timer `vps1777-check-update.timer`, and it is **not read-only**:
 before asking GitHub it also does the maintenance and the watches that live on its round.
 
-- **It prunes the pre-update snapshots** (`backups/pre-update/`): what stays is the latest
+- **It prunes the pre-update snapshots** (`var/snapshot/pre-update/`): what stays is the latest
   of each of versions n and n-1, plus the most recent one overall and, always, the one of
   the running version — its return point ([BACKUP-RESTORE.md](BACKUP-RESTORE.md)).
 - **Eight watches**, with the outcome in the log: whether the service is
@@ -177,7 +177,7 @@ there is also the release channel (`channel`); with `--probe` the state of each 
 and the deep health. If the automatic update has already consulted the signed channel, the
 on-screen output shows its last outcome (valid until when, or stopped and why); that line
 is not in `--json`. It does not
-show snapshots or the outcome of the last update: they live in `backups/pre-update/` and
+show snapshots or the outcome of the last update: they live in `var/snapshot/pre-update/` and
 in `onboarding/update_journal.ndjson`.
 
 ```bash
@@ -509,6 +509,19 @@ fingerprint stays on disk (`onboarding/login_codice.json`), and a notice is sent
 
 ```bash
 vps1777 login-codice
+```
+
+## vps1777 porta
+
+Tells whether the gateway's port 8080 answers anyone, over HTTP and without encryption. The installation opens it by
+itself when the HTTPS address does not answer yet ([SECURITY.md](../../SECURITY.md#security-model)); once HTTPS works
+it has to be closed again. `check` looks at it every day: it writes it on the Health page and sends one Telegram
+notice. With `--chiudi` it binds it to the machine itself: only if HTTPS answers, and if it no longer answers after
+the restart it puts things back. Exits 0 if closed, 1 if open, 2 if it could not be measured.
+
+```bash
+vps1777 porta
+vps1777 porta --chiudi
 ```
 
 ## vps1777 avvisa-fallimento

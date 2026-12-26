@@ -35,7 +35,7 @@ def test_nlm_auth_excluded_from_snapshot_but_known_to_restore():
 
 def test_snapshot_stale_excluded_finds_only_excluded_tars():
     with tempfile.TemporaryDirectory() as d:
-        base = Path(d) / "backups" / "pre-update"
+        base = Path(d) / "var" / "snapshot" / "pre-update"
         s1 = base / "0.31.0-a"
         s1.mkdir(parents=True)
         (s1 / "gateway-data.tar").write_text("x")
@@ -50,7 +50,7 @@ def test_snapshot_stale_excluded_finds_only_excluded_tars():
 
 def test_snapshot_purge_removes_only_excluded():
     with tempfile.TemporaryDirectory() as d:
-        base = Path(d) / "backups" / "pre-update"
+        base = Path(d) / "var" / "snapshot" / "pre-update"
         s1 = base / "0.31.0-a"
         s1.mkdir(parents=True)
         (s1 / "gateway-data.tar").write_text("keep")
@@ -73,7 +73,7 @@ def test_snapshot_prune_with_keep_latest_survives_when_all_are_stale():
     # anche se il più recente è vecchio quanto gli altri, resta.
     with tempfile.TemporaryDirectory() as d:
         repo = Path(d)
-        base = repo / "backups" / "pre-update"
+        base = repo / "var" / "snapshot" / "pre-update"
         # 16/08: il banco ora ha CINQUE versioni, non due. La regola provata qui
         # (a tempo, con keep) è invariata — ma `snapshot_prune` protegge anche
         # l'ultimo snapshot delle ultime 3 VERSIONI (voce f9818614), e con due sole
@@ -106,7 +106,7 @@ def test_snapshot_prune_with_keep_latest_survives_when_all_are_stale():
         # 29/08: con la regola n/n-1 restano anche le ultime DUE versioni
         # (0.40.4, 0.40.5) oltre al keep (0.40.2, l'mtime più recente);
         # 0.40.3 non è protetta da niente e va via anche se dentro le 72h.
-        vive = sorted(p.name.split("-")[0] for p in (repo / "backups" / "pre-update").iterdir())
+        vive = sorted(p.name.split("-")[0] for p in (repo / "var" / "snapshot" / "pre-update").iterdir())
         assert vive == ["0.40.2", "0.40.4", "0.40.5"], vive
 
 
@@ -126,7 +126,7 @@ def test_snapshot_prune_tiene_le_ultime_versioni_anche_se_tutte_stale():
     """
     with tempfile.TemporaryDirectory() as d:
         repo = Path(d)
-        base = repo / "backups" / "pre-update"
+        base = repo / "var" / "snapshot" / "pre-update"
         stale = __import__("time").time() - 200 * 3600      # tutti oltre il cutoff
         versioni = [f"0.40.{n}" for n in range(5, 15)]      # 0.40.5 … 0.40.14 = 10
         for i, ver in enumerate(versioni):
@@ -153,7 +153,7 @@ def test_snapshot_prune_versioni_non_salva_chi_e_fuori_dalle_ultime_n():
     """
     with tempfile.TemporaryDirectory() as d:
         repo = Path(d)
-        base = repo / "backups" / "pre-update"
+        base = repo / "var" / "snapshot" / "pre-update"
         stale = __import__("time").time() - 200 * 3600
         for i, ver in enumerate(["0.40.1", "0.40.2", "0.40.3", "0.40.4"]):
             dd = base / f"{ver}-x"
@@ -1491,7 +1491,7 @@ def test_spazio_ignora_cio_che_non_e_un_backup():
     with tempfile.TemporaryDirectory() as d:
         repo = _repo_con_backup(d, 1024)
         _file_sparso((repo / "backups" / "un-file-enorme.tar"), 9 * 1024**3)
-        (repo / "backups" / "pre-update").mkdir()
+        (repo / "var" / "snapshot" / "pre-update").mkdir(parents=True)
         serve, _ = v.spazio_richiesto_update(repo)
     assert serve == v.SPAZIO_MINIMO_UPDATE, "solo i vps1777-*.tar.age contano"
 
@@ -1505,7 +1505,7 @@ def test_spazio_usa_lo_snapshot_pre_update_se_esiste():
     # guardia deve chiedere 10 + 4 + 1, non 2·4 + 1.
     with tempfile.TemporaryDirectory() as d:
         repo = _repo_con_backup(d, 4 * 1024**3)
-        snap = repo / "backups" / "pre-update" / "0.43.12-20260829-000000"
+        snap = repo / "var" / "snapshot" / "pre-update" / "0.43.12-20260829-000000"
         snap.mkdir(parents=True)
         _file_sparso((snap / "archive-data.tar"), 10 * 1024**3)
         serve, perche = v.spazio_richiesto_update(repo)
@@ -1518,7 +1518,7 @@ def test_spazio_senza_snapshot_ricade_sul_backup_come_prima():
     # snapshot) vale la formula storica, e il caso di prima resta identico.
     with tempfile.TemporaryDirectory() as d:
         repo = _repo_con_backup(d, 3 * 1024**3)
-        (repo / "backups" / "pre-update").mkdir()          # esiste ma è vuota
+        (repo / "var" / "snapshot" / "pre-update").mkdir(parents=True)          # esiste ma è vuota
         serve, _ = v.spazio_richiesto_update(repo)
     assert serve == 2 * 3 * 1024**3 + 1024**3
 
@@ -2309,7 +2309,7 @@ def test_snapshot_prune_29_08_n_e_n1_anche_se_freschi():
     regola a 72h — fresca sopravvive, stantia va."""
     with tempfile.TemporaryDirectory() as d:
         repo = Path(d)
-        base = repo / "backups" / "pre-update"
+        base = repo / "var" / "snapshot" / "pre-update"
         adesso = __import__("time").time()
         versioni = [f"0.43.{n}" for n in range(2, 12)]      # 0.43.2 … 0.43.11
         for i, ver in enumerate(versioni):

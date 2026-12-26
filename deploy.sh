@@ -19,7 +19,8 @@
 # Uso:
 #   ./deploy.sh                 # interattivo (chiede tutto)
 #   ./deploy.sh 1.2.3.4         # IP pre-compilato
-#   ./deploy.sh --apply [IP]    # applica la config salvata nel pannello /admin/setup
+#   ./deploy.sh --apply [IP]    # applica la config salvata nel pannello /admin/setup, dopo averla mostrata
+#   ./deploy.sh --apply --yes [IP]   # lo stesso, senza chiedere conferma
 
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -181,6 +182,9 @@ done
 # Modalità: deploy completo (default) o --apply (applica config dal pannello)
 APPLY_MODE=0
 if [ "${1:-}" = "--apply" ]; then APPLY_MODE=1; shift; fi
+# --apply --yes: applica senza chiedere «è quello che hai scritto tu?» (mostra lo stesso che cosa cambia)
+APPLY_SENZA_DOMANDA=0
+if [ "$APPLY_MODE" = 1 ] && [ "${1:-}" = "--yes" ]; then APPLY_SENZA_DOMANDA=1; shift; fi
 
 # ═══════════════════════════════════════════ 1. CONNESSIONE VPS
 step "1/8 — Connessione VPS"
@@ -313,7 +317,7 @@ forma_valida() {   # <valore> <regex> → vero se vuoto o se l'intera stringa ha
 }
 
 # ─────────────────────────────────────────── `--apply`: ciò che si legge dalla VPS, e il riavvio
-# Le tre funzioni qui sotto stanno FUORI dal ramo `--apply` perché le prove le fanno girare da
+# Le funzioni qui sotto stanno FUORI dal ramo `--apply` perché le prove le fanno girare da
 # sole, con una VPS finta (tools/tests/test_apply_riavvio_e_nome_del_nodo.py).
 RE_FEATURES='^[a-z0-9,-]*$'
 
@@ -347,6 +351,43 @@ apply_nome_del_nodo() {
   else
     TS_HOSTNAME="${dalla_vps:-vps1777}"
   fi
+}
+
+# Ciò che il pannello ha salvato si legge UNA volta sola, e da lì in poi si guarda questa copia: chi scrive
+# quel file è il gateway, un servizio esposto, e fra la domanda e la scrittura potrebbe cambiarlo.
+apply_leggi_il_pannello() {
+  PANNELLO_JSON="$(SSH "cat '$PENDING'")" || die "non riesco a leggere $PENDING"
+  printf '%s' "$PANNELLO_JSON" | python3 -c 'import json, sys; assert isinstance(json.load(sys.stdin), dict)' 2>/dev/null \
+    || die "$PENDING non è leggibile: riapri il pannello /admin/setup, salva di nuovo, poi rilancia --apply."
+}
+dal_pannello() {   # <campo> → il valore com'è, vuoto se manca
+  printf '%s' "$PANNELLO_JSON" | python3 -c '
+import json, sys
+v = json.load(sys.stdin).get(sys.argv[1])
+print(v if isinstance(v, (str, int)) and not isinstance(v, bool) else "", end="")' "$1"
+}
+
+# Che cosa sta per cambiare, e la domanda a chi ha compilato il modulo: è l'unico che sa che cosa ha scritto. Il
+# pannello sta nel gateway, e un gateway compromesso potrebbe mettere un bot e un proprietario suoi (26/12/2026).
+# I valori hanno già passato `forma_valida`: niente caratteri che possano cambiare ciò che il terminale mostra.
+# Di un segreto si mostra solo ciò che non lo è: del token, il numero del bot; della chiave, che c'è.
+_apply_riga() {   # <che cosa> <adesso> <dal pannello>
+  [ -n "$3" ] || return 0
+  if [ "$2" = "$3" ]; then printf '    %-24s %s (resta)\n' "$1" "$3"
+  else printf '    %-24s %s → %s\n' "$1" "${2:-(vuoto)}" "$3"; fi
+}
+apply_mostra_e_chiedi() {
+  local bot_ora risposta=""
+  bot_ora="$(SSH "cut -d: -f1 '$REMOTE_DIR/secrets/telegram_bot_token.txt' 2>/dev/null | head -c 24" | tr -cd '0-9' || true)"
+  log "Dal pannello arriva questo:"
+  _apply_riga "proprietario Telegram" "$(env_remoto TELEGRAM_OWNER_ID | tr -cd '0-9' || true)" "$TG_OWNER"
+  _apply_riga "bot (il suo numero)" "$bot_ora" "${TG_TOKEN%%:*}"
+  _apply_riga "indirizzo pubblico" "$(env_remoto PUBLIC_BASE | tr -cd '[:graph:]' || true)" "$PUB"
+  [ -z "$TS_KEY" ] || printf '    %-24s %s\n' "chiave Tailscale" "una nuova"
+  [ "${APPLY_SENZA_DOMANDA:-0}" = 1 ] && return 0
+  [ -t 0 ] || die "nessun terminale a cui chiedere se è quello che hai scritto tu: niente è stato applicato. Se ne sei sicuro: ./deploy.sh --apply --yes"
+  read -r -p "  È quello che hai scritto tu nel pannello? [s/N] " risposta || true
+  case "$risposta" in s|S|si|SI|sì|Sì|y|Y|yes) ;; *) die "Non applicato, e niente è cambiato. Se non l'hai scritto tu, cambia la password del pannello e guarda /admin/audit." ;; esac
 }
 
 # Il nome che ha vinto dal PC va nel .env della VPS, ma solo quando il nodo l'ha preso davvero
@@ -544,11 +585,11 @@ if [ "$APPLY_MODE" = "1" ]; then
   # PRIMA di scrivere: se il riavvio giusto non si può fare, non si lascia una configurazione a metà
   apply_come_riavviare
 
-  get() { SSH "python3 -c \"import json;print(json.load(open('$PENDING')).get('$1',''))\" 2>/dev/null"; }
-  TS_KEY="$(get tailscale_authkey)"
-  TG_TOKEN="$(get telegram_bot_token)"
-  TG_OWNER="$(get telegram_owner_id)"
-  PUB="$(get public_base)"
+  apply_leggi_il_pannello
+  TS_KEY="$(dal_pannello tailscale_authkey)"
+  TG_TOKEN="$(dal_pannello telegram_bot_token)"
+  TG_OWNER="$(dal_pannello telegram_owner_id)"
+  PUB="$(dal_pannello public_base)"
 
   # VALIDAZIONE dei valori scritti dal gateway (H9). pending.json arriva da un
   # servizio esposto su Internet: prima di scriverli in .env/secrets, si controlla
@@ -564,6 +605,7 @@ if [ "$APPLY_MODE" = "1" ]; then
   apply_nome_del_nodo
 
   ok "Config letta e validata (ts_key:$([ -n "$TS_KEY" ] && echo sì || echo no), bot:$([ -n "$TG_TOKEN" ] && echo sì || echo no), owner:$([ -n "$TG_OWNER" ] && echo sì || echo no))"
+  apply_mostra_e_chiedi
 
   # 1. Scrivi i secret + .env come operator.
   # I segreti NON vanno mai nell'argv di un comando remoto (dove `ps` li
@@ -1106,7 +1148,7 @@ cd "$REMOTE_DIR"
 # runtime dir create ORA come operatore: se le creasse Docker (bind mount)
 # sarebbero root-owned e gateway/CLI non potrebbero scriverci.
 # H38 — chmod 700 anche su secrets/, backups/, onboarding/ (prima solo var/).
-# backups/ 700 protegge per traversal anche backups/pre-update/ (creata poi
+# var/ 700 protegge per traversal anche var/snapshot/pre-update/ (creata poi
 # dalla CLI, che imposta 0700 sul singolo snapshot).
 mkdir -p secrets onboarding var backups releases
 chmod 700 var secrets backups onboarding
@@ -1398,7 +1440,7 @@ if [ "$INGRESS" = "tailscale" ] && [ -n "$TS_AUTHKEY" ]; then
       if printf '%s\n' "$SET_KV_REMOTO" "set_kv GATEWAY_BIND 0.0.0.0" | SSH "sudo -u $OPERATOR_USER bash -s" \
          && SSH "sudo -u $OPERATOR_USER bash -lc 'cd ~/vps1777 && bash tools/permessi-servizi.sh . && $COMPOSE_CMD up -d gateway'" >/dev/null 2>&1; then
         warn "Apro la porta 8080 (HTTP) come fallback: il Funnel non ha risposto."
-        warn "  → quando il Funnel risponde, richiudila: GATEWAY_BIND=127.0.0.1 nel .env (vedi SECURITY.md)."
+        warn "  → quando il Funnel risponde, richiudila sulla VPS con: vps1777 porta --chiudi"
       else
         warn "NON sono riuscito ad aprire il fallback :8080 — la VPS può restare irraggiungibile."
       fi

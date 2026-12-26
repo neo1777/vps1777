@@ -22,6 +22,7 @@ Sottocomandi:
   campanello, avvisa-fallimento, secrets-status  avvisi e promemoria
   memoria    il blocco di memoria servito da nb1777 (stato | mostra | importa)
   login-codice      un codice monouso per /admin quando la conferma su Telegram non arriva
+  porta      dice se la 8080 risponde a chiunque in HTTP, e la chiude (--chiudi)
   canale-verifica   giudica un canale.json già sul disco: firma e scadenza, senza rete
   unit-installa     dopo un ripristino su una macchina nuova: rimette CLI e unit systemd
 (l'elenco vero lo dà `vps1777 help`; un test lo confronta con questo)
@@ -89,7 +90,7 @@ VOLUME_MOUNTS = {
 }
 
 # ── H14 — cosa NON finisce nello snapshot pre-update ─────────────────────────
-# Lo snapshot pre-update (backups/pre-update/) è NON CIFRATO per costruzione:
+# Lo snapshot pre-update (var/snapshot/pre-update/) è NON CIFRATO per costruzione:
 # serve all'auto-rollback, che gira sulla VPS e non può dipendere dalla chiave
 # age (la privata vive sul PC dell'owner, e deve restarci). Quindi tutto ciò che
 # ci mettiamo dentro sta IN CHIARO sul disco dell'host.
@@ -1095,6 +1096,23 @@ def valuta_porta_esterna(port_map: str, servizi: list[str],
     return True, f"raggiungibile dall'host su {port_map.strip()}"
 
 
+def porta_in_chiaro(repo: Path) -> str | None:
+    """L'indirizzo su cui la 8080 del gateway è pubblicata A TUTTI, "" se sta solo sul loopback (o non è
+    pubblicata), None se docker non lo dice. Si chiede a docker e non al `.env`: fra una riga cambiata e
+    il riavvio, è il contenitore che gira a dire com'è adesso."""
+    try:
+        res = run([*compose_cmd(repo), "port", "gateway", "8080"], check=False, capture=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if res.returncode != 0:
+        return None
+    for riga in (res.stdout or "").splitlines():
+        ospite = riga.strip().rpartition(":")[0].strip("[]")
+        if ospite and ospite != "::1" and not ospite.startswith("127."):
+            return riga.strip()
+    return ""
+
+
 def ingresso_esterno_osservabile(servizi: list[str]) -> tuple[bool, str]:
     """Il gate PUÒ osservare l'ingresso da fuori, su questo profilo? (logica pura)
 
@@ -1803,16 +1821,27 @@ def backup_piu_grande(repo: Path) -> int:
         return 0
 
 
+# Dove stanno gli snapshot. Fino al 26/12/2026 in `backups/pre-update/`: ma `backups/` è l'unica cartella che
+# il contenitore dei backup può scrivere (i volumi e il repo li vede in sola lettura, H82), e un tar cambiato lì
+# un rollback lo rimetteva nel volume vivo. `var/` quel contenitore la vede in sola lettura.
+SNAPSHOT_DIR = Path("var") / "snapshot" / "pre-update"
+SNAPSHOT_DIR_DI_PRIMA = Path("backups") / "pre-update"
+
+
+def _snapshot_su_disco(repo: Path) -> list[Path]:
+    """Le cartelle di snapshot, nel posto di oggi e in quello di prima: per contare, potare, ripulire. Per
+    RIPRISTINARE da soli vale solo il posto di oggi (`snapshot_latest`, `snapshot_verso`)."""
+    return [d for base in (repo / SNAPSHOT_DIR, repo / SNAPSHOT_DIR_DI_PRIMA) if base.is_dir()
+            for d in sorted(base.iterdir()) if d.is_dir()]
+
+
 def snapshot_piu_recente_bytes(repo: Path) -> int:
     """Byte dello snapshot pre-update più recente (somma dei suoi file). 0 se
     non ce n'è. È la miglior previsione di quanto scriverà il PROSSIMO snapshot:
     dal 0.43.13 il backup cifrato è compresso e diviso in due livelli, quindi
     non dice più quanto pesa l'archivio in chiaro — lo snapshot sì."""
-    base = repo / "backups" / "pre-update"
-    if not base.is_dir():
-        return 0
     try:
-        snaps = sorted((d for d in base.iterdir() if d.is_dir()), key=lambda d: d.name)
+        snaps = sorted(_snapshot_su_disco(repo), key=lambda d: d.name)
         if not snaps:
             return 0
         return sum(f.stat().st_size for f in snaps[-1].rglob("*") if f.is_file())
@@ -1920,7 +1949,7 @@ def snapshot_stale_excluded(base: Path) -> list[Path]:
 def snapshot_purge_excluded(repo: Path) -> int:
     """Cancella i .tar esclusi lasciati dagli snapshot vecchi. Mai fatale."""
     removed = 0
-    for tar in snapshot_stale_excluded(repo / "backups" / "pre-update"):
+    for tar in [*snapshot_stale_excluded(repo / SNAPSHOT_DIR), *snapshot_stale_excluded(repo / SNAPSHOT_DIR_DI_PRIMA)]:
         try:
             tar.unlink()
             removed += 1
@@ -1936,9 +1965,10 @@ def snapshot_create(repo: Path, from_version: str, to_version: str) -> Path:
     # prima di crearne uno nuovo, ripulisci il chiaro lasciato dalle CLI vecchie
     snapshot_purge_excluded(repo)
     ts = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    snap = repo / "backups" / "pre-update" / f"{norm_ver(to_version)}-{ts}"
+    snap = repo / SNAPSHOT_DIR / f"{norm_ver(to_version)}-{ts}"
     snap.mkdir(parents=True, exist_ok=True)
-    snap.chmod(0o700)
+    for d in (snap, snap.parent, snap.parent.parent):     # i volumi in chiaro: solo chi gestisce la macchina
+        d.chmod(0o700)
     # SNAPSHOT_VOLUMES, non DATA_VOLUMES: vedi il commento su H14 in testa al
     # file — lo snapshot è in chiaro, i cookie Google non ci entrano.
     try:
@@ -1948,6 +1978,7 @@ def snapshot_create(repo: Path, from_version: str, to_version: str) -> Path:
                  "-v", f"vps1777_{vol}:/src:ro", "-v", f"{snap}:/dst",
                  "--entrypoint", "sh", BUSYBOX,
                  "-c", f"cd /src && tar cf /dst/{vol}.tar ."], check=True)
+        impronte = {vol: _impronta_file(snap / f"{vol}.tar") for vol in SNAPSHOT_VOLUMES}
     except BaseException:
         # Uno snapshot a metà (disco pieno, processo fermato) NON deve restare lì: era la
         # cartella più recente, e un rollback coi dati avrebbe ripristinato da un tar troncato.
@@ -1959,7 +1990,8 @@ def snapshot_create(repo: Path, from_version: str, to_version: str) -> Path:
         "from_version": from_version, "to_version": to_version,
         "created_at": now_iso(), "volumes": SNAPSHOT_VOLUMES,
         "excluded_volumes": SNAPSHOT_EXCLUDED_VOLUMES,
-        "excluded_reason": SNAPSHOT_EXCLUDED_REASON}, indent=2) + "\n")
+        "excluded_reason": SNAPSHOT_EXCLUDED_REASON,
+        "sha256": impronte}, indent=2) + "\n")
     ok(f"snapshot locale: {snap}")
     return snap
 
@@ -1976,14 +2008,43 @@ def _togli_snapshot_incompleto(snap: Path) -> None:
         warn(f"snapshot incompleto non rimosso: {snap} (senza meta.json: non verrà usato)")
 
 
+def _impronta_file(p: Path) -> str:
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        while blocco := f.read(1 << 20):
+            h.update(blocco)
+    return h.hexdigest()
+
+
+def snapshot_rovinato(snap: Path) -> str:
+    """"" se ogni tar è quello che è stato scritto, altrimenti che cosa non torna. Guarda i guasti del disco,
+    non chi vuole ingannare: chi può scrivere qui può riscrivere anche `meta.json`. Uno snapshot nato prima
+    delle impronte non ne ha, e non si può giudicare: vale "" come prima."""
+    impronte = snapshot_meta(snap).get("sha256")
+    if not isinstance(impronte, dict):
+        return ""
+    for vol in SNAPSHOT_VOLUMES:
+        try:
+            if _impronta_file(snap / f"{vol}.tar") != impronte.get(vol):
+                return f"{vol}.tar non è più quello che era stato scritto"
+        except OSError as exc:
+            return f"{vol}.tar non si legge ({exc.strerror or exc})"
+    return ""
+
+
 def snapshot_completo(snap: Path) -> bool:
     """`meta.json` si scrive per ULTIMO: se manca, i tar non sono arrivati tutti in fondo."""
     return (snap / "meta.json").is_file()
 
 
-def snapshot_restore(repo: Path, snap: Path) -> None:
+def snapshot_restore(repo: Path, snap: Path, *, gia_controllato: bool = False) -> None:
+    """`gia_controllato`: il rollback a mano ha appena guardato le impronte, a stack acceso. Rileggere i tar
+    adesso allungherebbe il fermo senza dire niente di nuovo."""
     if not snapshot_completo(snap):
         raise RuntimeError(f"lo snapshot {snap.name} è incompleto (manca meta.json): non lo ripristino")
+    guasto = "" if gia_controllato else snapshot_rovinato(snap)
+    if guasto:
+        raise RuntimeError(f"lo snapshot {snap.name} è rovinato ({guasto}): non lo ripristino")
     # si chiede a restore.sh esattamente ciò che lo snapshot contiene: i volumi
     # esclusi non sono lì e non vanno toccati (il volume vivo resta com'è).
     run(["bash", str(repo / "tools" / "restore.sh"), "--yes",
@@ -1991,7 +2052,7 @@ def snapshot_restore(repo: Path, snap: Path) -> None:
 
 
 def snapshot_latest(repo: Path) -> Path | None:
-    base = repo / "backups" / "pre-update"
+    base = repo / SNAPSHOT_DIR
     if not base.is_dir():
         return None
     # per mtime, non per nome: i nomi iniziano con la versione (0.10.0 < 0.9.0
@@ -2020,7 +2081,8 @@ def _stessa_versione(a: object, b: object) -> bool:
     return bool(a) and bool(b) and norm_ver(str(a)) == norm_ver(str(b))
 
 
-def snapshot_verso(repo: Path, versione: object, da: object = None) -> Path | None:
+def snapshot_verso(repo: Path, versione: object, da: object = None,
+                   dove: Path = SNAPSHOT_DIR) -> Path | None:
     """Lo snapshot fatto prima dell'update che ha portato a `versione` (e, se `da` è dato,
     partendo proprio da `da`): il più recente fra quelli completi il cui `meta.json` lo dice.
 
@@ -2035,7 +2097,7 @@ def snapshot_verso(repo: Path, versione: object, da: object = None) -> Path | No
     Il `da` serve al rollback: dopo un rollback manuale (in esercizio la 1.0, precedente la 1.1)
     un secondo `rollback --with-data` troverebbe lo snapshot «verso la 1.0» di quando la 1.0 fu
     installata, coi dati di allora. Con le due condizioni non trova niente, e si ferma."""
-    base = repo / "backups" / "pre-update"
+    base = repo / dove
     if not base.is_dir() or not versione:
         return None
     buoni = []
@@ -2054,19 +2116,17 @@ def snapshot_verso(repo: Path, versione: object, da: object = None) -> Path | No
 def snapshot_elenco(repo: Path) -> list[str]:
     """Gli snapshot completi, dal più recente, una riga ciascuno: nome, da che versione a che
     versione, quando. Per dire a chi ha un guasto in corso che cosa c'è davvero."""
-    base = repo / "backups" / "pre-update"
-    if not base.is_dir():
-        return []
     righe = []
-    for d in sorted((d for d in base.iterdir() if d.is_dir() and snapshot_completo(d)),
+    for d in sorted((d for d in _snapshot_su_disco(repo) if snapshot_completo(d)),
                     key=lambda d: d.stat().st_mtime, reverse=True):
         meta = snapshot_meta(d)
         righe.append(f"{d.name}: da {meta.get('from_version') or '?'} a "
-                     f"{meta.get('to_version') or '?'}, del {meta.get('created_at') or '?'}")
+                     f"{meta.get('to_version') or '?'}, del {meta.get('created_at') or '?'}"
+                     + (" (nel posto di prima)" if d.parent == repo / SNAPSHOT_DIR_DI_PRIMA else ""))
     return righe
 
 
-def snapshot_versioni_da_tenere(base: Path, quante: int = 3) -> set[Path]:
+def snapshot_versioni_da_tenere(base: Path | list[Path], quante: int = 3) -> set[Path]:
     """Lo snapshot più recente di ciascuna delle ultime `quante` VERSIONI.
 
     🔴 PERCHÉ ESISTE (voce `f9818614`, misurata sulla VPS viva il 27/07; sì di @Neo
@@ -2088,10 +2148,9 @@ def snapshot_versioni_da_tenere(base: Path, quante: int = 3) -> set[Path]:
       tempo di prima — cioè il comportamento precedente, non uno peggiore. *Il costo
       di un errore qui è spazio su disco, non un backup perduto.*
     """
-    if not base.is_dir():
-        return set()
+    cartelle = base if isinstance(base, list) else sorted(base.iterdir()) if base.is_dir() else []
     per_versione: dict[str, Path] = {}
-    for d in base.iterdir():
+    for d in cartelle:
         if not d.is_dir():
             continue
         m = re.match(r"^(\d+\.\d+\.\d+)", d.name)
@@ -2137,12 +2196,10 @@ def snapshot_prune(repo: Path, keep: Path | None, keep_versioni: int = 2,
       cosa dica l'orologio. Una directory il cui nome NON dichiara una versione
       non è giudicabile per versione: per lei sopravvive la vecchia regola a
       72h — l'errore di parsing costa spazio, mai un rollback perduto."""
-    base = repo / "backups" / "pre-update"
-    if not base.is_dir():
-        return
+    tutti = _snapshot_su_disco(repo)
     cutoff = time.time() - 72 * 3600      # SOLO per i nomi senza versione
-    protetti = snapshot_versioni_da_tenere(base, keep_versioni)
-    for d in sorted(d for d in base.iterdir() if d.is_dir()):
+    protetti = snapshot_versioni_da_tenere(tutti, keep_versioni)
+    for d in tutti:
         if d in (keep, anche):
             continue
         if d in protetti:
@@ -2938,6 +2995,38 @@ def _nota_la_sorveglianza(repo: Path, st: dict, raggiungibile: bool, perche: str
                                   "da fuori il servizio può non essere raggiungibile.")
 
 
+PORTA_DA_CHIUDERE = ("la 8080 risponde anche fuori dalla macchina, in HTTP e senza cifratura, e non serve più: l'indirizzo HTTPS "
+                     "funziona. Chiudila sul server con: vps1777 porta --chiudi")
+PORTA_DI_RISERVA = ("la 8080 risponde anche fuori dalla macchina, in HTTP: è la via di riserva finché l'indirizzo HTTPS non "
+                    "funziona. Non entrare nel pannello da lì, se puoi evitarlo")
+
+
+def _https_dichiarato(repo: Path) -> bool:
+    return (env_read(repo).get("PUBLIC_BASE") or "").strip().lower().startswith("https://")
+
+
+def _sorveglia_la_porta(repo: Path, st: dict, raggiungibile: bool, notifica: bool) -> None:
+    """La porta di ripiego che nessuno richiude (26/12/2026). Se all'installazione l'indirizzo HTTPS non
+    risponde, la 8080 si apre su tutte le interfacce; poi l'HTTPS parte, e la porta restava aperta per
+    mesi senza che niente lo dicesse. Qui si guarda a ogni `check`, resta scritto per la pagina Salute,
+    e si avvisa UNA volta, quando non serve più."""
+    dove = porta_in_chiaro(repo)
+    if dove is None:
+        return                          # non misurato: resta ciò che si sapeva
+    if not dove:
+        st.pop("porta_in_chiaro", None)
+        st.pop("porta_avvisata", None)
+        return
+    inutile = raggiungibile and _https_dichiarato(repo)
+    st["porta_in_chiaro"] = PORTA_DA_CHIUDERE if inutile else PORTA_DI_RISERVA
+    if not inutile:
+        return
+    warn(PORTA_DA_CHIUDERE)
+    # si segna solo un avviso MANDATO: un `check` a mano, senza notifica, non deve zittire quello del timer
+    if notifica and not st.get("porta_avvisata") and telegram_notify(repo, f"🟠 vps1777: {PORTA_DA_CHIUDERE}"):
+        st["porta_avvisata"] = now_iso()
+
+
 def _sorveglia_raggiungibilita(repo: Path, st: dict, notifica: bool) -> None:
     """H51 (b) — la porta guardata da fuori anche QUANDO NON SI AGGIORNA.
 
@@ -2977,6 +3066,7 @@ def _sorveglia_raggiungibilita(repo: Path, st: dict, notifica: bool) -> None:
         "sorvegliato": not str(perche).startswith(NON_SORVEGLIATO),
     }, indent=2) + "\n")
     _nota_la_sorveglianza(repo, st, bool(raggiungibile), str(perche), notifica)
+    _sorveglia_la_porta(repo, st, bool(raggiungibile), notifica)
     caduta_da = str(st.get("irraggiungibile_da") or "")
     if not raggiungibile:
         warn(f"il servizio non risponde dall'host — {perche}")
@@ -3389,7 +3479,7 @@ def _sorveglia_disco(repo: Path, st: dict, notifica: bool) -> None:
                     repo,
                     f"🔴 vps1777: il disco è quasi pieno, libero {pct}% ({libero_gb:.1f} GB).\n"
                     f"A disco pieno il primo a fallire è il backup. I candidati soliti: "
-                    f"backups/, backups/pre-update/, le immagini Docker vecchie.")
+                    f"backups/, var/snapshot/, le immagini Docker vecchie.")
         return
     if str(st.get("disco_pieno_da") or ""):
         st.pop("disco_pieno_da", None)
@@ -3458,6 +3548,8 @@ def scrivi_salute(repo: Path, st: dict) -> None:
                            str(rag.get("dettaglio") or ""), rag.get("checked_at")))
     except (OSError, ValueError):
         righe.append(_riga("raggiungibilità", "non_misurato", "nessuna misura scritta", None))
+    if st.get("porta_in_chiaro"):
+        righe.append(_riga("porta 8080", "attenzione", str(st["porta_in_chiaro"]), ora))
     eta = eta_backup_notturno(repo)
     righe.append(_riga("backup notturno", "non_misurato", "nessuna copia trovata", ora)
                  if eta is None else _riga(
@@ -5013,15 +5105,31 @@ def _update_concludi(repo: Path, st: dict, cur: str, target: str, snap: Path, st
     return 0
 
 
-def _rollback_snapshot_dei_dati(repo: Path, cur: object, prev: object) -> Path:
+def _rollback_snapshot_di_prima(repo: Path, args, cur: object, prev: object) -> Path | None:
+    """Lo snapshot giusto sta ancora nel posto di prima, dove il contenitore dei backup può scrivere: si usa
+    solo se lo dice una persona, davanti al terminale. `--yes` non basta: è ciò che scrive uno script."""
+    snap = snapshot_verso(repo, cur, da=prev, dove=SNAPSHOT_DIR_DI_PRIMA)
+    if snap is None:
+        return None
+    warn(f"lo snapshot {snap.name} sta in {SNAPSHOT_DIR_DI_PRIMA}/, il posto usato fino alla 0.98.66: lì il contenitore "
+         "dei backup può scrivere, e da qui non si vede se l'ha fatto")
+    if args.yes or not _conferma("Lo uso lo stesso?"):
+        die("--with-data: non uso uno snapshot che non posso garantire senza la conferma di una persona. "
+            "Niente è stato toccato")
+    return snap
+
+
+def _rollback_snapshot_dei_dati(repo: Path, args, cur: object, prev: object) -> Path:
     """Lo snapshot che `--with-data` ripristinerà: quello fatto prima dell'update che ha portato
     da `prev` a `cur`. Se non c'è ci si ferma QUI, prima di toccare lo stack (prima si scopriva
     a stack già spento e versione già cambiata), dicendo che cosa c'è."""
-    snap = snapshot_verso(repo, cur, da=prev)
+    snap = snapshot_verso(repo, cur, da=prev) or _rollback_snapshot_di_prima(repo, args, cur, prev)
+    if snap is not None and (guasto := snapshot_rovinato(snap)):
+        die(f"--with-data: lo snapshot {snap.name} è rovinato ({guasto}). Niente è stato toccato")
     if snap is None:
         altri = snapshot_elenco(repo)
         elenco = ("\n  ".join(["Quelli che ci sono:"] + altri) if altri
-                  else "In backups/pre-update/ non c'è nessuno snapshot completo.")
+                  else "In var/snapshot/pre-update/ non c'è nessuno snapshot completo.")
         # le due versioni scritte allo stesso modo: una viene dal `.env`, l'altra dallo stato
         die(f"--with-data: non c'è lo snapshot dei dati fatto prima dell'update da "
             f"{norm_ver(str(prev))} a {norm_ver(str(cur))}, quindi non so quali dati rimettere. Niente è stato toccato.\n  {elenco}\n"
@@ -5085,7 +5193,7 @@ def _rollback_passi_fra_down_e_up(repo: Path, cur: str, prev: str, prev_img,
     _passo("file gestiti", lambda: _rollback_ripristina_i_file(repo, cur, prev))
     _passo("versione nel .env", lambda: versione_set(repo, norm_ver(prev), prev_img))
     if snap is not None:
-        _passo("restore dei dati dallo snapshot", lambda: snapshot_restore(repo, snap))
+        _passo("restore dei dati dallo snapshot", lambda: snapshot_restore(repo, snap, gia_controllato=True))
     _passo("unit systemd", lambda: install_systemd_units(repo, enable=False))
     # 27/09 (audit della doc): come l'update e l'auto-rollback. I secret non tornano indietro
     # col rollback, ma se il token è cambiato dopo l'ultimo update la chiave derivata va
@@ -5131,6 +5239,11 @@ def cmd_up(repo: Path, _args) -> int:
     stato del canale non si tocca). Il codice d'uscita di compose torna a chi chiama: un
     riavvio fallito non deve poter essere letto come riuscito."""
     _lock = _lock_o_riprova_dopo(repo, "update o rollback in corso (lock attivo): riprova quando ha finito")   # tenuto finché il comando gira
+    return _riavvia_lo_stack(repo)
+
+
+def _riavvia_lo_stack(repo: Path) -> int:
+    """Il lavoro di `up`, per chi ha già il lucchetto."""
     permessi_servizi(repo)
     res = run([*compose_cmd(repo), "up", "-d", "--pull", "never"], check=False)
     if res.returncode != 0:
@@ -5141,6 +5254,51 @@ def cmd_up(repo: Path, _args) -> int:
     return 0
 
 
+def cmd_porta(repo: Path, args) -> int:
+    """`vps1777 porta`: dice se la 8080 è aperta a tutti; con `--chiudi` la lega al loopback.
+
+    Chiude solo se l'indirizzo HTTPS risponde PRIMA, e dopo il riavvio lo riprova: se non risponde più
+    rimette la riga di prima e riavvia, perché una macchina senza nessuna porta è peggio di una porta
+    in chiaro. Esce 0 se è chiusa, 1 se è aperta o se non è riuscito a chiuderla."""
+    dove = porta_in_chiaro(repo)
+    if dove is None:
+        warn("docker non dice su quale indirizzo è pubblicata la 8080: non misurato")
+        return 2
+    if not dove:
+        ok("la 8080 risponde solo dalla macchina stessa: al gateway si arriva dall'ingresso")
+        return 0
+    if not args.chiudi:
+        warn(f"la 8080 risponde in HTTP su {dove}, non solo dalla macchina. Per chiuderla: vps1777 porta --chiudi")
+        return 1
+    _lock = _lock_o_riprova_dopo(repo, "update o rollback in corso (lock attivo): riprova quando ha finito")   # tenuto finché il comando gira
+    raggiungibile, perche = funnel_ok(repo)
+    if not (_https_dichiarato(repo) and raggiungibile and "da Internet" in perche):
+        warn(f"non la chiudo: l'indirizzo HTTPS non risponde ({perche}). Senza, la 8080 è l'unica via")
+        return 1
+    prima = env_read(repo).get("GATEWAY_BIND", "")
+    if not prima or prima.startswith("127."):
+        warn("la 8080 è aperta, ma non per GATEWAY_BIND: l'ha aperta l'overlay di primo avvio. Rilancia "
+             "l'installazione senza ONBOARDING_BIND")
+        return 1
+    env_set(repo, "GATEWAY_BIND", "127.0.0.1")
+    try:
+        esito = _riavvia_lo_stack(repo)
+        raggiungibile, perche = funnel_ok(repo, tentativi=5) if esito == 0 else (False, "riavvio fallito")
+        chiusa = esito == 0 and raggiungibile and porta_in_chiaro(repo) == ""
+    except BaseException:           # anche un Ctrl-C: il `.env` non resta a dire una cosa non verificata
+        env_set(repo, "GATEWAY_BIND", prima)
+        warn("interrotto: nel .env ho rimesso la riga di prima. Lancia `vps1777 up` per riallineare i servizi")
+        raise
+    if chiusa:
+        ok("chiusa: la 8080 ora risponde solo dalla macchina stessa, e l'indirizzo HTTPS funziona")
+        return 0
+    env_set(repo, "GATEWAY_BIND", prima)
+    ritorno = _riavvia_lo_stack(repo)
+    warn(f"non chiusa ({perche}): ho rimesso com'era" + ("" if ritorno == 0 else ", ma il riavvio è fallito: "
+         "guarda `vps1777 status --probe`"))
+    return 1
+
+
 def cmd_rollback(repo: Path, args) -> int:
     _lock = _lock_o_riprova_dopo(repo, "update/rollback già in corso (lock attivo)")   # tenuto finché il comando gira
     st = state_load(repo)
@@ -5148,7 +5306,7 @@ def cmd_rollback(repo: Path, args) -> int:
     prev = st.get("previous")
     if not prev:
         die("nessuna versione precedente registrata (state.json)")
-    snap = _rollback_snapshot_dei_dati(repo, cur, prev) if args.with_data else None
+    snap = _rollback_snapshot_dei_dati(repo, args, cur, prev) if args.with_data else None
     _rollback_chiedi_conferma(args, cur, prev, snap)
     prev_img = st.get("previous_images")        # digest di `prev`, dall'ultimo update
     # I digest di `cur` si prendono ORA, finché le sue immagini sono quelle in uso: in fondo
@@ -7480,6 +7638,10 @@ def build_parser() -> "argparse.ArgumentParser":
     sub.add_parser("up", help="riavvia lo stack che c'è con gli overlay delle feature "
                               "dichiarate (non scarica, non cambia versione)")
 
+    p = sub.add_parser("porta", help="dice se la 8080 risponde in HTTP anche fuori dalla macchina (0 no, 1 sì, 2 non misurato)")
+    p.add_argument("--chiudi", action="store_true",
+                   help="la lega alla macchina stessa, se l'indirizzo HTTPS risponde; se poi non risponde torna com'era")
+
     p = sub.add_parser("migrate", help="runner migrazioni")
     p.add_argument("--pending", action="store_true", help="elenca le pendenti")
     p.add_argument("--run", action="store_true", help="applica le pendenti")
@@ -7617,7 +7779,8 @@ def main() -> int:
                 "unit-installa": cmd_unit_installa,
                 "avvisa-fallimento": cmd_avvisa_fallimento,
                 "campanello": cmd_campanello,
-                "login-codice": cmd_login_codice}
+                "login-codice": cmd_login_codice,
+                "porta": cmd_porta}
     try:
         return handlers[args.cmd](repo, args)
     except KeyboardInterrupt:

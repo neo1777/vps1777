@@ -43,7 +43,7 @@ Garanzie:
   (`tools/backup.sh --senza-archivio`: volumi piccoli, secret, config; le description,
   i ruoli dei DB e i marchi dei temi li esporta solo il backup notturno, vedi
   [BACKUP-RESTORE.md](BACKUP-RESTORE.md)) + snapshot locale non cifrato di 2 volumi dati, `gateway-data` e
-  `archive-data` (`backups/pre-update/`). Il terzo, `nlm-auth`, resta fuori di
+  `archive-data` (`var/snapshot/pre-update/`). Il terzo, `nlm-auth`, resta fuori di
   proposito (`H14`): sono i cookie di sessione Google, e uno snapshot in chiaro li
   copierebbe sul disco dell'host — stanno nel backup age, cifrati, e il profilo si
   ricarica da `/admin/nlm`.
@@ -308,7 +308,7 @@ costruiscono un `docker compose`; non `status` senza `--probe`) e la ignora: tog
 | Versione deployata | `.env` → `VPS1777_TAG` (scritta SOLO da update/rollback/bootstrap/installer) |
 | Stato del canale (previous, history, nonce…) | `var/state.json` (cartella `var/` in 0700) |
 | Release staged (bundle + rollback-files) | `releases/vX.Y.Z/` (tenute: corrente + precedente) |
-| Snapshot pre-update | `backups/pre-update/` (tenuti: l'ultimo delle ultime **2 versioni** — n e n-1 —, il più recente e sempre quello della versione in esercizio; il resto si pota subito. Decisione owner del 29/08: la vecchia regola 72h+3-versioni non guardava il PESO, e 7 release in 36h × volumi da 10 GB hanno riempito il disco) |
+| Snapshot pre-update | `var/snapshot/pre-update/` (tenuti: l'ultimo delle ultime **2 versioni** — n e n-1 —, il più recente e sempre quello della versione in esercizio; il resto si pota subito. Decisione owner del 29/08: la vecchia regola 72h+3-versioni non guardava il PESO, e 7 release in 36h × volumi da 10 GB hanno riempito il disco) |
 | Stato check / intent / progress (per la card admin) | `onboarding/update_{status,pending_update,progress}.json` |
 | Storia degli step (una riga per step, anche degli update riusciti e di quelli notturni; ultime 2.000 righe) | `onboarding/update_journal.ndjson` — `tail -n 20 onboarding/update_journal.ndjson` |
 | Registro migrazioni | volume `gateway-data` → `state/migrations.json` |
@@ -339,6 +339,6 @@ costruiscono un `docker compose`; non `status` senza `--probe`) e la ignora: tog
   (attacco o release corrotta): l'update abortisce PRIMA di toccare lo stack.
   Controlla la release su GitHub e riprova.
 - **Rollback non healthy (exit 2)** — la CLI si ferma senza thrashing e ti
-  scrive su Telegram. Hai: lo snapshot in `backups/pre-update/`, il backup age
+  scrive su Telegram. Hai: lo snapshot in `var/snapshot/pre-update/`, il backup age
   core in `backups/` (e l'archivio in `backups/archivio/`), e
   `docs/BACKUP-RESTORE.md` per il disaster recovery.

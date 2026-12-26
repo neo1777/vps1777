@@ -119,7 +119,7 @@ def test_cartella_di_snapshot_senza_volumes_only_ripristina_i_tar_e_prepara_le_c
     (b.repo / ".env").write_bytes(b"VPS1777_TAG=v0.0.1\n")
     (b.repo / "secrets").mkdir()
     (b.repo / "secrets" / "gateway_secret.txt").write_bytes(b"gw-" + b"G" * 40 + b"\n")
-    snap = b.repo / "backups" / "pre-update" / "1.1.0-20260101-000000"
+    snap = b.repo / "var" / "snapshot" / "pre-update" / "1.1.0-20260101-000000"
     snap.mkdir(parents=True)
     for nome in ("gateway-data", "archive-data"):
         with tarfile.open(snap / f"{nome}.tar", "w") as t:

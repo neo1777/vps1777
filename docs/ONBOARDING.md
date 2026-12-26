@@ -95,6 +95,10 @@ Dal tuo PC, nella cartella del repo:
 ./deploy.sh --apply
 ```
 
+Prima di scrivere mostra che cosa cambia (proprietario e bot di Telegram, indirizzo pubblico, prima e dopo) e chiede
+se è quello che hai scritto tu: se non lo riconosci, rispondi no. Senza un terminale si ferma; `--apply --yes` non
+chiede.
+
 Cosa fa (via SSH):
 - valida la forma di ogni valore di `pending.json`, poi scrive `TS_AUTHKEY` e
   `TELEGRAM_OWNER_ID` in `.env`, il Docker secret `telegram_bot_token` e la

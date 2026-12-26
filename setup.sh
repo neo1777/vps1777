@@ -326,7 +326,7 @@ set_kv VPS1777_TAG "${INSTALL_VERSION:-dev}"
 set_kv VPS1777_IMAGE_BASE "${VPS1777_IMAGE_BASE:-ghcr.io/neo1777}"
 # dir runtime create ORA (non da Docker come root): il gateway/CLI ci scrivono.
 # H38 — chmod 700 anche su secrets/, backups/, onboarding/ (prima solo var/).
-# backups/ 700 protegge per traversal anche backups/pre-update/ (creata poi dalla
+# var/ 700 protegge per traversal anche var/snapshot/pre-update/ (creata poi dalla
 # CLI, che imposta 0700 sul singolo snapshot).
 mkdir -p onboarding var backups releases secrets
 chmod 700 var secrets backups onboarding

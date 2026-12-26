@@ -590,7 +590,7 @@ fi
 #   La ritenzione qui è tarata sul TEMPO (7 giorni + 4 weekly) e il volume dipende
 #   dal RITMO DI RILASCIO, che non è parametro di nessuno. Gli snapshot pre-update
 #   hanno preso l'asse VERSIONI (#169) perché il loro nome LA PORTA:
-#   `backups/pre-update/{versione}-{ts}`. Qui il nome è solo `vps1777-{ts}.tar.age`,
+#   `var/snapshot/pre-update/{versione}-{ts}`. Qui il nome è solo `vps1777-{ts}.tar.age`,
 #   e la versione esiste — in MANIFEST.txt, riga 208 — ma **dentro il tar cifrato**:
 #   leggerla in fase di potatura vorrebbe dire decifrare ~2,58 GB per file a ogni
 #   giro. Non è una cura, è un costo.

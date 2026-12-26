@@ -75,7 +75,7 @@ def test_rollback_con_i_dati_arriva_a_restore_sh_e_riporta_i_volumi(monkeypatch,
     shutil.copy(ROOT / "tools" / "restore.sh", repo / "tools" / "restore.sh")
 
     # snapshot giusto (update 1.0.0 → 1.1.0), con i tar come li scrive snapshot_create
-    base = repo / "backups" / "pre-update"
+    base = repo / "var" / "snapshot" / "pre-update"
     giusto = base / "1.1.0-20260101-000000"
     giusto.mkdir(parents=True)
     _tar(giusto / "gateway-data.tar", {"utenti.txt": b"utenti-di-prima\n"})

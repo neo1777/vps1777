@@ -29,18 +29,18 @@
     },
     "docs/en/UPDATE.md": {
       "sorgente": "docs/UPDATE.md",
-      "sorgente_sha256": "ffabe371ef79e9e5c65edf3f16f0ef3a6e4399c4f29230189c1aa66bbccae0ff",
-      "traduzione_sha256": "2fe6d1ef807904f265c50687521b878a04794bb1696c581d7aeeede05cce9f4b"
+      "sorgente_sha256": "5802b2989f86a5b03ae3b3a171a7671be625e1f6ab4255d33c5c1c20bfb1da36",
+      "traduzione_sha256": "1313c8363f9b7a5f83fd5ea59d8fcd58a5fb92651876865d2895c66dcdfcd0fe"
     },
     "docs/en/BACKUP-RESTORE.md": {
       "sorgente": "docs/BACKUP-RESTORE.md",
-      "sorgente_sha256": "ce29b976ae26df84195a7f340e3467241bc11249b1f965e2b262f3cad0dd15d1",
-      "traduzione_sha256": "4a806c8310dbb13c0f1ecfa2b009bc5050d1a00698966c8ab7b766c2deaf523d"
+      "sorgente_sha256": "58d9e03ba2088c5a1fcf8cdfb5ae91fbba543ed9350ea22133306cfe49afa7d8",
+      "traduzione_sha256": "937e74f14b2b962f062d3dc459a5adc19a8c4317f8342d8f4ed8b1a4349aa440"
     },
     "docs/en/CLI.md": {
       "sorgente": "docs/CLI.md",
-      "sorgente_sha256": "4b544130717aa7593d7f43b5ed9af06ccaf36c77fd547f415e7ce46a9f8a673c",
-      "traduzione_sha256": "b5060eb9989a0258ae66940b68249a7d491dd4bc6f42e7c088cdc50192b57b7b"
+      "sorgente_sha256": "c70b1ff3d3c1100e4c3c7aad5af1a214da3e6b623bbb6613694991121be4580a",
+      "traduzione_sha256": "05b4053eb72810c6442701d8995bcd7656271e542d15a79d716e48c5c0df8034"
     },
     "docs/en/MEMORIA-1777.md": {
       "sorgente": "docs/MEMORIA-1777.md",
@@ -69,8 +69,8 @@
     },
     "docs/en/ONBOARDING.md": {
       "sorgente": "docs/ONBOARDING.md",
-      "sorgente_sha256": "be0004dafbac2da66dea38f8fe88f8555fa7c2159f14215f32b138175c6ddfda",
-      "traduzione_sha256": "095f04dfbf1e961a453b58906dc76206e03f8fc3656e3ad68ca8c72a336f64f2"
+      "sorgente_sha256": "dbc240d57ebf78217ec255512a0197e8785eddd0509bd838018c52ea46daf389",
+      "traduzione_sha256": "2503ced2f023b8c6f44a3658cdbc5f051ee9468131af7bc14b078d4716ed32fd"
     },
     "docs/en/MINIAPP.md": {
       "sorgente": "docs/MINIAPP.md",
@@ -99,8 +99,8 @@
     },
     "docs/en/TROUBLESHOOTING.md": {
       "sorgente": "docs/TROUBLESHOOTING.md",
-      "sorgente_sha256": "4cc91afe3ec8900919f1fee80e2988082eae80722672bab768b45c4ffc50cd4d",
-      "traduzione_sha256": "a4ec5a9ef63327c124f376be7c8b90084100475f17919cd6e4acf56027940749"
+      "sorgente_sha256": "d2cf6fd68351c5cf257c6267191cf28b4f3aa2d22792dce658e9f35ac035146c",
+      "traduzione_sha256": "e6a453b0c625828bdaf2beadf8543aa1bc129420342a88e31ce56c3a87a57859"
     }
   },
   "solo_italiano": {

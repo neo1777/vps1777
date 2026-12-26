@@ -25,7 +25,7 @@ def _esito(codice=0, out="", err=""):
 # ── snapshot ────────────────────────────────────────────────────────────────────────────────
 
 def test_uno_snapshot_senza_meta_non_e_il_piu_recente(tmp_path):
-    base = tmp_path / "backups" / "pre-update"
+    base = tmp_path / "var" / "snapshot" / "pre-update"
     (base / "0.9.0-vecchio").mkdir(parents=True)
     (base / "0.9.0-vecchio" / "meta.json").write_text("{}")
     (base / "0.9.1-interrotto").mkdir()                    # più recente, ma senza meta.json
@@ -50,7 +50,7 @@ def test_uno_snapshot_che_fallisce_a_meta_non_resta(tmp_path, monkeypatch):
     monkeypatch.setattr(v, "run", run)
     with pytest.raises(subprocess.CalledProcessError):
         v.snapshot_create(tmp_path, "0.9.0", "0.9.1")
-    base = tmp_path / "backups" / "pre-update"
+    base = tmp_path / "var" / "snapshot" / "pre-update"
     assert list(base.iterdir()) == [], "la cartella dello snapshot interrotto deve sparire"
     assert v.snapshot_latest(tmp_path) is None
 

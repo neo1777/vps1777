@@ -22,7 +22,7 @@ separati per natura del dato — perché il 99,99% del peso è rigenerabile e lo
 > re-ingest dalle fonti un DB `riservato` tornava `non dichiarato` ed entrava nel perimetro
 > di default della ricerca. Dalla 0.94.0 anche i marchi della mappa dei temi, in `temi/`. Decisione dell'owner: *«basta n, n-1 per paranoia… dobbiamo farci stare quel che
 > serve»*. Fra un backup archivio e l'altro la rete è doppia: le fonti fuori dalla VPS +
-> lo snapshot pre-update (`backups/pre-update/`, in chiaro, n e n-1).
+> lo snapshot pre-update (`var/snapshot/pre-update/`, in chiaro, n e n-1).
 
 > **«Tutti i volumi» dipende da DOVE gira `backup.sh`**, e i due contesti non salvano
 > la stessa cosa:
@@ -190,17 +190,17 @@ Default: interattivo (chiede conferma). Flag:
 
 - `--yes` — nessuna conferma (per script/automazioni)
 - `--volumes-only vol1,vol2` — ripristina SOLO i volumi elencati (CSV, nomi corti o completi), saltando secrets/config
-- come input accetta anche una **directory snapshot non cifrata** (`backups/pre-update/<dir>`), oltre al `.tar.age`
+- come input accetta anche una **directory snapshot non cifrata** (`var/snapshot/pre-update/<dir>`), oltre al `.tar.age`
 - `--chiave` — stampa la chiave privata che userebbe ed esce, senza toccare niente
 - `--comando-riavvio` — stampa il comando per riavviare lo stack (ingress + feature) ed esce
 - la variabile `AGE_KEY=<file>` indica la chiave privata (senza, `~/.config/vps1777/age-key.txt`, poi `~/.config/age/keys.txt`)
 
 ## Snapshot pre-update
 
-`vps1777 update` crea in `backups/pre-update/` uno snapshot locale **non cifrato** dei volumi dati prima di ogni update — serve all'auto-rollback, che non può dipendere dalla age-key. Dentro ci sono `gateway-data` e `archive-data`; **`nlm-auth` è escluso di proposito**: contiene i cookie di sessione Google, e lo snapshot è in chiaro (il profilo NotebookLM si ricarica da `/admin/nlm`, e sta comunque nel backup age). Gli snapshot si potano a ogni update riuscito, a ogni auto-rollback e a ogni `vps1777 check` (il timer giornaliero): restano l'ultimo di n e n-1 (decisione owner del 29/08), più quello in uso come punto di ritorno e, sempre, quello della versione in esercizio (l'unico che `rollback --with-data` usa: dopo due update falliti verso versioni diverse stava fuori da n e n-1). Vedi [UPDATE.md](UPDATE.md). Ripristino manuale:
+`vps1777 update` crea in `var/snapshot/pre-update/` uno snapshot locale **non cifrato** dei volumi dati prima di ogni update — serve all'auto-rollback, che non può dipendere dalla age-key. Dentro ci sono `gateway-data` e `archive-data`; **`nlm-auth` è escluso di proposito**: contiene i cookie di sessione Google, e lo snapshot è in chiaro (il profilo NotebookLM si ricarica da `/admin/nlm`, e sta comunque nel backup age). Gli snapshot si potano a ogni update riuscito, a ogni auto-rollback e a ogni `vps1777 check` (il timer giornaliero): restano l'ultimo di n e n-1 (decisione owner del 29/08), più quello in uso come punto di ritorno e, sempre, quello della versione in esercizio (l'unico che `rollback --with-data` usa: dopo due update falliti verso versioni diverse stava fuori da n e n-1). Vedi [UPDATE.md](UPDATE.md). Ripristino manuale:
 
 ```bash
-./tools/restore.sh --yes --volumes-only gateway-data,archive-data backups/pre-update/<dir>
+./tools/restore.sh --yes --volumes-only gateway-data,archive-data var/snapshot/pre-update/<dir>
 ```
 
 ## Chiave age — dove sta cosa (importante)
@@ -251,6 +251,13 @@ Tira i due livelli e i sidecar `.meta`, **senza** `pre-update/` (gli snapshot in
 non lasciano la macchina) e **senza** `--delete`: la VPS pota per spazio, il tuo disco
 tiene la storia. Un timer utente sul PC può lanciarlo ogni giorno: quando l'HD non è
 montato esce 2 e lo dice, invece di copiare nel posto sbagliato.
+
+Ciò che è già sul tuo disco non si sovrascrive mai, e di ogni archivio resta annotata l'impronta in
+`impronte.sha256`, presa quando arriva. `tools/restore.sh` la trova da solo (o gliela dai con `--impronte <file>`) e si
+ferma, prima di spegnere i servizi, se il file non è più quello. Sulla macchina, dentro `backups/`, l'elenco non si cerca
+da solo: lì vale solo quello che dai tu. **Che cosa prova**: che è l'archivio prelevato quel
+giorno. **Che cosa no**: chi l'ha fatto. Un archivio si cifra con la chiave pubblica, e aprirsi con la tua chiave non
+dimostra niente: per questo il ripristino mostra i nomi delle variabili e dei file che cambierebbero, e chiede.
 
 A copia riuscita lo script lascia sulla VPS la data dell'ultima copia fuori macchina
 (`backups/.ultima-copia-fuori`). Il controllo giornaliero la legge: se ha più di 3 giorni, o
@@ -311,7 +318,7 @@ il recipient **non** li ri-cifra. Quindi:
 - **Ri-cifrare un backup vecchio sotto la chiave nuova** (se ne vuoi uno solo da
   custodire): `age -d -i keys-old.txt vecchio.tar.age | age -r age1NUOVO… -o vecchio.rekey.tar.age`.
 
-> Gli **snapshot pre-update** (`backups/pre-update/`) **non** sono age-encrypted
+> Gli **snapshot pre-update** (`var/snapshot/pre-update/`) **non** sono age-encrypted
 > (sono snapshot locali in chiaro per l'auto-rollback): la rotazione della chiave
 > age non li riguarda.
 
