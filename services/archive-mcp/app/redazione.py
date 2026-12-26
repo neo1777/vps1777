@@ -64,6 +64,7 @@ import logging
 import os
 import re
 import sqlite3
+from collections.abc import Callable, Iterator
 from typing import Any
 
 log = logging.getLogger(__name__)
@@ -146,9 +147,9 @@ SEGNAPOSTO_CREDENZIALE = "[credenziale redatta]"
 # I prefissi sono quelli dei fornitori; le lunghezze minime tengono fuori «sk-learn»,
 # «AIza.txt» e simili. Si applicano PRIMA dei telefoni: un token Telegram comincia con
 # nove cifre, e il pattern del telefono ne mangerebbe metà lasciando in chiaro il resto.
-CREDENZIALI = re.compile(
-    r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----"
-    r"|\bgh[pousr]_[A-Za-z0-9]{36,}\b"
+_CHIAVE_INTERA = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S)
+_PREFISSI = re.compile(
+    r"\bgh[pousr]_[A-Za-z0-9]{36,}\b"
     r"|\bgithub_pat_[A-Za-z0-9_]{40,}"
     r"|\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}"
     r"|\bAKIA[0-9A-Z]{16}\b"
@@ -156,9 +157,8 @@ CREDENZIALI = re.compile(
     r"|\bxox[abprs]-[A-Za-z0-9-]{10,}"
     r"|\b\d{8,10}:[A-Za-z0-9_-]{35}\b"
     r"|\btskey-[a-z]+-[A-Za-z0-9-]{8,}"
-    r"|AGE-SECRET-KEY-1[A-Z0-9]{50,}"
-    r"|\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
-    re.S)
+    r"|AGE-SECRET-KEY-1[A-Z0-9]{50,}")
+_JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")
 # Un tunnel rapido di Cloudflare è segreto per URL: chi conosce il percorso entra.
 # L'host resta (dice DOVE era il servizio), il percorso no.
 TRYCLOUDFLARE = re.compile(r"(\bhttps?://[a-z0-9-]+\.trycloudflare\.com)(/[^\s\"'<>)\]]+)")
@@ -240,12 +240,16 @@ def valori_noti(conn: sqlite3.Connection) -> set[str]:
 _EVIDENZIATORI = "«»"
 
 
-def _senza_evidenziatori(pattern: "re.Pattern[str]", s: str, sostituto) -> str:
+def _senza_evidenziatori(pattern: "re.Pattern[str] | _Cerca", s: str, sostituto) -> str:
+    pezzi: list[str] = []
+    fine_prec = 0
     if not any(c in s for c in _EVIDENZIATORI):
-        return pattern.sub(sostituto, s)
+        for m in pattern.finditer(s):
+            pezzi += (s[fine_prec:m.start()], sostituto(m))
+            fine_prec = m.end()
+        return "".join((*pezzi, s[fine_prec:])) if pezzi else s
     indici = [i for i, c in enumerate(s) if c not in _EVIDENZIATORI]
     pulito = "".join(s[i] for i in indici)
-    pezzi, fine_prec = [], 0
     for m in pattern.finditer(pulito):
         inizio, fine = indici[m.start()], indici[m.end() - 1] + 1
         # un marcatore che apre subito prima o chiude subito dopo fa parte del tratto
@@ -258,6 +262,150 @@ def _senza_evidenziatori(pattern: "re.Pattern[str]", s: str, sostituto) -> str:
         fine_prec = fine
     pezzi.append(s[fine_prec:])
     return "".join(pezzi)
+
+
+# IL TEMPO (26/12/2026). Un'espressione che prova ogni inizio, e da ognuno rilegge il tratto che segue, può costare
+# molto più della lunghezza del testo, che qui non lo sceglie sempre il proprietario.
+# Le espressioni restano la DEFINIZIONE di che cosa si maschera; qui sotto c'è solo un modo di trovarne i posti che
+# legge ogni carattere un numero fisso di volte. Lo tiene tests/test_redazione_tempo.py: stesso
+# risultato delle espressioni nude su testi a caso, e tempo di una lettura.
+class _Cerca:
+    """Ciò che `_senza_evidenziatori` chiede a un'espressione, `finditer`, con un cercatore al posto del motore."""
+
+    def __init__(self, trova: "Callable[[str], Iterator[re.Match[str]]]") -> None:
+        self.finditer = trova
+
+    def sub(self, sostituto: "Callable[[re.Match[str]], str]", s: str) -> str:
+        return _senza_evidenziatori(self, s, sostituto)
+
+
+def _di_parola(c: str) -> bool:
+    return c.isalnum() or c == "_"          # la definizione di `\w` del modulo re
+
+
+_CONFINE = re.compile(r"\b(?=[\w.+-])")
+
+
+def _trova_email(s: str) -> "Iterator[re.Match[str]]":
+    """Si parte dalla chiocciola: la parte a sinistra è la corsa che le sta attaccata, e fra due chiocciole le corse
+    non si sovrappongono. Se da una chiocciola il dominio non torna, non torna da nessun inizio."""
+    fine, at = 0, s.find("@")
+    while at >= 0:
+        i = at
+        while i > fine and (_di_parola(s[i - 1]) or s[i - 1] in ".+-"):
+            i -= 1
+        confine = _CONFINE.search(s, i, at)
+        m = EMAIL.match(s, confine.start()) if confine else None
+        if m:
+            fine = m.end()
+            yield m
+        at = s.find("@", max(at + 1, fine))
+
+
+_NOME_DA_SEGRETO = re.compile(r"(?i)secret|token|passw(?:or)?d|pwd|auth_?key|api_?key|private_?key|access_?key")
+_PAROLA_ASCII = re.compile(r"(?i)[A-Za-z0-9_]*")
+_SEPARATORE = re.compile(r"[`\"']?\s*[=:]\s*[`\"']?")
+_VALORE = re.compile(r"(?i)[A-Za-z0-9_+/=.-]*")
+# con `(?i)` la classe [a-z] prende anche quattro lettere che non sono ASCII (ſ, K, İ, ı)
+_IN_PAROLA_ASCII = frozenset(c for c in map(chr, range(0x2200)) if re.match(r"(?i)[A-Za-z0-9_]", c))
+
+
+def _trova_assegnazioni(s: str) -> "Iterator[re.Match[str]]":
+    """Si parte dal nome da segreto. Tutti i nomi dentro la stessa parola danno la stessa risposta, quindi una parola
+    si guarda una volta; e di una corsa di caratteri da valore si ricordano la fine, l'ultima cifra e l'ultima
+    lettera, che valgono per ogni nome che ci cade dentro."""
+    fine = 0
+    fine_corsa = cifra = lettera = -1
+    for nome in _NOME_DA_SEGRETO.finditer(s):
+        if nome.start() < fine:
+            continue
+        i = nome.start()
+        while i > fine and s[i - 1] in _IN_PAROLA_ASCII:
+            i -= 1
+        parola = _PAROLA_ASCII.match(s, nome.end())
+        dopo = fine = parola.end()          # type: ignore[union-attr]
+        sep = _SEPARATORE.match(s, dopo)
+        if not sep:
+            continue
+        v = sep.end()
+        if v >= fine_corsa:
+            fine_corsa = _VALORE.match(s, v).end()      # type: ignore[union-attr]
+            corsa = s[v:fine_corsa]
+            cifra = v + max(corsa.rfind(x) for x in "0123456789")
+            lettera = v + len(corsa.rstrip("0123456789_+/=.-")) - 1
+            if cifra < v:
+                cifra = -1
+        if fine_corsa - v < 16 or cifra < v or lettera < v:
+            continue
+        m = ASSEGNAZIONE.match(s, i)
+        if m:
+            fine = m.end()
+            yield m
+
+
+_CHIAVE_INIZIO = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")
+_CHIAVE_FINE = re.compile(r"-----END [A-Z ]*PRIVATE KEY-----")
+_JWT_INIZIO = re.compile(r"\beyJ")
+_JWT_CORSA = re.compile(r"[A-Za-z0-9_-]*")
+_JWT_RESTO = re.compile(r"\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")
+
+
+def _inizi_chiave(s: str) -> "Callable[[int], int | None]":
+    """Dove comincia il prossimo blocco intero. L'ultima fine si cerca una volta: un inizio che la precede è intero."""
+    ultima = max((m.start() for m in _CHIAVE_FINE.finditer(s)), default=-1)
+
+    def prossimo(da: int) -> "int | None":
+        m = _CHIAVE_INIZIO.search(s, da) if da <= ultima else None
+        return m.start() if m and m.end() <= ultima else None
+    return prossimo
+
+
+def _inizi_jwt(s: str) -> "Callable[[int], int | None]":
+    """Gli inizi dentro la stessa corsa hanno la stessa fine e lo stesso seguito: si ricordano da una chiamata
+    all'altra."""
+    fine, buono = -1, False
+
+    def prossimo(da: int) -> "int | None":
+        nonlocal fine, buono
+        m = _JWT_INIZIO.search(s, da)
+        while m:
+            if m.start() >= fine:
+                fine = _JWT_CORSA.match(s, m.start()).end()     # type: ignore[union-attr]
+                buono = _JWT_RESTO.match(s, fine) is not None
+            if buono and fine - m.end() >= 8:
+                return m.start()
+            m = _JWT_INIZIO.search(s, fine)
+        return None
+    return prossimo
+
+
+def _trova_credenziali(s: str) -> "Iterator[re.Match[str]]":
+    """Le tre famiglie insieme, sempre la più a sinistra, come farebbe l'espressione unica. Di ognuna si tiene solo
+    l'inizio; il tratto intero si legge quando tocca a lei, se no un prefisso che ne mangia l'inizio lo fa rileggere."""
+    def prefissi(da: int) -> "int | None":
+        m = _PREFISSI.search(s, da)
+        return m.start() if m else None
+    famiglie = ((_inizi_chiave(s), _CHIAVE_INTERA), (prefissi, _PREFISSI), (_inizi_jwt(s), _JWT))
+    prossimi = [f(0) for f, _ in famiglie]
+    while any(p is not None for p in prossimi):
+        i, quale = min((p, k) for k, p in enumerate(prossimi) if p is not None)
+        m = famiglie[quale][1].match(s, i)
+        if m is None:       # non succede: ogni inizio è già stato provato. Se succedesse si fermerebbe qui, non in giro
+            raise RuntimeError("redazione: un inizio provato non torna")
+        yield m
+        qui = m.end()
+        prossimi = [f(qui) if p is not None and p < qui else p for (f, _), p in zip(famiglie, prossimi)]
+
+
+def _trova_coda(s: str) -> "Iterator[re.Match[str]]":
+    """Conta solo ciò che arriva alla fine del testo: si cerca nell'ultima corsa, più lo spazio di un prefisso con i
+    due punti (dieci cifre e il segno)."""
+    i = len(s) - s.endswith("…")
+    while i and (s[i - 1].isascii() and s[i - 1].isalnum() or s[i - 1] in "_.-"):
+        i -= 1
+    m = _CODA.search(s, max(0, i - 11))
+    if m:
+        yield m
 
 
 # I BORDI DELLA FINESTRA (audit della doc, 27/09/2026). Lo snippet di FTS5 è una finestra
@@ -373,16 +521,16 @@ def _formati(s: str) -> str:
 
 
 def _formati_senza_telefoni(s: str) -> str:
-    s = _senza_evidenziatori(CREDENZIALI, s, lambda m: SEGNAPOSTO_CREDENZIALE)
-    s = _senza_evidenziatori(ASSEGNAZIONE, s, lambda m: m.group(1) + SEGNAPOSTO_CREDENZIALE)
+    s = _senza_evidenziatori(_Cerca(_trova_credenziali), s, lambda m: SEGNAPOSTO_CREDENZIALE)
+    s = _senza_evidenziatori(_Cerca(_trova_assegnazioni), s, lambda m: m.group(1) + SEGNAPOSTO_CREDENZIALE)
     s = _senza_evidenziatori(URL_CONNETTORE, s,
                              lambda m: m.group(1) + SEGNAPOSTO_CREDENZIALE + m.group(2))
-    for bordo in (_CHIAVE_SENZA_FINE, _CHIAVE_SENZA_INIZIO, _CODA):
+    for bordo in (_CHIAVE_SENZA_FINE, _CHIAVE_SENZA_INIZIO, _Cerca(_trova_coda)):
         s = _senza_evidenziatori(bordo, s, lambda m: SEGNAPOSTO_CREDENZIALE)
     s = _senza_evidenziatori(_TESTA, s, lambda m: "…" + SEGNAPOSTO_CREDENZIALE)
     s = _senza_evidenziatori(TRYCLOUDFLARE, s,
                              lambda m: m.group(1) + SEGNAPOSTO_PERCORSO)
-    return _senza_evidenziatori(EMAIL, s, lambda m: SEGNAPOSTO_EMAIL)
+    return _senza_evidenziatori(_Cerca(_trova_email), s, lambda m: SEGNAPOSTO_EMAIL)
 
 
 def maschera(oggetto: Any, noti: set[str] | None = None,

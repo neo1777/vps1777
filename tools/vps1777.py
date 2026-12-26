@@ -35,10 +35,13 @@ import argparse
 import base64
 import binascii
 import contextlib
+import errno
 import fcntl
 import hashlib
 import hmac
+import itertools
 import json
+import math
 import os
 import platform
 import pwd
@@ -502,6 +505,379 @@ def onboarding_dir(repo: Path) -> Path:
     return d
 
 
+# ── la cartella di scambio: ci scrive anche il gateway ──────────────────────────
+# `onboarding/` è montata in scrittura nel gateway, che è esposto su Internet, e la CLI gira sull'host con più
+# diritti di lui. Chi controlla il gateway può mettere lì un collegamento al posto di un file, di una cartella o di
+# un temporaneo, e cambiarlo fra un controllo e l'uso: `write_text`, `open("a")`, `chown` e `rmtree` lo seguono.
+# Perciò si lavora coi DESCRITTORI: ogni passo si apre dal precedente con O_NOFOLLOW, e ciò che si guarda è ciò che
+# si usa. La radice è fidata (è il punto di montaggio: dal contenitore non si sostituisce), il resto no, né nel
+# posto né nel contenuto. Nessun altro punto della CLI apre qualcosa lì dentro: lo tiene
+# tools/tests/test_cartella_di_scambio.py.
+SCAMBIO_MAX_BYTE = 1024 * 1024
+SCAMBIO_MAX_VOCI = 10_000
+SCAMBIO_MAX_SCARTI = 20_000                     # quante voci si tolgono al più in un giro di pulizia
+SCAMBIO_ANOMALIE = "scambio-anomalie.ndjson"    # in var/, che il gateway non vede
+ANOMALIE_AL_GIORNO = 50
+ANOMALIE_MAX = 5000
+_ANOMALIA_DETTA = False
+_SCARTO = ".scarto-"
+_SCRIVO = ".scrivo-"
+_NIENTE_LINK = os.O_NOFOLLOW | os.O_CLOEXEC
+_CARTELLA_VERA = os.O_RDONLY | os.O_DIRECTORY | os.O_NONBLOCK | _NIENTE_LINK
+
+
+class ScambioIlleggibile(OSError):
+    """Un JSON della cartella di scambio che non si può usare, qualunque sia il motivo."""
+
+
+def _scambio_radice(repo: Path) -> int:
+    return os.open(onboarding_dir(repo), os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+
+
+def _del_servizio(fd: int, radice: int) -> None:
+    """Ciò che root crea qui passa al proprietario della radice (l'utente del servizio), o il gateway non lo
+    leggerebbe e il comando a mano non lo riscriverebbe. Da utente normale non c'è niente da fare."""
+    if os.geteuid() == 0:
+        st = os.fstat(radice)
+        with contextlib.suppress(OSError):
+            os.fchown(fd, st.st_uid, st.st_gid)
+
+
+def _che_cosa_e(cartella: int, nome: str) -> tuple[str, str]:
+    """(tipo, destinazione se è un collegamento) di una voce, senza seguirla."""
+    try:
+        st = os.stat(nome, dir_fd=cartella, follow_symlinks=False)
+        if stat.S_ISLNK(st.st_mode):
+            return "collegamento", os.readlink(nome, dir_fd=cartella)
+    except OSError:
+        return "sparita", ""
+    return {stat.S_IFDIR: "cartella", stat.S_IFREG: "file", stat.S_IFIFO: "fifo"}.get(stat.S_IFMT(st.st_mode), "altro"), ""
+
+
+def _anomalie_con(righe: list[dict], voce: dict) -> list[dict]:
+    """Il registro delle anomalie con una voce in più. Si tengono le PRIME del giorno, e delle altre il conto: chi ne
+    fa mille per coprire la prima deve lasciarla dov'è."""
+    oggi = voce["quando"][:10]
+    di_oggi = [r for r in righe if str(r.get("quando", "")).startswith(oggi)]
+    if sum("altre" not in r for r in di_oggi) < ANOMALIE_AL_GIORNO and len(righe) < ANOMALIE_MAX:
+        return [*righe, voce]
+    conto = next((r for r in di_oggi if "altre" in r), None)
+    if conto is None:
+        return [*righe, {"quando": voce["quando"], "altre": 1, "avvisato": voce["avvisato"]}]
+    conto["altre"] += 1
+    conto["avvisato"] = conto["avvisato"] or voce["avvisato"]
+    return righe
+
+
+def _scambio_anomalia(repo: Path, dove: str, tipo: str, destinazione: str) -> None:
+    """Qualcosa lì dentro non è come lo mette vps1777. Nessun nostro programma ci crea collegamenti: è il segno di un
+    gateway preso, e la traccia non può stare dove il gateway la cancella. Un messaggio Telegram al giorno, e un
+    tentativo solo per comando: con Telegram che non risponde ogni tentativo costa dieci secondi."""
+    global _ANOMALIA_DETTA
+    dove = _una_riga(dove)
+    warn(f"onboarding/{dove}: {tipo} dove non dovrebbe esserci. Nessun programma di vps1777 lo mette: se non sei "
+         "stato tu, tratta il gateway come compromesso")
+    ora, registro = now_iso(), repo / "var" / SCAMBIO_ANOMALIE
+    try:
+        registro.parent.mkdir(mode=0o700, exist_ok=True)
+        righe = [json.loads(r) for r in registro.read_text(encoding="utf-8").splitlines()] if registro.is_file() else []
+        avvisato = any(r.get("avvisato") and str(r.get("quando", "")).startswith(ora[:10]) for r in righe)
+        if not avvisato and not _ANOMALIA_DETTA:
+            _ANOMALIA_DETTA = True
+            avvisato = telegram_notify(repo, (
+                f"🚨 vps1777: in onboarding/{dove} c'è un {tipo} dove non dovrebbe esserci. L'ho tolto senza seguirlo. "
+                "Nessun programma di vps1777 lo mette: se non sei stato tu, il gateway può essere compromesso. "
+                f"La traccia è in var/{SCAMBIO_ANOMALIE}"))
+        righe = _anomalie_con(righe, {"quando": ora, "dove": dove, "tipo": tipo, "destinazione": destinazione[:500],
+                                      "avvisato": bool(avvisato)})
+        tmp = registro.with_name(f".{SCAMBIO_ANOMALIE}.tmp")
+        tmp.write_text("".join(json.dumps(r) + "\n" for r in righe), encoding="utf-8")
+        tmp.replace(registro)
+    except (OSError, ValueError) as exc:
+        warn(f"non riesco a lasciarne traccia in var/{SCAMBIO_ANOMALIE}: {exc}")
+
+
+def _sblocca(cartella: int, nome: str) -> None:
+    """0700 a una cartella coi permessi chiusi. O_PATH la nomina senza aprirla, quindi il chmod va a QUELLA e non a
+    ciò che ne prende il posto."""
+    fd = os.open(nome, os.O_PATH | os.O_DIRECTORY | _NIENTE_LINK, dir_fd=cartella)
+    try:
+        os.chmod(f"/proc/self/fd/{fd}", 0o700)
+    finally:
+        os.close(fd)
+
+
+def _scosta(radice: int, cartella: int, nome: str) -> str:
+    """Porta una voce, qualunque cosa sia, in `onboarding/.scarto-<casuale>`: un gesto solo, che non segue i
+    collegamenti e libera subito il posto. Resta dentro onboarding/: una cartella che il gateway tiene aperta non
+    deve finire fuori dal suo montaggio. Rende il nome nuovo."""
+    scarto = f"{_SCARTO}{os.urandom(8).hex()}"
+    try:
+        os.rename(nome, scarto, src_dir_fd=cartella, dst_dir_fd=radice)
+    except PermissionError:
+        # per cambiare genitore a una cartella serve poterci scrivere dentro
+        _sblocca(cartella, nome)
+        os.rename(nome, scarto, src_dir_fd=cartella, dst_dir_fd=radice)
+    return scarto
+
+
+def _svuota_uno(radice: int, nome: str) -> tuple[bool, list[str], int]:
+    """Toglie uno scarto. (è andato, le sue sottocartelle portate in cima, voci toccate)."""
+    try:
+        os.unlink(nome, dir_fd=radice)
+        return True, [], 1
+    except FileNotFoundError:
+        return True, [], 1
+    except OSError:
+        pass                                    # una cartella: la si svuota qui sotto
+    in_cima: list[str] = []
+    toccate = 1
+    try:
+        try:
+            fd = os.open(nome, _CARTELLA_VERA, dir_fd=radice)
+        except PermissionError:
+            _sblocca(radice, nome)
+            fd = os.open(nome, _CARTELLA_VERA, dir_fd=radice)
+    except OSError:
+        return False, [], toccate
+    try:
+        with contextlib.suppress(OSError):      # si legge ma non ci si scrive: non si toglierebbe niente
+            os.fchmod(fd, 0o700)
+        with os.scandir(fd) as voci:
+            nomi = [v.name for v in itertools.islice(voci, SCAMBIO_MAX_VOCI)]
+        for v in nomi:
+            toccate += 1
+            try:
+                os.unlink(v, dir_fd=fd)
+            except OSError:
+                with contextlib.suppress(OSError):
+                    in_cima.append(_scosta(radice, fd, v))
+        os.rmdir(nome, dir_fd=radice)
+        return True, in_cima, toccate
+    except OSError:
+        return False, in_cima, toccate
+    finally:
+        os.close(fd)
+
+
+def _butta_scarti(radice: int, scarti: list[str]) -> int:
+    """Svuota gli scarti, con un tetto. Le sottocartelle non si percorrono: si portano in cima, una alla volta, così
+    mille livelli costano quanto mille cartelle affiancate. Rende quante voci restano."""
+    da_fare, fatte, prove = list(scarti), 0, dict.fromkeys(scarti, 0)
+    restano = 0
+    while da_fare and fatte < SCAMBIO_MAX_SCARTI:
+        nome = da_fare.pop()
+        andato, in_cima, toccate = _svuota_uno(radice, nome)
+        fatte += toccate
+        da_fare.extend(in_cima)
+        prove[nome] = prove.get(nome, 0) + 1
+        if not andato and prove[nome] < 3:      # ci hanno scritto mentre si svuotava, o ha più voci del tetto
+            da_fare.insert(0, nome)
+        elif not andato:
+            restano += 1
+    return restano + len(da_fare)
+
+
+def _butta_e_dillo(radice: int, scarti: list[str]) -> None:
+    if resto := _butta_scarti(radice, scarti):
+        warn(f"onboarding/: {resto} voci scartate ({_SCARTO}…) non sono riuscito a toglierle, non danno fastidio "
+             "e ci riprova il prossimo giro della coda")
+
+
+@contextlib.contextmanager
+def _scambio(repo: Path, sotto: str = "", *, crea: bool = False):
+    """I descrittori (radice, cartella) di `onboarding/` e di una sua sottocartella, che dev'essere una cartella
+    VERA. Con `crea` nasce se manca. Se al suo posto c'è altro (o è chiusa) si toglie quello, mai ciò a cui punta, si
+    lascia traccia e se ne fa una nuova. Ogni altro errore si solleva: una cartella buona che non si apre per un
+    motivo passeggero (troppi file aperti) non si butta."""
+    radice = _scambio_radice(repo)
+    dentro = -1
+    try:
+        if not sotto:
+            yield radice, radice
+            return
+        try:
+            dentro = os.open(sotto, _CARTELLA_VERA, dir_fd=radice)
+        except OSError as exc:
+            al_suo_posto = exc.errno in (errno.ELOOP, errno.ENOTDIR, errno.EACCES)
+            if not al_suo_posto and not (crea and exc.errno == errno.ENOENT):
+                raise
+            if al_suo_posto:
+                tipo, destinazione = _che_cosa_e(radice, sotto)
+                scarto = _scosta(radice, radice, sotto)
+                _scambio_anomalia(repo, sotto, tipo, destinazione)
+                _butta_e_dillo(radice, [scarto])
+            with contextlib.suppress(FileExistsError):
+                os.mkdir(sotto, 0o755, dir_fd=radice)
+            dentro = os.open(sotto, _CARTELLA_VERA, dir_fd=radice)
+            _del_servizio(dentro, radice)
+            # dove i servizi scrivono per GRUPPO (operatore senza uid 1000, H102) la figlia fa come la radice
+            with contextlib.suppress(OSError):
+                os.fchmod(dentro, 0o755 | (os.fstat(radice).st_mode & 0o2070))
+        yield radice, dentro
+    finally:
+        if dentro >= 0:
+            os.close(dentro)
+        os.close(radice)
+
+
+def _leggi_file_vero(cartella_fd: int, nome: str, massimo: int) -> tuple[bytes, os.stat_result]:
+    """Un file regolare, non attraverso un collegamento e non oltre `massimo` byte; se no OSError. O_NONBLOCK perché
+    aprire una FIFO senza chi scrive aspetterebbe per sempre."""
+    fd = os.open(nome, os.O_RDONLY | os.O_NONBLOCK | _NIENTE_LINK, dir_fd=cartella_fd)
+    try:
+        # PRIMA di fdopen, che su una cartella solleva da sé e lascerebbe aperto il descrittore
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise OSError(errno.EINVAL, "non è un file", nome)
+        with os.fdopen(fd, "rb", closefd=False) as fh:
+            dati = fh.read(massimo + 1)
+    finally:
+        os.close(fd)
+    if len(dati) > massimo:
+        raise OSError(errno.EFBIG, f"oltre {massimo} byte", nome)
+    return dati, st
+
+
+def _leggi_da_backups(repo: Path, nome: str) -> tuple[str, os.stat_result]:
+    """Una riga di stato in `backups/`, che scrive il contenitore dei backup: le stesse regole di lettura."""
+    cartella = os.open(repo / "backups", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        dati, st = _leggi_file_vero(cartella, nome, 4096)
+    finally:
+        os.close(cartella)
+    return dati.decode("utf-8").strip(), st
+
+
+def scambio_leggi(repo: Path, nome: str, sotto: str = "", *, massimo: int = SCAMBIO_MAX_BYTE) -> str:
+    """Il testo di un file della cartella di scambio. OSError se manca, non è un file vero o è troppo grande;
+    ValueError (UnicodeDecodeError) se non è testo."""
+    with _scambio(repo, sotto) as (_, dentro):
+        try:
+            return _leggi_file_vero(dentro, nome, massimo)[0].decode("utf-8")
+        except OSError as exc:
+            if exc.errno == errno.ELOOP:
+                _scambio_anomalia(repo, f"{sotto}/{nome}".lstrip("/"), *_che_cosa_e(dentro, nome))
+            raise
+
+
+def scambio_leggi_json(repo: Path, nome: str, sotto: str = "", *, massimo: int = SCAMBIO_MAX_BYTE) -> dict:
+    """Un oggetto JSON, o UN errore solo. Il contenuto è ostile quanto il posto: byte che non sono testo, numeri di
+    migliaia di cifre, parentesi annidate finché cade l'interprete, una lista dove si aspetta un oggetto."""
+    try:
+        d = json.loads(scambio_leggi(repo, nome, sotto, massimo=massimo))
+    except (OSError, ValueError, RecursionError) as exc:
+        raise ScambioIlleggibile(f"{nome}: {type(exc).__name__}: {str(exc)[:200]}") from exc
+    if not isinstance(d, dict):
+        raise ScambioIlleggibile(f"{nome}: non è un oggetto JSON")
+    return d
+
+
+def scambio_json(repo: Path, nome: str, sotto: str = "") -> dict:
+    """Come `scambio_leggi_json`, per chi non distingue i motivi: {} se manca o non si può usare."""
+    try:
+        return scambio_leggi_json(repo, nome, sotto)
+    except OSError:
+        return {}
+
+
+def scambio_scrivi(repo: Path, nome: str, testo: str, sotto: str = "", *, modo: int = 0o644) -> None:
+    """Scrive un file per intero: temporaneo nuovo nella radice (chi elenca la sottocartella non vede un file a metà)
+    e poi `rename`, che sostituisce un collegamento invece di seguirlo. Una cartella al posto del file si scosta."""
+    with _scambio(repo, sotto, crea=True) as (radice, dentro):
+        tipo, destinazione = _che_cosa_e(dentro, nome)
+        tmp = f"{_SCRIVO}{os.urandom(8).hex()}.tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NIENTE_LINK, 0o600, dir_fd=radice)
+        try:
+            # `replace`: un surrogato spaiato, che JSON ammette, non deve far cadere chi racconta
+            with os.fdopen(fd, "w", encoding="utf-8", errors="replace") as fh:
+                _del_servizio(fd, radice)
+                os.fchmod(fd, modo)
+                fh.write(testo)
+            try:
+                os.rename(tmp, nome, src_dir_fd=radice, dst_dir_fd=dentro)
+            except IsADirectoryError:
+                scarto = _scosta(radice, dentro, nome)
+                os.rename(tmp, nome, src_dir_fd=radice, dst_dir_fd=dentro)
+                _butta_e_dillo(radice, [scarto])
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp, dir_fd=radice)
+            raise
+        if tipo not in ("file", "sparita"):
+            _scambio_anomalia(repo, f"{sotto}/{nome}".lstrip("/"), tipo, destinazione)
+
+
+def scambio_togli(repo: Path, nome: str, sotto: str = "") -> None:
+    """Toglie una voce, qualunque cosa sia; se non c'è, niente. OSError se non ci riesce. Una cartella prima si
+    scosta, poi si svuota: il posto è libero anche se lo svuotamento non finisce."""
+    try:
+        with _scambio(repo, sotto) as (radice, dentro):
+            tipo, destinazione = _che_cosa_e(dentro, nome)
+            if tipo == "collegamento":
+                _scambio_anomalia(repo, f"{sotto}/{nome}".lstrip("/"), tipo, destinazione)
+            try:
+                os.unlink(nome, dir_fd=dentro)
+            except (IsADirectoryError, PermissionError):    # su una cartella Linux dice EISDIR, POSIX EPERM
+                _butta_e_dillo(radice, [_scosta(radice, dentro, nome)])
+    except FileNotFoundError:
+        return
+
+
+def scambio_elenca(repo: Path, sotto: str = "") -> list[str]:
+    """I nomi in una sottocartella (o nella radice), in ordine; [] se manca o non è una cartella vera. Con un tetto:
+    chi scrive lì può metterci milioni di voci."""
+    try:
+        with _scambio(repo, sotto) as (_, dentro), os.scandir(dentro) as voci:
+            return sorted(v.name for v in itertools.islice(voci, SCAMBIO_MAX_VOCI))
+    except OSError:
+        return []
+
+
+def scambio_riordina(repo: Path) -> None:
+    """Toglie gli scarti che un giro di prima non ha finito, e i temporanei di una scrittura interrotta da più di
+    un'ora."""
+    try:
+        with _scambio(repo) as (radice, _):
+            with os.scandir(radice) as voci:
+                nomi = [v.name for v in itertools.islice(voci, SCAMBIO_MAX_VOCI)]
+            for f in nomi:
+                if f.startswith(_SCRIVO):
+                    with contextlib.suppress(OSError):
+                        if time.time() - os.stat(f, dir_fd=radice, follow_symlinks=False).st_mtime > 3600:
+                            os.unlink(f, dir_fd=radice)
+            if scarti := [f for f in nomi if f.startswith(_SCARTO)]:
+                _butta_e_dillo(radice, scarti)
+    except OSError as exc:
+        warn(f"onboarding/: pulizia non riuscita ({exc})")
+
+
+@contextlib.contextmanager
+def _in_fila(repo: Path, nome: str, attesa_s: float = 5.0):
+    """Un lucchetto in var/ per chi legge, allunga e riscrive. Se non si ottiene si va avanti senza: serve a non
+    perdere una riga di racconto, non a proteggere un dato."""
+    fh = None
+    try:
+        (repo / "var").mkdir(mode=0o700, exist_ok=True)
+        fh = open(repo / "var" / nome, "a")  # noqa: SIM115 (si chiude nel finally)
+        fine = time.monotonic() + attesa_s
+        while True:
+            try:
+                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() > fine:
+                    break
+                time.sleep(0.05)
+    except OSError:
+        pass
+    try:
+        yield
+    finally:
+        if fh is not None:
+            fh.close()
+
+
 # H55 — la telemetria non deve poter far cadere una riparazione.
 # `update_progress.json` e `update_status.json` sono ciò che i pannelli LEGGONO per
 # disegnare la barra di avanzamento e il badge «aggiornamento disponibile». Non
@@ -522,6 +898,18 @@ _TELEMETRIA_MUTA = False
 # gli step, e un auto-update notturno si legge la mattina dopo. Un update fa ~15 righe:
 # 2.000 sono oltre cento update.
 _JOURNAL_MAX_RIGHE = 2000
+_JOURNAL_MAX_BYTE = 8 * 1024 * 1024
+
+
+def _journal_allungato(repo: Path, nome: str, riga: str) -> str:
+    try:
+        prima = scambio_leggi(repo, nome, massimo=_JOURNAL_MAX_BYTE)
+    except FileNotFoundError:
+        prima = ""
+    except (OSError, UnicodeDecodeError) as exc:
+        warn(f"{nome} non si può più leggere ({type(exc).__name__}): lo ricomincio da vuoto")
+        prima = ""
+    return "".join([*prima.splitlines(keepends=True), riga][-_JOURNAL_MAX_RIGHE:])
 
 
 def _scrivi_telemetria(repo: Path, nome: str, testo: str, *,
@@ -533,28 +921,11 @@ def _scrivi_telemetria(repo: Path, nome: str, testo: str, *,
     `_JOURNAL_MAX_RIGHE` righe."""
     global _TELEMETRIA_MUTA
     try:
-        p = onboarding_dir(repo) / nome
-        if aggiungi:
-            with open(p, "a", encoding="utf-8") as fh:
-                fh.write(testo)
-            righe = p.read_text(encoding="utf-8").splitlines(keepends=True)
-            if len(righe) > _JOURNAL_MAX_RIGHE:
-                tmp = p.with_name(p.name + ".tmp")
-                tmp.write_text("".join(righe[-_JOURNAL_MAX_RIGHE:]), encoding="utf-8")
-                tmp.replace(p)
-        else:
-            p.write_text(testo)
-        # Scritto da root (le unit girano come root), il file resta di root e il
-        # comando manuale — che la documentazione consiglia — non può più
-        # riscriverlo. Si riallinea al proprietario della cartella: è lui l'utente
-        # del servizio. Best-effort, e su un filesystem che non lo permette si tace.
-        try:
-            if os.geteuid() == 0:
-                st = (repo / "onboarding").stat()
-                if p.stat().st_uid != st.st_uid or p.stat().st_gid != st.st_gid:
-                    os.chown(p, st.st_uid, st.st_gid)
-        except OSError:
-            pass
+        if not aggiungi:
+            scambio_scrivi(repo, nome, testo)
+            return
+        with _in_fila(repo, "scambio-journal.lock"):
+            scambio_scrivi(repo, nome, _journal_allungato(repo, nome, testo))
     except OSError as exc:
         if not _TELEMETRIA_MUTA:
             _TELEMETRIA_MUTA = True
@@ -573,15 +944,9 @@ def progress_write(repo: Path, target: str, step: int, name: str,
 
 
 def status_write(repo: Path, **fields) -> None:
-    data: dict = {}
-    try:
-        p = onboarding_dir(repo) / "update_status.json"
-        if p.is_file():
-            data = json.loads(p.read_text())
-    except (OSError, json.JSONDecodeError):
-        # anche la LETTURA può fallire (cartella non attraversabile, file corrotto):
-        # si riparte da un dizionario vuoto invece di morire prima di scrivere.
-        data = {}
+    # anche la LETTURA può fallire (cartella non attraversabile, file corrotto): si riparte da un
+    # dizionario vuoto invece di morire prima di scrivere.
+    data = scambio_json(repo, "update_status.json")
     data.update(fields)
     data["checked_at"] = now_iso()
     _scrivi_telemetria(repo, "update_status.json", json.dumps(data, indent=2) + "\n")
@@ -2500,16 +2865,12 @@ def cartelle_coda_ingest(repo: Path) -> None:
     """Le cartelle delle code (i caricamenti di /admin/archive e gli indici), di proprietà dell'utente del
     servizio (lo stesso uid del gateway): una creata da systemd o da Docker sarebbe di
     root, e il gateway non ci potrebbe scrivere. Best-effort, come la telemetria."""
-    ob = onboarding_dir(repo)
     for nome in (INGEST_CODA, INGEST_ESITI, INDICE_CODA, INDICE_ESITI):
-        d = ob / nome
         try:
-            d.mkdir(exist_ok=True)
-            if os.geteuid() == 0:
-                st = ob.stat()
-                os.chown(d, st.st_uid, st.st_gid)
+            with _scambio(repo, nome, crea=True) as (radice, dentro):
+                _del_servizio(dentro, radice)
         except OSError as exc:
-            warn(f"cartella della coda d'indicizzazione non creata ({d}: {exc})")
+            warn(f"cartella della coda d'indicizzazione non creata (onboarding/{nome}: {exc})")
 
 
 def _timer_autoupdate_installato() -> bool:
@@ -2761,25 +3122,54 @@ def lucchetto_archivio(repo: Path, chi: str, *, attesa_max: float | None = None,
 
 # ─────────────────────────────────────────── intent (pulsante admin)
 
+INTENT_AGGIORNAMENTO = "update_pending_update.json"     # lo stesso nome della path unit e del gateway
+INTENT_MAX_BYTE = 64 * 1024
+
+
+def _togli_intent(repo: Path) -> None:
+    """Un intent che resta fa ripartire la path unit all'infinito: se non si toglie, si dice."""
+    try:
+        scambio_togli(repo, INTENT_AGGIORNAMENTO)
+    except OSError as exc:
+        raise RuntimeError(f"intent: non riesco a toglierlo da onboarding/ ({exc})") from exc
+
+
+def _intent_letto_e_tolto(repo: Path, path: Path) -> dict:
+    """L'intent, che da qui in poi sulla cartella non c'è più: consume-before-act, mai due esecuzioni, e mai uno che
+    resta (qualunque cosa contenga) e fa ripartire la unit."""
+    try:
+        # percorsi RISOLTI: la unit scrive quello dell'installazione, `repo` ha già seguito i collegamenti (una /home
+        # spostata), e un confronto alla lettera rifiuterebbe ogni clic
+        if path.name != INTENT_AGGIORNAMENTO or path.parent.resolve() != (repo / "onboarding").resolve():
+            raise RuntimeError(f"intent: si legge solo onboarding/{INTENT_AGGIORNAMENTO}")
+        return scambio_leggi_json(repo, INTENT_AGGIORNAMENTO, massimo=INTENT_MAX_BYTE)
+    except ScambioIlleggibile as exc:
+        raise RuntimeError(f"intent illeggibile: {exc}") from exc
+    finally:
+        _togli_intent(repo)
+
+
+def _intent_fresco(intent: dict) -> None:
+    """RuntimeError se l'ora della richiesta manca, non è un'ora o è fuori dalla finestra."""
+    try:
+        age = time.time() - float(intent.get("requested_at", 0))
+    except (TypeError, ValueError, OverflowError):
+        age = math.nan
+    if not math.isfinite(age):              # JSON ammette NaN, e nessun confronto con NaN è vero
+        raise RuntimeError("intent: requested_at mancante o invalido")
+    if age > INTENT_TTL_S or age < -60:
+        raise RuntimeError(f"intent scaduto ({age:.0f}s > {INTENT_TTL_S}s)")
+
+
 def consume_intent(repo: Path, path: Path, st: dict) -> str:
     """Valida e CONSUMA (cancella) l'intent del pulsante. Ritorna il target."""
-    try:
-        intent = json.loads(path.read_text())
-    except (OSError, json.JSONDecodeError) as exc:
-        path.unlink(missing_ok=True)
-        raise RuntimeError(f"intent illeggibile: {exc}") from exc
-    path.unlink(missing_ok=True)  # consume-before-act: mai due esecuzioni
+    intent = _intent_letto_e_tolto(repo, path)
     target = str(intent.get("target_version", ""))
-    requested_at = intent.get("requested_at", 0)
-    nonce = str(intent.get("nonce", ""))
+    nonce = str(intent.get("nonce", ""))[:128]
     if not valid_semver(target):
-        raise RuntimeError(f"intent: target_version non semver: '{target}'")
-    try:
-        age = time.time() - float(requested_at)
-    except (TypeError, ValueError):
-        raise RuntimeError("intent: requested_at mancante o invalido") from None
-    if age > INTENT_TTL_S or age < -60:
-        raise RuntimeError(f"intent scaduto ({int(age)}s > {INTENT_TTL_S}s)")
+        # il valore non si ricopia: finirebbe nel journal, su Telegram e nella pagina
+        raise RuntimeError(f"intent: target_version non è una versione ({len(target)} caratteri)")
+    _intent_fresco(intent)
     nonces = st.setdefault("intent_nonces", [])
     # Un intent SENZA nonce non è un intent con un campo in meno: è un intent che
     # nessuno dei nostri due scrittori produce. `if nonce and nonce in nonces` lo
@@ -2809,22 +3199,22 @@ def consume_intent(repo: Path, path: Path, st: dict) -> str:
     # Rifiutare è sicuro: l'operatore sull'host ha sempre `vps1777 update --version
     # <v>` senza intent, e il chiamante (cmd_update, --from-intent) tratta già ogni
     # RuntimeError come «intent rifiutato» con progress_write(..., "failed").
-    status_file = onboarding_dir(repo) / "update_status.json"
     try:
-        known_latest = str(json.loads(status_file.read_text()).get("latest", "") or "")
-    except (OSError, json.JSONDecodeError) as exc:
+        known_latest = str(scambio_leggi_json(repo, "update_status.json").get("latest", "") or "")
+    except OSError as exc:
         # OSError era scoperto anche prima: `is_file()` non protegge da permessi
         # negati o da un file sparito fra il test e la lettura, e un OSError qui
         # non è un RuntimeError — sarebbe risalito oltre il gestore del chiamante.
         raise RuntimeError(
-            f"intent: latest nota non leggibile ({status_file.name}: {exc}) — "
+            f"intent: latest nota non leggibile (update_status.json: {exc}) — "
             f"rifiutato") from exc
     if not known_latest:
         raise RuntimeError(
             "intent: latest nota vuota — rifiutato (rifai il check dal pannello admin)")
     if norm_ver(target) != norm_ver(known_latest):
         raise RuntimeError(
-            f"intent: target {target} ≠ latest nota {known_latest} — rifiutato")
+            f"intent: target {target} ≠ latest nota "
+            f"{known_latest if valid_semver(known_latest) else '(non è una versione)'} — rifiutato")
     return target
 
 
@@ -3205,7 +3595,7 @@ def eta_copia_fuori(repo: Path) -> int | None:
     `tools/backup-pull.sh` lascia in `backups/` a copia riuscita. `None` = nessuna marca
     (mai portati fuori, o portati fuori con un altro mezzo) o marca illeggibile."""
     try:
-        testo = (repo / "backups" / FUORI_MARCA).read_text(encoding="utf-8").strip()
+        testo = _leggi_da_backups(repo, FUORI_MARCA)[0]
         quando = datetime.strptime(testo, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     except (OSError, ValueError):
         return None
@@ -3401,10 +3791,9 @@ def _sorveglia_esito_backup(repo: Path, st: dict, notifica: bool) -> None:
     notti dopo (rilievo di Sagoma). La notifica parte una volta per giro fallito: il giro
     si riconosce dall'ora in cui il file è stato scritto. Senza file (un container di
     prima, o un backup mai partito) non si dice niente: ci pensa la sorveglianza dell'età."""
-    f = repo / "backups" / "ultimo-esito"
     try:
-        esito = f.read_text(encoding="utf-8").strip()
-        quando = datetime.fromtimestamp(f.stat().st_mtime, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        esito, st_file = _leggi_da_backups(repo, "ultimo-esito")
+        quando = datetime.fromtimestamp(st_file.st_mtime, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     except (OSError, UnicodeDecodeError):
         return
     if esito == "0":
@@ -3543,7 +3932,7 @@ def scrivi_salute(repo: Path, st: dict) -> None:
     ora = now_iso()
     righe: list[dict] = []
     try:
-        rag = json.loads((onboarding_dir(repo) / "raggiungibilita.json").read_text())
+        rag = scambio_leggi_json(repo, "raggiungibilita.json")
         righe.append(_riga("raggiungibilità", "ok" if rag.get("ok") else "guasto",
                            str(rag.get("dettaglio") or ""), rag.get("checked_at")))
     except (OSError, ValueError):
@@ -3673,13 +4062,7 @@ def cmd_check(repo: Path, args) -> int:
     # v0.16.1, più vecchia anche della v0.17.0 di 4 ore prima). Il campo
     # `latest` per i consumatori (pagina admin, Mini App) significa "la più
     # nuova NOTA": non deve mai regredire, o la UI propone un downgrade.
-    prev = ""
-    sf = onboarding_dir(repo) / "update_status.json"
-    if sf.is_file():
-        try:
-            prev = norm_ver(str(json.loads(sf.read_text()).get("latest") or ""))
-        except (OSError, json.JSONDecodeError):
-            prev = ""
+    prev = norm_ver(str(scambio_json(repo, "update_status.json").get("latest") or ""))
     if (prev and valid_semver(prev) and valid_semver(latest)
             and version_key(latest) < version_key(prev)):
         log(f"GitHub riporta v{latest} ma la latest nota è v{prev}: "
@@ -3784,6 +4167,9 @@ def _rollback_routine(repo: Path, st: dict, target: str, previous: str,
         ok(f"rollback a v{norm_ver(previous)} riuscito")
         return 1
     st["update_in_progress"] = None
+    # Il caso peggiore lascia traccia come l'altro: senza, il timer e il pulsante riproverebbero la stessa versione.
+    st["history"].append({"event": "rollback_failed", "from": target, "to": previous, "at": now_iso(),
+                          "reason": f"{reason}; ritorno indietro non riuscito: {why}"[:600]})
     state_save(repo, st)
     progress_write(repo, target, 92, "rollback", "failed", why)
     backups = sorted((repo / "backups").glob("vps1777-*.tar.age"), reverse=True)
@@ -4407,7 +4793,7 @@ def cmd_update(repo: Path, args) -> int:
     target_req = _update_target_richiesto(repo, args, st)
     cur = current_version(repo)
     _update_preflight(repo, cur)
-    rel = _update_release(repo, target_req)
+    rel = _update_release(repo, target_req, dal_pulsante=bool(args.from_intent))
     if rel is None:
         log("nessuna release pubblicata — niente da fare")
         return 0
@@ -4451,7 +4837,8 @@ def _update_lock(repo: Path, args):
             _muori_per_il_check(time.monotonic() - inizio)
     if lock is None:
         if args.from_intent:
-            Path(args.from_intent).unlink(missing_ok=True)
+            with contextlib.suppress(RuntimeError):
+                _togli_intent(repo)
         die("update già in corso (lock attivo)", ESITO_LOCK_OCCUPATO)
     return lock
 
@@ -4495,9 +4882,42 @@ def _update_preflight(repo: Path, cur: str) -> None:
             f"{serve / 1024**3:.1f} GiB — {perche}")
 
 
-def _update_release(repo: Path, target_req: str | None) -> dict | None:
+def _pulsante_rifiutato(repo: Path, target: str, motivo: str, cura: str) -> NoReturn:
+    progress_write(repo, target, 0, "intent", "failed", motivo)
+    die(f"richiesta dal pannello rifiutata: {motivo}. {cura}; da terminale resta possibile: "
+        f"`vps1777 update --version v{norm_ver(target)}`")
+
+
+def _release_del_pulsante(repo: Path, target: str) -> dict | None:
+    """La release chiesta dal pannello, solo se l'HOST la trova da sé come ultima; None se non lo è. La richiesta e la
+    «latest nota» stanno nella cartella che scrive il gateway, e per nome GitHub risponde anche con una prerelease o
+    con una ritirata. Se la cache di GitHub è indietro vale il canale firmato, che però può nominarne una ritirata."""
+    ultima = latest_release(repo)
+    if ultima and norm_ver(str(ultima.get("tag_name", ""))) == norm_ver(target):
+        return ultima
+    if release_channel(repo) != "stable":
+        return None
+    canale, _ = canale_per_update(repo, attesa_s=2.0)
+    if canale is None or norm_ver(canale["latest"]) != norm_ver(target):
+        return None
+    try:
+        rel = release_by_tag(f"v{norm_ver(target)}")
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:                 # cancellata, o riportata a bozza: è un ritiro anche questo
+            return None
+        raise
+    return None if _release_ritirata(rel) else rel
+
+
+def _update_release(repo: Path, target_req: str | None, *, dal_pulsante: bool = False) -> dict | None:
     """2 — la release: quella chiesta per nome, o l'ultima del canale. None se non ce n'è."""
     try:
+        if dal_pulsante and target_req:
+            rel = _release_del_pulsante(repo, target_req)
+            if rel is None:
+                _pulsante_rifiutato(repo, target_req, f"v{norm_ver(target_req)} non è l'ultima release pubblicata",
+                                    "Rifai il controllo dal pannello")
+            return rel
         rel = release_by_tag(f"v{norm_ver(target_req)}") if target_req else latest_release(repo)
     except (urllib.error.URLError, OSError) as exc:
         die(f"GitHub irraggiungibile: {exc}")
@@ -4611,6 +5031,11 @@ def _update_da_installare(repo: Path, args, target_req: str | None, rel: dict,
         progress_write(repo, target, 0, "intent", "failed", "downgrade rifiutato")
         die(f"downgrade rifiutato via pulsante: {perche} "
             "(usa `vps1777 update --version` da terminale se intenzionale)")
+    # Una versione che qui è già tornata indietro, dal pulsante si riprova una volta al giorno: ogni giro ferma i
+    # servizi per qualche minuto, e il pulsante lo può premere anche chi avesse preso il gateway.
+    if args.from_intent and (caduta := tornata_indietro(st, target)) and _meno_di_un_giorno_fa(caduta.get("at")):
+        _pulsante_rifiutato(repo, target, f"v{target} è tornata indietro qui meno di un giorno fa",
+                            "Riprova domani, o aspetta la prossima release")
     # `latest` naturale più vecchia della corrente = cache GitHub stantia
     # (/releases/latest NON è monotona, visto dal vivo): no-op, mai un
     # downgrade implicito. Con --version esplicito si passa comunque.
@@ -4630,7 +5055,7 @@ def _update_da_installare(repo: Path, args, target_req: str | None, rel: dict,
         # rilievo di Sagoma rileggendo STA-06): l'auto-rollback scriveva `rolled_back` nella
         # storia e nessuno lo leggeva, quindi il timer giornaliero la riprovava ogni giorno
         # (backup, `down` cioè servizi giù, migrazioni, `up`, salute rossa, rollback, «❌» su
-        # Telegram) finché non usciva una release nuova. A mano e dal pulsante si può riprovare.
+        # Telegram) finché non usciva una release nuova. A mano si può riprovare, dal pulsante una volta al giorno.
         caduta = tornata_indietro(st, target)
         if caduta:
             log(f"v{target} è già tornata indietro su questa macchina il {caduta.get('at', '?')} "
@@ -4641,13 +5066,24 @@ def _update_da_installare(repo: Path, args, target_req: str | None, rel: dict,
     return True
 
 
+def _meno_di_un_giorno_fa(quando: object) -> bool:
+    """Un'ora che non si legge vale come adesso: nel dubbio il pulsante aspetta, il terminale no."""
+    try:
+        t = datetime.fromisoformat(str(quando).replace("Z", "+00:00"))
+    except ValueError:
+        return True
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) - t < timedelta(days=1)
+
+
 def tornata_indietro(st: dict, target: str) -> dict | None:
-    """L'auto-rollback DA `target` su questa macchina, se è l'ultima cosa successa a quella
+    """L'auto-rollback DA `target` su questa macchina, riuscito o no, se è l'ultima cosa successa a quella
     versione; None se non c'è stato, o se dopo è stata installata con successo."""
     for ev in reversed(st.get("history") or []):
         if target not in (norm_ver(str(ev.get("from") or "")), norm_ver(str(ev.get("to") or ""))):
             continue
-        if ev.get("event") == "rolled_back" and norm_ver(str(ev.get("from") or "")) == target:
+        if ev.get("event") in ("rolled_back", "rollback_failed") and norm_ver(str(ev.get("from") or "")) == target:
             return ev
         return None
     return None
@@ -5604,14 +6040,7 @@ def cmd_unit_installa(repo: Path, args) -> int:
 def _status_dell_ultimo_check(repo: Path) -> dict:
     """Ciò che l'ultimo check ha scritto per la pagina (`update_status.json`); {} se il file
     manca o non è JSON."""
-    status_file = onboarding_dir(repo) / "update_status.json"
-    status = {}
-    if status_file.is_file():
-        try:
-            status = json.loads(status_file.read_text())
-        except json.JSONDecodeError:
-            status = {}
-    return status
+    return scambio_json(repo, "update_status.json")
 
 
 def _status_stampa(data: dict, st: dict, probe: bool) -> None:
@@ -6073,37 +6502,28 @@ for p in sorted(Path("/var/lib/archive/db").glob("*.db")):
 """
 
 
-def _leggi_json(p: Path) -> dict:
-    try:
-        d = json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return d if isinstance(d, dict) else {}
+def _scrivi_voce(repo: Path, sotto: str, nome: str, dati: dict) -> None:
+    """Una voce di una coda o un esito. 0640: ci sono nomi di DB del proprietario, non per ogni utente dell'host."""
+    scambio_scrivi(repo, f"{nome}.json", json.dumps(dati, ensure_ascii=False, indent=2) + "\n", sotto, modo=0o640)
 
 
-def _scrivi_json_in(cartella: Path, nome: str, dati: dict) -> None:
-    """Il temporaneo sta FUORI dalla cartella: chi la elenca non deve vedere un file a metà."""
-    cartella.mkdir(exist_ok=True)
-    tmp = cartella.parent / f".{cartella.name}-{nome}.tmp"
-    tmp.write_text(json.dumps(dati, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    tmp.chmod(0o640)            # nomi di DB del proprietario: non per ogni utente dell'host
-    if os.geteuid() == 0:       # lanciato da root, il file resterebbe suo e il gateway non lo leggerebbe
-        st = cartella.parent.stat()
-        for p in (cartella, tmp):
-            os.chown(p, st.st_uid, st.st_gid)
-    tmp.replace(cartella / f"{nome}.json")
+def _intero(v: object) -> int:
+    """Un conto letto da un file che scrive anche il gateway: ciò che non è un intero positivo vale zero."""
+    return v if isinstance(v, int) and not isinstance(v, bool) and 0 < v < 1_000_000 else 0
 
 
 def _coda_indici(repo: Path) -> dict[str, dict]:
     """{DB: la sua voce}. Ciò che si legge si rivalida: la cartella la scrive anche il gateway, che è
     esposto su Internet."""
-    cartella, voci = onboarding_dir(repo) / INDICE_CODA, {}
-    for p in sorted(cartella.glob("*.json")) if cartella.is_dir() else []:
-        d = _leggi_json(p)
-        if INGEST_DB_RE.match(p.stem) and d.get("db") == p.stem:
-            voci[p.stem] = d
+    voci = {}
+    for f in scambio_elenca(repo, INDICE_CODA):
+        nome, d = f.removesuffix(".json"), {}
+        if f.endswith(".json") and INGEST_DB_RE.fullmatch(nome):
+            d = scambio_json(repo, f, INDICE_CODA)
+        if d.get("db") == nome:
+            voci[nome] = d
         else:
-            warn(f"coda degli indici: {p.name} non è una voce valida, la salto")
+            warn(f"coda degli indici: {_una_riga(f)} non è una voce valida, la salto")
     return voci
 
 
@@ -6122,9 +6542,8 @@ def _in_ordine(voci: dict[str, dict], volume: dict[str, dict]) -> list[str]:
 
 def _segna_esito_indice(repo: Path, nome: str, codice: int, dati: dict, motivo: str) -> dict:
     """Che cosa è successo a questo DB, con quante volte di fila è andata male."""
-    cartella = onboarding_dir(repo) / INDICE_ESITI
     bene = codice in (0, COSTRUTTORE_A_META)
-    fallite = 0 if bene else int(_leggi_json(cartella / f"{nome}.json").get("fallite_di_fila") or 0) + 1
+    fallite = 0 if bene else _intero(scambio_json(repo, f"{nome}.json", INDICE_ESITI).get("fallite_di_fila")) + 1
     esito = {"db": nome, "quando": now_iso(), "esito": _COSTRUTTORE_ESITI.get(codice, "fallito"),
              "messaggi": dati.get("messaggi"), "su": dati.get("indicizzabili"),
              "vettori": dati.get("vettori"), "aggiunti": dati.get("vettori_aggiunti"),
@@ -6132,7 +6551,7 @@ def _segna_esito_indice(repo: Path, nome: str, codice: int, dati: dict, motivo: 
     if "eliminato o sostituito durante la costruzione" in motivo:
         return esito            # parla di un DB che non c'è più: lo erediterebbe quello nuovo
     try:
-        _scrivi_json_in(cartella, nome, esito)
+        _scrivi_voce(repo, INDICE_ESITI, nome, esito)
     except OSError as exc:          # l'esito serve a chi guarda: non ferma il lavoro
         warn(f"esito dell'indice di {nome} non scritto: {exc}")
     return esito
@@ -6218,29 +6637,27 @@ def _un_tratto_di_coda(repo: Path, cc: list[str], nome: str, fine: float) -> int
         log(f"{nome}: ciò che c'è non si può riprendere ({esito['motivo'][:160]}): ricomincio da zero")
         codice, esito = _lancia_costruttore(repo, cc, nome, fine, "--tutto", "--ricostruisci")
     if codice == 0:
-        (onboarding_dir(repo) / INDICE_CODA / f"{nome}.json").unlink(missing_ok=True)
+        scambio_togli(repo, f"{nome}.json", INDICE_CODA)
     return _racconta_indice(nome, codice, esito)
 
 
 def _gestisci_coda_indici(repo: Path, cc: list[str], args) -> int:
     """`--accoda`, `--togli`, `--coda`: scrivono e leggono la coda, non costruiscono niente."""
-    cartella = onboarding_dir(repo) / INDICE_CODA
     for nome in args.togli or []:
-        c_era = INGEST_DB_RE.match(nome) and (cartella / f"{nome}.json").is_file()
-        if not c_era:
+        if not INGEST_DB_RE.fullmatch(nome) or f"{nome}.json" not in scambio_elenca(repo, INDICE_CODA):
             die(f"{nome} non è in coda")
-        (cartella / f"{nome}.json").unlink()
+        scambio_togli(repo, f"{nome}.json", INDICE_CODA)
         ok(f"{nome}: fuori dalla coda. Il lavoro già fatto, se c'è, resta: riaccodandolo riprende")
     volume = _db_del_volume(cc)
     for nome in args.accoda or []:
-        if nome not in volume or not INGEST_DB_RE.match(nome):
+        if nome not in volume or not INGEST_DB_RE.fullmatch(nome):
             die(f"{nome}: non c'è un DB con questo nome nell'archivio")
         if nome not in _coda_indici(repo):
-            _scrivi_json_in(cartella, nome, {"db": nome, "chi": "cli", "quando": now_iso()})
+            _scrivi_voce(repo, INDICE_CODA, nome, {"db": nome, "chi": "cli", "quando": now_iso()})
         ok(f"{nome}: in coda")
     voci = {n: v for n, v in _coda_indici(repo).items() if n in volume}
     for nome in _in_ordine(voci, volume):
-        e = _leggi_json(onboarding_dir(repo) / INDICE_ESITI / f"{nome}.json")
+        e = scambio_json(repo, f"{nome}.json", INDICE_ESITI)
         come = f"{e['esito']} il {e['quando']}" if e.get("esito") and e.get("quando") else "mai lavorato"
         quanto = f", {e['messaggi']} messaggi su {e['su']}" if e.get("su") else ""
         print(f"  {nome}: {come}{quanto}")
@@ -6252,17 +6669,17 @@ def _gestisci_coda_indici(repo: Path, cc: list[str], args) -> int:
 def _coda_da_lavorare(repo: Path, cc: list[str]) -> dict[str, dict]:
     """Le voci della coda nell'ordine in cui si lavorano. Un DB che non c'è più esce dalla coda."""
     voci = _coda_indici(repo)
-    esiti = sorted((onboarding_dir(repo) / INDICE_ESITI).glob("*.json"))
+    esiti = [f for f in scambio_elenca(repo, INDICE_ESITI) if f.endswith(".json")]
     if not voci and not esiti:
         return {}
     volume = _db_del_volume(cc)
     if not volume:              # un elenco vuoto non prova che i DB siano spariti: non si butta niente
         return {}
-    for p in esiti:
-        if p.stem not in volume:
-            p.unlink(missing_ok=True)       # un DB nuovo con lo stesso nome non ne eredita l'esito
+    for f in esiti:
+        if f.removesuffix(".json") not in volume:
+            scambio_togli(repo, f, INDICE_ESITI)    # un DB nuovo con lo stesso nome non ne eredita l'esito
     for nome in [n for n in voci if n not in volume]:
-        (onboarding_dir(repo) / INDICE_CODA / f"{nome}.json").unlink(missing_ok=True)
+        scambio_togli(repo, f"{nome}.json", INDICE_CODA)
         voci.pop(nome)
         log(f"{nome}: non è più nell'archivio, lo tolgo dalla coda degli indici")
     return {n: voci[n] for n in _in_ordine(voci, volume)}
@@ -6373,24 +6790,37 @@ INGEST_TETTO = "2g"            # il mem_limit del servizio `ingest` (compose.yam
 INGEST_RUN = ["--profile", "ingest", "run", "--rm", "-T", "ingest"]
 
 
+def _non_passa_a_un_comando(v: str) -> bool:
+    """Un NUL o un surrogato spaiato, che JSON ammette, fanno cadere chi lancia il lavoro."""
+    try:
+        return "\0" in v or not isinstance(v.encode("utf-8"), bytes)
+    except UnicodeEncodeError:
+        return True
+
+
 def valida_intent_ingest(nome: str, d: object) -> str:
     """'' se l'intent si può eseguire, altrimenti il motivo. Logica pura."""
     stem = nome[:-5] if nome.endswith(".json") else nome
-    if not INGEST_ID_RE.match(stem):
+    if not INGEST_ID_RE.fullmatch(stem):
         return "nome dell'intent non valido"
     if not isinstance(d, dict):
         return "intent illeggibile"
     if d.get("id") != stem:
         return "l'id dell'intent non corrisponde al nome del file"
-    if not isinstance(d.get("db"), str) or not INGEST_DB_RE.match(d["db"]):
+    if not isinstance(d.get("db"), str) or not INGEST_DB_RE.fullmatch(d["db"]):
         return "nome DB non valido"
     if d.get("suffisso") not in INGEST_SUFFISSI:
         return "formato non ammesso"
     for campo in ("project", "description"):
         v = d.get(campo, "")
-        if not isinstance(v, str) or len(v) > INGEST_TESTO_MAX:
+        if not isinstance(v, str) or len(v) > INGEST_TESTO_MAX or _non_passa_a_un_comando(v):
             return f"campo {campo} non valido"
     return ""
+
+
+def _una_riga(v: object) -> str:
+    """Un'etichetta che arriva dall'intent, com'è lecito scriverla in un registro: una riga, corta, stampabile."""
+    return "".join(c if c.isprintable() else "·" for c in str(v)[:200])
 
 
 def esito_lavoro_ingest(codice: int, uscita: str) -> dict:
@@ -6447,45 +6877,43 @@ def _risana_archivio(cc: list[str]) -> str:
 
 
 def _scrivi_esito_ingest(repo: Path, jid: str, dati: dict) -> None:
-    d = onboarding_dir(repo) / INGEST_ESITI
-    d.mkdir(exist_ok=True)
-    p = d / f"{jid}.json"
-    tmp = d / f".{jid}.json.tmp"
-    tmp.write_text(json.dumps(dati, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(p)
+    scambio_scrivi(repo, f"{jid}.json", json.dumps(dati, ensure_ascii=False, indent=2) + "\n", INGEST_ESITI)
 
 
 def _pota_esiti_ingest(repo: Path) -> None:
-    d = onboarding_dir(repo) / INGEST_ESITI
-    vecchi = sorted(p for p in d.glob("*.json") if INGEST_ID_RE.match(p.stem))
-    for p in vecchi[:-INGEST_ESITI_MAX]:
-        p.unlink(missing_ok=True)
+    vecchi = [f for f in scambio_elenca(repo, INGEST_ESITI)
+              if f.endswith(".json") and INGEST_ID_RE.fullmatch(f.removesuffix(".json"))]
+    for f in vecchi[:-INGEST_ESITI_MAX]:
+        scambio_togli(repo, f, INGEST_ESITI)
 
 
-def _intent_in_coda(coda: Path) -> list[Path]:
-    """Gli intent in coda, dal più vecchio. Quello che intent non è esce dalla cartella."""
+def _intent_in_coda(repo: Path) -> list[str]:
+    """I nomi degli intent in coda, dal più vecchio. Quello che intent non è esce dalla cartella."""
     intent = []
-    for p in coda.iterdir():
-        if p.suffix == ".json" and not p.name.startswith("."):
-            intent.append(p)
+    for f in scambio_elenca(repo, INGEST_CODA):
+        if f.endswith(".json") and not f.startswith("."):
+            intent.append(f)
         else:
             # il gateway scrive solo intent completi (il temporaneo sta fuori): altro
             # qui dentro farebbe ripartire la unit a vuoto, all'infinito
-            warn(f"coda: tolgo {p.name}, non è un intent")
-            if p.is_dir():
-                shutil.rmtree(p, ignore_errors=True)
-            else:
-                p.unlink(missing_ok=True)
-    return sorted(intent)
+            warn(f"coda: tolgo {_una_riga(f)}, non è un intent")
+            try:
+                scambio_togli(repo, f, INGEST_CODA)
+            except OSError as exc:
+                warn(f"non ci riesco ({exc.strerror}): la unit ripartirà finché resta lì. Toglilo da root")
+    return intent
 
 
 def cmd_ingest_coda(repo: Path, args) -> int:
     """Indicizza i file che /admin/archive ha messo in coda, uno alla volta, dal più
     vecchio. Lo lancia vps1777-ingest.path; a mano serve a svuotare una coda ferma."""
-    coda = onboarding_dir(repo) / INGEST_CODA
-    if not coda.is_dir():
-        log("nessuna coda d'indicizzazione")
-        return 0
+    try:
+        # `crea`: un collegamento al posto della coda si toglie qui, o la path unit lo seguirebbe a ogni giro
+        with _scambio(repo, INGEST_CODA, crea=True):
+            pass
+        scambio_riordina(repo)
+    except OSError as exc:
+        die(f"la coda d'indicizzazione non si apre (onboarding/{INGEST_CODA}): {exc}")
     var = repo / "var"
     var.mkdir(mode=0o700, exist_ok=True)
     lock = open(var / "ingest-coda.lock", "w")
@@ -6497,18 +6925,17 @@ def cmd_ingest_coda(repo: Path, args) -> int:
     cc = compose_cmd(repo)
     uscita = 0
     fatti = 0
-    attesa = onboarding_dir(repo) / INGEST_ESITI / INGEST_ATTESA
 
     def _segna_attesa(occupante: str) -> None:
         # la pagina Archive, senza questo, dopo tre minuti direbbe «nessuno l'ha preso:
         # guarda la unit» di un lavoro che sta solo aspettando il suo turno
-        _scrivi_esito_ingest(repo, attesa.stem, {"chi": occupante.split(" (")[0],
+        _scrivi_esito_ingest(repo, INGEST_ATTESA.removesuffix(".json"), {"chi": occupante.split(" (")[0],
                                                   "dal": now_iso()})
 
     # si rilegge la cartella dopo ogni lavoro: un file caricato nel frattempo entra
     # nello stesso giro, e la path unit non deve ripartire per lui
     try:
-        while _intent_in_coda(coda):
+        while _intent_in_coda(repo):
             # Il lucchetto dell'archivio attorno al SINGOLO lavoro, e preso PRIMA di
             # consumare l'intent. Si ASPETTA, non si esce: uscire lasciando intent in coda
             # farebbe ripartire subito la path unit (DirectoryNotEmpty), in giro continuo
@@ -6517,8 +6944,8 @@ def cmd_ingest_coda(repo: Path, args) -> int:
             # «in corso» rimasto orfano. Fra un lavoro e l'altro il lucchetto si lascia:
             # l'indice notturno, se aspetta, entra lì.
             with lucchetto_archivio(repo, "ingest-coda", in_attesa=_segna_attesa):
-                attesa.unlink(missing_ok=True)
-                intent = _intent_in_coda(coda)
+                scambio_togli(repo, INGEST_ATTESA, INGEST_ESITI)
+                intent = _intent_in_coda(repo)
                 if not intent:
                     break
                 esito_giro = _un_lavoro_della_coda(repo, cc, intent[0])
@@ -6526,36 +6953,40 @@ def cmd_ingest_coda(repo: Path, args) -> int:
                 fatti += 1
             elif esito_giro == "guasto":
                 uscita = 1
+    except OSError as exc:
+        # un intent che non si toglie non si esegue: girerebbe per sempre
+        die(f"la coda d'indicizzazione non si svuota ({exc}): guarda onboarding/{INGEST_CODA} da root")
     finally:
-        attesa.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):
+            scambio_togli(repo, INGEST_ATTESA, INGEST_ESITI)
     _pota_esiti_ingest(repo)
     if fatti:
         log(f"coda svuotata: {fatti} file indicizzati")
     return uscita
 
 
-def _un_lavoro_della_coda(repo: Path, cc: list[str], p: Path) -> str:
+def _un_lavoro_della_coda(repo: Path, cc: list[str], f: str) -> str:
     """Consuma ed esegue un intent. «fatto», «rifiuto» (parlante, non un guasto della
     unit) o «guasto»."""
     try:
-        d = json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        d = scambio_leggi_json(repo, f, INGEST_CODA, massimo=INTENT_MAX_BYTE)
+    except OSError:
         d = None
-    motivo = valida_intent_ingest(p.name, d)
+    motivo = valida_intent_ingest(f, d)
     # consumare PRIMA di agire: un intent che resta in coda fa ripartire la unit
     # all'infinito (DirectoryNotEmpty)
-    p.unlink(missing_ok=True)
+    scambio_togli(repo, f, INGEST_CODA)
     if motivo:
-        warn(f"intent {p.name} scartato: {motivo}")
-        if INGEST_ID_RE.match(p.stem):
-            _scrivi_esito_ingest(repo, p.stem, {"stato": "errore", "errore": motivo})
+        warn(f"intent {_una_riga(f)} scartato: {motivo}")
+        if INGEST_ID_RE.fullmatch(f.removesuffix(".json")):
+            _scrivi_esito_ingest(repo, f.removesuffix(".json"), {"stato": "errore", "errore": motivo})
         return "guasto"
     if not isinstance(d, dict):     # `motivo` è vuoto solo se l'intent è stato letto: difesa
         return "guasto"
     jid = d["id"]
-    base = {k: d.get(k, "") for k in ("db", "file", "by", "accodato")}
+    base = {k: _una_riga(d.get(k, "")) for k in ("db", "file", "by", "accodato")}
     _scrivi_esito_ingest(repo, jid, {**base, "stato": "in-corso", "iniziato": now_iso()})
-    log(f"{jid}: «{d.get('file', '')}» → DB «{d['db']}»")
+    log(f"{jid}: «{base['file']}» → DB «{d['db']}»")
     try:
         r = run([*cc, *INGEST_RUN, "coda",
                  "--id", jid, "--db", d["db"], "--suffisso", d["suffisso"],
@@ -6871,7 +7302,7 @@ def _ingest_sorgente(cc: list[str], args, artefatto) -> Path:
 def _ingest_nome_db(args, src: Path) -> str:
     """Il nome del DB: quello chiesto o quello del file, ripulito; troppo lungo si dice subito."""
     db_name = _ARCH_NAME_RE.sub("-", (args.db or src.stem).lower()).strip("-") or "archivio"
-    if not INGEST_DB_RE.match(db_name):
+    if not INGEST_DB_RE.fullmatch(db_name):
         die(f"nome del DB troppo lungo ({len(db_name)} caratteri, al più 64): "
             "scegline uno più corto con --db")
     return db_name
@@ -7199,10 +7630,27 @@ def nlm_cookie_status(repo: Path) -> dict | None:
 # ogni modifica per qualunque motivo, e darebbe un'età sistematicamente più
 # giovane del vero — cioè un falso verde, la classe di difetto di H51. Meglio
 # un'età dichiaratamente per difetto e un marcatore esplicito che una data che
-# mente in silenzio. Il marcatore vive in onboarding/ come il resto dello stato
-# host, e si cancella da sé appena la flag sparisce.
+# mente in silenzio. Il marcatore vive in var/, che il gateway non vede (fino alla 0.98.67
+# stava in onboarding/, dove il gateway poteva ringiovanirlo), e si cancella da sé appena la flag sparisce.
 COSIGN_BYPASS_MAX_DAYS = 1
 _COSIGN_BYPASS_MARKER = "cosign_bypass_since"
+
+
+def _marcatore_da_onboarding(repo: Path, nuovo: Path) -> None:
+    """La data scritta da una versione di prima, portata nel posto nuovo una volta sola: ripartire da oggi farebbe
+    sembrare la via d'emergenza più giovane del vero."""
+    nuovo.parent.mkdir(mode=0o700, exist_ok=True)
+    if _COSIGN_BYPASS_MARKER not in scambio_elenca(repo):
+        return
+    if not nuovo.exists():
+        adesso = now_iso()
+        try:
+            data = scambio_leggi(repo, _COSIGN_BYPASS_MARKER, massimo=64).strip()
+            datetime.strptime(data, "%Y-%m-%dT%H:%M:%SZ")
+        except (OSError, ValueError):
+            data = adesso
+        nuovo.write_text(min(data, adesso) + "\n", encoding="utf-8")   # una data nel futuro vale adesso
+    scambio_togli(repo, _COSIGN_BYPASS_MARKER)
 
 
 def cosign_bypass_status(repo: Path) -> dict | None:
@@ -7214,8 +7662,9 @@ def cosign_bypass_status(repo: Path) -> dict | None:
     La forma del dict è quella delle voci di `_SECRET_POLICY` — /admin/secrets e
     la Mini App iterano sulle voci e leggono queste chiavi, e una chiave con un
     altro nome sparirebbe dalla pagina senza un errore da nessuna parte."""
-    marker = onboarding_dir(repo) / _COSIGN_BYPASS_MARKER
+    marker = repo / "var" / _COSIGN_BYPASS_MARKER
     try:
+        _marcatore_da_onboarding(repo, marker)
         attiva = env_read(repo).get("VPS1777_REQUIRE_COSIGN", "").strip() == "0"
         if not attiva:
             marker.unlink(missing_ok=True)
@@ -7245,7 +7694,7 @@ def cosign_bypass_status(repo: Path) -> dict | None:
             "overdue": True, "auto_rotatable": False,
             "note": ("togli VPS1777_REQUIRE_COSIGN=0 dal .env. ⚠️ Il marcatore della "
                      "data è ILLEGGIBILE: la via d'emergenza è attiva e non so da "
-                     "quando — cancella onboarding/cosign_bypass_since per ripartire "
+                     "quando — cancella var/cosign_bypass_since per ripartire "
                      "dalla data di oggi, o togli la flag."),
             "last_rotated": None,
         }
@@ -7310,14 +7759,11 @@ def cmd_login_codice(repo: Path, args) -> int:
     codice = "-".join("".join(_s.choice(alfabeto) for _ in range(4)) for _ in range(5))
     dati = {"sha256": hashlib.sha256(codice.replace("-", "").encode()).hexdigest(),
             "scade": time.time() + LOGIN_CODICE_S}
-    dove = onboarding_dir(repo) / LOGIN_CODICE
-    tmp = dove.with_name(f".{LOGIN_CODICE}.tmp")
     try:
-        tmp.write_text(json.dumps(dati), encoding="utf-8")
-        tmp.chmod(0o644)        # il gateway gira con un altro utente; dentro c'è solo l'impronta
-        tmp.replace(dove)
+        # 0644: il gateway gira con un altro utente; dentro c'è solo l'impronta
+        scambio_scrivi(repo, LOGIN_CODICE, json.dumps(dati), modo=0o644)
     except OSError as exc:
-        die(f"non riesco a scrivere {dove}: {exc}")
+        die(f"non riesco a scrivere onboarding/{LOGIN_CODICE}: {exc}")
     print(f"\n  {codice}\n")
     log("vale dieci minuti e una volta sola: entra in /admin con la password e scrivilo dove chiede la conferma")
     return 0
@@ -7446,7 +7892,7 @@ def posticipo_secrets(repo: Path, *, ora: "datetime.datetime | None" = None) -> 
     """`fino_a` del posticipo se vale ancora, altrimenti None (file assente, rotto o scaduto)."""
     import datetime as _dt
     try:
-        dati = json.loads((repo / "onboarding" / POSTICIPO_SECRETS).read_text(encoding="utf-8"))
+        dati = scambio_leggi_json(repo, POSTICIPO_SECRETS)
         fino = _dt.datetime.fromisoformat(str(dati["fino_a"]))
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -7562,7 +8008,7 @@ def cmd_secrets_status(repo: Path, args) -> int:
     _aggiungi_voce(items, overdue, cosign_bypass_status(repo))
     status = {"checked_at": now_iso(), "secrets": items, "mancanti": mancanti}
     try:
-        (onboarding_dir(repo) / "secrets_status.json").write_text(json.dumps(status, indent=2))
+        scambio_scrivi(repo, "secrets_status.json", json.dumps(status, indent=2))
     except OSError as exc:
         warn(f"scrittura secrets_status.json fallita: {exc}")
 

@@ -355,8 +355,24 @@ apply_nome_del_nodo() {
 
 # Ciò che il pannello ha salvato si legge UNA volta sola, e da lì in poi si guarda questa copia: chi scrive
 # quel file è il gateway, un servizio esposto, e fra la domanda e la scrittura potrebbe cambiarlo.
+# Come si apre sulla VPS un file che può aver messo lì il gateway: mai attraverso un collegamento, mai una FIFO.
+# È testo python che passa dentro doppi apici: niente doppi apici, dollari o apici inversi.
+pending_apri() {
+  cat <<'PY'
+import json, os, stat, sys
+def leggi(p):
+    f = os.fdopen(os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb')
+    assert stat.S_ISREG(os.fstat(f.fileno()).st_mode), 'non e un file'
+    d = f.read(1048577)
+    assert len(d) <= 1048576, 'troppo grande'
+    return d.decode()
+pass
+PY
+}
 apply_leggi_il_pannello() {
-  PANNELLO_JSON="$(SSH "cat '$PENDING'")" || die "non riesco a leggere $PENDING"
+  # la cartella la scrive anche il gateway: niente collegamenti, niente FIFO (che appenderebbe la lettura), un tetto.
+  # Da utente SSH e non da operatore: il gateway lo scrive 0600, e l'operatore può non avere il suo uid (H102)
+  PANNELLO_JSON="$(SSH "python3 -c \"$(pending_apri); sys.stdout.write(leggi('$PENDING'))\"")" || die "non riesco a leggere $PENDING"
   printf '%s' "$PANNELLO_JSON" | python3 -c 'import json, sys; assert isinstance(json.load(sys.stdin), dict)' 2>/dev/null \
     || die "$PENDING non è leggibile: riapri il pannello /admin/setup, salva di nuovo, poi rilancia --apply."
 }
@@ -461,7 +477,7 @@ apply_come_riavviare() {
 # `set_kv` per il .env. Scrivere sul posto troncherebbe prima il file, e un'interruzione in
 # quel momento perderebbe i valori non ancora applicati. Non ferma niente.
 apply_scorda_la_chiave() {
-  SSH "sudo -u $OPERATOR_USER python3 -c \"import json, os; p='$PENDING'; t=p+'.tmp'; d=json.load(open(p)); d.pop('tailscale_authkey', None); os.path.lexists(t) and os.unlink(t); f=os.fdopen(os.open(t, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w'); json.dump(d, f, indent=2); f.close(); os.replace(t, p)\"" 2>/dev/null \
+  SSH "sudo -u $OPERATOR_USER python3 -c \"$(pending_apri); p='$PENDING'; t=p+'.tmp'; d=json.loads(leggi(p)); d.pop('tailscale_authkey', None); os.path.lexists(t) and os.unlink(t); f=os.fdopen(os.open(t, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w'); json.dump(d, f, indent=2); f.close(); os.replace(t, p)\"" 2>/dev/null \
     || warn "non sono riuscito a togliere la chiave Tailscale (già usata) da pending.json: se rilanci --apply, svuota prima quel campo dal pannello."
 }
 

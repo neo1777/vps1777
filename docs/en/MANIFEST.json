@@ -29,8 +29,8 @@
     },
     "docs/en/UPDATE.md": {
       "sorgente": "docs/UPDATE.md",
-      "sorgente_sha256": "5802b2989f86a5b03ae3b3a171a7671be625e1f6ab4255d33c5c1c20bfb1da36",
-      "traduzione_sha256": "1313c8363f9b7a5f83fd5ea59d8fcd58a5fb92651876865d2895c66dcdfcd0fe"
+      "sorgente_sha256": "a8915709c096da648b375e993875b8154572eca5480aac12738b4d67095f4f70",
+      "traduzione_sha256": "10d821ff932385cc30d74dedf6fe9763261c3c63509a8ac1c99feea6ae4bf547"
     },
     "docs/en/BACKUP-RESTORE.md": {
       "sorgente": "docs/BACKUP-RESTORE.md",

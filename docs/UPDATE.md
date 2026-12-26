@@ -97,8 +97,10 @@ Il gateway **non ha privilegi Docker** (per design — vedi
 `docs/ARCHITECTURE.md`): il pulsante *Aggiorna* scrive solo un **intent file**
 in `onboarding/`; una systemd path unit sull'host lo vede in <1s e lancia lo
 stesso identico `vps1777 update`. L'intent è validato (schema, semver, TTL 10
-minuti, nonce anti-replay, target = ultima release nota) e **cancellato prima
-di agire**. Il progresso è mostrato nella card (la pagina tollera il riavvio
+minuti, nonce anti-replay) e **cancellato prima di agire**. La versione la decide
+l'host: installa quella chiesta solo se è l'ultima che GitHub, o il canale firmato, dicono
+a lui in quel momento. Una prerelease, una versione ritirata o una qualunque altra si
+installano solo da terminale, con `vps1777 update --version`. Il progresso è mostrato nella card (la pagina tollera il riavvio
 del gateway stesso a metà update); l'esito arriva comunque su Telegram.
 
 ## Notifiche e check
@@ -169,8 +171,8 @@ automatico a una versione fallisce e la macchina torna indietro da sola, il time
 riprova quella versione ai giri dopo: lo scrive nel journal («è già tornata indietro su
 questa macchina… l'aggiornamento automatico non la riprova») e aspetta la release
 successiva. Prima la riprovava ogni giorno, e ogni giro fermava i servizi per qualche
-minuto e mandava un nuovo «❌» su Telegram. A mano (`vps1777 update`, `--version`) e dal
-pulsante admin si può riprovarla quando si vuole.
+minuto e mandava un nuovo «❌» su Telegram. A mano (`vps1777 update`, `--version`) si può
+riprovarla quando si vuole; dal pulsante admin, un giorno dopo l'ultimo ritorno indietro.
 
 **4. Indice notturno (facoltativo)** — `vps1777-indice-notturno.timer`, **ogni notte
 alle 03:30** (con fino a 30 minuti di ritardo casuale). Non è acceso dall'installer: si

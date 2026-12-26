@@ -22,3 +22,16 @@ def test_il_titolo_del_riquadro_cambia_quando_l_installazione_finisce():
     riga = next(r for r in fine.splitlines() if "titolo-corso" in r)
     assert "Installazione interrotta" in riga and "Installazione completata" in riga
     assert fine.index("titolo-corso") < fine.index("if(code!==0){"), "prima del ramo che esce"
+
+
+def test_cio_che_arriva_da_fuori_entra_come_testo():
+    """Il sistema operativo della VPS, il nome del bot, un errore: li scrive qualcun altro. `innerHTML` resta solo con
+    un testo scritto per intero nella pagina; tutto il resto passa da `textContent`."""
+    usi = re.findall(r"\.(?:innerHTML|outerHTML)\s*\+?=\s*([^;]*;)", PAGINA)
+    assert usi and all(re.fullmatch(r"'[^'+]*';", u) for u in usi), usi
+    assert not re.search(r"insertAdjacentHTML|document\.write|createContextualFragment", PAGINA)
+    corpo = PAGINA.split("function dillo(")[1].split("\n}")[0]
+    assert "s.textContent=testo" in corpo and "innerHTML" not in corpo
+    for chi in ("res.os", "res.username", "res.error"):
+        righe = [r for r in PAGINA.splitlines() if chi in r]
+        assert righe and all("dillo(" in r for r in righe), chi

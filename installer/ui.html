@@ -247,6 +247,10 @@ input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(21
 
 <script>
 const $ = id => document.getElementById(id);
+// Un messaggio colorato. Il testo arriva dalla VPS, da Telegram o da un errore: entra come TESTO, mai come pagina.
+function dillo(id, colore, testo){
+  const s=document.createElement('span'); s.style.color='var(--'+colore+')'; s.textContent=testo; $(id).replaceChildren(s);
+}
 let vpsOk = false;
 let botOk = false;
 
@@ -315,15 +319,15 @@ function revalidate(){
 
 async function checkBot(){
   const tok=$('telegram_bot_token').value.trim();
-  if(!tok){ $('bot-msg').innerHTML='<span style="color:var(--faint)">nessun token — il bot resterà in standby</span>'; return; }
+  if(!tok){ dillo('bot-msg','faint','nessun token — il bot resterà in standby'); return; }
   const btn=$('btn-bot'); btn.disabled=true; btn.textContent='Verifico…';
   botOk=false; setDot('dot-bot','');
   try{
     const r=await fetch('/api/check-telegram',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tok})});
     const res=await r.json();
-    if(res.ok){ botOk=true; setDot('dot-bot','ok'); $('bot-msg').innerHTML='<span style="color:var(--ok)">✓ @'+res.username+(res.name?' ('+res.name+')':'')+'</span>'; }
-    else { setDot('dot-bot','err'); $('bot-msg').innerHTML='<span style="color:var(--err)">✗ '+(res.error||'token non valido')+'</span>'; }
-  }catch(e){ setDot('dot-bot','err'); $('bot-msg').innerHTML='<span style="color:var(--err)">✗ '+e+'</span>'; }
+    if(res.ok){ botOk=true; setDot('dot-bot','ok'); dillo('bot-msg','ok','✓ @'+res.username+(res.name?' ('+res.name+')':'')); }
+    else { setDot('dot-bot','err'); dillo('bot-msg','err','✗ '+(res.error||'token non valido')); }
+  }catch(e){ setDot('dot-bot','err'); dillo('bot-msg','err','✗ '+e); }
   btn.disabled=false; btn.textContent='Verifica bot';
 }
 
@@ -335,9 +339,9 @@ async function checkVps(){
     const r = await fetch('/api/check',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({ip:$('ip').value.trim(),user:$('user').value.trim()||'root',password:$('password').value,nuova_chiave_host:$('nuova_chiave_host').checked})});
     const res = await r.json();
-    if(res.ok){ vpsOk=true; setDot('dot-vps','ok'); $('vps-msg').innerHTML='<span style="color:var(--ok)">✓ '+(res.os||'connesso')+'</span>'; }
-    else { setDot('dot-vps','err'); $('vps-msg').innerHTML='<span style="color:var(--err)">✗ '+(res.error||'errore')+'</span>'; }
-  }catch(e){ setDot('dot-vps','err'); $('vps-msg').innerHTML='<span style="color:var(--err)">✗ '+e+'</span>'; }
+    if(res.ok){ vpsOk=true; setDot('dot-vps','ok'); dillo('vps-msg','ok','✓ '+(res.os||'connesso')); }
+    else { setDot('dot-vps','err'); dillo('vps-msg','err','✗ '+(res.error||'errore')); }
+  }catch(e){ setDot('dot-vps','err'); dillo('vps-msg','err','✗ '+e); }
   btn.disabled=false; btn.textContent='Verifica connessione';
   revalidate();
 }

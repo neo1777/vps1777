@@ -100,8 +100,10 @@ The gateway **has no Docker privileges** (by design — see
 `docs/ARCHITECTURE.md`): the *Aggiorna* (update) button only writes an **intent file**
 in `onboarding/`; a systemd path unit on the host sees it in <1s and launches
 the very same `vps1777 update`. The intent is validated (schema, semver, 10
-minute TTL, anti-replay nonce, target = latest known release) and **deleted
-before acting**. Progress is shown in the card (the page tolerates the gateway
+minute TTL, anti-replay nonce) and **deleted before acting**. The host decides the
+version: it installs the requested one only if it is the latest that GitHub, or the signed
+channel, report to the host at that moment. A prerelease, a withdrawn version or any other
+one is installed only from a terminal, with `vps1777 update --version`. Progress is shown in the card (the page tolerates the gateway
 itself restarting mid-update); the outcome arrives on Telegram either way.
 
 ## Notifications and checks
@@ -173,8 +175,8 @@ automatic update to a version fails and the machine rolls back by itself, the ti
 not retry that version on later runs: it says so in the journal ("è già tornata indietro
 su questa macchina… l'aggiornamento automatico non la riprova") and waits for the next
 release. Before, it retried it every day, and each run stopped the services for a few
-minutes and sent a new "❌" on Telegram. By hand (`vps1777 update`, `--version`) and from
-the admin button you can retry it whenever you want.
+minutes and sent a new "❌" on Telegram. By hand (`vps1777 update`, `--version`) you can
+retry it whenever you want; from the admin button, one day after the last rollback.
 
 **4. Nightly index (optional)** — `vps1777-indice-notturno.timer`, **every night at
 03:30** (with up to 30 minutes of random delay). The installer does not switch it on:

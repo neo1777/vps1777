@@ -4,6 +4,21 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **Dal pulsante *Aggiorna* si installa solo l'ultima release, e a dirlo è la VPS.** Una versione che qui è già
+  tornata indietro si riprova dal pulsante un giorno dopo. Da terminale, con `--version`, non cambia niente. Anche un
+  ritorno indietro che non riesce resta nella storia, e l'automatico non riprova quella versione.
+- **La cartella che il pannello e la CLI si scambiano ha regole più strette.** Ciò che la CLI legge e scrive in
+  `onboarding/` passa da poche funzioni, che accettano solo file e cartelle veri e di misura ragionevole; ciò che non lo
+  è si toglie, si annota in `var/scambio-anomalie.ndjson` e parte un avviso. Vale anche per `deploy.sh --apply` e per
+  i permessi dei servizi. Il giornale degli aggiornamenti non perde righe se due comandi scrivono insieme.
+
+### Corretto
+- **La maschera dei dati personali dell'archivio legge il testo una volta sola.** Maschera ciò che mascherava prima; sui
+  testi lunghi ci mette il tempo di una lettura.
+- **Il bot d'esempio dei plugin tiene i registri come il bot di serie**, e l'installatore grafico mostra come testo semplice
+  ciò che riceve dalla VPS e da Telegram.
+
 ## [0.98.67] — 2026-12-26
 
 ### Sicurezza

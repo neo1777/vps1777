@@ -42,7 +42,43 @@ if [ -d "$R/onboarding" ]; then
   # il gateway ci scrive (pending.json) e ci legge lo stato degli aggiornamenti: setgid, così
   # ciò che nasce lì dentro resta del gruppo e l'operatore lo può leggere e togliere
   chgrp "$UID_SERVIZI" "$R/onboarding" && chmod 2770 "$R/onboarding" || esito=3
-  find "$R/onboarding" -mindepth 1 -user "$OPERATORE" -exec chgrp "$UID_SERVIZI" {} + -exec chmod g+rwX {} + 2>/dev/null || esito=3
+  # ciò che c'è già, un livello di sottocartelle (le code): lo crea la CLI, e il gateway può cambiarlo MENTRE si
+  # guarda. `find … -exec chmod` seguirebbe un collegamento messo fra i due: si lavora sul descrittore aperto.
+  python3 - "$R/onboarding" "$UID_SERVIZI" "$OPERATORE" <<'PERMESSI' || esito=3
+import itertools, os, stat, sys
+
+radice, gruppo, operatore = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+APRI = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+
+
+def sistema(cartella, scendi):
+    male = 0
+    with os.scandir(cartella) as voci:
+        nomi = [v.name for v in itertools.islice(voci, 10000)]
+    for nome in nomi:
+        try:
+            fd = os.open(nome, APRI, dir_fd=cartella)
+        except OSError:
+            continue        # un collegamento, una voce sparita o di un altro utente: non è nostra
+        try:
+            st = os.fstat(fd)
+            e_cartella = stat.S_ISDIR(st.st_mode)
+            if st.st_uid == operatore and (e_cartella or stat.S_ISREG(st.st_mode)):
+                esegui = 0o010 if e_cartella or st.st_mode & 0o111 else 0
+                os.fchown(fd, -1, gruppo)
+                os.fchmod(fd, stat.S_IMODE(st.st_mode) | 0o060 | esegui)
+            if e_cartella and scendi:
+                male += sistema(fd, False)
+        except OSError:
+            male += 1
+        finally:
+            os.close(fd)
+    return male
+
+
+fd = os.open(radice, os.O_RDONLY | os.O_DIRECTORY)
+sys.exit(1 if sistema(fd, True) else 0)
+PERMESSI
 fi
 [ "$esito" = 0 ] || echo "permessi-servizi: qualche permesso non è stato messo (vedi sopra)" >&2
 exit "$esito"

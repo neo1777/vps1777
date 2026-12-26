@@ -879,7 +879,7 @@ def test_cosign_bypass_attivo_arma_il_marcatore_e_parte_da_zero_giorni():
         it = v.cosign_bypass_status(repo)
         assert it is not None
         assert it["age_days"] == 0 and it["overdue"] is False
-        assert (repo / "onboarding" / v._COSIGN_BYPASS_MARKER).is_file()
+        assert (repo / "var" / v._COSIGN_BYPASS_MARKER).is_file()
 
 
 def test_cosign_bypass_dimenticato_diventa_scaduto():
@@ -887,7 +887,7 @@ def test_cosign_bypass_dimenticato_diventa_scaduto():
     with tempfile.TemporaryDirectory() as td:
         repo = _repo_con_env(Path(td), "VPS1777_REQUIRE_COSIGN=0\n")
         v.cosign_bypass_status(repo)                      # arma il marcatore
-        marker = repo / "onboarding" / v._COSIGN_BYPASS_MARKER
+        marker = repo / "var" / v._COSIGN_BYPASS_MARKER
         import datetime as _dt
         vecchio = v.datetime.now(v.timezone.utc) - _dt.timedelta(days=9)
         marker.write_text(vecchio.strftime("%Y-%m-%dT%H:%M:%SZ") + "\n")
@@ -902,7 +902,7 @@ def test_cosign_bypass_rimosso_fa_sparire_la_voce_e_il_marcatore():
     with tempfile.TemporaryDirectory() as td:
         repo = _repo_con_env(Path(td), "VPS1777_REQUIRE_COSIGN=0\n")
         v.cosign_bypass_status(repo)
-        marker = repo / "onboarding" / v._COSIGN_BYPASS_MARKER
+        marker = repo / "var" / v._COSIGN_BYPASS_MARKER
         assert marker.is_file()
         _repo_con_env(repo, "VPS1777_REQUIRE_COSIGN=1\n")
         assert v.cosign_bypass_status(repo) is None
@@ -927,7 +927,7 @@ def test_cosign_bypass_marcatore_illeggibile_non_fa_crashare_il_check():
     with tempfile.TemporaryDirectory() as td:
         repo = _repo_con_env(Path(td), "VPS1777_REQUIRE_COSIGN=0\n")
         v.cosign_bypass_status(repo)
-        (repo / "onboarding" / v._COSIGN_BYPASS_MARKER).write_text("ieri sera\n")
+        (repo / "var" / v._COSIGN_BYPASS_MARKER).write_text("ieri sera\n")
         it = v.cosign_bypass_status(repo)
         assert it is not None, (
             "il bypass è ATTIVO nel .env: sparire dalla pagina è peggio che "
@@ -1365,12 +1365,11 @@ def test_progress_write_il_caso_esatto_della_vps_cartella_ok_file_no():
         f = repo / "onboarding" / "update_progress.json"
         f.write_text("{}\n")
         f.chmod(0o400)                       # cartella scrivibile, file no
-        try:
-            v._TELEMETRIA_MUTA = False
-            v.progress_write(repo, "0.40.7", 4, "preflight-secrets", "running")
-        finally:
-            f.chmod(0o600)
-        assert f.read_text() == "{}\n", "il file non doveva cambiare, e l'update non doveva morire"
+        v._TELEMETRIA_MUTA = False
+        v.progress_write(repo, "0.40.7", 4, "preflight-secrets", "running")
+        # Dal 26/12/2026 il file si SOSTITUISCE (temporaneo e rename) invece di riscriverlo: per quello basta la
+        # cartella, quindi il pannello vede lo stato vero anche nel caso che prima si poteva solo sopportare.
+        assert json.loads(f.read_text())["step"] == 4
 
 
 def test_status_write_sopravvive_a_un_file_corrotto():
