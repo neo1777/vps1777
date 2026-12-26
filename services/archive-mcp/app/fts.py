@@ -666,11 +666,14 @@ def conversation_conn(conn: sqlite3.Connection, uuid: str, *,
                 if r["is_match"]:
                     r["conversazione_da"] = f"file di sessione {fonte}"
             return out
+    # un DB di prima (quattro colonne) non ha `sender`: la conversazione si legge lo stesso
+    colonne = {r[1] for r in conn.execute("PRAGMA table_info(messages)")}
+    chi = "sender" if "sender" in colonne else "'' AS sender"
     ids = _thread_ids(conn, uuid)
     if len(ids) > 1:
         qmarks = ",".join("?" * len(ids))
         rows = conn.execute(
-            f"SELECT uuid, project, ts, content, sender FROM messages "
+            f"SELECT uuid, project, ts, content, {chi} FROM messages "
             f"WHERE uuid IN ({qmarks}) ORDER BY ts ASC, uuid ASC",
             tuple(ids)).fetchall()
         return _finestra([dict(r) for r in rows], uuid, int(limit))
@@ -687,7 +690,7 @@ def conversation_conn(conn: sqlite3.Connection, uuid: str, *,
     spazio = max(1, int(limit))
     inizio = min(max(0, pos - spazio // 2), max(0, totale - spazio))
     rows = conn.execute(
-        "SELECT uuid, project, ts, content, sender FROM messages "
+        f"SELECT uuid, project, ts, content, {chi} FROM messages "
         "WHERE project = ? ORDER BY coalesce(ts, '') ASC, uuid ASC LIMIT ? OFFSET ?",
         (anchor["project"], spazio, inizio)).fetchall()
     return _finestra([dict(r) for r in rows], uuid, spazio, totale=totale, inizio=inizio)

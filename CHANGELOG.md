@@ -14,6 +14,19 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   dopo aver tagliato il percorso: `..` e barra scritti insieme passavano. I servizi di vps1777 non li interpretano; un
   servizio aggiunto da chi installa avrebbe potuto. Serviva comunque un connettore autorizzato.
 
+### Corretto
+- **Un profilo NotebookLM arrivato a metà o rovinato si rifiuta, e lo dice.** Un caricamento interrotto dava un errore
+  generico; un archivio con byte rovinati nel mezzo si installava come buono, perché il controllo di integrità sta in
+  fondo al file e nessuno lo leggeva. Il profilo di prima resta al suo posto.
+- **La sonda di NotebookLM regge un registro rovinato.** Un byte illeggibile la fermava a ogni giro.
+- **Archivio, cinque risposte più oneste.** Una voce senza nome in `ARCHIVE_DB_PATHS` non crea più un archivio che per gli
+  strumenti voleva dire «tutti»; `check_term` nomina i file che non riesce a leggere; una conversazione si legge anche
+  in un archivio delle prime versioni; un passaggio che il testo non ha non sostituisce più lo snippet buono; un file
+  del segreto illeggibile dà l'errore che spiega. L'elenco degli archivi regge uno che sparisce mentre lo si legge.
+- Quindici file di prove nuove sull'archivio, fra cui la ricerca per senso con l'impronta vera del modello.
+- Undici file di prove nuove su nb1777, per funzioni che nessuna prova eseguiva davvero: la serratura delle rotte
+  interne, il profilo, gli artefatti, le fonti, le domande, la sonda, la trascrizione, il promemoria del canonico.
+
 ## [0.98.66] — 2026-12-26
 
 ### Corretto

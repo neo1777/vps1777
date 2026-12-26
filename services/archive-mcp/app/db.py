@@ -1415,6 +1415,18 @@ def _ibrida_decora(r: Any, scelta: Any, passaggio: int) -> None:
                               "motivo": f"chi parla (speaker, voice) non letto: {str(exc)[:120]}"})
 
 
+def _testo_del_pezzo(voce: tuple[int, str] | None, testo: str | None, pezzo: int) -> tuple[int, str]:
+    """(che pezzo è del messaggio, il suo testo), o un testo vuoto se non ci si può fidare: manca nel
+    registro, il messaggio è cambiato dopo l'indice, o il registro nomina un pezzo che il testo non ha."""
+    if voce is None or testo is None or semantica.impronta_testo(testo) != voce[1]:
+        return 0, ""
+    k = pezzo - voce[0]
+    if not 0 <= k < semantica.CHUNK_MAX:
+        return k, ""
+    del_pezzo = semantica.finestra_del_pezzo(testo, k)
+    return k, del_pezzo if del_pezzo.strip() else ""
+
+
 def _snippet_dal_pezzo(righe: list[dict[str, Any]], connessioni: dict[str, sqlite3.Connection],
                        pezzo_di: dict[tuple[str, str], tuple[int, int]],
                        termini: list[str]) -> None:
@@ -1440,14 +1452,10 @@ def _snippet_dal_pezzo(righe: list[dict[str, Any]], connessioni: dict[str, sqlit
                 f"SELECT rowid, content FROM messages WHERE rowid IN ({seg})", rowids)}
         for r in lista:
             rid, pezzo = pezzo_di[(name, r["uuid"])]
-            voce, testo = registro.get(rid), testi.get(rid)
-            if voce is None or testo is None or semantica.impronta_testo(testo) != voce[1]:
+            k, del_pezzo = _testo_del_pezzo(registro.get(rid), testi.get(rid), pezzo)
+            if not del_pezzo:
                 continue
-            k = pezzo - voce[0]
-            if not 0 <= k < semantica.CHUNK_MAX:
-                continue
-            finestra = semantica.passaggio(semantica.finestra_del_pezzo(testo, k),
-                                           set(termini), _SNIPPET_PAROLE)
+            finestra = semantica.passaggio(del_pezzo, set(termini), _SNIPPET_PAROLE)
             r["snippet"] = ("…" if k > 0 and not finestra.startswith("…") else "") + finestra
             r["pezzo"] = k
 
@@ -1591,7 +1599,11 @@ def check_term(term: str, db: str = "", *, ruoli: str = "") -> dict[str, Any]:
     per_db: dict[str, Any] = {}
     saltati: list[dict[str, str]] = []
     budget = _Budget(BUDGET_S)
-    for name in _perimetro(db, ruoli)[0]:
+    dentro, fuori = _perimetro(db, ruoli)
+    # un file che non si legge resta fuori dal perimetro: senza questa riga spariva dalla diagnosi
+    saltati += [{"db": n, "ramo": "db", "motivo": _FUORI_RUOLO_ILLEGGIBILE}
+                for n in fuori if _ruolo(n) == RUOLO_ILLEGGIBILE]
+    for name in dentro:
         if budget.finito():
             saltati.append(budget.saltato(name))
             continue
@@ -2168,8 +2180,8 @@ def describe() -> list[dict[str, Any]]:
     una cache finché non riavvia qualcuno."""
     _maybe_reload()
     out: list[dict[str, Any]] = []
-    for name in sorted(_DBS):
-        snap = _snapshot(_DBS[name])
+    for name, percorso in sorted(_DBS.items()):     # una copia: il registro può ricaricarsi a metà giro
+        snap = _snapshot(percorso)
         ricordo = _STATS_MEMO.get(name)
         if ricordo is not None and ricordo[0] == snap:
             info = dict(ricordo[1])
@@ -2303,7 +2315,7 @@ def _leggi_segreto() -> str:
     if p:
         try:
             return Path(p).read_text(encoding="utf-8").strip()
-        except OSError as exc:
+        except (OSError, UnicodeDecodeError) as exc:
             # chi chiama dirà «manca il segreto»: la causa vera resta almeno nel log
             log.warning("il file del segreto interno (%s) non si legge: %s", p, type(exc).__name__)
             return ""
