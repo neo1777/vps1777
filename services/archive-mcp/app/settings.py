@@ -22,8 +22,10 @@ def _parse_db_paths(value: str | dict[str, str] | None) -> dict[str, Path]:
         spec = spec.strip()
         if not spec or ":" not in spec:
             continue
-        name, path = spec.split(":", 1)
-        out[name.strip()] = Path(path.strip()).expanduser()
+        name, path = (x.strip() for x in spec.split(":", 1))
+        # una voce senza nome faceva un DB chiamato "", che per gli strumenti vuol dire «tutti»
+        if name:
+            out[name] = Path(path).expanduser()
     return out
 
 

@@ -1446,8 +1446,10 @@ def _snippet_dal_pezzo(righe: list[dict[str, Any]], connessioni: dict[str, sqlit
             k = pezzo - voce[0]
             if not 0 <= k < semantica.CHUNK_MAX:
                 continue
-            finestra = semantica.passaggio(semantica.finestra_del_pezzo(testo, k),
-                                           set(termini), _SNIPPET_PAROLE)
+            del_pezzo = semantica.finestra_del_pezzo(testo, k)
+            if not del_pezzo.strip():       # il registro nomina un pezzo che il testo non ha
+                continue
+            finestra = semantica.passaggio(del_pezzo, set(termini), _SNIPPET_PAROLE)
             r["snippet"] = ("…" if k > 0 and not finestra.startswith("…") else "") + finestra
             r["pezzo"] = k
 
@@ -1591,7 +1593,11 @@ def check_term(term: str, db: str = "", *, ruoli: str = "") -> dict[str, Any]:
     per_db: dict[str, Any] = {}
     saltati: list[dict[str, str]] = []
     budget = _Budget(BUDGET_S)
-    for name in _perimetro(db, ruoli)[0]:
+    dentro, fuori = _perimetro(db, ruoli)
+    # un file che non si legge resta fuori dal perimetro: senza questa riga spariva dalla diagnosi
+    saltati += [{"db": n, "ramo": "db", "motivo": _FUORI_RUOLO_ILLEGGIBILE}
+                for n in fuori if _ruolo(n) == RUOLO_ILLEGGIBILE]
+    for name in dentro:
         if budget.finito():
             saltati.append(budget.saltato(name))
             continue
@@ -2168,8 +2174,8 @@ def describe() -> list[dict[str, Any]]:
     una cache finché non riavvia qualcuno."""
     _maybe_reload()
     out: list[dict[str, Any]] = []
-    for name in sorted(_DBS):
-        snap = _snapshot(_DBS[name])
+    for name, percorso in sorted(_DBS.items()):     # una copia: il registro può ricaricarsi a metà giro
+        snap = _snapshot(percorso)
         ricordo = _STATS_MEMO.get(name)
         if ricordo is not None and ricordo[0] == snap:
             info = dict(ricordo[1])
@@ -2303,7 +2309,7 @@ def _leggi_segreto() -> str:
     if p:
         try:
             return Path(p).read_text(encoding="utf-8").strip()
-        except OSError as exc:
+        except (OSError, UnicodeDecodeError) as exc:
             # chi chiama dirà «manca il segreto»: la causa vera resta almeno nel log
             log.warning("il file del segreto interno (%s) non si legge: %s", p, type(exc).__name__)
             return ""
