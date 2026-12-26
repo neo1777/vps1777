@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.68] — 2026-12-26
+
 ### Sicurezza
 - **Dal pulsante *Aggiorna* si installa solo l'ultima release, e a dirlo è la VPS.** Una versione che qui è già
   tornata indietro si riprova dal pulsante un giorno dopo. Da terminale, con `--version`, non cambia niente. Anche un
