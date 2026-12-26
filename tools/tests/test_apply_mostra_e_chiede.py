@@ -26,7 +26,7 @@ def _funzione(nome: str) -> str:
     return m.group(0)
 
 
-FUNZIONI = "\n".join(map(_funzione, ("env_remoto", "apply_leggi_il_pannello", "dal_pannello", "_apply_riga",
+FUNZIONI = "\n".join(map(_funzione, ("env_remoto", "pending_apri", "apply_leggi_il_pannello", "dal_pannello", "_apply_riga",
                                      "apply_mostra_e_chiedi")))
 
 
@@ -38,7 +38,8 @@ def vps(tmp_path):
     return tmp_path
 
 
-def _applica(vps: Path, pannello: object, risposta: str | None = None, si: int = 0, prima_di_scrivere: str = ""):
+def _applica(vps: Path, pannello: object, risposta: str | None = None, si: int = 0, prima_di_scrivere: str = "",
+             prima_di_leggere: str = ""):
     """(uscita, testo). `risposta` = ciò che si scrive al terminale; None = nessun terminale."""
     (vps / "pending.json").write_text(pannello if isinstance(pannello, str) else json.dumps(pannello))
     script = f'''set -uo pipefail
@@ -46,6 +47,7 @@ OPERATOR_USER=op; REMOTE_DIR="{vps}"; PENDING="{vps}/pending.json"; APPLY_SENZA_
 log() {{ echo "$*"; }}; die() {{ echo "FERMO: $*"; exit 9; }}
 SSH() {{ bash -c "${{1#sudo -u op }}"; }}
 {FUNZIONI}
+{prima_di_leggere}
 apply_leggi_il_pannello
 TS_KEY="$(dal_pannello tailscale_authkey)"; TG_TOKEN="$(dal_pannello telegram_bot_token)"
 TG_OWNER="$(dal_pannello telegram_owner_id)"; PUB="$(dal_pannello public_base)"
@@ -107,6 +109,19 @@ def test_cio_che_si_scrive_e_cio_che_si_e_mostrato(vps):
 def test_un_file_che_non_si_legge_ferma_tutto(vps, rotto):
     esito, testo = _applica(vps, rotto, "s")
     assert esito == 9 and "non è leggibile" in testo
+
+
+@pytest.mark.parametrize("che_cosa", ["collegamento", "fifo", "enorme"])
+def test_un_file_messo_li_per_ingannare_ferma_tutto(vps, che_cosa):
+    """La cartella la scrive anche il gateway: un collegamento farebbe leggere un file che lui non può leggere, una
+    FIFO appenderebbe il comando per sempre."""
+    fuori = vps / "fuori.json"
+    fuori.write_text(json.dumps(TUTTO))
+    p = vps / "pending.json"
+    metti = {"collegamento": f"ln -sf '{fuori}' '{p}'", "fifo": f"rm '{p}'; mkfifo '{p}'",
+             "enorme": f"head -c 1100000 /dev/zero | tr '\\0' ' ' > '{p}'"}[che_cosa]
+    esito, testo = _applica(vps, TUTTO, "s", prima_di_leggere=metti)
+    assert esito == 9 and "non riesco a leggere" in testo and "SCRIVO" not in testo and "99" not in testo
 
 
 def test_il_file_si_legge_una_volta_e_si_mostra_prima_di_scrivere():

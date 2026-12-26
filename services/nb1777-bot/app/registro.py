@@ -16,7 +16,8 @@ import time
 from collections.abc import Callable
 from typing import Any, TextIO
 
-_TOKEN = re.compile(r"bot\d{5,}:[A-Za-z0-9_-]{20,}")
+# «bot» sta davanti negli indirizzi; il messaggio con cui la libreria riporta un token rifiutato lo dà nudo
+_TOKEN = re.compile(r"(?:bot|(?<![0-9A-Za-z]))\d{5,}:[A-Za-z0-9_-]{20,}")
 _RUMOROSI = ("httpx", "httpcore")
 
 

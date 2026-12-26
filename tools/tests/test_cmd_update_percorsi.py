@@ -309,7 +309,7 @@ def test_la_storia_ha_un_tetto(b):
 
 def test_lock_occupato_toglie_l_intent_ed_esce_75(b, tmp_path):
     b.lock = False
-    intent = tmp_path / "intent.json"
+    intent = v.onboarding_dir(b.repo) / v.INTENT_AGGIORNAMENTO
     intent.write_text("{}")
     assert b.esegui(from_intent=str(intent))[0] == v.ESITO_LOCK_OCCUPATO
     assert not intent.exists(), "un intent lasciato lì rilancerebbe l'update in un giro"
@@ -331,7 +331,8 @@ def test_l_intent_letto_diventa_il_target(b):
     b.intent = "0.98.13"
     assert b.esegui(from_intent="/x/intent.json")[0] == 0
     assert ("consume_intent", "/x/intent.json") in b.ev
-    assert ("release_by_tag", "v0.98.13") in b.ev and "latest_release" not in b.nomi()
+    # chi è l'ultima lo chiede l'host a GitHub: la release per nome non serve
+    assert "latest_release" in b.nomi() and "release_by_tag" not in b.nomi()
 
 
 def test_un_intent_rifiutato_ferma_tutto_e_lo_dice_al_pannello(b):
@@ -880,6 +881,8 @@ def test_una_release_nuova_passa_anche_se_la_precedente_era_caduta(b):
     ([], None),
     ([CADUTA], CADUTA),
     ([{"event": "rolled_back", "from": "v0.98.13", "to": "0.98.12"}], "caduta"),
+    # il ritorno indietro non è riuscito: è il caso peggiore, e conta come l'altro
+    ([dict(CADUTA, event="rollback_failed")], dict(CADUTA, event="rollback_failed")),
     # caduta, poi installata a mano con successo: l'ultima cosa successa è il successo
     ([CADUTA, {"event": "updated", "from": "0.98.12", "to": "0.98.13"}], None),
     # installata, poi tornata indietro a mano: non è un auto-rollback

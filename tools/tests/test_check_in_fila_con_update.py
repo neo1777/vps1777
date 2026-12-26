@@ -121,7 +121,7 @@ def test_se_dopo_il_check_arriva_prima_un_altro_update_si_esce_subito(tmp_path):
 
 def test_il_click_del_pulsante_non_si_perde_se_il_check_e_lento(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(v, "LOCK_ATTESA_CHECK_S", 0.5)
-    intent = tmp_path / "update_pending_update.json"
+    intent = v.onboarding_dir(tmp_path) / "update_pending_update.json"
     intent.write_text("{}")
     del_check = v._lock_del_check(tmp_path)
     with pytest.raises(SystemExit) as e:
@@ -134,7 +134,7 @@ def test_il_click_del_pulsante_non_si_perde_se_il_check_e_lento(tmp_path, monkey
 
 
 def test_contro_un_update_vero_l_intent_si_consuma_come_prima(tmp_path, capsys):
-    intent = tmp_path / "update_pending_update.json"
+    intent = v.onboarding_dir(tmp_path) / "update_pending_update.json"
     intent.write_text("{}")
     primo = v.acquire_lock(tmp_path)
     with pytest.raises(SystemExit) as e:

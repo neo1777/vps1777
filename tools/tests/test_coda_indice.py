@@ -273,10 +273,11 @@ def test_lanciato_da_root_i_file_restano_dell_utente(banco, monkeypatch):
     """Di root a 0640 il gateway non li legge: la pagina direbbe «mai lavorato»."""
     visti = []
     monkeypatch.setattr(banco.cli.os, "geteuid", lambda: 0)
-    monkeypatch.setattr(banco.cli.os, "chown", lambda p, u, g: visti.append((Path(p).name, u, g)))
-    banco.cli._scrivi_json_in(banco.repo / "onboarding" / banco.cli.INDICE_ESITI, "grande", {})
+    monkeypatch.setattr(banco.cli.os, "fchown", lambda fd, u, g: visti.append(
+        ("cartella" if os.path.isdir(f"/proc/self/fd/{fd}") else "file", u, g)))
+    banco.cli._scrivi_voce(banco.repo, banco.cli.INDICE_ESITI, "grande", {})
     io = (os.getuid(), os.getgid())
-    assert visti == [("indice_esiti", *io), (".indice_esiti-grande.tmp", *io)]
+    assert visti == [("cartella", *io), ("file", *io)]
 
 
 def test_le_cartelle_nascono_con_la_coda_dei_caricamenti(banco):

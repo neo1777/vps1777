@@ -42,7 +42,7 @@ def _set_kv_remoto() -> str:
 PEZZI = "\n".join([_riga("RE_NOME_HOST"), _riga("RE_FEATURES"), _funzione("forma_valida"),
                    _set_kv_remoto(), _funzione("apply_ricorda_il_nome"),
                    _funzione("env_remoto"), _funzione("apply_nome_del_nodo"),
-                   _funzione("apply_come_riavviare"), _funzione("apply_scorda_la_chiave"),
+                   _funzione("apply_come_riavviare"), _funzione("pending_apri"), _funzione("apply_scorda_la_chiave"),
                    _funzione("apply_riavvia")])
 
 AIUTO_CON_UP = """usage: vps1777 [-h] [--home HOME] {check,update,up,version} ...
@@ -338,6 +338,15 @@ def test_pending_si_riscrive_con_un_provvisorio_e_una_rinomina_non_sul_posto():
     corpo = _funzione("apply_scorda_la_chiave")
     assert "os.replace(t, p)" in corpo and "os.O_EXCL, 0o600" in corpo
     assert "open(p, 'w')" not in corpo
+
+
+def test_un_collegamento_al_posto_di_pending_non_si_segue(tmp_path):
+    vps = Vps(tmp_path, env="ALTRO=1\n", aiuto=AIUTO_CON_UP)
+    fuori = tmp_path / "fuori.json"
+    fuori.write_text('{"tailscale_authkey": "x"}')
+    (tmp_path / "vps1777" / "pending.json").symlink_to(fuori)
+    r = vps.lancia("apply_scorda_la_chiave; echo FATTO")
+    assert "FATTO" in r.stdout and "AVVISO" in r.stdout and fuori.read_text() == '{"tailscale_authkey": "x"}'
 
 
 def test_se_pending_non_si_riscrive_lo_si_dice_e_non_ci_si_ferma(tmp_path):
