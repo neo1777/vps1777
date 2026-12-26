@@ -97,6 +97,16 @@ def eta_sessione(auth_dir: Path) -> dict | None:
     }
 
 
+def _leggi_fino_in_fondo(tar: tarfile.TarFile) -> None:
+    """L'impronta che dice se il gzip è integro sta alla FINE, e `tarfile` si ferma prima: senza, un
+    archivio con byte rovinati nel mezzo si installava come buono (26/12/2026)."""
+    resto = 0
+    while tar.fileobj is not None and (chunk := tar.fileobj.read(_CHUNK)):
+        resto += len(chunk)
+        if resto > MAX_TOTAL_BYTES:
+            raise ValueError("il tar porta troppi dati oltre al profilo: tar sospetto")
+
+
 def _extract_into(content: bytes, dest: Path) -> int:
     """
     Estrae i file sotto `profiles/` da un tar.gz NON FIDATO. Ritorna il #file.
@@ -150,13 +160,7 @@ def _extract_into(content: bytes, dest: Path) -> int:
                     fh.write(chunk)
             out.chmod(0o600)
             n += 1
-        # Fino in fondo: l'impronta che dice se il gzip è integro sta alla FINE, e `tarfile` si ferma prima. Senza,
-        # un archivio con byte rovinati nel mezzo si installava come buono (26/12/2026).
-        resto = 0
-        while tar.fileobj is not None and (chunk := tar.fileobj.read(_CHUNK)):
-            resto += len(chunk)
-            if resto > MAX_TOTAL_BYTES:
-                raise ValueError("il tar porta troppi dati oltre al profilo: tar sospetto")
+        _leggi_fino_in_fondo(tar)
     return n
 
 

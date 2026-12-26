@@ -277,11 +277,13 @@ fase_test() {
   # era verde su un rosso vero (03/12/2026, PR 723).
   passo "nb1777-bot comandi (deps del lock)" \
     uv run --locked --python 3.12 --directory services/nb1777-bot --with pytest==9.2.0 pytest -q tests/test_comandi.py tests/test_notifiche_due_code.py tests/test_bot_chiama_solo_il_gateway.py tests/test_conferme.py
+  # la CI ci arriva col jolly, da dentro la cartella; qui si parte dalla radice
+  local -a vere; mapfile -t vere < <(cd services/archive-mcp && ls tests/test_vero_*.py)
   passo "archive-mcp /health e indice (deps del lock)" \
     uv run --locked --python 3.12 --directory services/archive-mcp --with pytest==9.2.0 pytest -q \
       tests/test_health.py tests/test_superficie_tool.py tests/test_temi.py tests/test_costruisci_indice.py \
       tests/test_ibrida_verifica.py tests/test_modo_dichiarato.py tests/test_indice_a_tratti.py tests/test_sessioni.py tests/test_fuori_dal_loop.py tests/test_annotazioni.py tests/test_get_many_precedenti.py \
-      tests/test_vero_*.py
+      "${vere[@]}"
   passo "CLI e presìdi del repo (tools/tests)" \
     uvx --with bcrypt --with cryptography --with pyyaml==6.0.4 pytest@9.2.0 -q tools/tests/
   # Il ciclo backup → restore cifra per davvero con `age` e usa docker: senza, esce 2

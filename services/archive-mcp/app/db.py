@@ -1415,6 +1415,18 @@ def _ibrida_decora(r: Any, scelta: Any, passaggio: int) -> None:
                               "motivo": f"chi parla (speaker, voice) non letto: {str(exc)[:120]}"})
 
 
+def _testo_del_pezzo(voce: tuple[int, str] | None, testo: str | None, pezzo: int) -> tuple[int, str]:
+    """(che pezzo è del messaggio, il suo testo), o un testo vuoto se non ci si può fidare: manca nel
+    registro, il messaggio è cambiato dopo l'indice, o il registro nomina un pezzo che il testo non ha."""
+    if voce is None or testo is None or semantica.impronta_testo(testo) != voce[1]:
+        return 0, ""
+    k = pezzo - voce[0]
+    if not 0 <= k < semantica.CHUNK_MAX:
+        return k, ""
+    del_pezzo = semantica.finestra_del_pezzo(testo, k)
+    return k, del_pezzo if del_pezzo.strip() else ""
+
+
 def _snippet_dal_pezzo(righe: list[dict[str, Any]], connessioni: dict[str, sqlite3.Connection],
                        pezzo_di: dict[tuple[str, str], tuple[int, int]],
                        termini: list[str]) -> None:
@@ -1440,14 +1452,8 @@ def _snippet_dal_pezzo(righe: list[dict[str, Any]], connessioni: dict[str, sqlit
                 f"SELECT rowid, content FROM messages WHERE rowid IN ({seg})", rowids)}
         for r in lista:
             rid, pezzo = pezzo_di[(name, r["uuid"])]
-            voce, testo = registro.get(rid), testi.get(rid)
-            if voce is None or testo is None or semantica.impronta_testo(testo) != voce[1]:
-                continue
-            k = pezzo - voce[0]
-            if not 0 <= k < semantica.CHUNK_MAX:
-                continue
-            del_pezzo = semantica.finestra_del_pezzo(testo, k)
-            if not del_pezzo.strip():       # il registro nomina un pezzo che il testo non ha
+            k, del_pezzo = _testo_del_pezzo(registro.get(rid), testi.get(rid), pezzo)
+            if not del_pezzo:
                 continue
             finestra = semantica.passaggio(del_pezzo, set(termini), _SNIPPET_PAROLE)
             r["snippet"] = ("…" if k > 0 and not finestra.startswith("…") else "") + finestra
