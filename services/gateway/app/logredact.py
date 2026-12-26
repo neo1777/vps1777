@@ -116,6 +116,14 @@ def redigi(testo: str, segreti: list[str] | tuple[str, ...]) -> str:
     return _TRATTI.sub(_senza_jwt, testo)
 
 
+def _alla_meglio(record: logging.LogRecord) -> str:
+    """Il testo di una riga coi segnaposti che non tornano. Non solleva: la chiama anche la fabbrica."""
+    try:
+        return f"{record.msg} {record.args!r}"
+    except Exception:  # noqa: BLE001 — un argomento che non si sa nemmeno descrivere
+        return "(riga di registro che non si può comporre)"
+
+
 class RedactSecrets(logging.Filter):
     """Sostituisce le stringhe-segreto con `***` nel testo formattato del record.
 
@@ -140,6 +148,7 @@ class RedactSecrets(logging.Filter):
         # ordina per lunghezza decrescente: se un segreto è prefisso di un altro,
         # il più lungo va sostituito prima (evita redazioni parziali).
         self._secrets = sorted({s for s in secrets if s}, key=len, reverse=True)
+        self._segno = object()      # chi ha ripulito un record: MAI `self`, che si porterebbe dietro i segreti
 
     def filter(self, record: logging.LogRecord) -> bool:
         if self._gia_ripulito(record):
@@ -149,25 +158,29 @@ class RedactSecrets(logging.Filter):
         except Exception:  # noqa: BLE001 — segnaposti e argomenti che non tornano: un errore di chi scrive la riga
             # Fino al 26/12/2026 sollevava in chi scrive (il filtro gira fuori dalla rete di `emit`). La riga
             # esce, ripulita, con gli argomenti in coda.
-            msg = f"{record.msg} {record.args!r}"
+            msg = _alla_meglio(record)
             record.msg, record.args = msg, ()
         red = redigi(msg, self._secrets)
         if red != msg:
             record.msg = red
             record.args = ()
         self._traccia(record)
-        record.ripulito = (self, *self._contenuto(record))
+        record.ripulito = (self._segno, *self._contenuto(record))
         return True  # non scarta mai: reda e lascia passare
 
     @staticmethod
     def _contenuto(record: logging.LogRecord) -> tuple[Any, ...]:
-        return record.msg, record.args, record.exc_info, record.exc_text, record.stack_info
+        return record.msg, record.args, record.exc_text, record.stack_info
 
     def _gia_ripulito(self, record: logging.LogRecord) -> bool:
         """Da questo stesso filtro, e da allora non è cambiato niente: la fabbrica e il gestore non fanno due
-        volte lo stesso lavoro. Si confrontano gli oggetti, perché `makeLogRecord` riempie il record DOPO."""
+        volte lo stesso lavoro. Si confrontano gli oggetti, perché `makeLogRecord` riempie il record DOPO.
+        Limite: un argomento che si può modificare (una lista), cambiato fra la fabbrica e il gestore, esce
+        com'è. Nel gateway non lo fa nessuno."""
         visto = getattr(record, "ripulito", None)
-        return (isinstance(visto, tuple) and visto[0] is self
+        if record.exc_info and not record.exc_text:
+            return False                # un'eccezione aggiunta dopo: la traccia è ancora da ripulire
+        return (isinstance(visto, tuple) and visto[0] is self._segno
                 and all(a is b for a, b in zip(visto[1:], self._contenuto(record), strict=True)))
 
     def _traccia(self, record: logging.LogRecord) -> None:

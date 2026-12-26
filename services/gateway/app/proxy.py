@@ -150,8 +150,8 @@ _STRATI = 5
 
 
 def _segmenti_a_punti(sub_path: str) -> bool:
-    """Un segmento `.` o `..`, anche con i punti scritti `%2e` (una o più volte codificati). Oltre
-    `_STRATI` codifiche una sull'altra si risponde sì, cioè si rifiuta: nessun percorso vero ne ha."""
+    """Un segmento `.` o `..`, anche con i punti scritti `%2e` (una o più volte codificati). Con
+    `_STRATI` codifiche una sull'altra, o più, si risponde sì, cioè si rifiuta: nessun percorso vero ne ha."""
     for seg in sub_path.replace("\\", "/").split("/"):
         for _ in range(_STRATI):
             prima, seg = seg, unquote(seg)

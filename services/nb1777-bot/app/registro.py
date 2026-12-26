@@ -27,7 +27,10 @@ class MascheraToken(logging.Filter):
         try:
             testo = record.getMessage()
         except Exception:  # noqa: BLE001 — argomenti che non tornano: la riga esce lo stesso, ripulita
-            testo = f"{record.msg} {record.args!r}"
+            try:
+                testo = f"{record.msg} {record.args!r}"
+            except Exception:  # noqa: BLE001 — un argomento che non si sa nemmeno descrivere
+                testo = "(riga di registro che non si può comporre)"
             record.msg, record.args = testo, None
         if _TOKEN.search(testo):
             record.msg = _TOKEN.sub("bot<redatto>", testo)

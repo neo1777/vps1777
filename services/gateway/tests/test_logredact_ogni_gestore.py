@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import logging
+import logging.handlers
 import sys
 from pathlib import Path
 
@@ -24,6 +25,9 @@ def _come_prima(monkeypatch):
     """La fabbrica dei record è una per processo: qui la si rimette com'era."""
     fabbrica, filtri = logging.getLogRecordFactory(), [(h, h.filters[:]) for h in logging.getLogger().handlers]
     monkeypatch.setattr(logredact, "_FABBRICA_DI_PRIMA", None)
+    logging.setLogRecordFactory(logging.LogRecord)      # quella che un'altra prova può aver lasciato
+    for h, _ in filtri:
+        h.filters[:] = []
     yield
     logging.setLogRecordFactory(fabbrica)
     for h, f in filtri:
@@ -107,6 +111,42 @@ def test_una_riga_si_ripulisce_una_volta_sola(monkeypatch):
     finally:
         radice.removeHandler(gestore)
     assert buf.getvalue() == "GET /***\n" and len(volte) == 1
+
+
+def test_un_record_non_si_porta_dietro_i_segreti_e_si_puo_spedire():
+    """Il segno «già ripulito» sta nel record: un gestore che lo serializza spedirebbe anche quello."""
+    logredact.install([SEGRETO])
+    log = logging.getLogger("prova.spedita")
+    r = log.makeRecord("x", logging.INFO, "f", 1, "riga pulita", (), None)
+    try:
+        raise RuntimeError("con una traccia")
+    except RuntimeError:
+        con_traccia = log.makeRecord("x", logging.ERROR, "f", 1, "errore", (), sys.exc_info())
+    spedisci = logging.handlers.SocketHandler("127.0.0.1", 9).makePickle
+    assert SEGRETO.encode() not in spedisci(r) and b"con una traccia" in spedisci(con_traccia)
+
+
+def test_un_argomento_che_non_si_sa_descrivere_non_solleva_in_chi_scrive():
+    class Muto:
+        def __repr__(self) -> str:
+            raise RuntimeError("no")
+    logredact.install([SEGRETO])
+    log, buf = _registro("prova.muta")
+    log.info("due posti %s %s", Muto())
+    assert buf.getvalue() == "(riga di registro che non si può comporre)\n"
+
+
+def test_un_eccezione_aggiunta_dopo_si_ripulisce_lo_stesso():
+    logredact.install([SEGRETO])
+    filtro = logredact.RedactSecrets([SEGRETO])
+    r = logging.getLogger("prova.dopo.ancora").makeRecord("x", logging.INFO, "f", 1, "riga", (), None)
+    filtro.filter(r)
+    try:
+        raise RuntimeError(SEGRETO)
+    except RuntimeError:
+        r.exc_info = sys.exc_info()
+    filtro.filter(r)
+    assert r.exc_text and SEGRETO not in r.exc_text
 
 
 def _gettone(a: int = 8, b: int = 8, c: int = 8) -> str:
