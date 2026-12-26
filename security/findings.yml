@@ -5905,3 +5905,51 @@ findings:
         output: "2 passed; 18 passed; diciannove sabotaggi su una copia, diciotto visti e uno coperto da un secondo controllo nella stessa funzione. Col gateway intero e uvicorn vero: prima della cura 503 a /health, /token e login per tutti i 25 s; dopo, 200/400/200 con cento richieste lente da una sorgente e con trecento da trecento. Dietro Caddy, un caricamento da 60 MB a sessione scaduta torna al login 14 volte su 14"
         exit: 0
         quando: "2026-12-24"
+
+  - id: H120
+    severity: high
+    title: "Una richiesta di 64.000 byte senza credenziali fermava il gateway per tre secondi: due controlli lavoravano col quadrato della lunghezza del percorso"
+    status: closed
+    natura: comportamento
+    residuo: >
+      Quanto percorso lascia passare ogni ingresso (Tailscale, Caddy, cloudflared) non è misurato. La prova
+      guarda le funzioni che vedono testo di un anonimo oggi, con i semi ostili che si sono pensati: una
+      funzione nuova sullo stesso percorso va aggiunta lì a mano.
+    scoperta:
+      quando: "2026-12-26"
+      come: lettura
+      nota: >
+        Dalla rilettura della cura che sposta la ripulitura dei registri nella fabbrica dei record. La regola
+        che riconosce un JWT ricominciava a ogni `eyJ` e scorreva tutto il resto: su `eyJeyJ…` senza punti il
+        lavoro cresce col quadrato. Il percorso di ogni richiesta finisce nella riga d'accesso, quindi bastava
+        un anonimo. Cercando la stessa forma altrove è uscito `_segmenti_a_punti`, che toglieva una codifica per
+        giro finché il percorso cambiava (`%252525…`), prima di guardare il segreto. Riprodotto solo in locale,
+        con uvicorn vero: una richiesta, e le altre aspettano 3,0 s; 32.000 byte del secondo costano 1,2 s.
+        `high` come `H119`: nessuna credenziale, si ferma tutto finché si vuole; non si legge e non si scrive
+        niente. Pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.66
+    why: >
+      Il gateway ha un ciclo solo: finché una funzione lavora, nessun altro riceve risposta, nemmeno il
+      controllo di salute.
+    evidence:
+      - file: services/gateway/app/logredact.py
+        contains:
+          - '_TRATTI = re.compile(r"[A-Za-z0-9_-]++(?:\.[A-Za-z0-9_-]++)*+")'
+          - "return _TRATTI.sub(_senza_jwt, testo)"
+      - file: services/gateway/app/proxy.py
+        contains:
+          - "for _ in range(_STRATI):"
+      - file: services/gateway/tests_runtime/test_testo_ostile.py
+        contains:
+          - "def test_la_ripulitura_dei_registri_cresce_con_la_riga(pezzo):"
+          - "def test_il_controllo_dei_percorsi_cresce_col_percorso(pezzo):"
+    fix: >
+      Il riconoscimento di un JWT taglia il testo in tratti di pezzi separati da un punto e guarda ogni tratto
+      una volta; il risultato è quello di prima, confrontato su tre milioni di testi. Le codifiche di un percorso
+      si tolgono al più cinque volte, e chi ne ha cinque o più si rifiuta. La riga si ripulisce una volta sola.
+    prova:
+      - comando: "uv run --with pytest==9.2.0 pytest -q tests_runtime/test_testo_ostile.py  (da services/gateway)"
+        dove: "PC"
+        output: "14 passed; le stesse prove sulla 0.98.65: 2 failed, 12 passed. Con uvicorn vero, il ritardo di chi non c'entra durante una richiesta da 64.000 byte: 3,0 s prima della cura, 9 ms dopo"
+        exit: 0
+        quando: "2026-12-26"

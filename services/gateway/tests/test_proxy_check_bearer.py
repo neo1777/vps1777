@@ -311,9 +311,14 @@ def test_i_claims_escono_per_l_audit():
     assert ok and claims["sub"] == "neo@example.invalid" and claims["aud"] == "client-abc"
 
 
+class _Intestazioni(dict):
+    """Come `httpx.Headers`: il proxy dice con quale codifica rileggerle."""
+    encoding = "ascii"
+
+
 class _FakeUpstreamResp:
     status_code = 200
-    headers: dict = {"content-type": "application/json"}
+    headers = _Intestazioni({"content-type": "application/json"})
 
     async def aiter_raw(self):  # pragma: no cover — mai consumato nel test
         yield b""
@@ -331,7 +336,8 @@ class _FakeAsyncClient:
 
     def build_request(self, method, target, headers=None, content=None):
         _FakeAsyncClient.catturate.append(
-            {"method": method, "target": target, "headers": dict(headers or {})})
+            {"method": method, "target": target,
+             "headers": {k.decode("latin-1"): v.decode("latin-1") for k, v in headers or []}})
         return object()
 
     async def send(self, req, stream=True):

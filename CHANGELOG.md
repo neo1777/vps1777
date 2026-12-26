@@ -4,6 +4,16 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **I particolari di ciò che la 0.98.66 ha curato** (voce `H120`, alta), ora che è installabile da tutti. Il gateway
+  toglie i segreti da ogni riga di registro, e il proxy controlla ogni percorso prima di guardare il segreto: su un
+  testo fatto apposta i due controlli lavoravano col quadrato della sua lunghezza. Una richiesta di 64.000 byte, senza
+  credenziali, fermava tutto il gateway per circa tre secondi, e ripeterla lo teneva fermo. Nessun dato usciva.
+  **Chi è a una versione precedente aggiorni.** Trovato rileggendo un'altra cura.
+- **Un percorso con la barra codificata insieme ai punti si rifiuta come gli altri.** Il proxy toglieva le codifiche
+  dopo aver tagliato il percorso: `..` e barra scritti insieme passavano. I servizi di vps1777 non li interpretano; un
+  servizio aggiunto da chi installa avrebbe potuto. Serviva comunque un connettore autorizzato.
+
 ### Corretto
 - **Un profilo NotebookLM arrivato a metà o rovinato si rifiuta, e lo dice.** Un caricamento interrotto dava un errore
   generico; un archivio con byte rovinati nel mezzo si installava come buono, perché il controllo di integrità sta in
@@ -16,6 +26,16 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 - Quindici file di prove nuove sull'archivio, fra cui la ricerca per senso con l'impronta vera del modello.
 - Undici file di prove nuove su nb1777, per funzioni che nessuna prova eseguiva davvero: la serratura delle rotte
   interne, il profilo, gli artefatti, le fonti, le domande, la sonda, la trascrizione, il promemoria del canonico.
+
+## [0.98.66] — 2026-12-26
+
+### Corretto
+- **I segreti si tolgono da ogni riga di registro, non solo da quelle dei gestori presenti all'avvio.** Nel gateway e
+  nel bot la ripulitura ora avviene dove la riga nasce: un gestore aggiunto dopo, o appeso a un registro suo, non può
+  più scrivere in chiaro un segreto o un gettone. Una riga coi segnaposti sbagliati, che faceva sollevare un errore a
+  chi la scriveva, ora esce, ripulita. La ripulitura è anche più leggera.
+- **Un'intestazione con una lettera accentata non fa più cadere il proxy.** Una richiesta di un connettore con un
+  carattere fuori dall'ASCII in un'intestazione riceveva 500; ora passa com'è, e così la risposta.
 
 ## [0.98.65] — 2026-12-24
 

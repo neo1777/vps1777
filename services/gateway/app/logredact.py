@@ -6,14 +6,16 @@ secret è nel PATH, e quindi finisce nella request line dell'access-log di
 uvicorn (e a valle in Caddy/Cloudflare). Un log d'accesso con dentro il secret
 è un leak continuo — ogni chiamata MCP legittima lo deposita in chiaro.
 
-Questo filtro di logging lo sostituisce con `***` in ogni record che passa
-dagli handler a cui è agganciato. È una difesa a valle: NON sostituisce la
+Questo modulo lo sostituisce con `***` in ogni riga di registro, dove la riga
+nasce (vedi `install`). È una difesa a valle: NON sostituisce la
 rotazione del secret, ma smette di produrne di nuovi in chiaro.
 """
 from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Callable
+from typing import Any
 
 # Segreti che NON conosciamo in anticipo, ma di cui conosciamo il POSTO (prova B, 23/11/2026: due
 # revisori su tre l'hanno visto sul codice pulito). I link firmati di nb1777 portano il gettone
@@ -29,7 +31,27 @@ _FORME = (
 # la forma sì — tre pezzi base64url separati da punti, il primo che comincia per `eyJ` (è
 # `{"` in base64). Non è la difesa che conta (quella è non scrivere il testo di chi chiama):
 # è un aiuto a costo quasi nullo per quando un gettone finisce dentro un messaggio d'errore.
-_JWT = re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")
+# Il testo si taglia in tratti di pezzi separati da un punto, e ogni tratto si guarda una volta sola: il
+# lavoro cresce con la lunghezza della riga e basta (`++` e `*+` non tornano indietro).
+_TRATTI = re.compile(r"[A-Za-z0-9_-]++(?:\.[A-Za-z0-9_-]++)*+")
+_JWT_MINIMO = 8     # caratteri di ogni pezzo; nel primo, dopo `eyJ`
+
+
+def _senza_jwt(m: re.Match[str]) -> str:
+    tratto = m.group()
+    if "." not in tratto or "eyJ" not in tratto:
+        return tratto
+    pezzi, out, i = tratto.split("."), [], 0
+    while i < len(pezzi):
+        k = pezzi[i].find("eyJ")
+        if (k >= 0 and len(pezzi[i]) - k >= 3 + _JWT_MINIMO and i + 2 < len(pezzi)
+                and min(len(pezzi[i + 1]), len(pezzi[i + 2])) >= _JWT_MINIMO):
+            out.append(pezzi[i][:k] + "***")
+            i += 3
+        else:
+            out.append(pezzi[i])
+            i += 1
+    return ".".join(out)
 
 # Sotto questa lunghezza un valore NON entra nella lista dei segreti da togliere: un segreto
 # corto (configurazione sbagliata) trasformerebbe in asterischi ogni testo che lo contiene per
@@ -91,7 +113,15 @@ def redigi(testo: str, segreti: list[str] | tuple[str, ...]) -> str:
             testo = testo.replace(sec, "***")
     for forma, con in _FORME:
         testo = forma.sub(con, testo)
-    return _JWT.sub("***", testo)
+    return _TRATTI.sub(_senza_jwt, testo)
+
+
+def _alla_meglio(record: logging.LogRecord) -> str:
+    """Il testo di una riga coi segnaposti che non tornano. Non solleva: la chiama anche la fabbrica."""
+    try:
+        return f"{record.msg} {record.args!r}"
+    except Exception:  # noqa: BLE001 — un argomento che non si sa nemmeno descrivere
+        return "(riga di registro che non si può comporre)"
 
 
 class RedactSecrets(logging.Filter):
@@ -118,15 +148,40 @@ class RedactSecrets(logging.Filter):
         # ordina per lunghezza decrescente: se un segreto è prefisso di un altro,
         # il più lungo va sostituito prima (evita redazioni parziali).
         self._secrets = sorted({s for s in secrets if s}, key=len, reverse=True)
+        self._segno = object()      # chi ha ripulito un record: MAI `self`, che si porterebbe dietro i segreti
 
     def filter(self, record: logging.LogRecord) -> bool:
-        msg = record.getMessage()
+        if self._gia_ripulito(record):
+            return True
+        try:
+            msg = record.getMessage()
+        except Exception:  # noqa: BLE001 — segnaposti e argomenti che non tornano: un errore di chi scrive la riga
+            # Fino al 26/12/2026 sollevava in chi scrive (il filtro gira fuori dalla rete di `emit`). La riga
+            # esce, ripulita, con gli argomenti in coda.
+            msg = _alla_meglio(record)
+            record.msg, record.args = msg, ()
         red = redigi(msg, self._secrets)
         if red != msg:
             record.msg = red
             record.args = ()
         self._traccia(record)
+        record.ripulito = (self._segno, *self._contenuto(record))
         return True  # non scarta mai: reda e lascia passare
+
+    @staticmethod
+    def _contenuto(record: logging.LogRecord) -> tuple[Any, ...]:
+        return record.msg, record.args, record.exc_text, record.stack_info
+
+    def _gia_ripulito(self, record: logging.LogRecord) -> bool:
+        """Da questo stesso filtro, e da allora non è cambiato niente: la fabbrica e il gestore non fanno due
+        volte lo stesso lavoro. Si confrontano gli oggetti, perché `makeLogRecord` riempie il record DOPO.
+        Limite: un argomento che si può modificare (una lista), cambiato fra la fabbrica e il gestore, esce
+        com'è. Nel gateway non lo fa nessuno."""
+        visto = getattr(record, "ripulito", None)
+        if record.exc_info and not record.exc_text:
+            return False                # un'eccezione aggiunta dopo: la traccia è ancora da ripulire
+        return (isinstance(visto, tuple) and visto[0] is self._segno
+                and all(a is b for a, b in zip(visto[1:], self._contenuto(record), strict=True)))
 
     def _traccia(self, record: logging.LogRecord) -> None:
         if record.exc_info and not record.exc_text:
@@ -141,11 +196,35 @@ class RedactSecrets(logging.Filter):
             record.stack_info = redigi(record.stack_info, self._secrets)
 
 
+# La fabbrica dei record che c'era prima della nostra: `install` chiamata due volte non la avvolge due volte.
+_FABBRICA_DI_PRIMA: Callable[..., logging.LogRecord] | None = None
+
+
 def install(secrets: list[str]) -> None:
-    """Aggancia RedactSecrets a tutti gli handler del root logger (dove uvicorn
-    con log_config=None emette anche l'access-log). Idempotente per handler."""
+    """Toglie i segreti da OGNI riga, dove la riga nasce.
+
+    Fino al 26/12/2026 il filtro stava solo sui gestori del registro radice presenti in quel momento: un
+    gestore aggiunto dopo, o appeso a un registro suo, scriveva in chiaro, e nessuno lo vedeva (rilettura
+    del 13/12). Ora la redazione sta nella FABBRICA dei record: ogni riga, di qualunque registro e per
+    qualunque gestore, presente o futuro, nasce già senza segreti. Il filtro resta sui gestori di adesso,
+    per i record che non passano dalla fabbrica (`logging.makeLogRecord`, un inoltro da un altro
+    processo). Si può richiamare con altri segreti: valgono gli ultimi.
+
+    ⚠️ La ripulitura viene PRIMA dei filtri messi sui registri: uno che decide guardando `args` li trova
+    vuoti quando la riga conteneva un segreto. `__main__._da_registrare` lo regge (in quel caso scrive)."""
+    global _FABBRICA_DI_PRIMA
     filt = RedactSecrets(secrets)
-    root = logging.getLogger()
-    for h in root.handlers:
-        if not any(isinstance(f, RedactSecrets) for f in h.filters):
-            h.addFilter(filt)
+    if _FABBRICA_DI_PRIMA is None:
+        _FABBRICA_DI_PRIMA = logging.getLogRecordFactory()
+    prima = _FABBRICA_DI_PRIMA
+
+    def fabbrica(*a: Any, **k: Any) -> logging.LogRecord:
+        record = prima(*a, **k)
+        filt.filter(record)
+        return record
+
+    logging.setLogRecordFactory(fabbrica)
+    for h in logging.getLogger().handlers:
+        for vecchio in [f for f in h.filters if isinstance(f, RedactSecrets)]:
+            h.removeFilter(vecchio)
+        h.addFilter(filt)

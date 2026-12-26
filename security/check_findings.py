@@ -201,8 +201,8 @@ VALID_SEVERITY = {"critical", "high", "medium", "low"}
 # + 2 (H111 e H112 low, 04/12/2026) = 112: da un revisore esterno che ha confrontato README e
 # SECURITY col codice; due scadenze dichiarate (24 ore per le registrazioni mai autorizzate, 90
 # giorni per l'audit) che il codice applicava solo quando succedeva qualcos'altro.
-EXPECTED_TOTAL = 119
-EXPECTED_BY_SEVERITY = {"critical": 2, "high": 17, "medium": 63, "low": 37}
+EXPECTED_TOTAL = 120
+EXPECTED_BY_SEVERITY = {"critical": 2, "high": 18, "medium": 63, "low": 37}
 
 RED, GRN, YEL, DIM, OFF = "\033[31m", "\033[32m", "\033[33m", "\033[2m", "\033[0m"
 if not sys.stdout.isatty():
