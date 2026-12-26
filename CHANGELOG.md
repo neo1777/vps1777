@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.66] — 2026-12-26
+
 ### Corretto
 - **I segreti si tolgono da ogni riga di registro, non solo da quelle dei gestori presenti all'avvio.** Nel gateway e
   nel bot la ripulitura ora avviene dove la riga nasce: un gestore aggiunto dopo, o appeso a un registro suo, non può
