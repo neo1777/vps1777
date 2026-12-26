@@ -4,6 +4,16 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **I particolari di ciò che la 0.98.66 ha curato** (voce `H120`, alta), ora che è installabile da tutti. Il gateway
+  toglie i segreti da ogni riga di registro, e il proxy controlla ogni percorso prima di guardare il segreto: su un
+  testo fatto apposta i due controlli lavoravano col quadrato della sua lunghezza. Una richiesta di 64.000 byte, senza
+  credenziali, fermava tutto il gateway per circa tre secondi, e ripeterla lo teneva fermo. Nessun dato usciva.
+  **Chi è a una versione precedente aggiorni.** Trovato rileggendo un'altra cura.
+- **Un percorso con la barra codificata insieme ai punti si rifiuta come gli altri.** Il proxy toglieva le codifiche
+  dopo aver tagliato il percorso: `..` e barra scritti insieme passavano. I servizi di vps1777 non li interpretano; un
+  servizio aggiunto da chi installa avrebbe potuto. Serviva comunque un connettore autorizzato.
+
 ## [0.98.66] — 2026-12-26
 
 ### Corretto

@@ -152,7 +152,8 @@ def test_internal_resta_chiuso_anche_per_un_upstream_qualunque(banco):
 
 @pytest.mark.parametrize("percorso", [
     "x/../internal/nlm/profile", "x/%2e%2e/internal/nlm/profile", "./internal/nlm/profile",
-    "%2e/internal/nlm/profile", "x/%252e%252e/internal/nlm/profile", "/internal/nlm/profile",
+    "%2e/internal/nlm/profile", "x/%252e%252e/internal/nlm/profile", "x/%2e%2e%2finternal/nlm/profile",
+    "x/%252e%252e%255cinternal/nlm/profile", "/internal/nlm/profile",
     "a/b/../../internal", "v1/../risorse"])
 def test_i_segmenti_a_punti_non_passano(banco, percorso):
     # giro di revisione del 21/11: httpx toglie `.` e `..` DOPO il controllo sul prefisso, e

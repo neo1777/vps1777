@@ -152,16 +152,14 @@ _STRATI = 5
 def _segmenti_a_punti(sub_path: str) -> bool:
     """Un segmento `.` o `..`, anche con i punti scritti `%2e` (una o più volte codificati). Con
     `_STRATI` codifiche una sull'altra, o più, si risponde sì, cioè si rifiuta: nessun percorso vero ne ha."""
-    for seg in sub_path.replace("\\", "/").split("/"):
-        for _ in range(_STRATI):
-            prima, seg = seg, unquote(seg)
-            if seg == prima:
-                break
-        else:
-            return True
-        if seg in (".", ".."):
-            return True
-    return False
+    # prima le codifiche e poi il taglio: `%2e%2e%2finternal` è `../internal` per chi le toglie tutte insieme
+    for _ in range(_STRATI):
+        prima, sub_path = sub_path, unquote(sub_path)
+        if sub_path == prima:
+            break
+    else:
+        return True
+    return any(seg in (".", "..") for seg in sub_path.replace("\\", "/").split("/"))
 
 
 def _check_bearer(request: Request) -> tuple[bool, str | None, dict | None]:

@@ -573,7 +573,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 
 ## Residui noti — cosa NON è ancora chiuso
 
-> **Questo conteggio è verificato dalla CI.** I 119 rilievi vivono in
+> **Questo conteggio è verificato dalla CI.** I 120 rilievi vivono in
 > [`security/findings.yml`](security/findings.yml): ognuno con il suo stato e, se
 > chiuso, con l'**evidenza puntuale** nel codice.
 > [`security/check_findings.py`](security/check_findings.py) gira a ogni PR e
@@ -593,7 +593,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 > aperto» quando i chiusi erano 8 su 43. Un claim senza coordinata è
 > infalsificabile: marcisce in silenzio. Ora non può più.
 
-Il registro conta **119 voci** (2 critiche, 17 alte, 63 medie, 37 basse): 43 dalla
+Il registro conta **120 voci** (2 critiche, 18 alte, 63 medie, 37 basse): 43 dalla
 campagna originaria (`v0.19.1 → v0.33.0`, affrontate tutte), 7 (`H44`-`H50`) dal
 ciclo di audit con misure sul sistema vivo culminato nella `v0.40.3`, 4 che non
 vengono da una review ma da quello che è successo dopo (`H51` da un guasto in
@@ -709,11 +709,15 @@ E una (`H119`, 24/12) dalla stessa campagna: cento richieste col corpo che non a
 credenziali e da un solo indirizzo, occupavano tutto il gateway, che rispondeva 503 a chiunque. Ora il
 corpo ha una scadenza, chi lo aspetta occupa pochi posti contati per sorgente, e chi riceve una risposta
 senza aver finito di mandare viene chiuso.
+E una (`H120`, 26/12) dalla rilettura di un'altra cura: la ripulitura dei registri e il controllo dei
+percorsi del proxy lavoravano, su un testo fatto apposta, col quadrato della sua lunghezza. Il percorso lo
+sceglie chiunque: una richiesta di 64.000 byte senza credenziali fermava il gateway per tre secondi. Ora
+il lavoro cresce con la lunghezza e basta, e una prova confronta i tempi a una lunghezza e al quadruplo.
 Nessuna è aperta. Il conteggio, verificato contro il codice dal gate in CI:
 
 | | |
 |---|---|
-| **chiusi** | 104 |
+| **chiusi** | 105 |
 | **parziali** | 11 |
 | **accettati** | 4 |
 | **aperti** | 0 |
