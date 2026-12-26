@@ -64,7 +64,8 @@ def banco(monkeypatch):
                             "query": req.url.query.decode(), "corpo": req.content.decode()})
         return httpx.Response(200, stream=_Pezzi((corpo.encode(),)),
                               headers=[("content-type", "application/json"),
-                                       *(("set-cookie", c) for c in req.headers.get("x-scrivi", "").split("|") if c)])
+                                       *(("set-cookie", c) for c in req.headers.get("x-scrivi", "").split("|") if c),
+                                       *((k, v) for k, v in req.headers.raw if k.lower() == b"x-nome")])
 
     monkeypatch.setattr(proxy.httpx, "AsyncClient",
                         lambda **kw: vero(transport=httpx.MockTransport(echo), **kw))
@@ -265,3 +266,15 @@ def test_dopo_ogni_attesa_il_proxy_riguarda_il_permesso_prima_di_inoltrare():
                if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "_ancora_ammesso"]
     assert attese, "la prova non trova più l'attesa del corpo: va riletta"
     assert sguardi and max(attese) < max(sguardi) < inoltro
+
+
+@pytest.mark.parametrize("valore", ["caff\u00e9".encode("latin-1"), "10 \u20ac".encode()])
+def test_un_intestazione_non_ascii_passa_com_e_nei_due_versi(banco, valore):
+    """26/12/2026: httpx codifica in ASCII le intestazioni date come testo, e una lettera accentata
+    sollevava dentro il proxy: 500 invece della risposta. Al ritorno lo faceva Starlette con un simbolo
+    fuori da latin-1. Ora i byte passano come sono arrivati."""
+    chiama, visti = banco
+    r = chiama("GET", "x", extra={"x-nome": valore})
+    assert r.status_code == 200
+    assert (b"x-nome", valore) in [(k.lower(), v) for k, v in visti[-1].headers.raw]
+    assert (b"x-nome", valore) in [(k.lower(), v) for k, v in r.headers.raw]

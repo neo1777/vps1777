@@ -4,6 +4,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- **I segreti si tolgono da ogni riga di registro, non solo da quelle dei gestori presenti all'avvio.** Nel gateway e
+  nel bot la ripulitura ora avviene dove la riga nasce: un gestore aggiunto dopo, o appeso a un registro suo, non può
+  più scrivere in chiaro un segreto o un gettone. Una riga coi segnaposti sbagliati, che faceva sollevare un errore a
+  chi la scriveva, ora esce, ripulita. La ripulitura è anche più leggera.
+- **Un'intestazione con una lettera accentata non fa più cadere il proxy.** Una richiesta di un connettore con un
+  carattere fuori dall'ASCII in un'intestazione riceveva 500; ora passa com'è, e così la risposta.
+
 ## [0.98.65] — 2026-12-24
 
 ### Sicurezza
