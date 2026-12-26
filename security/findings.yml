@@ -5953,3 +5953,141 @@ findings:
         output: "14 passed; le stesse prove sulla 0.98.65: 2 failed, 12 passed. Con uvicorn vero, il ritardo di chi non c'entra durante una richiesta da 64.000 byte: 3,0 s prima della cura, 9 ms dopo"
         exit: 0
         quando: "2026-12-26"
+
+  - id: H121
+    severity: medium
+    title: "La porta 8080 aperta come ripiego all'installazione restava aperta a tutti, in HTTP, e niente lo diceva"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-20"
+      come: campagna
+      nota: >
+        Dalla prima campagna alla cieca. Scrivendo la cura si è visto che valeva anche sulla macchina in esercizio: aperta da quando era stata installata. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.67
+    why: >
+      Se all'installazione l'indirizzo HTTPS non risponde, il gateway si lega a tutte le interfacce, così il
+      pannello si raggiunge lo stesso. Quando poi l'HTTPS parte nessuno richiudeva: chi usava quell'indirizzo
+      mandava password e segreto del connettore in chiaro.
+    evidence:
+      - file: tools/vps1777.py
+        contains:
+          - "def cmd_porta(repo: Path, args) -> int:"
+      - file: tools/tests/test_porta_di_ripiego.py
+        contains:
+          - "def test_se_l_https_non_risponde_prima_non_tocca_niente(macchina):"
+          - "def test_il_controllo_giornaliero_avvisa_una_volta_e_lo_scrive_nella_salute(macchina, monkeypatch):"
+    fix: >
+      Il controllo giornaliero guarda la porta, la pagina Salute la mostra e parte un avviso. `vps1777 porta
+      --chiudi` la lega al loopback solo se l'HTTPS risponde, e torna indietro da sola se smette.
+    residuo: >
+      La chiude una persona, non l'aggiornamento: su una macchina dove l'HTTPS non ha mai funzionato è l'unica
+      via d'ingresso.
+    prova:
+      - comando: "uvx pytest@9.2.0 -q test_porta_di_ripiego.py  (da tools/tests, con bcrypt, cryptography e pyyaml)"
+        dove: "PC"
+        output: "20 passed. Sulla 0.98.66 lo stesso file non passa in nessun caso: ciò che prova lì non c'era"
+        exit: 0
+        quando: "2026-12-26"
+
+  - id: H122
+    severity: medium
+    title: "Il contenitore dei backup poteva cambiare ciò che un ritorno indietro avrebbe rimesso nei dati vivi"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-20"
+      come: campagna
+      nota: >
+        Dalla prima campagna alla cieca. `medium`: serve prima aver preso il contenitore dei backup, che non ha rete, e poi un ritorno indietro coi dati. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.67
+    why: >
+      Il contenitore dei backup vede volumi e repo in sola lettura e scrive solo in `backups/`. Gli snapshot
+      prima di un aggiornamento stavano proprio lì: il confine di `H82` si aggirava da quella strada.
+    evidence:
+      - file: tools/vps1777.py
+        contains:
+          - 'SNAPSHOT_DIR = Path("var") / "snapshot" / "pre-update"'
+      - file: tools/tests/test_snapshot_fuori_dai_backup.py
+        contains:
+          - "def test_nessun_contenitore_puo_scrivere_dove_stanno_gli_snapshot():"
+          - "def test_un_tar_rovinato_ferma_il_ripristino_prima_dello_stack(tmp_path, monkeypatch):"
+    fix: >
+      Gli snapshot stanno in `var/snapshot/`, che nessun contenitore può scrivere, con l'impronta di ogni tar.
+      Quelli rimasti nel posto di prima si usano solo con la conferma di una persona a un terminale.
+    prova:
+      - comando: "uvx pytest@9.2.0 -q test_snapshot_fuori_dai_backup.py  (da tools/tests, con bcrypt, cryptography e pyyaml)"
+        dove: "PC"
+        output: "12 passed. Sulla 0.98.66 lo stesso file non passa in nessun caso: ciò che prova lì non c'era"
+        exit: 0
+        quando: "2026-12-26"
+
+  - id: H123
+    severity: medium
+    title: "`deploy.sh --apply` applicava proprietario, bot e indirizzo scritti dal pannello senza mostrarli"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-20"
+      come: campagna
+      nota: >
+        Dalla prima campagna alla cieca. `medium`: serve un gateway compromesso, e che il proprietario lanci poi `--apply`. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.67
+    why: >
+      Ciò che si salva in `/admin/setup` lo scrive il gateway, il servizio esposto. `H9` e `H97` ne controllano
+      la forma: un bot e un proprietario altrui hanno la forma giusta.
+    evidence:
+      - file: deploy.sh
+        contains:
+          - "apply_mostra_e_chiedi() {"
+      - file: tools/tests/test_apply_mostra_e_chiede.py
+        contains:
+          - "def test_senza_un_si_non_si_scrive_niente(vps, risposta):"
+          - "def test_cio_che_si_scrive_e_cio_che_si_e_mostrato(vps):"
+    fix: >
+      Il file si legge una volta; si vedono il prima e il dopo, mai un segreto, e serve un sì. Senza un terminale
+      si ferma. `--apply --yes` non chiede: è per chi lo lancia da uno script suo.
+    prova:
+      - comando: "uvx pytest@9.2.0 -q test_apply_mostra_e_chiede.py  (da tools/tests, con bcrypt, cryptography e pyyaml)"
+        dove: "PC"
+        output: "12 passed. Sulla 0.98.66 lo stesso file non passa in nessun caso: ciò che prova lì non c'era"
+        exit: 0
+        quando: "2026-12-26"
+
+  - id: H124
+    severity: medium
+    title: "Un backup non dice chi l'ha fatto: chi scrive in `backups/` poteva farne uno, e il ripristino lo accettava"
+    status: partial
+    natura: comportamento
+    resta_aperto: >
+      Sulla macchina i backup non hanno una firma: uno fabbricato PRIMA di essere prelevato si annota come gli
+      altri. L'impronta dice che da quando è sul tuo disco non è cambiato, non chi l'ha scritto.
+    missing: >
+      Una firma con una chiave che il contenitore dei backup non ha, verificata dal ripristino. Dove tenere quella
+      chiave è una scelta del proprietario, da fare insieme a quella sulla copia della chiave age.
+    scoperta:
+      quando: "2026-12-20"
+      come: campagna
+      nota: >
+        Dalla prima campagna alla cieca. `medium`: serve scrivere in `backups/`, e che una persona ripristini proprio quel file. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.67
+    why: >
+      age cifra con la sola chiave pubblica, che sta sulla macchina: decifrare con la propria chiave dice che il
+      file era per te, non da chi viene. Dentro ci sono `.env`, i compose e i segreti.
+    evidence:
+      - file: tools/backup-pull.sh
+        contains:
+          - 'IMPRONTE="$DEST/impronte.sha256"'
+      - file: tools/tests/test_backup_e_quello_prelevato.py
+        contains:
+          - "def test_il_ripristino_trova_da_solo_le_impronte_e_si_ferma_se_il_file_e_cambiato(disco, nome):"
+          - "def test_mostra_i_nomi_e_mai_i_valori_e_un_no_non_scrive(tmp_path):"
+    fix: >
+      Il prelievo non sovrascrive ciò che c'è già e annota l'impronta; il ripristino la confronta prima di
+      fermare i servizi, mostra i nomi di ciò che cambierebbe nella configurazione e chiede.
+    prova:
+      - comando: "uvx pytest@9.2.0 -q test_backup_e_quello_prelevato.py  (da tools/tests, con bcrypt, cryptography e pyyaml)"
+        dove: "PC"
+        output: "13 passed. Sulla 0.98.66 lo stesso file non passa in nessun caso: ciò che prova lì non c'era"
+        exit: 0
+        quando: "2026-12-26"
