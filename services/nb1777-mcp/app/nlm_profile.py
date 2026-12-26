@@ -20,10 +20,12 @@ Modulo stdlib-only e senza dipendenze dal server: si testa da solo.
 """
 from __future__ import annotations
 
+import gzip
 import io
 import json
 import shutil
 import tarfile
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -148,6 +150,13 @@ def _extract_into(content: bytes, dest: Path) -> int:
                     fh.write(chunk)
             out.chmod(0o600)
             n += 1
+        # Fino in fondo: l'impronta che dice se il gzip è integro sta alla FINE, e `tarfile` si ferma prima. Senza,
+        # un archivio con byte rovinati nel mezzo si installava come buono (26/12/2026).
+        resto = 0
+        while tar.fileobj is not None and (chunk := tar.fileobj.read(_CHUNK)):
+            resto += len(chunk)
+            if resto > MAX_TOTAL_BYTES:
+                raise ValueError("il tar porta troppi dati oltre al profilo: tar sospetto")
     return n
 
 
@@ -174,8 +183,11 @@ def install_profile(content: bytes, auth_dir: Path) -> int:
     try:
         try:
             n = _extract_into(content, staging)
-        except tarfile.TarError as exc:
-            raise ValueError(f"non è un tar.gz valido del profilo nlm ({exc})") from exc
+        except (tarfile.TarError, EOFError, zlib.error, gzip.BadGzipFile) as exc:
+            # EOFError e zlib.error: un caricamento interrotto a metà, o byte rovinati (26/12/2026: davano 500)
+            raise ValueError(f"non è un tar.gz valido del profilo nlm, o è arrivato a metà ({exc})") from exc
+        except (NotADirectoryError, IsADirectoryError, FileExistsError) as exc:
+            raise ValueError("il tar usa lo stesso percorso come file e come cartella") from exc
 
         if not (staging / COOKIES_REL).is_file():
             if (staging / CIFRATO_REL).is_file():

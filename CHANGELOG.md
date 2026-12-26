@@ -4,6 +4,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- **Un profilo NotebookLM arrivato a metà o rovinato si rifiuta, e lo dice.** Un caricamento interrotto dava un errore
+  generico; un archivio con byte rovinati nel mezzo si installava come buono, perché il controllo di integrità sta in
+  fondo al file e nessuno lo leggeva. Il profilo di prima resta al suo posto.
+- **La sonda di NotebookLM regge un registro rovinato.** Un byte illeggibile la fermava a ogni giro.
+- Undici file di prove nuove su nb1777, per funzioni che nessuna prova eseguiva davvero: la serratura delle rotte
+  interne, il profilo, gli artefatti, le fonti, le domande, la sonda, la trascrizione, il promemoria del canonico.
+
 ## [0.98.65] — 2026-12-24
 
 ### Sicurezza

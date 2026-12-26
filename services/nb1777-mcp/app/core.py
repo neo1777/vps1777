@@ -457,15 +457,6 @@ def _source_ids(nb_id: str) -> set[str]:
     return {sid for s in source_list(nb_id) if (sid := _source_id_of(s))}
 
 
-def _last_source_id(nb_id: str) -> str:
-    """Ripiego best-effort: l'ultima fonte in lista. Vedi _add_and_resolve_id
-    per perché NON è affidabile come identità della fonte appena creata."""
-    sources = source_list(nb_id)
-    if not sources:
-        raise NLMError(f"nessuna fonte trovata in nb={nb_id} dopo add")
-    return _source_id_of(sources[-1])
-
-
 def _add_and_resolve_id(nb_id: str, args: list[str], *, timeout: float) -> str:
     """Esegue un `source add` e ritorna l'id della fonte APPENA creata.
 
@@ -478,7 +469,7 @@ def _add_and_resolve_id(nb_id: str, args: list[str], *, timeout: float) -> str:
     Limite dichiarato — concorrenza: se un'ALTRA sessione aggiunge una fonte
     allo stesso notebook nella finestra fra i due snapshot (stesso account
     NotebookLM), la differenza può contenere piu di un id. In quel caso non si
-    indovina: si logga e si ripiega sull'ultima (best-effort). Richiede wait=True
+    indovina: si logga e si solleva `IdNonDeterminato`. Richiede wait=True
     perché la fonte compaia nello snapshot 'dopo'.
     """
     before = _source_ids(nb_id)
@@ -1204,23 +1195,6 @@ def _artifact_ids(nb_id: str) -> set[str]:
     return {aid for a in studio_list(nb_id, verbose=True) if (aid := _artifact_id_of(a))}
 
 
-def _last_artifact_id(nb_id: str, kind: str) -> str:
-    """Ripiego best-effort: l'ultimo artefatto del tipo dato in lista. NON è
-    affidabile come identità dell'artefatto appena creato — l'ordine di
-    `status artifacts` non è cronologico (verificato il 14/07: sei create
-    consecutivi tornavano tutti l'id del primo). La via primaria è
-    `_create_and_resolve_artifact_id` (snapshot prima/dopo); questa resta solo
-    come fallback quando la differenza è ambigua (0 o >1 id nuovi)."""
-    arts = studio_list(nb_id, verbose=True)
-    if not arts:
-        return ""
-    target = _norm_type(kind)
-    matching = [a for a in arts
-                if _norm_type(a.get("type") or a.get("artifact_type") or "") == target]
-    chosen = matching[-1] if matching else arts[-1]
-    return _artifact_id_of(chosen)
-
-
 def _create_and_resolve_artifact_id(nb_id: str, args: list[str], kind: str,
                                     *, timeout: float) -> str:
     """Esegue un `studio create` e ritorna l'id dell'artefatto APPENA creato.
@@ -1233,8 +1207,7 @@ def _create_and_resolve_artifact_id(nb_id: str, args: list[str], kind: str,
     Limite dichiarato — concorrenza: se un'ALTRA sessione crea un artefatto sullo
     stesso account NotebookLM nella finestra fra i due snapshot, la differenza
     contiene più di un id. Si tenta di disambiguare col `kind` atteso; se resta
-    ambiguo si ripiega sul best-effort (`_last_artifact_id`) e si logga — non si
-    indovina in silenzio."""
+    ambiguo si logga e si solleva `IdNonDeterminato`: non si indovina."""
     before = _artifact_ids(nb_id)
     _run(args, timeout=timeout)
     after = _artifact_ids(nb_id)

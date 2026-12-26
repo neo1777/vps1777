@@ -46,7 +46,7 @@ def _registro() -> Path:
 def ultimo() -> dict | None:
     """L'ultimo esito registrato, {quando, esito}, o None se la sonda non ha mai girato."""
     try:
-        righe = _registro().read_text(encoding="utf-8").splitlines()
+        righe = _registro().read_text(encoding="utf-8", errors="replace").splitlines()
     except FileNotFoundError:
         return None             # la sonda non ha mai girato
     except OSError as e:
@@ -64,7 +64,7 @@ def _registra(voce: dict) -> None:
     p = _registro()
     p.parent.mkdir(parents=True, exist_ok=True)
     try:
-        righe = p.read_text(encoding="utf-8").splitlines()
+        righe = p.read_text(encoding="utf-8", errors="replace").splitlines()   # una riga rovinata non ferma la sonda
     except OSError:
         righe = []
     righe = (righe + [json.dumps(voce, ensure_ascii=False)])[-_RIGHE_MAX:]
