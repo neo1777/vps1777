@@ -6,14 +6,16 @@ secret è nel PATH, e quindi finisce nella request line dell'access-log di
 uvicorn (e a valle in Caddy/Cloudflare). Un log d'accesso con dentro il secret
 è un leak continuo — ogni chiamata MCP legittima lo deposita in chiaro.
 
-Questo filtro di logging lo sostituisce con `***` in ogni record che passa
-dagli handler a cui è agganciato. È una difesa a valle: NON sostituisce la
+Questo modulo lo sostituisce con `***` in ogni riga di registro, dove la riga
+nasce (vedi `install`). È una difesa a valle: NON sostituisce la
 rotazione del secret, ma smette di produrne di nuovi in chiaro.
 """
 from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Callable
+from typing import Any
 
 # Segreti che NON conosciamo in anticipo, ma di cui conosciamo il POSTO (prova B, 23/11/2026: due
 # revisori su tre l'hanno visto sul codice pulito). I link firmati di nb1777 portano il gettone
@@ -120,7 +122,13 @@ class RedactSecrets(logging.Filter):
         self._secrets = sorted({s for s in secrets if s}, key=len, reverse=True)
 
     def filter(self, record: logging.LogRecord) -> bool:
-        msg = record.getMessage()
+        try:
+            msg = record.getMessage()
+        except Exception:  # noqa: BLE001 — segnaposti e argomenti che non tornano: un errore di chi scrive la riga
+            # Nella fabbrica solleverebbe in faccia a chi scrive, che prima vedeva solo un avviso. La riga
+            # esce lo stesso, ripulita, con gli argomenti in coda.
+            msg = f"{record.msg} {record.args!r}"
+            record.msg, record.args = msg, ()
         red = redigi(msg, self._secrets)
         if red != msg:
             record.msg = red
@@ -141,11 +149,32 @@ class RedactSecrets(logging.Filter):
             record.stack_info = redigi(record.stack_info, self._secrets)
 
 
+# La fabbrica dei record che c'era prima della nostra: `install` chiamata due volte non la avvolge due volte.
+_FABBRICA_DI_PRIMA: Callable[..., logging.LogRecord] | None = None
+
+
 def install(secrets: list[str]) -> None:
-    """Aggancia RedactSecrets a tutti gli handler del root logger (dove uvicorn
-    con log_config=None emette anche l'access-log). Idempotente per handler."""
+    """Toglie i segreti da OGNI riga, dove la riga nasce.
+
+    Fino al 26/12/2026 il filtro stava solo sui gestori del registro radice presenti in quel momento: un
+    gestore aggiunto dopo, o appeso a un registro suo, scriveva in chiaro, e nessuno lo vedeva (rilettura
+    del 13/12). Ora la redazione sta nella FABBRICA dei record: ogni riga, di qualunque registro e per
+    qualunque gestore, presente o futuro, nasce già senza segreti. Il filtro resta sui gestori di adesso,
+    per i record che non passano dalla fabbrica (`logging.makeLogRecord`, un inoltro da un altro
+    processo). Si può richiamare con altri segreti: valgono gli ultimi."""
+    global _FABBRICA_DI_PRIMA
     filt = RedactSecrets(secrets)
-    root = logging.getLogger()
-    for h in root.handlers:
-        if not any(isinstance(f, RedactSecrets) for f in h.filters):
-            h.addFilter(filt)
+    if _FABBRICA_DI_PRIMA is None:
+        _FABBRICA_DI_PRIMA = logging.getLogRecordFactory()
+    prima = _FABBRICA_DI_PRIMA
+
+    def fabbrica(*a: Any, **k: Any) -> logging.LogRecord:
+        record = prima(*a, **k)
+        filt.filter(record)
+        return record
+
+    logging.setLogRecordFactory(fabbrica)
+    for h in logging.getLogger().handlers:
+        for vecchio in [f for f in h.filters if isinstance(f, RedactSecrets)]:
+            h.removeFilter(vecchio)
+        h.addFilter(filt)

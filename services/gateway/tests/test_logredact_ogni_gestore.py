@@ -1,0 +1,95 @@
+"""I segreti si tolgono da OGNI riga di registro, qualunque gestore la scriva.
+
+`logredact.install` metteva il filtro sui gestori del registro radice presenti all'avvio: uno aggiunto
+dopo, o appeso a un registro suo, scriveva il segreto in chiaro (rilettura del 13/12/2026, curato il
+26/12). Ora la riga si ripulisce dove nasce, nella fabbrica dei record. Stdlib, offline."""
+from __future__ import annotations
+
+import io
+import logging
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+import logredact  # noqa: E402
+
+SEGRETO = "S" * 10 + "egreto-finto-" + "0123456789"
+ALTRO = "A" * 10 + "ltro-finto-" + "9876543210"
+
+
+@pytest.fixture(autouse=True)
+def _come_prima(monkeypatch):
+    """La fabbrica dei record è una per processo: qui la si rimette com'era."""
+    fabbrica, filtri = logging.getLogRecordFactory(), [(h, h.filters[:]) for h in logging.getLogger().handlers]
+    monkeypatch.setattr(logredact, "_FABBRICA_DI_PRIMA", None)
+    yield
+    logging.setLogRecordFactory(fabbrica)
+    for h, f in filtri:
+        h.filters[:] = f
+
+
+def _registro(nome: str) -> tuple[logging.Logger, io.StringIO]:
+    """Un registro col SUO gestore, senza nessun filtro: come lo farebbe una libreria."""
+    buf = io.StringIO()
+    log = logging.getLogger(nome)
+    log.handlers[:] = [logging.StreamHandler(buf)]
+    log.propagate, log.level = False, logging.INFO
+    return log, buf
+
+
+def test_un_gestore_nato_dopo_scrive_senza_segreto():
+    logredact.install([SEGRETO])
+    log, buf = _registro("prova.dopo")
+    log.info("GET /%s/archive/mcp", SEGRETO)
+    log.info("GET /scarica/x?t=%s", "gettone-di-un-link")
+    assert buf.getvalue().splitlines() == ["GET /***/archive/mcp", "GET /scarica/x?t=***"]
+
+
+def test_un_gestore_nato_dopo_scrive_senza_segreto_anche_la_traccia_e_la_pila():
+    logredact.install([SEGRETO])
+    log, buf = _registro("prova.traccia.dopo")
+    try:
+        raise RuntimeError(f"upstream ha rifiutato /{SEGRETO}/archive/mcp")
+    except RuntimeError:
+        log.exception("errore", stack_info=True)
+    assert SEGRETO not in buf.getvalue()
+    assert "Traceback (most recent call last)" in buf.getvalue() and "/***/archive/mcp" in buf.getvalue()
+
+
+def test_richiamata_con_altri_segreti_valgono_gli_ultimi_e_la_fabbrica_resta_una():
+    logredact.install([SEGRETO])
+    sotto = logredact._FABBRICA_DI_PRIMA
+    logredact.install([SEGRETO, ALTRO])
+    assert logredact._FABBRICA_DI_PRIMA is sotto
+    log, buf = _registro("prova.due")
+    log.info("%s %s", SEGRETO, ALTRO)
+    assert buf.getvalue() == "*** ***\n"
+
+
+def test_il_gestore_di_adesso_copre_i_record_che_non_passano_dalla_fabbrica():
+    buf = io.StringIO()
+    gestore = logging.StreamHandler(buf)
+    radice = logging.getLogger()
+    radice.addHandler(gestore)
+    try:
+        logredact.install([SEGRETO])
+        gestore.handle(logging.makeLogRecord({"msg": f"da un altro processo: {SEGRETO}"}))
+    finally:
+        radice.removeHandler(gestore)
+    assert buf.getvalue() == "da un altro processo: ***\n"
+
+
+def test_una_riga_scritta_male_non_solleva_e_non_perde_il_segreto():
+    logredact.install([SEGRETO])
+    log, buf = _registro("prova.male")
+    log.info("due posti %s %s", SEGRETO)          # un argomento in meno
+    assert "due posti" in buf.getvalue() and SEGRETO not in buf.getvalue()
+
+
+def test_gli_argomenti_di_una_riga_pulita_restano():
+    """Il filtro degli accessi (`__main__._da_registrare`) decide guardando `args`."""
+    logredact.install([SEGRETO])
+    r = logging.getLogger("prova.args").makeRecord("x", logging.INFO, "f", 1, "%s %s", ("a", 200), None)
+    assert r.args == ("a", 200)

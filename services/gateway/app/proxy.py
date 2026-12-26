@@ -499,7 +499,9 @@ async def _inoltra(request: Request, service: str, upstream: str, sub_path: str,
         # IMPORTANTE: send(stream=True) NON legge il body → poi lo streammiamo
         # con aiter_raw(). client.request() invece bufferizza tutto: un successivo
         # aiter_raw() solleverebbe httpx.StreamConsumed (rompendo OGNI proxy MCP).
-        req = client.build_request(method, target, headers=headers, content=body)
+        # in byte: un testo httpx lo codifica in ASCII, e una lettera accentata sollevava qui (500)
+        req = client.build_request(method, target, content=body, headers=[
+            (k.encode("latin-1"), v.encode("latin-1")) for k, v in headers.items()])
         upstream_resp = await client.send(req, stream=True)
     except httpx.InvalidURL as exc:
         # un percorso che non è un URL (`a%00b`): colpa della richiesta, non dell'upstream
@@ -538,6 +540,7 @@ async def _inoltra(request: Request, service: str, upstream: str, sub_path: str,
     # che passa, non solo all'ingresso. Con OAuth spento non c'è niente da riguardare.
     chi = str(claims.get("aud", "")) if claims else ""
     livello = permesso_del_client(chi) if claims is not None else ""
+    upstream_resp.headers.encoding = "latin-1"      # come le scrive Starlette: i byte tornano com'erano
     flusso = _Flusso(service, tools, t0, client, upstream_resp,
                      vale=(lambda: _ancora_ammesso(chi, service, livello))
                      if claims is not None else None)

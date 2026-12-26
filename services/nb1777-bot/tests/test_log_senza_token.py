@@ -54,3 +54,15 @@ def test_i_log_del_bot_restano():
     _log_in(buf)
     logging.getLogger("nb1777-bot").info("bot starting")
     assert "bot starting" in buf.getvalue()
+
+
+def test_un_gestore_nato_dopo_scrive_senza_token():
+    """26/12/2026: il filtro stava solo sui gestori presenti all'avvio. Una libreria che ne aggiunge uno
+    suo scriveva il token in chiaro."""
+    _log_in(io.StringIO())
+    buf = io.StringIO()
+    log = logging.getLogger("libreria.col.suo.gestore")
+    log.handlers[:], log.propagate = [logging.StreamHandler(buf)], False
+    log.warning("rifiutato https://api.telegram.org/%s/getMe", FINTO)
+    log.warning("due posti %s %s", FINTO)            # scritta male: esce lo stesso, e senza token
+    assert "AAE0finto" not in buf.getvalue() and buf.getvalue().count("bot<redatto>") == 2
