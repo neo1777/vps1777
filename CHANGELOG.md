@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.67] — 2026-12-26
+
 ### Sicurezza
 - **Un backup prelevato resta quello prelevato.** `backup-pull.sh` non sovrascrive più ciò che è già sul tuo disco e
   annota l'impronta di ogni archivio quando arriva; `restore.sh` la confronta prima di spegnere i servizi, e prima di
