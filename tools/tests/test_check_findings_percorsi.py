@@ -249,10 +249,15 @@ def test_un_gruppo_col_numero_sbagliato_fa_rosso(cf):
 
 
 def test_un_rilievo_nuovo_che_la_prosa_non_nomina_fa_rosso(cf):
-    ultimo = _REGISTRO["findings"][-1]["id"]
-    senza = re.sub(r"`" + ultimo + r"`", "`una voce`", _SECURITY)
-    rc, out = _esegui(cf, security=senza)
-    assert rc != 0 and f"la scomposizione per origine non nomina {ultimo}" in out
+    """Una voce in più, non una tolta dalla prosa: l'ultima può stare in fondo a un intervallo, e toglierla rompeva
+    l'intervallo, cioè un altro errore (visto da Arianna, 26/12/2026)."""
+    reg = _reg()
+    nuova = copy.deepcopy(reg["findings"][-1])
+    nuova["id"] = f"H{int(nuova['id'][1:]) + 1}"
+    assert f"`{nuova['id']}`" not in _SECURITY
+    reg["findings"].append(nuova)
+    rc, out = _esegui(cf, registro=reg)
+    assert rc != 0 and f"la scomposizione per origine non nomina {nuova['id']}" in out
 
 
 def test_un_rilievo_nominato_che_non_esiste_fa_rosso(cf):

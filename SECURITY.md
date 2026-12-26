@@ -578,7 +578,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 
 ## Residui noti — cosa NON è ancora chiuso
 
-> **Questo conteggio è verificato dalla CI.** I 120 rilievi vivono in
+> **Questo conteggio è verificato dalla CI.** I 124 rilievi vivono in
 > [`security/findings.yml`](security/findings.yml): ognuno con il suo stato e, se
 > chiuso, con l'**evidenza puntuale** nel codice.
 > [`security/check_findings.py`](security/check_findings.py) gira a ogni PR e
@@ -598,7 +598,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 > aperto» quando i chiusi erano 8 su 43. Un claim senza coordinata è
 > infalsificabile: marcisce in silenzio. Ora non può più.
 
-Il registro conta **120 voci** (2 critiche, 18 alte, 63 medie, 37 basse): 43 dalla
+Il registro conta **124 voci** (2 critiche, 18 alte, 67 medie, 37 basse): 43 dalla
 campagna originaria (`v0.19.1 → v0.33.0`, affrontate tutte), 7 (`H44`-`H50`) dal
 ciclo di audit con misure sul sistema vivo culminato nella `v0.40.3`, 4 che non
 vengono da una review ma da quello che è successo dopo (`H51` da un guasto in
@@ -718,12 +718,16 @@ E una (`H120`, 26/12) dalla rilettura di un'altra cura: la ripulitura dei regist
 percorsi del proxy lavoravano, su un testo fatto apposta, col quadrato della sua lunghezza. Il percorso lo
 sceglie chiunque: una richiesta di 64.000 byte senza credenziali fermava il gateway per tre secondi. Ora
 il lavoro cresce con la lunghezza e basta, e una prova confronta i tempi a una lunghezza e al quadruplo.
+E quattro (`H121`-`H124`, 26/12) dalla prima campagna di ricerca alla cieca: la porta 8080 di ripiego che
+nessuno richiudeva; gli snapshot in una cartella che il contenitore dei backup poteva scrivere; `deploy.sh
+--apply` che non mostrava ciò che il pannello aveva salvato; e i backup, che non dicono chi li ha fatti
+(quest'ultima è curata a metà: l'impronta c'è, la firma no).
 Nessuna è aperta. Il conteggio, verificato contro il codice dal gate in CI:
 
 | | |
 |---|---|
-| **chiusi** | 105 |
-| **parziali** | 11 |
+| **chiusi** | 108 |
+| **parziali** | 12 |
 | **accettati** | 4 |
 | **aperti** | 0 |
 
@@ -1067,7 +1071,7 @@ difetto non è nel lettore.*
 
 Ora ogni voce parziale porta **una riga sola** che dice cosa resta aperto oggi, separata dal
 racconto — con un tetto di lunghezza, *perché se serve un paragrafo quello che hai scritto è
-un altro racconto e il problema torna identico*. Tutte e quattordici (quante erano quel giorno; oggi i parziali sono 11) sono state compilate
+un altro racconto e il problema torna identico*. Tutte e quattordici (quante erano quel giorno; oggi i parziali sono 12) sono state compilate
 rileggendo la loro storia, non a memoria. ⚠️ *Limite dichiarato: questo cura le voci
 parziali. Una voce chiusa il cui titolo nomina una cosa sola di un insieme che ne ha due
 resta illeggibile allo stesso modo — ed è una forma che abbiamo già incontrato due volte.*
