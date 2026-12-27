@@ -175,6 +175,20 @@ def test_con_need_data_restore_ripristina_lo_snapshot_giusto_tra_down_e_up(banco
     assert st["history"][-1]["event"] == "rolled_back" and st["update_in_progress"] is None
 
 
+def test_un_ritorno_indietro_che_non_riesce_resta_nella_storia(banco, monkeypatch) -> None:
+    """È il caso peggiore, e non lasciava traccia: il timer la notte dopo riprovava la stessa versione."""
+    b = banco
+    monkeypatch.setattr(v, "health_gate", lambda r, env=None: (False, "gateway unhealthy"))
+    with pytest.raises(SystemExit) as e:
+        v._rollback_routine(b.repo, b.st, "1.1.0", "1.0.0", b.repo / "releases" / "v1.1.0" / "bundle",
+                            b.snap, False, "prova")
+    assert e.value.code == 2
+    st = v.state_load(b.repo)
+    assert st["update_in_progress"] is None
+    caduta = v.tornata_indietro(st, "1.1.0")
+    assert caduta["event"] == "rollback_failed" and "gateway unhealthy" in caduta["reason"]
+
+
 def test_senza_need_data_restore_restore_sh_non_parte(banco) -> None:
     b = banco
     sporco_gd, sporco_ad = _albero(b.gd), _albero(b.ad)

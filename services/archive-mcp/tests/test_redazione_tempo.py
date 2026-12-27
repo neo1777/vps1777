@@ -1,0 +1,95 @@
+"""La redazione legge ogni carattere un numero fisso di volte, e maschera ciò che mascheravano le espressioni.
+
+Il testo dell'archivio lo sceglie anche chi non è il proprietario: una pagina incollata in una chat, un messaggio di un
+gruppo. Due domande. Su un testo ostile e lungo il tempo resta quello di una lettura? E su testi a caso, il
+cercatore trova esattamente ciò che trova l'espressione nuda, che resta la definizione?
+"""
+from __future__ import annotations
+
+import random
+import re
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app import redazione as r  # noqa: E402
+
+# il testo di oggi delle espressioni che `redazione` non applica più nude: la definizione, scritta una seconda volta
+CREDENZIALI = re.compile("|".join((r._CHIAVE_INTERA.pattern, r._PREFISSI.pattern, r._JWT.pattern)), re.S)
+COPPIE = {
+    "credenziali": (CREDENZIALI, r._trova_credenziali),
+    "assegnazioni": (r.ASSEGNAZIONE, r._trova_assegnazioni),
+    "email": (r.EMAIL, r._trova_email),
+    "coda": (r._CODA, r._trova_coda),
+}
+
+_CHIAVE = "PRIVATE" + " KEY-----"      # a pezzi: scritta intera la ferma il controllo dei segreti
+SEMI = ["a.", "a@", "@", "a@b.", "a@b-", "9-", "+9", "_", "_secret", "secret", "secret=", "secret ", "secret=aaa.",
+        "secret=111.", "secret=a1.", "ghp_", "github_pat_", "sk-", "xoxb-", "tskey-a-", "AGE-SECRET-KEY-1", "eyJ", "eyJ.",
+        "eyJaaaaaaaa-", "eyJaaaaaaaa.", "eyJaaaaaaaa.eyJ-", "-----BEGIN " + _CHIAVE, "-----BEGIN A ",
+        "-----END " + _CHIAVE, "-----END ", "/aA1", "https://a-", "«a»", "…", "0", "20260926-", "é@"]
+
+
+def _tempo(testo: str, basta: float) -> float:
+    """Il migliore di tre, ma se il primo sta già sotto il tetto non serve rifarlo."""
+    migliore = 9e9
+    for _ in range(3):
+        a = time.perf_counter()
+        r.maschera_testo(testo)
+        migliore = min(migliore, time.perf_counter() - a)
+        if migliore < basta or migliore > 4 * basta:
+            break
+    return migliore
+
+
+@pytest.mark.parametrize("seme", SEMI)
+def test_il_tempo_cresce_col_testo_e_non_col_suo_quadrato(seme):
+    """Con le espressioni nude, a 6.000 caratteri «_» costava 2,8 s e «_secret» oltre 3. A 160.000 il cercatore sta fra
+    0,1 e 0,2 s su un PC carico; il quadrato meno ripido fra quelli di prima, le chiavi senza fine, ne chiede 11."""
+    for chiusura in ("", "!", "…"):
+        assert _tempo((seme * 160_000)[:160_000] + chiusura, 2.5) < 2.5, (seme, chiusura)
+
+
+# Due pezzi ripetuti e una coda diversa: un prefisso che mangia i trattini di ciò che segue fa buttare un inizio già
+# trovato, e la fine vera sta in fondo a tutto (rilievo di chi ha riletto la cura, 26/12/2026).
+DUE_PEZZI = {
+    "sk e chiave": ("sk-" + "a" * 32 + "-----BEGIN " + _CHIAVE + "\n", "-----END " + _CHIAVE),
+    "xoxb e chiave": ("xoxb-" + "a" * 10 + "-----BEGIN " + _CHIAVE + "\n", "-----END " + _CHIAVE),
+    "xoxb e jwt": ("xoxb-" + "a" * 10 + "-eyJ_-", ".eyJaaaaaaaa.aaaaaaaa"),
+}
+
+
+@pytest.mark.parametrize("nome", DUE_PEZZI)
+def test_un_inizio_gia_trovato_non_si_ricerca_daccapo(nome):
+    pezzo, coda = DUE_PEZZI[nome]
+    assert _tempo((pezzo * 160_000)[:160_000 // len(pezzo) * len(pezzo)] + coda, 1.5) < 1.5
+
+
+PEZZI = ["-----BEGIN ", _CHIAVE, "-----END ", "RSA ", "eyJ", "eyJabcdefgh", "eyJabcdefgh.eyJabcdefgh.abcdefgh",
+         ".", "@", "a@" + "b.co", "x.y+z@", "-", "_", "=", ":", " ", "\n", "'", '"', "`", "secret", "TOKEN", "password", "passwd",
+         "auth_key", "apikey", "access", "key", "ſ", "ı", "K", "İ", "é", "1", "12", "1234567890", "aB1",
+         "abcdefghij0123456789", "A" * 17, "9" * 8, "ghp_", "ghp_" + "a1" * 18, "sk-", "xoxb-", "tskey-auth-", "«", "»",
+         "…", "/", "+", "\0", "c" * 36, "secret=", "token: ", "password='", "aB1" * 6]
+
+
+@pytest.mark.parametrize("nome", COPPIE)
+def test_il_cercatore_trova_cio_che_trova_l_espressione(nome):
+    nuda, trova = COPPIE[nome]
+    caso, presi = random.Random(1777), 0
+    for _ in range(12_000):
+        testo = "".join(caso.choice(PEZZI) for _ in range(caso.randint(1, caso.choice((6, 14, 30)))))
+        vero = [(m.span(), m.groups()) for m in nuda.finditer(testo)]
+        presi += bool(vero)
+        assert [(m.span(), m.groups()) for m in trova(testo)] == vero, repr(testo)
+    assert presi > 300, "un confronto fra due elenchi vuoti non prova niente"
+
+
+def test_le_lettere_che_la_classe_prende_senza_essere_ascii():
+    """`(?i)[a-z]` prende anche ſ, ı, İ e il segno dei kelvin: l'insieme usato per tornare indietro è lo stesso su tutto
+    Unicode, non solo sul tratto da cui è stato calcolato."""
+    tutte = {c for c in map(chr, range(0x110000)) if re.match(r"(?i)[A-Za-z0-9_]", c)}
+    assert tutte == r._IN_PAROLA_ASCII and len(tutte) == 63 + 4

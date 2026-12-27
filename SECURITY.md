@@ -525,6 +525,12 @@ stesso invariante: **il gateway non esegue nulla di privilegiato**.
   (`VPS1777_TAG` vuoto o non SemVer) **il pulsante viene rifiutato**: una
   versione illeggibile non è «più vecchia» né «più nuova», e una guardia che
   promette *non può* deve negare quando non sa.
+- **La versione la sceglie l'host, non il pannello**: dal pulsante si installa solo l'ultima release che GitHub, o
+  il canale firmato, dicono all'host in quel momento; mai una prerelease o una ritirata. E una versione che su quella
+  macchina è tornata indietro dal pulsante si riprova al più una volta al giorno. Cosa **non** copre: la
+  quarantena di 48 ore vale per il timer e non per il pulsante, che installa l'ultima anche se è uscita da
+  un'ora; il pulsante lo può premere anche chi avesse preso il gateway. Provato in
+  `tools/tests/test_pulsante_sceglie_l_host.py`.
 - **Supply-chain**: le immagini si pullano da GHCR e si verificano contro
   `images.lock` (digest immutabili) del runtime bundle di release; il bundle è
   legato per sha256 a `SHA256SUMS`, e `SHA256SUMS` è firmato (`cosign sign-blob` keyless, identità: il
@@ -578,7 +584,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 
 ## Residui noti — cosa NON è ancora chiuso
 
-> **Questo conteggio è verificato dalla CI.** I 124 rilievi vivono in
+> **Questo conteggio è verificato dalla CI.** I 129 rilievi vivono in
 > [`security/findings.yml`](security/findings.yml): ognuno con il suo stato e, se
 > chiuso, con l'**evidenza puntuale** nel codice.
 > [`security/check_findings.py`](security/check_findings.py) gira a ogni PR e
@@ -598,7 +604,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 > aperto» quando i chiusi erano 8 su 43. Un claim senza coordinata è
 > infalsificabile: marcisce in silenzio. Ora non può più.
 
-Il registro conta **124 voci** (2 critiche, 18 alte, 67 medie, 37 basse): 43 dalla
+Il registro conta **129 voci** (2 critiche, 19 alte, 70 medie, 38 basse): 43 dalla
 campagna originaria (`v0.19.1 → v0.33.0`, affrontate tutte), 7 (`H44`-`H50`) dal
 ciclo di audit con misure sul sistema vivo culminato nella `v0.40.3`, 4 che non
 vengono da una review ma da quello che è successo dopo (`H51` da un guasto in
@@ -722,11 +728,15 @@ E quattro (`H121`-`H124`, 26/12) dalla prima campagna di ricerca alla cieca: la 
 nessuno richiudeva; gli snapshot in una cartella che il contenitore dei backup poteva scrivere; `deploy.sh
 --apply` che non mostrava ciò che il pannello aveva salvato; e i backup, che non dicono chi li ha fatti
 (quest'ultima è curata a metà: l'impronta c'è, la firma no).
+E cinque (`H125`-`H129`, 26/12) dalla seconda campagna alla cieca: la CLI che seguiva i collegamenti nella cartella
+condivisa col gateway, e da lì si usciva sulla macchina; il pulsante che si fidava della versione annotata dal pannello;
+la maschera dell'archivio che rileggeva il testo da ogni inizio; il token nei registri del bot d'esempio; e la pagina
+dell'installatore che eseguiva ciò che la macchina dichiarava di essere.
 Nessuna è aperta. Il conteggio, verificato contro il codice dal gate in CI:
 
 | | |
 |---|---|
-| **chiusi** | 108 |
+| **chiusi** | 113 |
 | **parziali** | 12 |
 | **accettati** | 4 |
 | **aperti** | 0 |

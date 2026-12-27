@@ -6091,3 +6091,155 @@ findings:
         output: "13 passed. Sulla 0.98.66 lo stesso file non passa in nessun caso: ciò che prova lì non c'era"
         exit: 0
         quando: "2026-12-26"
+
+  - id: H125
+    severity: high
+    title: "La CLI sull'host seguiva i collegamenti nella cartella che scrive anche il gateway: da un gateway compromesso si riscrivevano e si cancellavano file della macchina"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-26"
+      come: campagna
+      nota: >
+        Dalla seconda campagna alla cieca (una parte già dalla prima). Riprodotta in locale su cartelle finte: un file fuori dalla cartella riscritto con un testo scelto da chi attacca, una cartella fuori svuotata. `high`: serve prima un gateway compromesso, ma da lì si usciva sull'host con i diritti dell'operatore, che ha il gruppo docker. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.68
+    why: >
+      `onboarding/` è montata in scrittura nel gateway, ed è lì che la CLI legge gli intent e scrive gli stati. Scriveva coi percorsi: un collegamento al posto di un file, di una cartella o di un temporaneo dal nome prevedibile la portava altrove. Una cartella o una FIFO al posto di un intent la fermavano, o facevano ripartire la unit all'infinito.
+    evidence:
+      - file: tools/vps1777.py
+        contains:
+          - 'def scambio_scrivi(repo: Path, nome: str, testo: str'
+          - '_NIENTE_LINK = os.O_NOFOLLOW | os.O_CLOEXEC'
+      - file: tools/tests/test_cartella_di_scambio.py
+        contains:
+          - 'def test_mentre_il_gateway_scambia_file_e_collegamento_fuori_non_cambia_niente(b):'
+          - 'def test_nessun_altro_punto_della_cli_tocca_la_cartella():'
+    fix: >
+      Ogni accesso passa da poche funzioni che lavorano coi descrittori e non seguono collegamenti; ciò che non è un file o una cartella vera si toglie, si annota in `var/` e parte un avviso. Anche il contenuto è trattato da ostile. Una prova statica ferma un accesso nuovo che non passi di lì. Lo stesso in `deploy.sh --apply` e nei permessi dei servizi.
+    residuo: >
+      Dove l'operatore non ha l'uid dei servizi (`H102`) una cartella chiusa creata dal gateway dentro una coda non la può togliere: la coda resta piena, e il comando lo dice.
+    prova:
+      - comando: "uvx pytest@9.2.0 -q test_cartella_di_scambio.py  (da tools/tests)"
+        dove: "PC"
+        output: "65 passed; 31 difese tolte una per volta su una copia, 31 volte rosso. Prima della cura, su cartelle finte: il file fuori riscritto col testo scelto da chi attacca, la cartella fuori svuotata"
+        exit: 0
+        quando: "2026-12-26"
+
+  - id: H126
+    severity: medium
+    title: "Il pulsante Aggiorna si fidava della versione annotata dal pannello: un gateway compromesso sceglieva quale release installare"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-26"
+      come: campagna
+      nota: >
+        Dalla prima campagna alla cieca, ritrovata dalla seconda. `medium`: serve un gateway compromesso, e la release resta una delle nostre, firmata; ma poteva essere una prerelease o una ritirata. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.68
+    why: >
+      La richiesta e la «latest nota» con cui si confrontava stanno nella stessa cartella, che scrive il gateway. Per nome GitHub risponde anche con una prerelease o con una versione ritirata.
+    evidence:
+      - file: tools/vps1777.py
+        contains:
+          - 'def _release_del_pulsante(repo: Path, target: str) -> dict | None:'
+      - file: tools/tests/test_pulsante_sceglie_l_host.py
+        contains:
+          - 'def test_una_versione_che_non_e_l_ultima_si_rifiuta_e_il_pannello_lo_sa(mondo, target, capsys):'
+    fix: >
+      L'ultima release la chiede l'host a GitHub, o la legge dal canale firmato, in quel momento; se non è quella, si rifiuta. Una versione che su quella macchina è tornata indietro si riprova dal pulsante un giorno dopo, e un ritorno indietro non riuscito ora resta nella storia.
+    residuo: >
+      La quarantena di 48 ore non vale per il pulsante: l'ultima si installa anche se è uscita da un'ora.
+    prova:
+      - comando: "uvx pytest@9.2.0 -q test_pulsante_sceglie_l_host.py  (da tools/tests)"
+        dove: "PC"
+        output: "16 passed; 9 difese tolte una per volta, 9 volte rosso"
+        exit: 0
+        quando: "2026-12-26"
+
+  - id: H127
+    severity: medium
+    title: "La maschera dei dati personali dell'archivio rileggeva il testo da ogni inizio: un messaggio fatto apposta teneva occupato il servizio"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-26"
+      come: campagna
+      nota: >
+        Due espressioni dalla seconda campagna alla cieca, altre tre misurando tutte le altre. `medium`: il testo lo può scrivere chi non è il proprietario (una pagina incollata, un messaggio di un gruppo); si ferma la ricerca, e nessun dato esce. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.68
+    why: >
+      Cinque espressioni regolari, da ogni inizio possibile, scorrevano fino in fondo: 6.000 caratteri costavano quasi tre secondi, e i thread del servizio sono tre.
+    evidence:
+      - file: services/archive-mcp/app/redazione.py
+        contains:
+          - 'def _trova_assegnazioni(s: str)'
+      - file: services/archive-mcp/tests/test_redazione_tempo.py
+        contains:
+          - 'def test_il_cercatore_trova_cio_che_trova_l_espressione(nome):'
+          - 'def test_un_inizio_gia_trovato_non_si_ricerca_daccapo(nome):'
+    fix: >
+      Le espressioni restano la definizione; i posti li trova un cercatore che legge ogni carattere un numero fisso di volte. Il risultato è quello di prima, confrontato su 800.000 testi a caso.
+    prova:
+      - comando: "uvx pytest@9.2.0 -q services/archive-mcp/tests/test_redazione_tempo.py"
+        dove: "PC"
+        output: "45 passed; 12 difese tolte una per volta, 12 volte rosso. 160.000 caratteri di intestazioni di chiave senza fine: 11,2 s prima della cura sulla sola espressione, meno di 0,1 s dopo su tutta la maschera"
+        exit: 0
+        quando: "2026-12-26"
+
+  - id: H128
+    severity: low
+    title: "Il bot d'esempio dei plugin scriveva il token di Telegram nei registri"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-26"
+      come: campagna
+      nota: >
+        Dalla seconda campagna alla cieca; la strada del token rifiutato l'ha trovata chi ha riletto la cura, con la libreria vera. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.68
+    why: >
+      È il difetto di `H81`, curato nel bot di serie e non in quello che si copia per farne uno: l'indirizzo di ogni richiesta contiene il token, e il messaggio di un token rifiutato lo riporta intero.
+    evidence:
+      - file: plugins/example-bot/app/__main__.py
+        contains:
+          - 'logging.setLogRecordFactory(_riga_senza_token)'
+      - file: tools/tests/test_bot_di_esempio_registro.py
+        contains:
+          - 'def test_un_token_rifiutato_non_finisce_nella_traccia(tmp_path, caso, esce):'
+    fix: >
+      Ogni riga si ripulisce dove nasce; del primo contatto fallito si scrive solo il tipo dell'errore; ciò che risale passa dal registro e non dalla stampa di Python. **Chi ha copiato il bot d'esempio riporti la modifica, e cambi il token se i suoi registri sono usciti dalla macchina.**
+    prova:
+      - comando: "uvx pytest@9.2.0 -q test_bot_di_esempio_registro.py  (da tools/tests)"
+        dove: "PC"
+        output: "4 passed; con la libreria vera e Telegram che rifiuta il token, il token esce zero volte"
+        exit: 0
+        quando: "2026-12-26"
+
+  - id: H129
+    severity: medium
+    title: "La pagina dell'installatore grafico eseguiva ciò che la VPS dichiarava come nome del sistema"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-26"
+      come: campagna
+      nota: >
+        Dalla seconda campagna alla cieca. Provata in un browser vero: la pagina di prima eseguiva lo script. `medium`: serve collegarsi a una macchina ostile; ma quella pagina ha la password SSH appena scritta. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.68
+    why: >
+      Il nome del sistema operativo, quello del bot e i messaggi d'errore entravano nella pagina come HTML.
+    evidence:
+      - file: installer/ui.html
+        contains:
+          - 's.textContent=testo; $(id).replaceChildren(s);'
+      - file: tools/tests/test_installer_testi_della_pagina.py
+        contains:
+          - 'def test_cio_che_arriva_da_fuori_entra_come_testo():'
+    fix: >
+      Tutto ciò che arriva da fuori entra come testo.
+    prova:
+      - comando: "uvx pytest@9.2.0 -q test_installer_testi_della_pagina.py  (da tools/tests)"
+        dove: "PC"
+        output: "3 passed; in un browser vero la pagina di prima eseguiva lo script, quella nuova lo mostra come testo"
+        exit: 0
+        quando: "2026-12-26"
