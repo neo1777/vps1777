@@ -569,6 +569,13 @@ stesso invariante: **il gateway non esegue nulla di privilegiato**.
   GET non autenticata a GitHub. Ma **per funzionare, alcuni dati escono verso
   servizi terzi** — vedi la sezione seguente: non è telemetria, è il servizio che
   usi, e va saputo.
+  La libreria che calcola la ricerca per senso, onnxruntime, ha invece una telemetria sua verso Microsoft, e qui è spenta
+  **prima** che la libreria si carichi. È presente almeno dalla 1.29, cioè da vps1777 0.48.0; dalla 0.95.3 la spegnevamo, ma
+  dopo il caricamento, e non bastava. Dalla VPS non è uscito niente: in ogni rilascio il contenitore che la usa sta su una rete
+  senza Internet, e quello che costruisce gli indici è senza rete. Da un **PC** su cui si sono costruiti gli indici fra la 0.48.0
+  e la 0.98.71 la libreria può essersi collegata a Microsoft: il collegamento l'abbiamo visto con la 1.32. In un evento
+  rimasto in coda c'erano, fra l'altro, il modello del processore, il sistema, un identificativo del dispositivo e il percorso di
+  Python, che può contenere il nome utente. Nessun messaggio dell'archivio, in quello; gli altri non li abbiamo visti.
 
 Dettaglio completo: [docs/UPDATE.md](docs/UPDATE.md) e [docs/SELF_UPDATE_PLAN.md](docs/SELF_UPDATE_PLAN.md).
 

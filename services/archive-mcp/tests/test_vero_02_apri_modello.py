@@ -8,6 +8,10 @@ telemetria di onnxruntime (per registrare se viene chiamata). `ort.SessionOption
 """
 from __future__ import annotations
 
+import mmap
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -90,6 +94,46 @@ def test_thread_troncatura_e_telemetria_passano_al_motore(semantica, bordo, tmp_
     assert bordo["tok"][0] == (str(d / "tokenizer.json"), tk)
     assert tk.troncatura == semantica.MAX_TOKEN and tk.riempie
     assert bordo["eventi"] == ["telemetria", "sessione"]
+
+
+def test_la_telemetria_e_spenta_prima_che_onnxruntime_si_carichi(tmp_path):
+    """onnxruntime si collega a un server di Microsoft già all'`import` (visto con la 1.32): chiamare dopo la sua funzione non basta.
+    In un processo nuovo e senza la variabile: quando arriva l'import dev'esserci, e in casa non nasce il suo
+    identificativo del dispositivo. Il finto si ferma lì, prima della libreria vera: la prova non esce in rete."""
+    d = _modello(tmp_path / "m", "model.onnx", "tokenizer.json")
+    prova = (
+        "import os, sys\n"
+        "class Spia:\n"
+        "    def find_spec(self, nome, percorso=None, bersaglio=None):\n"
+        "        if nome == 'onnxruntime':\n"
+        "            print('ALL-IMPORT', os.environ.get('ORT_DISABLE_TELEMETRY'))\n"
+        "            raise ImportError('basta così')\n"
+        "sys.meta_path.insert(0, Spia())\n"
+        "from pathlib import Path\n"
+        "from app import semantica\n"
+        "assert 'onnxruntime' not in sys.modules\n"
+        "try:\n"
+        f"    semantica.apri_modello(Path({str(d)!r}))\n"
+        "except semantica.SemanticaNonPronta:\n"
+        "    pass\n")
+    env = {k: v for k, v in os.environ.items() if k != "ORT_DISABLE_TELEMETRY"}
+    r = subprocess.run([sys.executable, "-c", prova], cwd=_SERVIZIO, env={**env, "HOME": str(tmp_path)},
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert "ALL-IMPORT 1" in r.stdout
+
+
+def test_la_libreria_vera_con_la_variabile_non_lascia_un_identificativo(tmp_path):
+    """Se una versione nuova di onnxruntime smettesse di ascoltare la variabile, il segno sarebbe questo file. E se cambiasse
+    anche il posto del file la prova non vedrebbe più niente: perciò la variabile dev'essere ancora scritta dentro la
+    libreria. Rossa qui vuol dire «guarda di nuovo che cosa fa al caricamento», non «togli la riga»."""
+    binario = next((Path(ort.__file__).parent / "capi").glob("onnxruntime_pybind11_state*.so"))
+    with open(binario, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+        assert m.find(b"ORT_DISABLE_TELEMETRY") >= 0
+    r = subprocess.run([sys.executable, "-c", "import onnxruntime, time; time.sleep(1)"], capture_output=True, text=True, timeout=60,
+                       env={**os.environ, "HOME": str(tmp_path), "XDG_CACHE_HOME": str(tmp_path / "c"), "ORT_DISABLE_TELEMETRY": "1"})
+    assert r.returncode == 0, r.stderr
+    assert not [f for f in tmp_path.rglob("*") if "deviceid" in f.name or "onnxruntime" in f.name]
 
 
 def test_senza_la_funzione_di_telemetria_si_apre_lo_stesso(semantica, bordo, tmp_path, monkeypatch):
