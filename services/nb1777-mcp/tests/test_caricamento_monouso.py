@@ -363,3 +363,24 @@ def test_la_domanda_del_gateway_da_gli_stessi_no_del_caricamento_e_non_spende_il
     assert t in caricamenti._APERTI
     monkeypatch.setattr(server, "_internal_ok", lambda r: False)
     assert chiedi(t) == 403
+
+
+def test_lo_spazio_si_conta_anche_per_chi_sta_ancora_mandando(monkeypatch, tmp_path):
+    """Controllato solo all'inizio, cinquanta caricamenti insieme passavano tutti lo stesso controllo."""
+    libero = caricamenti.TETTO_BYTE * 2 + caricamenti.MARGINE_DISCO
+    monkeypatch.setattr(caricamenti.shutil, "disk_usage", lambda p: type("D", (), {"free": libero})())
+
+    async def go():
+        via = asyncio.Event()
+
+        async def lento():
+            await via.wait()
+            yield b"x"
+        due = [asyncio.create_task(caricamenti.scrivi(lento(), tmp_path / f"{i}")) for i in range(2)]
+        await asyncio.sleep(0.01)
+        with pytest.raises(caricamenti.SenzaSpazio):
+            await caricamenti.scrivi(_pezzi(b"x"), tmp_path / "terzo")
+        via.set()
+        await asyncio.gather(*due)
+        return await caricamenti.scrivi(_pezzi(b"x"), tmp_path / "dopo")
+    assert asyncio.run(go()) == 1 and caricamenti._in_arrivo == 0

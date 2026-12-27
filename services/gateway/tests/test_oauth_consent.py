@@ -30,6 +30,9 @@ from pathlib import Path
 import pytest
 
 APP_DIR = Path(__file__).resolve().parents[1] / "app"
+_spec_reti = importlib.util.spec_from_file_location("ratelimit_vero", APP_DIR / "ratelimit.py")
+_reti = importlib.util.module_from_spec(_spec_reti)
+_spec_reti.loader.exec_module(_reti)
 
 
 # ─────────────────────────── stub delle dipendenze ───────────────────────────
@@ -64,6 +67,7 @@ class _LayoutResult(_Resp):
 
 
 class _Settings:
+    effective_signing_secret = "firma-finta-" * 4
     audit_log_path = "/nonexistent/vps1777-test/audit.jsonl"
     oauth_access_token_lifetime = 900
     oauth_refresh_token_lifetime = 2_592_000
@@ -118,7 +122,8 @@ def _install_stubs() -> types.ModuleType:
         issue=lambda **kw: f"tok-{kw.get('typ', '?')}",
         verify=lambda *a, **k: {"sub": "admin@example.com", "jti": "j1"},
     )
-    _submod("ratelimit", RateLimiter=_RateLimiter)
+    # `ratelimit` è solo stdlib: di finto basta il limitatore, le chiavi delle reti sono quelle vere
+    _submod("ratelimit", RateLimiter=_RateLimiter, chiave=_reti.chiave, chiave_larga=_reti.chiave_larga)
     _submod("settings", get_settings=lambda: _Settings())
 
     # admin stub: le funzioni che oauth importa lazy. I test le sovrascrivono.
@@ -550,6 +555,45 @@ def test_dcr_toglie_le_pendenti_vecchie_e_tiene_un_tetto(monkeypatch):
     assert "autorizzata" in oauth._clients and "cid" in oauth._clients   # mai toccate
     pendenti = [k for k, v in oauth._clients.items() if v.get("pendente")]
     assert len(pendenti) == oauth._PENDENTI_MAX
+
+
+def test_uno_sconosciuto_non_sfratta_la_registrazione_di_un_altro(monkeypatch):
+    """Oltre il tetto si toglieva la più vecchia: cinquanta registrazioni di uno sconosciuto cancellavano quella che il
+    proprietario stava per autorizzare, e il connettore dava «client sconosciuto» senza un motivo visibile."""
+    now = 10_000_000
+    monkeypatch.setattr(oauth.time, "time", lambda: now)
+    oauth._clients["mia"] = {"redirect_uris": ["https://claude.ai/cb"], "client_name": "m", "registered_at": now - 500,
+                             "pendente": True, "da": oauth._rete("192.0.2.1")}
+    for i in range(oauth._PENDENTI_MAX * 2):
+        oauth._sfoltisci_pendenti(now)
+        oauth._clients[f"p{i}"] = {"redirect_uris": ["https://claude.ai/cb"], "client_name": "p", "registered_at": now - 90,
+                                   "pendente": True, "da": oauth._rete(f"2001:db8:1:{i:x}::1")}
+    assert "mia" in oauth._clients
+    assert sum(bool(v.get("pendente")) for v in oauth._clients.values()) == oauth._PENDENTI_MAX
+    assert oauth._rete("198.51.100.1") == oauth._rete("198.51.100.9") != oauth._rete("203.0.113.1")
+
+
+def test_quella_che_il_proprietario_ha_davanti_non_si_sfratta_nemmeno_dalla_sua_rete(monkeypatch):
+    """Chi attacca può stare nella stessa rete: se la registrazione la manda il server di chi offre il servizio, tutti i
+    suoi utenti arrivano da lì."""
+    now = 10_000_000
+    monkeypatch.setattr(oauth.time, "time", lambda: now)
+    rete = oauth._rete("192.0.2.1")
+    oauth._clients["cid"].update(pendente=True, registered_at=now - 500, da=rete)
+    oauth._clients["non vista"] = {"redirect_uris": ["https://claude.ai/cb"], "client_name": "n", "registered_at": now - 400,
+                                   "pendente": True, "da": rete}
+    run(oauth.authorize(FakeRequest(query=_valid_query())))         # la pagina di consenso, davanti a chi ha la sessione
+    for i in range(oauth._PENDENTI_MAX * 2):
+        oauth._sfoltisci_pendenti(now)
+        oauth._clients[f"p{i}"] = {"redirect_uris": ["https://claude.ai/cb"], "client_name": "p", "registered_at": now - 90,
+                                   "pendente": True, "da": rete}
+    assert "cid" in oauth._clients and "non vista" not in oauth._clients
+    monkeypatch.setattr(oauth.time, "time", lambda: now + oauth._VISTA_S + 1)
+    for i in range(oauth._PENDENTI_MAX):
+        oauth._sfoltisci_pendenti(now + oauth._VISTA_S + 1)
+        oauth._clients[f"q{i}"] = {"redirect_uris": ["https://claude.ai/cb"], "client_name": "q",
+                                   "registered_at": now + oauth._VISTA_S, "pendente": True, "da": rete}
+    assert "cid" not in oauth._clients, "il riparo dura un'ora, non per sempre"
 
 
 def test_consenso_verso_claude_dice_la_destinazione_senza_conferma():

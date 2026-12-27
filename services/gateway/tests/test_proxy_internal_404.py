@@ -82,26 +82,22 @@ def test_il_rifiuto_di_internal_viene_prima_del_confronto_del_segreto():
     avrebbe comunque guadagnato un oracolo sul segreto (i tempi del confronto).
     Una proprietà che nessuna delle due guardie ovvie protegge da sola.
     """
-    assert CODICE.index('startswith("internal/")') < CODICE.index("effective_gateway_secret"), (
+    assert CODICE.index("_non_si_attraversa(sub_path)") < CODICE.index("effective_gateway_secret"), (
         "il blocco di `internal/` deve precedere il controllo del segreto: "
         "chi arriva da fuori non deve nemmeno raggiungere il confronto"
     )
 
 
 def test_il_blocco_copre_il_path_esatto_e_i_sotto_path():
-    """Due forme, non una.
-
-    `startswith("internal/")` da solo lascerebbe passare `/<secret>/<svc>/internal`
-    — senza barra finale — che è esattamente il path che un catch-all `{path:path}`
-    produce quando l'URL non ha lo slash. Il caso limite è la metà del controllo
-    che si dimentica per prima, perché la forma "normale" è l'altra.
-    """
-    assert 'sub_path == "internal"' in CODICE, (
-        "manca il path esatto: `/<secret>/<servizio>/internal` (senza slash) passerebbe"
-    )
-    assert 'sub_path.startswith("internal/")' in CODICE, (
-        "manca il prefisso: ogni sotto-path di internal/ deve essere rifiutato"
-    )
+    """Due forme, non una: `internal` senza barra è ciò che un catch-all `{path:path}` produce quando l'URL non ha lo
+    slash, ed è la metà che si dimentica per prima. Dal 26/12/2026 si prova la funzione, non il suo testo; le forme
+    codificate stanno in tests_runtime/test_testo_ostile.py."""
+    pezzo = SRC[SRC.index("_STRATI = "):SRC.index("def _check_bearer")]
+    ambito: dict = {}
+    exec("from urllib.parse import unquote\n" + pezzo, ambito)
+    vietato = ambito["_non_si_attraversa"]
+    assert vietato("internal") and vietato("internal/nlm/profile") and vietato("/internal/x")
+    assert not vietato("mcp") and not vietato("internals") and not vietato("")
 
 
 def test_il_rifiuto_lascia_una_traccia_di_audit():

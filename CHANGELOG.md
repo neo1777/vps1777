@@ -4,6 +4,28 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **Il login fa sempre lo stesso lavoro, e le richieste senza credenziali hanno misure più strette.** Gli accessi si
+  guardano pochi alla volta; una sorgente bloccata riceve risposta subito; un browser che è già entrato ha posti suoi. Dove non si sa ancora chi è (login, OAuth,
+  Mini App) il corpo può essere di 256 KB.
+- **La richiesta di aggiornamento fatta dalla Mini App nasce 0640**, come quella del pannello.
+
+### Corretto
+- **Un aggiornamento senza migrazioni non legge più il loro registro**: rovinato, faceva fallire ogni aggiornamento a servizi
+  fermi, anche quando non c'era niente da applicare.
+- **Una raffica di connettori mai autorizzati non toglie quello che stai per autorizzare**: oltre il tetto se ne va uno di chi
+  ne ha registrati di più, e mai quello di cui hai davanti la pagina di consenso. E l'OCR aspetta un'immagine al più un minuto.
+- **Il token dei moduli del pannello vale nella sua sessione**, non in quella dopo. Una pagina del pannello aperta
+  prima dell'aggiornamento va ricaricata una volta. `deploy.sh` non mette la password SSH fra
+  gli argomenti dei comandi, e la versione da installare dev'essere una versione.
+- **L'archivio non serve nomi in chiaro per un errore di lettura.** Se l'anagrafica non si legge restano i valori di prima,
+  e si riprova alla chiamata dopo. Una risposta sola porta al più 4 milioni di caratteri, una domanda 8.000.
+- **Troppe sorgenti insieme non chiudono fuori le altre**: oltre il tetto il limitatore le conta per rete più larga.
+- **L'installatore grafico non carica sulla VPS il `.env` del PC**, come già faceva `deploy.sh`.
+- **nb1777, più tetti.** Al più 40 lavori in attesa; lo spazio su disco si conta anche per i caricamenti in corso; un
+  link per scaricare vale per quel file, non per uno arrivato dopo con lo stesso nome; tre avvisi al giorno sulla
+  versione della memoria; un errore di nlm non riporta più il testo ricevuto.
+
 ## [0.98.68] — 2026-12-26
 
 ### Sicurezza

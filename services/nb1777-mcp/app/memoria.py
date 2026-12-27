@@ -39,6 +39,8 @@ _REMINDER_INTERVAL_S = 86400.0  # promemoria cloud: max 1 al giorno
 # (accettabile: i ping drift sono effimeri; l'ack e il rate-limit, che NON vanno
 # persi, stanno invece nel file di stato).
 _outbox: list[dict] = []
+_OUTBOX_MAX = 50            # col bot fermo non cresce per sempre: restano le più recenti
+_DRIFT_AL_GIORNO = 3        # la versione la dice chi chiama: ogni numero inventato sarebbe un messaggio
 
 
 def parse_version(s: str) -> Optional[tuple[int, int]]:
@@ -131,11 +133,11 @@ def note_drift(versione_portata: str, canonico_version: str) -> bool:
     # altrimenti l'elenco cresceva a ogni combinazione di versioni, per sempre.
     sent = {k: v for k, v in (st.get("drift_sent") or {}).items() if v == today}
     st["drift_sent"] = sent
-    if sent.get(key) == today:
+    if sent.get(key) == today or len(sent) >= _DRIFT_AL_GIORNO:
         return False
     sent[key] = today
     _save(st)
-    _outbox.append({
+    accoda({
         "kind": "drift",
         "text": (f"⚠️ Una sessione gira con memoria {porta}, il canonico è "
                  f"{canonico_version}. Il blocco portato va aggiornato."),
@@ -199,6 +201,7 @@ def accoda(item: dict) -> None:
     """Accoda una notifica per il bot (la sonda della sessione, S8). Il bot la preleva
     al prossimo giro di /internal/notifications, come i ping del canonico."""
     _outbox.append(item)
+    del _outbox[:-_OUTBOX_MAX]
 
 
 def drain(*, include_reminder: bool = True) -> list[dict]:

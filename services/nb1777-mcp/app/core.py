@@ -370,7 +370,9 @@ def _run_json(args: list[str], *, timeout: float = 60.0) -> Union[dict, list]:
     try:
         return json.loads(out)
     except json.JSONDecodeError as e:
-        raise NLMError(f"JSON parse fallito: {e}\n--- stdout ---\n{out[:500]}") from e
+        # il testo non si riporta: è il contenuto di un notebook, e l'errore finisce anche nei registri
+        raise NLMError(f"nlm ha risposto con qualcosa che non è JSON ({len(out)} caratteri, {e.msg} alla riga "
+                       f"{e.lineno}): comando «{' '.join(args[:2])}»") from e
 
 
 def _norm_type(t: str) -> str:

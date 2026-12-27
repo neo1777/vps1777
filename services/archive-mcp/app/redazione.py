@@ -212,17 +212,18 @@ _MIN_VALORE = 4        # sotto questa lunghezza un valore è troppo generico per
 def valori_noti(conn: sqlite3.Connection) -> set[str]:
     """I valori dell'anagrafica presenti in QUESTO indice.
 
-    Torna un insieme vuoto se la tabella non c'è o la query fallisce: qui l'insieme vuoto
-    è corretto (nessun valore noto da mascherare) e i pattern restano comunque attivi —
-    la redazione non si spegne mai per un errore di lettura.
+    Torna un insieme vuoto se la tabella non c'è: è corretto, non c'è niente da mascherare. Una lettura che
+    FALLISCE invece solleva: «nessun nome» e «non ho potuto leggere i nomi» erano lo stesso valore, e chi chiama
+    lo teneva in cache (26/12/2026). I pattern restano comunque attivi.
     """
     out: set[str] = set()
     try:
         righe = conn.execute(
             "SELECT content FROM messages WHERE project = 'account:user'").fetchall()
     except sqlite3.Error as exc:
-        log.warning("anagrafica non leggibile (%s): restano i pattern", exc)
-        return out
+        if "no such table" in str(exc) or "no such column" in str(exc):
+            return out
+        raise
     for (corpo,) in righe:
         for riga in (corpo or "").splitlines():
             chiave, _, valore = riga.partition(":")

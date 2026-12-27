@@ -111,3 +111,15 @@ def test_drain_svuota_e_include_promemoria(monkeypatch) -> None:
     kinds = [i["kind"] for i in items]
     assert "drift" in kinds and "cloud" in kinds
     assert memoria._outbox == []           # coda svuotata
+
+
+def test_versioni_inventate_non_sono_un_messaggio_ciascuna() -> None:
+    """La versione la dice chi chiama: cento numeri diversi erano cento messaggi su Telegram."""
+    assert sum(memoria.note_drift(f"v9.{i}", "v2.4") for i in range(100)) == memoria._DRIFT_AL_GIORNO
+    assert len(memoria._outbox) == memoria._DRIFT_AL_GIORNO
+
+
+def test_col_bot_fermo_la_coda_degli_avvisi_non_cresce_per_sempre() -> None:
+    for i in range(memoria._OUTBOX_MAX + 20):
+        memoria.accoda({"kind": "x", "text": str(i)})
+    assert len(memoria._outbox) == memoria._OUTBOX_MAX and memoria._outbox[-1]["text"] == str(memoria._OUTBOX_MAX + 19)

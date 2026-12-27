@@ -16,6 +16,7 @@ import json
 import os
 import secrets as pysecrets
 import time
+from collections import Counter
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
@@ -23,7 +24,7 @@ from urllib.parse import quote, urlencode, urlsplit
 from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
-from . import notifiche, permessi
+from . import notifiche, permessi, ratelimit
 from .audit import audit
 from .jwt_helpers import JWTError, issue, verify
 from .ratelimit import RateLimiter
@@ -241,6 +242,7 @@ _MAX_URI_LEN = 512
 _MAX_NOME = 80
 _PENDENTI_MAX = 50              # registrazioni mai autorizzate tenute al massimo
 _PENDENTE_TTL_S = 24 * 3600     # e per quanto tempo
+_VISTA_S = 3600                 # quanto resta al riparo quella che il proprietario ha davanti
 _LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 
 
@@ -298,6 +300,21 @@ def _pendente_scaduto(client: dict[str, Any]) -> bool:
         time.time() - int(client.get("registered_at", 0) or 0) > _PENDENTE_TTL_S)
 
 
+def _rete(ip: str) -> str:
+    """Da quale rete (/24, o /48 in IPv6) arriva una registrazione. Con la chiave di firma: le reti sono poche, e
+    un'impronta semplice si ritroverebbe provandole tutte. Se ne va quando il client è autorizzato."""
+    rete = ratelimit.chiave_larga(ratelimit.chiave(ip)).encode()
+    return hmac.new(str(get_settings().effective_signing_secret or "").encode(), b"rete:" + rete, hashlib.sha256).hexdigest()[:12]
+
+
+def _vista_dal_proprietario(client_id: str) -> None:
+    """Il proprietario ha davanti la pagina di consenso di questo client: per un'ora non si sfratta. Quella pagina vuole
+    la sessione del pannello, quindi uno sconosciuto non la può segnare da sé."""
+    client = _clients.get(client_id)
+    if client is not None and client.get("pendente"):
+        client["vista"] = int(time.time())
+
+
 def _sfoltisci_pendenti(now: float) -> int:
     """Toglie le registrazioni mai autorizzate più vecchie di 24 h e, oltre le 50, le più
     vecchie. I client autorizzati almeno una volta non si toccano, e nemmeno quelli
@@ -306,8 +323,16 @@ def _sfoltisci_pendenti(now: float) -> int:
                       for k, v in _clients.items() if v.get("pendente"))
     via = [k for t, k in pendenti if now - t > _PENDENTE_TTL_S]
     resto = [k for t, k in pendenti if now - t <= _PENDENTE_TTL_S]
-    if len(resto) >= _PENDENTI_MAX:
-        via += resto[:len(resto) - _PENDENTI_MAX + 1]   # posto per quella che arriva
+    # Oltre il tetto se ne va la più vecchia di chi ne ha DI PIÙ, non la più vecchia di tutte: se no cinquanta
+    # registrazioni di uno sconosciuto toglievano quella che il proprietario stava per autorizzare.
+    # E quella che ha davanti proprio adesso non si tocca: chi attacca può stare nella sua stessa rete.
+    while len(resto) >= _PENDENTI_MAX:              # posto per quella che arriva
+        candidate = [k for k in resto if now - int(_clients[k].get("vista", 0)) > _VISTA_S] or resto
+        per_rete = Counter(_clients[k].get("da", "") for k in candidate)
+        tanta = per_rete.most_common(1)[0][1]
+        peggiore = next(k for k in candidate if per_rete[_clients[k].get("da", "")] == tanta)
+        resto.remove(peggiore)
+        via.append(peggiore)
     for k in via:
         _clients.pop(k, None)
     return len(via)
@@ -318,7 +343,7 @@ async def register(request: Request) -> Response:
         return JSONResponse({"error": "rate_limited"}, status_code=429)
     try:
         body = await request.json()
-    except ValueError:      # JSON non valido o non UTF-8
+    except (ValueError, RecursionError):      # JSON non valido, non UTF-8, o annidato fino a cadere
         return JSONResponse({"error": "invalid_request"}, status_code=400)
     if not isinstance(body, dict):
         return JSONResponse({"error": "invalid_request"}, status_code=400)
@@ -337,6 +362,7 @@ async def register(request: Request) -> Response:
         "client_name": _nome_client(body.get("client_name")),
         "registered_at": now,
         "pendente": True,   # fino al primo «Autorizza»
+        "da": _rete(_ip(request)),
     }
     if not _save_clients():
         # non è su disco: al prossimo riavvio il client sparirebbe e il connettore, già
@@ -821,6 +847,7 @@ def _consent_page(email: str, p: dict[str, str], manca_conferma: bool = False,
     CSP-con-nonce e il token CSRF (che `_layout` inietta d'ufficio in ogni <form>).
     """
     from .admin import _csrf_token, _layout  # import qui: evita circular + heavy deps
+    _vista_dal_proprietario(p["client_id"])
 
     # I parametri OAuth vanno riproposti nel POST come hidden. Sono TUTTI
     # client-controlled (client_name arriva dalla DCR, state/redirect dal client):
@@ -973,6 +1000,8 @@ def _emetti_il_codice(params: dict[str, str], email: str, servizio: str, permess
     client = _clients.get(params["client_id"]) or {}
     if client.pop("pendente", None):
         client["autorizzato_il"] = int(time.time())
+        client.pop("da", None)
+        client.pop("vista", None)
         _save_clients()
     # Un consenso dato per sbaglio si vede solo se qualcuno lo dice: l'avviso arriva su
     # Telegram (il bot preleva la coda) con chi e dove, e dove revocarlo.

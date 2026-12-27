@@ -300,6 +300,9 @@ def _excluded(name: str) -> bool:
         return True
     if name.endswith((".pyc", ".pyo")):
         return True
+    # il .env di QUESTA macchina: ha i suoi valori, e quello della VPS lo scrive l'installazione (deploy.sh fa lo stesso)
+    if Path(name).name == ".env" or (Path(name).name.startswith(".env.") and Path(name).name != ".env.example"):
+        return True
     # secret in chiaro: non li carichiamo (vengono generati sulla VPS)
     if "secrets" in parts and name.endswith(".txt"):
         return True
@@ -329,6 +332,13 @@ STDIN_TIMEOUT_S = 120
 
 # L'elenco degli ingressi è CHIUSO: un valore fuori elenco diventava «tailscale» in silenzio.
 INGRESSI = {"1": "tailscale", "2": "caddy", "3": "cloudflared"}
+
+
+def pretendi_una_versione(version: object) -> None:
+    """La versione da installare finisce dentro uno script che gira sulla VPS: X.Y.Z, o X.Y.Z-qualcosa, e nient'altro.
+    Vuota passa: vuol dire che non c'è una release pubblicata."""
+    if version and not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?", str(version)):
+        raise DeployError("versione da installare non valida: attesa X.Y.Z, o X.Y.Z-qualcosa")
 
 
 def ingresso_da(num: object) -> str:
@@ -1519,6 +1529,7 @@ def run(params: dict) -> Iterator[str]:
                         "o VPS1777_INSTALL_VERSION=X.Y.Z), oppure spunta «build locale» "
                         "(dev_build), che NON verifica la firma delle immagini."
                     ) from exc
+            pretendi_una_versione(version)
             if version:
                 yield f"✓ Installerò la release v{version} (immagini ghcr, nessuna build)"
             else:

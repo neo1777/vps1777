@@ -20,7 +20,7 @@ import jwt
 from .settings import get_settings
 
 
-VALID_TYPS = {"access", "refresh", "admin", "miniapp", "csrf", "attesa"}
+VALID_TYPS = {"access", "refresh", "admin", "miniapp", "csrf", "attesa", "browser"}
 
 
 class JWTError(Exception):

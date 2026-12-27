@@ -202,7 +202,7 @@ findings:
       - file: services/gateway/app/nlm_client.py
         contains: ["internal/nlm/status", "internal/nlm/profile"]
       - file: services/gateway/app/proxy.py
-        contains: ['sub_path.startswith("internal/")']
+        contains: ['nudo.split("/")[0] == "internal"']
       - file: compose.ops.backup.yaml
         contains: ["nlm-auth:/volumes/nlm-auth:ro"]
       - file: compose.yaml
@@ -4261,7 +4261,7 @@ findings:
       - file: services/gateway/app/proxy.py
         contains:
           - "def _segmenti_a_punti("
-          - 'if interno or sub_path.startswith("/") or _segmenti_a_punti(sub_path):'
+          - 'if _non_si_attraversa(sub_path):'
           - 'not k.lower().startswith("x-vps1777-")'
       - file: services/gateway/tests_runtime/test_proxy_upstream_generico.py
         contains:

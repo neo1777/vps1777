@@ -183,10 +183,14 @@ def test_il_limitatore_ha_un_tetto_alle_chiavi(monkeypatch):
     lim = ratelimit.RateLimiter(max_calls=3, window_s=60)
     for i in range(5):
         assert lim.allow(f"2001:db8:{i}::1", 100.0)        # reti /64 diverse: chiavi diverse
-    assert not lim.allow("2001:db8:ffff::1", 100.0)       # un IP nuovo oltre il tetto: rifiutato
-    assert lim.allow("2001:db8:1::1", 100.0)            # chi è già dentro non ne risente
-    assert lim.allow("2001:db8::ffff", 200.0)           # passata la finestra c'è di nuovo posto
-    assert len(lim._hits) <= 5
+    # oltre il tetto un IP nuovo si conta con la sua rete più larga: chi ha riempito l'elenco non chiude fuori gli altri
+    assert [lim.allow(f"2001:db8:ffff:{i}::1", 100.0) for i in range(5)] == [True] * 3 + [False] * 2
+    assert lim.allow("198.51.100.7", 100.0) and lim.allow("2001:db8:1::1", 100.0)
+    for i in range(40):
+        lim.allow(f"2001:db8:{i + 100:x}::1", 100.0)
+    assert len(lim._hits) == 10 and not lim.allow("203.0.113.1", 100.0)     # pieno anche quello: un IP nuovo si rifiuta
+    assert lim.allow("203.0.113.1", 200.0)              # passata la finestra c'è di nuovo posto
+    assert list(lim._hits) == ["203.0.113.1"]
 
 
 def test_ogni_variabile_delle_impostazioni_sta_nel_readme():
