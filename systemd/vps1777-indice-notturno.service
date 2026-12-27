@@ -21,7 +21,7 @@ Group=@OPERATOR_USER@
 Environment=VPS1777_HOME=@REPO@
 WorkingDirectory=@REPO@
 ExecStart=/usr/local/bin/vps1777 indice-notturno
-# Un DB grande, a una CPU, può chiedere ore. Quanto dura il giro lo decide la CLI: 5 ore, o 22 con
+# Un DB grande, a una CPU, può chiedere ore. Quanto dura il giro lo decide la CLI: 5 ore, o 21 con
 # ARCHIVE_INDICE_DI_GIORNO finché c'è una coda. Questo è il tetto di chi non la rispettasse, e sta sotto le 24 ore
 # perché un timer che scatta su una unit ancora viva salta quella notte.
 TimeoutStartSec=23h30min

@@ -75,6 +75,51 @@ def test_un_caricamento_non_aspetta_la_fine_della_costruzione(banco, capsys, alt
     assert "un altro lavoro aspettava" in "".join(capsys.readouterr())
 
 
+def test_chi_arriva_prima_che_il_contenitore_nasca_non_aspetta_un_giorno(banco, monkeypatch):
+    """`docker compose run` ci mette un po' a creare il contenitore: un solo «stop» in quel momento va a vuoto."""
+    vero, colpi = banco.cli._ferma_costruttore, []
+    monkeypatch.setattr(banco.cli, "_qualcuno_aspetta", lambda _r: True)
+    # il primo colpo del guardiano non trova niente (il colpo 0 è di chi parte, prima di lanciare)
+    monkeypatch.setattr(banco.cli, "_ferma_costruttore", lambda: colpi.append(1) or (vero() if len(colpi) > 2 else None))
+    banco.durata = [20]
+    inizio = time.monotonic()
+    codice, _ = banco.cli._lancia_costruttore(banco.repo, ["docker"], "grande", inizio + 9999)
+    assert codice == banco.cli.COSTRUTTORE_HA_CEDUTO and time.monotonic() - inizio < 10
+
+
+def test_un_errore_passeggero_non_fa_smettere_di_guardare(banco, monkeypatch):
+    risposte = [OSError("troppi file aperti"), True]
+
+    def guarda(_repo):
+        r = risposte.pop(0) if len(risposte) > 1 else risposte[0]
+        if isinstance(r, OSError):
+            raise r
+        return r
+    monkeypatch.setattr(banco.cli, "_qualcuno_aspetta", guarda)
+    banco.durata = [20]
+    inizio = time.monotonic()
+    assert banco.cli._lancia_costruttore(banco.repo, ["docker"], "grande", inizio + 9999)[0] == banco.cli.COSTRUTTORE_HA_CEDUTO
+    assert time.monotonic() - inizio < 10
+
+
+def test_l_aggiornamento_prende_il_posto_e_poi_lo_lascia(banco, capsys, monkeypatch):
+    with banco.cli._archivio_fermo(banco.repo):
+        with pytest.raises(banco.cli.ArchivioOccupato), banco.cli.lucchetto_archivio(banco.repo, "altro", attesa_max=0.1, passo=0.02):
+            pass
+    with banco.cli.lucchetto_archivio(banco.repo, "ingest-coda", attesa_max=0.1):       # libero di nuovo
+        monkeypatch.setattr(banco.cli, "UPDATE_ATTESA_ARCHIVIO_S", 0.1)
+        with banco.cli._archivio_fermo(banco.repo):                                      # occupato: si va avanti, e si dice
+            entrato = True
+    assert entrato and "prosegue lo stesso" in "".join(capsys.readouterr())
+
+
+def test_dallo_snapshot_alla_risalita_l_archivio_e_dell_aggiornamento(banco):
+    import inspect
+    corpo = inspect.getsource(banco.cli.cmd_update)
+    dentro = corpo[corpo.index("with _archivio_fermo(repo):"):]
+    assert "_update_backup(" in dentro and "_update_applica(" in dentro
+
+
 def test_se_nessuno_aspetta_non_si_ferma(banco):
     banco.durata = [0.5]
     assert banco.cli._un_tratto(banco.repo, ["docker"], "grande", time.monotonic() + 9999, "--tutto")[0] == 0
@@ -97,8 +142,8 @@ def test_un_guasto_vero_mentre_qualcuno_aspetta_si_dice(banco, monkeypatch):
     assert codice == 2 and esito["esito"] == "rifiutato"
 
 
-@pytest.mark.parametrize("env, coda, ore", [("true", {"x": {}}, 22), ("true", {}, 5), ("false", {"x": {}}, 5),
-                                            ("", {"x": {}}, 5), (" ON ", {"x": {}}, 22)])
+@pytest.mark.parametrize("env, coda, ore", [("true", {"x": {}}, 21), ("true", {}, 5), ("false", {"x": {}}, 5),
+                                            ("", {"x": {}}, 5), (" ON ", {"x": {}}, 21)])
 def test_di_giorno_solo_se_lo_chiede_il_proprietario_e_c_e_una_coda(banco, env, coda, ore):
     (banco.repo / ".env").write_text(f"ARCHIVE_INDICE_DI_GIORNO={env}\n")
     assert banco.cli._quanto_dura_il_giro(banco.repo, coda) == ore * 3600

@@ -71,6 +71,7 @@ import argparse
 import json
 import math
 import os
+import random
 import sqlite3
 import struct
 import sys
@@ -617,12 +618,40 @@ def _vettori_di(donatore: sqlite3.Connection, primo: int, n: int) -> list[bytes]
     return blobs if n and abs(_norma(blobs[0]) - 1.0) <= 1e-3 else None
 
 
+def _in_comune(donatore: sqlite3.Connection, mancano: dict[str, list[tuple[int, str]]]) -> list[tuple[str, int, int]]:
+    """(impronta, primo vettore, quanti) dei testi che servono e che il donatore ha."""
+    return [(i, p, n) for i, p, n in donatore.execute("SELECT impronta, primo_chunk, n_chunk FROM indice_righe")
+            if i in mancano]
+
+
+CAMPIONE = 8                 # quanti testi di un donatore si ricalcolano prima di fidarsi
+COSENO_MINIMO = 0.995        # due export equivalenti arrivano a 0,9986 (`semantica.IMPRONTE_EQUIVALENTI`)
+
+
+def _torna(donatore: sqlite3.Connection, trovati: list[tuple[str, int, int]], src: sqlite3.Connection,
+           mancano: dict[str, list[tuple[int, str]]], embed: Embedder) -> bool:
+    """I vettori del donatore sono proprio quelli dei suoi testi? Se ne ricalcolano alcuni a caso e si confrontano.
+    La norma non basta: vale 1 anche per il vettore di un altro testo. Senza questo, un indice sbagliato passerebbe
+    il suo errore a tutti quelli che copiano da lui, e rifarlo lo riprenderebbe indietro."""
+    for impronta, primo, n in random.sample(trovati, min(CAMPIONE, len(trovati))):
+        blobs = _vettori_di(donatore, primo, n)
+        testo = next((x for _, _, x in testi_per_rowid(src, [mancano[impronta][0][0]])), "")
+        ps = pezzi(testo)
+        if blobs is None or len(ps) != n:
+            return False
+        k = random.randrange(n)
+        mio = struct.unpack(f"{semantica.DIM}f", embed([semantica.PREFISSO_PASSAGGIO + ps[k]])[0])
+        suo = struct.unpack(f"{semantica.DIM}f", blobs[k])
+        if sum(a * b for a, b in zip(mio, suo, strict=True)) < COSENO_MINIMO:
+            return False
+    return True
+
+
 def _copia_da(conn: sqlite3.Connection, donatore: sqlite3.Connection, mancano: dict[str, list[tuple[int, str]]],
               fine: float | None) -> int:
     """Copia i vettori dei testi che il donatore ha già; li toglie da `mancano` (impronta → le righe che la
     aspettano). Come `_aggiungi`, registro e vettori di un messaggio entrano insieme."""
-    trovati = [(i, p, n) for i, p, n in donatore.execute("SELECT impronta, primo_chunk, n_chunk FROM indice_righe")
-               if i in mancano]
+    trovati = _in_comune(donatore, mancano)
     prossimo = conn.execute(f"SELECT coalesce(max(rowid), 0) FROM {semantica.TABELLA}").fetchone()[0] + 1
     copiati = 0
     for da in range(0, len(trovati), _PAGINA_SQL):
@@ -642,13 +671,32 @@ def _copia_da(conn: sqlite3.Connection, donatore: sqlite3.Connection, mancano: d
     return copiati
 
 
+def _riusa(conn: sqlite3.Connection, src: sqlite3.Connection, f: Path, donatore: sqlite3.Connection,
+           mancano: dict[str, list[tuple[int, str]]], embed: Embedder, fine: float | None) -> int:
+    """Ciò che si può prendere da un altro indice, dopo averlo provato."""
+    trovati = _in_comune(donatore, mancano)
+    if not trovati:
+        return 0
+    if not _torna(donatore, trovati, src, mancano, embed):
+        print(f"⚠️  {f.name}: i suoi vettori non sono quelli dei suoi testi: non ne copio. Va rifatto con "
+              "--ricostruisci --senza-riuso", file=sys.stderr, flush=True)
+        return 0
+    # PRIMA di copiare: un tratto fermato a metà ha già scritto i vettori, e alla ripresa quei testi non mancano più
+    meta = leggi_meta(donatore)
+    for chi in json.loads(meta.get("impronte") or "[]") or [meta["modello_impronta"]]:
+        _segna_chi_scrive(conn, chi)
+    copiati = _copia_da(conn, donatore, mancano, fine)
+    print(f"  {copiati} vettori riusati da {f.name}", file=sys.stderr, flush=True)
+    return copiati
+
+
 def _da_se(conn: sqlite3.Connection, mancano: dict[str, list[tuple[int, str]]], fine: float | None) -> int:
     return _copia_da(conn, conn, mancano, fine) if mancano else 0
 
 
 def _riempi(conn: sqlite3.Connection, src: sqlite3.Connection, da_fare: list[int], bers: Bersaglio, embed: Embedder,
             out: Path, metro: dict[str, str], *, lotto: int, progresso: Callable[[int, int, int], None] | None,
-            fine: float | None) -> tuple[int, int, bool]:
+            fine: float | None, riuso: bool = True) -> tuple[int, int, bool]:
     """Prima si copia, poi si calcola un rappresentante per ogni testo diverso, poi si copia da quello ai suoi gemelli.
     Il modello si apre solo se resta qualcosa da calcolare. Rende (aggiunti, di cui riusati, ha finito)."""
     mancano: dict[str, list[tuple[int, str]]] = {}
@@ -656,15 +704,10 @@ def _riempi(conn: sqlite3.Connection, src: sqlite3.Connection, da_fare: list[int
         uuid, impronta = bers.righe[rid]
         mancano.setdefault(impronta, []).append((rid, uuid))
     riusati = _da_se(conn, mancano, fine)
-    for f, donatore in _donatori(out, metro):
+    for f, donatore in _donatori(out, metro) if riuso else ():
         if not mancano or _scaduta(fine):
             break
-        copiati = _copia_da(conn, donatore, mancano, fine)
-        if copiati:
-            for chi in json.loads(leggi_meta(donatore).get("impronte") or "[]") or [leggi_meta(donatore)["modello_impronta"]]:
-                _segna_chi_scrive(conn, chi)
-            print(f"  {copiati} vettori riusati da {f.name}", file=sys.stderr, flush=True)
-        riusati += copiati
+        riusati += _riusa(conn, src, f, donatore, mancano, embed, fine)
     primi = sorted(righe[0][0] for righe in mancano.values())
     gemelli = {i: righe[1:] for i, righe in mancano.items() if len(righe) > 1}
     calcolati, completo = _aggiungi(conn, src, primi, embed, lotto=lotto, progresso=progresso, fine=fine)
@@ -943,7 +986,7 @@ def _chi_e(db: Path) -> tuple[int, int] | None:
 def costruisci(db: Path, embed: Embedder, perimetro: Perimetro | None = None, *,
                out: Path | None = None, ricostruisci: bool = False, lotto: int = LOTTO,
                progresso: Callable[[int, int, int], None] | None = None,
-               fine: float | None = None) -> Esito:
+               fine: float | None = None, riuso: bool = True) -> Esito:
     """Costruisce o aggiorna `<db>.vec.db`. Lavora SEMPRE su `<indice>.parziale`
     e lo rinomina sull'indice solo a lavoro finito e quadrato: l'indice servito
     non è mai un file a metà.
@@ -973,7 +1016,7 @@ def costruisci(db: Path, embed: Embedder, perimetro: Perimetro | None = None, *,
             with conn:
                 tolti = _togli(conn, d.da_togliere)
             aggiunti, riusati, completo = _riempi(conn, src, d.da_indicizzare(bers), bers, embed, out, metro,
-                                                  lotto=lotto, progresso=progresso, fine=fine)
+                                                  lotto=lotto, progresso=progresso, fine=fine, riuso=riuso)
             esito = _chiudi_il_conto(conn, db, out, modo, perim, bers, registro, d, tolti, aggiunti,
                                      metro, completo)
             esito.vettori_riusati = riusati
@@ -1110,6 +1153,9 @@ def _parser() -> argparse.ArgumentParser:
                    help="fermarsi dopo N secondi, a fine lotto (esito 3): il lavoro resta nel "
                         "`.parziale` e lo stesso comando riprende (default: fino in fondo). "
                         "--ricostruisci solo al primo lancio: ripassato, ricomincia da zero")
+    p.add_argument("--senza-riuso", action="store_true",
+                   help="calcola tutto, senza copiare i vettori degli altri indici della cartella (con "
+                        "--ricostruisci, per rifare un indice di cui non ci si fida)")
     p.add_argument("--json", action="store_true", help="esito in JSON su stdout")
     return p
 
@@ -1145,7 +1191,7 @@ def main(argv: list[str] | None = None,
             except semantica.SemanticaNonPronta as exc:
                 raise ErroreCostruttore(str(exc)) from exc
             esito = costruisci(a.db, embed, perim, out=a.out, ricostruisci=a.ricostruisci,
-                               lotto=a.lotto, progresso=progresso, fine=fine)
+                               lotto=a.lotto, progresso=progresso, fine=fine, riuso=not a.senza_riuso)
     except ErroreCostruttore as exc:
         print(f"🔴 {exc}", file=sys.stderr)
         return 4 if isinstance(exc, NonRiprendibile) else 2

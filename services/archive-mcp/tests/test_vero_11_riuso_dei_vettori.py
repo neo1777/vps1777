@@ -43,7 +43,8 @@ def test_si_calcola_solo_cio_che_e_nuovo_e_l_indice_e_lo_stesso(tmp_path):
     ci.costruisci(_db(tmp_path / "v", "a", VECCHI), tci.Finto(), TUTTO)
     e = tci.Finto()
     esito = ci.costruisci(_db(tmp_path / "v", "b", NUOVI + VECCHI), e, TUTTO)
-    assert len(e.visti) == 3 and all("nuovo" in x for x in e.visti)
+    # dei vecchi passa dal modello solo il campione con cui si prova il donatore
+    assert sum("nuovo" in x for x in e.visti) == 3 and len(e.visti) <= 3 + ci.CAMPIONE
     assert esito.completo and esito.messaggi == 10 and esito.vettori_aggiunti - esito.vettori_riusati == 3
     assert _vettori(tmp_path / "v" / "b.vec.db") == _da_solo(tmp_path, NUOVI + VECCHI)
     c = tci.apri_indice(tmp_path / "v" / "b.vec.db")
@@ -92,6 +93,12 @@ def _rovina(idx: Path, come: str) -> None:
         c.execute("UPDATE indice_meta SET valore='500/70' WHERE chiave='chunk'")
     elif come == "senza registro":
         c.execute("DROP TABLE indice_righe")
+    elif come == "vettori scambiati":
+        rid = [r[0] for r in c.execute(f"SELECT rowid FROM {semantica.TABELLA} ORDER BY rowid")]
+        vv = [r[0] for r in c.execute(f"SELECT embedding FROM {semantica.TABELLA} ORDER BY rowid")]
+        c.execute(f"DELETE FROM {semantica.TABELLA}")
+        c.executemany(f"INSERT INTO {semantica.TABELLA}(rowid, embedding, msg_rowid) VALUES (?, ?, 1)",
+                      list(zip(rid, vv[1:] + vv[:1], strict=True)))
     elif come == "senza vettori":
         c.execute(f"DELETE FROM {semantica.TABELLA}")
     c.commit()
@@ -99,7 +106,7 @@ def _rovina(idx: Path, come: str) -> None:
 
 
 @pytest.mark.parametrize("come", ["non è un database", "a metà", "altro modello", "altro taglio", "senza registro",
-                                  "senza vettori"])
+                                  "senza vettori", "vettori scambiati"])
 def test_un_donatore_che_non_va_bene_si_salta(tmp_path, come):
     ci.costruisci(_db(tmp_path / "v", "a", VECCHI), tci.Finto(), TUTTO)
     _rovina(tmp_path / "v" / "a.vec.db", come)
@@ -122,7 +129,8 @@ def test_il_donatore_non_cambia_e_un_aggiornamento_riusa_anche_lui(tmp_path):
     c.close()
     e = tci.Finto()
     esito = ci.costruisci(b, e)
-    assert esito.modo == "incrementale" and esito.completo and e.visti == [] and esito.messaggi == 10
+    assert esito.modo == "incrementale" and esito.completo and esito.messaggi == 10
+    assert esito.vettori_aggiunti == esito.vettori_riusati > 0 and len(e.visti) <= ci.CAMPIONE
     assert (tmp_path / "v" / "a.vec.db").read_bytes() == prima
 
 
@@ -137,3 +145,42 @@ def test_chi_ha_scritto_i_vettori_riusati_resta_nella_traccia(tmp_path):
     impronte = c.execute("SELECT valore FROM indice_meta WHERE chiave='impronte'").fetchone()[0]
     c.close()
     assert "piu-vecchia" in impronte and "altra" in impronte
+
+
+def test_la_traccia_c_e_anche_se_il_tratto_muore_a_meta_della_copia(tmp_path, monkeypatch):
+    """Il costruttore si ferma apposta quando qualcuno aspetta: i vettori copiati fin lì restano, e alla ripresa quei
+    testi non mancano più. Chi li ha scritti si segna prima."""
+    monkeypatch.setattr(ci, "_PAGINA_SQL", 2)
+    monkeypatch.setattr(ci, "_torna", lambda *a: True)
+    ci.costruisci(_db(tmp_path / "v", "a", VECCHI), tci.Finto(), TUTTO)
+    c = _in_scrittura(tmp_path / "v" / "a.vec.db")
+    c.execute("INSERT OR REPLACE INTO indice_meta VALUES ('impronte', '[\"piu-vecchia\"]')")
+    c.commit()
+    c.close()
+    vero, volte = ci._vettori_di, []
+
+    def cade(*a):
+        volte.append(1)
+        if len(volte) == 5:
+            raise KeyboardInterrupt
+        return vero(*a)
+    monkeypatch.setattr(ci, "_vettori_di", cade)
+    b = _db(tmp_path / "v", "b", VECCHI)
+    with pytest.raises(KeyboardInterrupt):
+        ci.costruisci(b, tci.Finto(), TUTTO)
+    monkeypatch.setattr(ci, "_vettori_di", vero)
+    (tmp_path / "v" / "a.vec.db").unlink()          # alla ripresa il donatore non c'è più
+    ci.costruisci(b, tci.Finto(), TUTTO)
+    c = sqlite3.connect(tmp_path / "v" / "b.vec.db")
+    assert "piu-vecchia" in c.execute("SELECT valore FROM indice_meta WHERE chiave='impronte'").fetchone()[0]
+    c.close()
+
+
+def test_rifare_senza_riuso_calcola_tutto(tmp_path):
+    a = _db(tmp_path / "v", "a", VECCHI)
+    ci.costruisci(a, tci.Finto(), TUTTO)
+    ci.costruisci(_db(tmp_path / "v", "b", VECCHI), tci.Finto(), TUTTO)
+    e = tci.Finto()
+    esito = ci.costruisci(a, e, TUTTO, ricostruisci=True, riuso=False)
+    assert esito.vettori_riusati == 0 and len(e.visti) == esito.vettori
+    assert ci._parser().parse_args(["--db", "x", "--senza-riuso"]).senza_riuso is True

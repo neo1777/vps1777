@@ -548,12 +548,14 @@ lancia `vps1777 indice-notturno`, che:
   riuscivano più a riprendere;
 - **non calcola due volte lo stesso testo** (dalla 0.98.70): i vettori di un testo che un altro indice dello
   stesso modello ha già si copiano, e un testo ripetuto nello stesso archivio si calcola una volta. L'indice che
-  esce è identico. Conta molto per le fotografie successive della stessa fonte: un archivio da 45.000 vettori,
+  esce è identico. Prima di fidarsi di un indice il costruttore ricalcola otto dei testi che gli servono e
+  confronta: se uno non torna, da quell'indice non copia, e lo dice. `--senza-riuso` spegne la copia, per chi
+  rifà un indice a mano perché non si fida. Conta molto per le fotografie successive della stessa fonte: un archivio da 45.000 vettori,
   già tutti in un altro indice, è pronto in 8 secondi invece che in quasi 6 ore (misurato sul PC il 27/12/2026);
-- **cede il posto** (dalla 0.98.70): se un caricamento aspetta l'archivio, il costruttore si ferma entro pochi
-  secondi e riprende dopo di lui, da dov'era;
+- **cede il posto** (dalla 0.98.70): se un caricamento o un aggiornamento aspetta l'archivio, il costruttore si
+  ferma entro pochi secondi e riprende dopo di lui, da dov'era;
 - **anche di giorno, se lo chiedi** (dalla 0.98.70): `vps1777 indice-notturno --di-giorno si` scrive
-  `ARCHIVE_INDICE_DI_GIORNO=true` nel `.env`. Finché c'è una coda il giro dura fino a 22 ore invece di 5, sempre
+  `ARCHIVE_INDICE_DI_GIORNO=true` nel `.env`. Finché c'è una coda il giro dura fino a 21 ore invece di 5, sempre
   a una CPU su quelle della macchina. Finita la coda torna da sé alle 5 ore;
 - **una prima costruzione la fa solo se gliela chiedi** (dalla 0.98.60): `--accoda <db>`, o dalla
   0.98.63 «Costruisci di notte» in `/admin/archive`, mette il DB in coda, e il giro lo costruisce a tratti, una notte dopo l'altra, dopo gli aggiornamenti.

@@ -4809,10 +4809,27 @@ def cmd_update(repo: Path, args) -> int:
     bundle, lockfile = _update_bundle(repo, args, rel, target, step)
     _update_cli_nuova(repo, args, bundle, lock, target)
     _update_segreti_della_release(repo, bundle, target, step)
-    snap = _update_backup(repo, bundle, cur, target, step)
-    env_new = _update_immagini(repo, bundle, lockfile, target, step)
-    # fin qui niente è stato toccato; da qui ogni guasto torna indietro da solo
-    return _update_applica(repo, st, cur, target, bundle, lockfile, snap, env_new, step)
+    with _archivio_fermo(repo):
+        snap = _update_backup(repo, bundle, cur, target, step)
+        env_new = _update_immagini(repo, bundle, lockfile, target, step)
+        # fin qui niente è stato toccato; da qui ogni guasto torna indietro da solo
+        return _update_applica(repo, st, cur, target, bundle, lockfile, snap, env_new, step)
+
+
+UPDATE_ATTESA_ARCHIVIO_S = 180.0
+
+
+@contextlib.contextmanager
+def _archivio_fermo(repo: Path):
+    """Dallo snapshot alla risalita, nessun altro lavora sull'archivio: il costruttore degli indici, che può andare
+    avanti tutto il giorno, cede il posto e riparte dopo, con l'immagine nuova. Un caricamento lungo invece non lo
+    si ferma: scaduta l'attesa l'aggiornamento va avanti com'è sempre andato, e lo dice."""
+    with contextlib.ExitStack() as pila:
+        try:
+            pila.enter_context(lucchetto_archivio(repo, "update", attesa_max=UPDATE_ATTESA_ARCHIVIO_S))
+        except ArchivioOccupato as exc:
+            warn(f"l'archivio è ancora occupato ({exc}): l'aggiornamento prosegue lo stesso")
+        yield
 
 
 def _update_lock(repo: Path, args):
@@ -6463,10 +6480,10 @@ ATTESA_INDICE_S = 2 * 3600
 # quanto dura al più il giro degli indici, attese comprese. La unit muore a 6 ore: l'ora che resta è
 # per la mappa dei temi e per finire l'ultimo lotto. Prima non c'era: un DB grande veniva ucciso.
 GIRO_INDICE_S = 5 * 3600
-# Con ARCHIVE_INDICE_DI_GIORNO il giro va avanti anche di giorno, finché c'è una coda. Ventidue ore, più l'ora
-# della mappa e la mezz'ora di margine del costruttore: finisce prima delle 03:30 dopo, perché un timer che scatta
-# su una unit ancora viva salta quella notte.
-GIRO_INDICE_DI_GIORNO_S = 22 * 3600
+# Con ARCHIVE_INDICE_DI_GIORNO il giro va avanti anche di giorno, finché c'è una coda. Ventuno ore: partito al
+# più tardi alle 04:00, con l'ora della mappa e la mezz'ora di margine del costruttore finisce per le 02:30, un'ora
+# prima del timer dopo. Un timer che scatta su una unit ancora viva salta quella notte.
+GIRO_INDICE_DI_GIORNO_S = 21 * 3600
 INDICE_DI_GIORNO = "ARCHIVE_INDICE_DI_GIORNO"
 CEDE_DOPO_S = 5.0              # ogni quanto il costruttore guarda se qualcuno aspetta l'archivio
 TRATTO_MINIMO_S = 300          # sotto, il costruttore passerebbe il tempo ad aprire e a contare
@@ -6594,11 +6611,9 @@ def _cedendo_il_posto(repo: Path):
             try:
                 if _qualcuno_aspetta(repo):
                     ceduto.set()
-                    _ferma_costruttore()
-                    return
-            except OSError as exc:          # non poter guardare non è un motivo per fermare il lavoro
+                    _ferma_costruttore()    # e si riguarda: il contenitore può non essere ancora nato
+            except OSError as exc:          # non poter guardare adesso non è un motivo per smettere di guardare
                 warn(f"non riesco a guardare chi aspetta l'archivio: {exc}")
-                return
 
     t = threading.Thread(target=guarda, daemon=True)
     t.start()
@@ -6760,7 +6775,7 @@ def _impostazioni_del_notturno(repo: Path, args) -> bool:
 
 
 def _quanto_dura_il_giro(repo: Path, coda: dict) -> int:
-    """Cinque ore; ventidue se c'è una coda e il proprietario ha detto «anche di giorno»."""
+    """Cinque ore; ventuno se c'è una coda e il proprietario ha detto «anche di giorno»."""
     di_giorno = env_read(repo).get(INDICE_DI_GIORNO, "").strip().lower() in ("1", "true", "yes", "on")
     return GIRO_INDICE_DI_GIORNO_S if coda and di_giorno else GIRO_INDICE_S
 
