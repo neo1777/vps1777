@@ -6790,7 +6790,11 @@ def _un_tratto_di_coda(repo: Path, cc: list[str], nome: str, fine: float, voce: 
         log(f"{nome}: ciò che c'è non si può riprendere ({esito['motivo'][:160]}): ricomincio da zero")
         codice, esito = _un_tratto(repo, cc, nome, fine, *come, "--ricostruisci")
     if codice == 0:
-        scambio_togli(repo, f"{nome}.json", INDICE_CODA)
+        # un giro dura fino a 21 ore: la voce di adesso può essere una richiesta nuova, arrivata mentre si lavorava
+        if _coda_indici(repo).get(nome, voce) == voce:
+            scambio_togli(repo, f"{nome}.json", INDICE_CODA)
+        else:
+            log(f"{nome}: intanto è arrivata una richiesta nuova, resta in coda per il prossimo giro")
     return _racconta_indice(nome, codice, esito)
 
 

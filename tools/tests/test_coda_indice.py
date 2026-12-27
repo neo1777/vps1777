@@ -149,6 +149,24 @@ def test_senza_riuso_vale_piu_di_una_richiesta_semplice_e_non_il_contrario(banco
     assert _voce(banco, "grande") == prima, "una data nuova butterebbe il lavoro già fatto"
 
 
+def test_una_richiesta_arrivata_mentre_si_lavora_non_si_perde(banco, monkeypatch):
+    """Un giro dura fino a 21 ore, e legge la coda all'inizio."""
+    banco.notturno(accoda=["grande"])
+    vero = banco.run
+
+    def run(cmd, **kw):
+        if "--db" in cmd:
+            monkeypatch.setattr(banco.cli, "run", vero)
+            banco.cli._gestisci_coda_indici(banco.repo, ["docker", "compose"],
+                                            SimpleNamespace(togli=None, accoda=["grande"], senza_riuso=True))
+        return vero(cmd, **kw)
+    monkeypatch.setattr(banco.cli, "run", run)
+    banco.notturno()
+    assert banco.lanci == [("grande", ["--tutto"])] and _voce(banco, "grande")["senza_riuso"] is True
+    banco.notturno()
+    assert "--senza-riuso" in banco.lanci[0][1] and banco.in_coda() == set()
+
+
 def test_senza_riuso_da_solo_e_un_errore(banco):
     with pytest.raises(SystemExit):
         banco.notturno(senza_riuso=True)
