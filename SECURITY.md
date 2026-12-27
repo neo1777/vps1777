@@ -756,12 +756,13 @@ E cinque (`H144`-`H148`, 27/12), le ultime di quella campagna che si potevano cu
 nei registri di Caddy; i clienti IPv6 che dietro Caddy sembravano interni (`H145`, **parziale**: il conto per indirizzo vuole
 un'impostazione); l'installatore grafico aperto a ogni utente del PC; il pacchetto di root da un nome fisso in `/tmp`; il
 promemoria sulle credenziali che si zittiva per sempre.
-E sei (`H149`-`H154`, 27/12), le ultime delle due campagne. Tre curate: Portainer sulla rete del gateway e dei plugin; un
+E sei (`H149`-`H154`, 27/12), dalle stesse due campagne. Tre curate: Portainer sulla rete del gateway e dei plugin; un
 ripristino che riporta in vita i connettori revocati dopo la copia, e ora lo dice; la pagina di consenso verso una
 destinazione nota. Tre **accettate fino al 31/01/2027**, perché dipendono da una regola ancora da decidere su tutto ciò che si
 scarica quando si installa. `H152`: le librerie Python prese da PyPI senza versione né impronta. `H153`: il passaggio di
 un'installazione vecchia al canale degli aggiornamenti, che controlla l'impronta e non la firma. `H154`: i modelli di plugin,
-che non fissano immagini né dipendenze.
+che non fissano immagini né dipendenze. Una segnalazione della prima campagna, di impatto basso, manca ancora: entra nel
+registro con la sua cura.
 Nessuna è aperta. Il conteggio, verificato contro il codice dal gate in CI:
 
 | | |

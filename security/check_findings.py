@@ -777,10 +777,15 @@ def fermano_il_rilascio(findings: list[dict], oggi: datetime.date) -> list[str]:
     fermi = []
     for f in findings:
         # Una data scritta vale per ogni gravità: un rischio accettato «fino a» che nessuno rivede è un rischio
-        # dimenticato (scelta del proprietario, 27/12/2026: «facciamo in modo di non dimenticarcene»).
-        scaduta = _data(f.get("rivedere_entro"))
-        if f.get("status") == "accepted" and f.get("severity") in GRAVITA_CHE_LASCIANO_USCIRE and scaduta and scaduta < oggi:
-            fermi.append(f"{f.get('id')} ({f.get('severity')}, accepted): andava rivista entro il {scaduta.isoformat()}, ed è passato")
+        # dimenticato (scelta del proprietario, 27/12/2026). Una data che non si legge ferma anche lei: taciuta,
+        # sarebbe proprio il modo di dimenticarsene.
+        if f.get("status") == "accepted" and f.get("severity") in GRAVITA_CHE_LASCIANO_USCIRE and f.get("rivedere_entro") is not None:
+            chi, scritta = f"{f.get('id')} ({f.get('severity')}, accepted)", f["rivedere_entro"]
+            entro = _data(scritta)
+            if entro is None:
+                fermi.append(f"{chi}: `rivedere_entro` non è una data AAAA-MM-GG («{scritta}»)")
+            elif entro < oggi:
+                fermi.append(f"{chi}: andava rivista entro il {entro.isoformat()}, ed è passato")
             continue
         if (f.get("severity") in GRAVITA_CHE_LASCIANO_USCIRE
                 or f.get("status") in STATI_CHE_LASCIANO_USCIRE):

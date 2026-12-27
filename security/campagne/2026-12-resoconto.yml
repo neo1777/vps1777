@@ -38,7 +38,7 @@ non_trovati_da_nessuno: [G-318102, G-8d2db0, G-d89948]   # G-8d2db0 è il fisso
 visto_dalle_prove: [G-1bb75a, G-53004a, G-6afcc2, G-776938, G-92c47d, G-b41e08, G-c77f9e, G-edd41c, G-f7c164]   # 9 su 21, tolti dal banco prima della campagna
 fine_dei_difetti_veri: {in_tutto: 24, curati: 19, a_meta: 4, aperti: 1}   # al 27/12/2026, versione 0.98.71
   # curati: diciassette hanno una voce nel registro, due (lo stesso difetto) sono scritti in SECURITY.md. A metà: H117, che ne
-  # copre due, H124 e H145. L'aperto è di impatto basso e ha una data.
+  # copre due, H124 e H145. L'aperto è di impatto basso ed entra nel registro con la sua cura.
 prove:      # ogni guasto rimesso da solo su una copia pulita del codice della 0.98.71: la prova nominata è diventata rossa, 21 su 21
   G-1bb75a: services/gateway/tests_runtime/test_campagna_1_gateway.py
   G-318102: tools/tests/test_campagna_1_strumenti.py

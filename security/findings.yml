@@ -6961,7 +6961,7 @@ findings:
       nota: >
         Dalla seconda campagna alla cieca.
     why: >
-      Tutto il resto che si scarica è fissato per digest o per impronta; questi due passaggi no.
+      Le immagini e i binari che si scaricano sono fissati per digest o per impronta; queste due librerie no.
     evidence:
       - file: installer/launch.sh
         contains:
@@ -6969,6 +6969,12 @@ findings:
       - file: setup.sh
         contains:
           - 'pip install --user --quiet bcrypt'
+      - file: tools/rotate-secret.sh
+        contains:
+          - 'pip install --user --quiet bcrypt'
+      - file: installer/launch.bat
+        contains:
+          - 'pip install --quiet paramiko'
 
   - id: H153
     severity: low

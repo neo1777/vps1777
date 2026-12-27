@@ -13,14 +13,16 @@ import shutil
 import socket
 import stat
 import subprocess
+import sys
 import tarfile
 import threading
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 
 import pytest
 import yaml
 
+sys.modules.setdefault("paramiko", ModuleType("paramiko"))      # engine.py lo importa: la prova non apre connessioni
 ROOT = Path(__file__).resolve().parents[2]
 
 

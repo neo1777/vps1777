@@ -55,7 +55,7 @@ dichiarazioni:
   - Classificando, dal contenuto si sospettava quali segnalazioni venissero dai guasti. Il giudizio è stato dato sul codice del tag, e un secondo lettore ha confermato le nove false.
   - Il secondo lettore ha visto le 34 segnalazioni false o dubbie, non le altre 88.
 fine_dei_difetti_veri: {in_tutto: 45, curati: 35, a_meta: 3, dichiarati: 7}   # al 27/12/2026, versione 0.98.71
-  # In tutto: i 45 della classificazione, trovati nelle due copie. A metà: H124, H145 e la parte di H143 che aspetta la prima migrazione.
+  # In tutto: i 45 della classificazione, trovati nelle due copie. A metà: H124, H145, e H143, chiusa per oggi: il resto è nel suo residuo.
   # Dichiarati: quattro come limiti in SECURITY.md e docs/ARCHIVE.md, tre accettati fino al 31/01/2027 (H152, H153, H154).
 prove:      # ogni guasto rimesso da solo su una copia pulita: la prova nominata è diventata rossa, 20 su 20
   G-06ecc9: tools/tests/test_campagna_2_strumenti.py
