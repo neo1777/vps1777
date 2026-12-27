@@ -241,6 +241,8 @@ def test_nessun_chown_senza_h():
 def test_gli_installatori_stringono_le_regole_e_non_mettono_l_operatore_nel_gruppo_sudo():
     for nome in ("deploy.sh", "installer/engine.py"):
         testo = (ROOT / nome).read_text(encoding="utf-8")
-        assert "sudoers-operatore.sh --installa" in testo, f"{nome} non installa le regole ad argomenti"
+        # il percorso può stare fra virgolette; la riga deve lanciarlo, non nominarlo in un commento
+        assert re.search(r'^\s*bash \S+sudoers-operatore\.sh"? --installa ', testo, re.M), \
+            f"{nome} non installa le regole ad argomenti"
         assert "usermod -aG sudo" not in testo, f"{nome} mette ancora l'operatore nel gruppo sudo"
         assert "SUDOERS_ARGOMENTI_NON_APPLICATE" in testo, f"{nome} tace se le regole non si applicano"
