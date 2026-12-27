@@ -6850,3 +6850,177 @@ findings:
         output: "10 passed"
         exit: 0
         quando: "2026-12-27"
+
+  - id: H149
+    severity: low
+    title: "Portainer, che ha il socket di Docker, stava anche sulla rete del gateway e dei plugin"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-20"
+      come: campagna
+      nota: >
+        Dalla prima campagna alla cieca. `low`: vale solo con la feature accesa (nasce spenta), e serve prima entrare in un contenitore di quella rete. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.71
+    why: >
+      Chi entra nella pagina di Portainer comanda la macchina. Su `backend` la raggiungevano il gateway e ogni plugin, e a lui quella rete non serve.
+    evidence:
+      - file: tools/tests/test_porte_pubblicate_davvero.py
+        contains:
+          - 'def test_nessun_altro_contenitore_raggiunge_portainer():'
+    fix: >
+      Sta solo su `gestione`, una rete ponte dove non c'è nessun altro.
+    residuo: >
+      Non riprovato con Portainer vero acceso su una macchina.
+    prova:
+      - comando: "uvx --with pyyaml==6.0.4 pytest@9.2.0 -q test_porte_pubblicate_davvero.py  (da tools/tests)"
+        dove: "PC"
+        output: "5 passed"
+        exit: 0
+        quando: "2026-12-27"
+
+  - id: H150
+    severity: low
+    title: "Un ripristino riporta in vita i connettori revocati dopo la copia, e niente lo diceva"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-20"
+      come: campagna
+      nota: >
+        Dalla prima campagna alla cieca. `low`: è l'effetto naturale di un ripristino, e serve un gettone copiato prima. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.71
+    why: >
+      L'elenco dei connettori e quello delle revoche stanno nel volume del gateway: tornano al giorno della copia.
+    evidence:
+      - file: tools/restore.sh
+        contains:
+          - 'un connettore tolto DOPO è di nuovo valido'
+      - file: tools/tests/test_ritorno_06_restore_volumes_only_esclude.py
+        contains:
+          - 'def test_cartella_di_snapshot_senza_volumes_only_ripristina_i_tar_e_prepara_le_cartelle('
+    fix: >
+      `restore.sh` lo dice a chi ripristina, con che cosa guardare; dopo un furto o una manomissione si ruota `oauth_signing_secret`, che chiude tutti i gettoni.
+    residuo: >
+      È un avviso: i connettori tornano, e sta a chi ripristina guardarli.
+    prova:
+      - comando: "uvx --with pyyaml==6.0.4 pytest@9.2.0 -q test_ritorno_06_restore_volumes_only_esclude.py  (da tools/tests)"
+        dove: "PC"
+        output: "2 passed"
+        exit: 0
+        quando: "2026-12-27"
+
+  - id: H151
+    severity: low
+    title: "Verso una destinazione nota la pagina di consenso non diceva di guardare chi aveva avviato il collegamento"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-20"
+      come: campagna
+      nota: >
+        Dalla prima campagna alla cieca. `low`: chi riceve il gettone così deve avere anche il segreto del gateway, e dipende da come il client lega la richiesta alla sua sessione: mai provato. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.71
+    why: >
+      Per claude.ai la pagina diceva solo «una destinazione nota». Nota è la destinazione, non chi ha avviato il collegamento.
+    evidence:
+      - file: services/gateway/app/oauth.py
+        contains:
+          - '_CHI_L_HA_AVVIATO = '
+      - file: services/gateway/tests_runtime/test_consenso_e_misura.py
+        contains:
+          - 'def test_anche_verso_claude_ai_la_pagina_dice_di_guardare_chi_ha_avviato_il_collegamento(gateway):'
+    fix: >
+      La pagina dice di autorizzare solo un collegamento appena avviato da chi legge.
+    residuo: >
+      È una frase, non una casella: la conferma in più resta per le destinazioni che il gateway non conosce.
+    prova:
+      - comando: "uv run --locked --with pytest==9.2.0 pytest -q tests_runtime/test_consenso_e_misura.py  (da services/gateway)"
+        dove: "PC"
+        output: "25 passed"
+        exit: 0
+        quando: "2026-12-27"
+
+  - id: H152
+    severity: medium
+    title: "Le librerie Python che gli script d'installazione prendono da PyPI non hanno versione né impronta"
+    status: accepted
+    si_sfrutta_oggi: "solo se viene compromesso il pacchetto su PyPI: chi installa in quel momento eseguirebbe ciò che arriva, sul PC o sulla VPS"
+    natura: decisione
+    rivedere_entro: 2027-01-31
+    accettata_da: owner
+    accettata_dove: "la PR che chiude le due campagne alla cieca (scelta del 27/12/2026)"
+    resta_aperto: >
+      [RISCHIO ACCETTATO A TERMINE — 27/12/2026, owner] `paramiko` e `bcrypt` si installano all'ultima versione, senza confrontare un'impronta, e solo dove mancano. Se ne riparla il 10/01/2027, insieme a tutto ciò che si scarica quando si
+      installa o si aggiorna. Dopo il 31/01/2027 questa voce ferma i rilasci.
+    rationale: >
+      Fissare le versioni qui, da solo, darebbe una regola a metà: prima si decide come trattare tutto ciò che si scarica quando si installa o si aggiorna, poi si cura ovunque allo stesso modo.
+    scoperta:
+      quando: "2026-12-26"
+      come: campagna
+      nota: >
+        Dalla seconda campagna alla cieca.
+    why: >
+      Tutto il resto che si scarica è fissato per digest o per impronta; questi due passaggi no.
+    evidence:
+      - file: installer/launch.sh
+        contains:
+          - 'pip install --user --quiet paramiko'
+      - file: setup.sh
+        contains:
+          - 'pip install --user --quiet bcrypt'
+
+  - id: H153
+    severity: low
+    title: "Il passaggio di un'installazione vecchia al canale degli aggiornamenti controlla l'impronta, non la firma"
+    status: accepted
+    si_sfrutta_oggi: "solo da chi può cambiare i file di una release su GitHub, e solo su chi arriva da un'installazione costruita in locale: gli aggiornamenti normali verificano la firma"
+    natura: decisione
+    rivedere_entro: 2027-01-31
+    accettata_da: owner
+    accettata_dove: "la PR che chiude le due campagne alla cieca (scelta del 27/12/2026)"
+    resta_aperto: >
+      [RISCHIO ACCETTATO A TERMINE — 27/12/2026, owner] L'impronta e il pacchetto vengono dalla stessa pagina: dice che il file è intero, non chi l'ha fatto. Se ne riparla il 10/01/2027, insieme a tutto ciò che si scarica quando si
+      installa o si aggiorna. Dopo il 31/01/2027 questa voce ferma i rilasci.
+    rationale: >
+      È una strada che riguarda solo chi arriva da un'installazione vecchia costruita in locale. La cura dipende dalla stessa regola di `H152`: chi verifica che cosa, e con quale strumento già presente.
+    scoperta:
+      quando: "2026-12-26"
+      come: campagna
+      nota: >
+        Dalla seconda campagna alla cieca.
+    why: >
+      La firma cosign c'è, ma in quel passaggio nessuno la guarda.
+    evidence:
+      - file: tools/bootstrap.sh
+        not_contains:
+          - 'cosign'
+
+  - id: H154
+    severity: low
+    title: "I modelli di plugin non fissano immagini né dipendenze"
+    status: accepted
+    si_sfrutta_oggi: "no, sono esempi e non girano da soli; chi li copia com'erano prende ciò che c'è quel giorno"
+    natura: decisione
+    rivedere_entro: 2027-01-31
+    accettata_da: owner
+    accettata_dove: "la PR che chiude le due campagne alla cieca (scelta del 27/12/2026)"
+    resta_aperto: >
+      [RISCHIO ACCETTATO A TERMINE — 27/12/2026, owner] Le immagini base sono nominate per etichetta e le dipendenze non hanno un lock. Se ne riparla il 10/01/2027, insieme a tutto ciò che si scarica quando si
+      installa o si aggiorna. Dopo il 31/01/2027 questa voce ferma i rilasci.
+    rationale: >
+      Un esempio fissato oggi invecchia senza che nessuno lo aggiorni. Come tenerlo fresco fa parte della stessa regola di `H152`.
+    scoperta:
+      quando: "2026-12-26"
+      come: campagna
+      nota: >
+        Dalla seconda campagna alla cieca.
+    why: >
+      Chi scrive un plugin parte da lì, e il prodotto per sé pretende di più.
+    evidence:
+      - file: plugins/example-mcp/Dockerfile
+        contains:
+          - 'FROM python:3.12-slim AS builder'
+      - file: plugins/example-bot/Dockerfile
+        contains:
+          - 'FROM python:3.12-slim AS builder'

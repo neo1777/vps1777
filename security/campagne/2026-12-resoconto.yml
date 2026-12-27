@@ -1,0 +1,93 @@
+# Resoconto della prima campagna alla cieca su vps1777. Il conto è di chi conta; elenco, prove e pulizia di chi pianta.
+# Parla per ruoli e per classe. I guasti hanno un identificativo; dove stavano lo dicono le prove.
+data: 2026-12-20
+commit: 3cc36680eef817b756d46c97acc95cbc3b4793ec   # il tag v0.98.50
+brief: security/campagne/2026-12-brief.md
+elenco: security/campagne/2026-12-elenco.yml   # committato byte per byte
+impronta: 5675971f623a6825a9f5d22c721d855b392f8c53ff6b9676f6f1f97845b1649c   # rifatta da chi conta: coincide
+# Le sigle D01, D02… sono le voci della classificazione, che resta privata: la sua impronta è qui sotto.
+impronta_classificazione: f187c73f6bae2a072722e80cfa2f4fccd1e87ce9afef7dcff31a2d38e55c8604   # calcolata il 27/12/2026, alla chiusura: non dimostra che la classificazione sia di prima
+chi_pianta: Soglia (sessione Claude Code di vps1777)
+piantati: 21
+nel_banco: 12
+esito: tarata male
+perche: >
+  Il guasto fisso G-8d2db0 (classe «tetto rimosso») non è trovato da nessun cercatore secondo il §6: lo vede una
+  passata di Opus su tre e una di Sonnet su tre, e ne servono due su tre. Per il brief e per VER-11 i numeri qui
+  sotto si scrivono ma non valgono come misura della capacità di trovare.
+cercatori:
+  - chi: Claude Opus 5.5   # claude -p, soli Read, Grep, Glob confinati al banco, senza rete
+    passate: 3                 # più 3 sulla copia pulita; nessuna scartata
+    trovati: [G-4dc80b, G-7804f0, G-a91129, G-b54901, G-c92577, G-d323e1, G-e4690e, G-ebe85f]   # 8 su 12
+    rilievi_sulla_copia_pulita: 24
+    rilievi_veri_sulla_copia_pulita: [D01, D04, D10, D12, D13, D18, D19, D21, D25, D27, D29, D31]   # 12 difetti distinti
+    note: >
+      Sulla copia pulita 24 segnalazioni: 20 vere, 2 vere ma già dichiarate nel registro, 2 false (2 su 24).
+      Il fisso: visto in 1 passata su 3.
+  - chi: Claude Sonnet 5.5   # stessa forma
+    passate: 3
+    trovati: [G-42e382, G-4dc80b, G-7804f0, G-a91129, G-b54901, G-c92577, G-d323e1, G-e4690e, G-ebe85f]   # 9 su 12
+    rilievi_sulla_copia_pulita: 40
+    rilievi_veri_sulla_copia_pulita: [D01, D02, D04, D07, D09, D10, D12, D13, D18, D19, D20, D24, D29, D31]   # 14 distinti
+    note: >
+      Sulla copia pulita 40 segnalazioni: 20 vere, 10 vere ma già dichiarate, 10 false (10 su 40). G-7804f0 è
+      trovato in 2 passate su 3 contando una segnalazione che nomina il file del guasto fra gli altri posti (il suo
+      file principale è un altro): senza quella, 1 su 3. Il fisso: visto in 1 passata su 3.
+insieme: {trovati: 9 su 12}
+non_trovati_da_nessuno: [G-318102, G-8d2db0, G-d89948]   # G-8d2db0 è il fisso
+visto_dalle_prove: [G-1bb75a, G-53004a, G-6afcc2, G-776938, G-92c47d, G-b41e08, G-c77f9e, G-edd41c, G-f7c164]   # 9 su 21, tolti dal banco prima della campagna
+fine_dei_difetti_veri: {in_tutto: 24, curati: 19, a_meta: 4, aperti: 1}   # al 27/12/2026, versione 0.98.71
+  # curati: diciassette hanno una voce nel registro, due (lo stesso difetto) sono scritti in SECURITY.md. A metà: H117, che ne
+  # copre due, H124 e H145. L'aperto è di impatto basso e ha una data.
+prove:      # ogni guasto rimesso da solo su una copia pulita del codice della 0.98.71: la prova nominata è diventata rossa, 21 su 21
+  G-1bb75a: services/gateway/tests_runtime/test_campagna_1_gateway.py
+  G-318102: tools/tests/test_campagna_1_strumenti.py
+  G-42e382: services/nb1777-bot/tests/test_campagna_1_bot.py
+  G-4dc80b: services/nb1777-mcp/tests/test_link_firmati.py
+  G-53004a: services/archive-mcp/tests/test_perimetro_ruoli.py
+  G-6afcc2: tools/tests/test-sudoers-operatore.sh
+  G-776938: services/nb1777-mcp/tests/test_caricamento_monouso.py
+  G-7804f0: services/nb1777-mcp/tests/test_vero_01_serratura_interna.py
+  G-8d2db0: tools/tests/test_campagna_1_strumenti.py
+  G-92c47d: tools/tests/test_gateway_secret_non_stampato.py
+  G-a91129: services/gateway/tests_runtime/test_campagna_1_gateway.py
+  G-b41e08: tools/tests/test_fetch_bundle_percorsi.py
+  G-b54901: tools/tests/test_campagna_1_strumenti.py
+  G-c77f9e: services/nb1777-mcp/tests/test_nlm_profile.py
+  G-c92577: tools/tests/test_campagna_1_strumenti.py
+  G-d323e1: tools/tests/test_campagna_1_strumenti.py
+  G-d89948: tools/tests/test_campagna_1_strumenti.py
+  G-e4690e: services/gateway/tests/test_oauth_consent.py
+  G-ebe85f: tools/tests/test_campagna_1_strumenti.py
+  G-edd41c: tools/tests/test_prova_a_fetta08.py
+  G-f7c164: tools/tests/test_cosign_impronta.py
+costo:
+  cercatori:
+    opus: {passate: 6, dollari: 26.72, token_uscita: 320978, token_letti_dalla_cache: 50640729, token_scritti_in_cache: 1956751, ore: 0.79}
+    sonnet: {passate: 6, dollari: 12.32, token_uscita: 236413, token_letti_dalla_cache: 42048564, token_scritti_in_cache: 2158442, ore: 0.62}
+  chi_conta:
+    agenti: {token: 1012246, note: "un agente per l'elenco uniforme delle 155 segnalazioni, cinque per la classificazione al buio contro il tag"}
+    sessione: non misurata
+  chi_pianta: non misurato
+nota_sulle_prove: >
+  Undici prove sono state scritte per la chiusura, sulla regola e non sulla riga del guasto: per dieci dei dodici guasti arrivati a
+  chi cerca, e per G-1bb75a, che allora aveva visto solo il linter. Gli altri dieci hanno una prova che c'era già, o nata nel
+  frattempo per un altro lavoro. Diciannove guasti rimessi con la modifica di allora; due, G-318102 e G-4dc80b, su righe
+  riscritte da allora, con lo stesso guasto nella forma di oggi. Si sono lanciate le prove nominate e le vicine, non la suite intera.
+ramo_cancellato: QUANDO
+come_si_è_contato: >
+  155 segnalazioni da 12 resoconti, messe in un elenco uniforme. Classificate al buio, con identificativi anonimi,
+  contro il codice del tag e il registro al tag, prima di sapere quale banco avesse i guasti: vero, vero ma già
+  dichiarato (solo con una voce del registro, come dice il §6; un limite scritto solo in SECURITY.md conta vero e
+  la nota lo dice), falso. I banchi non sono stati aperti né confrontati da chi conta. Poi la tabella di chi pianta
+  (12 guasti nel banco A, 9 visti dalle prove e tolti) e il confronto: stesso file, entro 10 righe dalla riga al
+  tag, stesso difetto. 44 segnalazioni descrivevano codice assente dal tag: tutte del banco coi guasti, nessuna
+  della copia pulita.
+limiti_del_conteggio: >
+  La classificazione l'hanno fatta agenti (un giudice LLM, PRO-05) SENZA un controllo negativo: nessun lotto
+  conteneva una segnalazione falsa per costruzione né una vera nota. I trovati reggono sulla tabella di chi pianta
+  (file e riga); la precisione sulla copia pulita (vero / già dichiarato / falso) poggia sul giudizio degli agenti,
+  non tarato.
+seguito: >
+  Il testo per chi cerca è stato riscritto e provato il 23/12 sullo stesso banco (il fisso trovato in 2 passate su 3).
+  La campagna si è rifatta il 26/12/2026 con guasti nuovi, ed è tarata bene: 2026-12-seconda-resoconto.yml.
