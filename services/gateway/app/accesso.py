@@ -386,7 +386,7 @@ async def api_rispondi(request: Request) -> Response:
         return miniapp._unauthorized()
     try:
         body = await request.json()
-    except ValueError:
+    except (ValueError, RecursionError):      # JSON non valido, non UTF-8, o annidato fino a cadere
         body = None
     if not isinstance(body, dict):
         return JSONResponse({"error": "invalid_request"}, status_code=400)

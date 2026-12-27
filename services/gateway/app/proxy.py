@@ -149,17 +149,28 @@ def _senza_i_nostri_cookie(headers: dict[str, str]) -> dict[str, str]:
 _STRATI = 5
 
 
-def _segmenti_a_punti(sub_path: str) -> bool:
-    """Un segmento `.` o `..`, anche con i punti scritti `%2e` (una o più volte codificati). Con
-    `_STRATI` codifiche una sull'altra, o più, si risponde sì, cioè si rifiuta: nessun percorso vero ne ha."""
-    # prima le codifiche e poi il taglio: `%2e%2e%2finternal` è `../internal` per chi le toglie tutte insieme
+def _senza_codifiche(sub_path: str) -> str | None:
+    """Il percorso con tutte le codifiche tolte, o None se ne ha `_STRATI` una sull'altra, o più: nessun percorso vero
+    ne ha."""
     for _ in range(_STRATI):
         prima, sub_path = sub_path, unquote(sub_path)
         if sub_path == prima:
-            break
-    else:
-        return True
-    return any(seg in (".", "..") for seg in sub_path.replace("\\", "/").split("/"))
+            return sub_path.replace("\\", "/")
+    return None
+
+
+def _segmenti_a_punti(sub_path: str) -> bool:
+    """Un segmento `.` o `..`, anche con i punti scritti `%2e` (una o più volte codificati)."""
+    # prima le codifiche e poi il taglio: `%2e%2e%2finternal` è `../internal` per chi le toglie tutte insieme
+    nudo = _senza_codifiche(sub_path)
+    return nudo is None or any(seg in (".", "..") for seg in nudo.split("/"))
+
+
+def _non_si_attraversa(sub_path: str) -> bool:
+    """Un percorso che all'upstream può arrivare come `/internal/…`, comunque sia scritto: `%69nternal` passava, e
+    chi sta di là toglie la codifica prima di scegliere la rotta."""
+    nudo = _senza_codifiche(sub_path)
+    return nudo is None or nudo.startswith("/") or nudo.split("/")[0] == "internal" or _segmenti_a_punti(sub_path)
 
 
 def _check_bearer(request: Request) -> tuple[bool, str | None, dict | None]:
@@ -382,8 +393,7 @@ def _ammetti(request: Request, s: Any, secret: str, service: str,
     # all'upstream arrivava `/internal/…`. Quindi: un percorso con un segmento `.` o `..` (anche
     # scritto `%2e`) non passa affatto, nemmeno verso un percorso che interno non è.
     # Idem una barra in testa (`//internal/…`): nessun percorso vero ne ha.
-    interno = sub_path == "internal" or sub_path.startswith("internal/")
-    if interno or sub_path.startswith("/") or _segmenti_a_punti(sub_path):
+    if _non_si_attraversa(sub_path):
         audit({"event": "proxy_internal_blocked", "service": _forma_del_servizio(s, service),
                "path": _forma_del_percorso(sub_path)})
         return JSONResponse({"error": "not_found"}, status_code=404), "", None

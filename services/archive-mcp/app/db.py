@@ -231,6 +231,13 @@ def _solleva_se_sporco() -> None:
 _ANAGRAFICA: tuple[tuple, set[str]] | None = None      # (firma della dir, valori)
 
 
+def _non_letta(name: str, exc: Exception) -> set[str]:
+    """Un'anagrafica che non si apre o non si legge non è vuota: valgono i valori di prima, e il giro non si ricorda
+    come buono, così la chiamata dopo riprova. Limite: al primo giro dopo un riavvio non c'è un «prima»."""
+    log.warning("anagrafica di %s non letta (%s): tengo i valori noti di prima e riprovo", name, exc)
+    return set(_ANAGRAFICA[1]) if _ANAGRAFICA is not None else set()
+
+
 def valori_anagrafici() -> set[str]:
     """I valori dell'anagrafica presenti negli indici — da mascherare in USCITA.
 
@@ -249,6 +256,7 @@ def valori_anagrafici() -> set[str]:
         return _ANAGRAFICA[1]
     from . import redazione
     valori: set[str] = set()
+    intera = True
     for name in list(_DBS):
         try:
             conn = _open(name)
@@ -263,11 +271,18 @@ def valori_anagrafici() -> set[str]:
             if _ANAGRAFICA is not None:
                 valori |= _ANAGRAFICA[1]
             continue
+        except sqlite3.Error as exc:
+            valori |= _non_letta(name, exc)
+            intera = False
+            continue
         try:
             valori |= redazione.valori_noti(conn)
+        except sqlite3.Error as exc:
+            valori |= _non_letta(name, exc)
+            intera = False
         finally:
             conn.close()
-    _ANAGRAFICA = (sig, valori)
+    _ANAGRAFICA = (sig if intera else (), valori)
     return valori
 
 
@@ -1639,6 +1654,28 @@ def check_term(term: str, db: str = "", *, ruoli: str = "") -> dict[str, Any]:
     return out
 
 
+# Quanto testo può portare una risposta sola: duemila righe intere sono centinaia di MB, che nessun client legge e che
+# il servizio terrebbe in memoria anche come risposta, oltre che come righe.
+RISPOSTA_MAX_CARATTERI = 4_000_000
+
+
+def _entro_la_risposta(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Oltre il tetto le righe restano, senza testo, e lo dicono: chi legge sa quali sono e come chiederle."""
+    usati = 0
+    for r in rows:
+        for campo in ("content", "tools"):
+            c = r.get(campo) or ""
+            if c and not usati and len(c) > RISPOSTA_MAX_CARATTERI:
+                usati = RISPOSTA_MAX_CARATTERI      # una riga sola oltre il tetto: il suo inizio, non solo l'avviso
+                r[campo] = c[:usati] + f" …‹troncato: {usati} di {len(c)} char, il massimo di una risposta›"
+            elif c and usati + len(c) > RISPOSTA_MAX_CARATTERI:
+                r[campo] = (f"…‹non riportato: {len(c)} char, e la risposta è già a {usati}. Chiedi meno righe "
+                            "(limit), o tronca con max_chars›")
+            else:
+                usati += len(c)
+    return rows
+
+
 def _tronca_righe(rows: list[dict[str, Any]], max_chars: int) -> list[dict[str, Any]]:
     # ── issue #268: sui messaggi-hub (workfile incollati da centinaia di KB) il
     # payload pieno uccideva la connessione MCP proprio dove il contesto serve
@@ -1653,7 +1690,7 @@ def _tronca_righe(rows: list[dict[str, Any]], max_chars: int) -> list[dict[str, 
                     r[campo] = (c[:max_chars]
                                 + f" …‹troncato: {max_chars} di {len(c)} char — "
                                   f"riga piena con max_chars=0›")
-    return rows
+    return _entro_la_risposta(rows)
 
 
 def _con_azioni(conn: sqlite3.Connection, rows: list[dict[str, Any]]) -> None:

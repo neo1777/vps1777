@@ -199,10 +199,11 @@ ask_secret VPS_PASS "Password SSH (vuoto = usa la tua SSH key)"
 # Wrapper SSH/SCP che usa password (sshpass) o key
 SSH_OPTS=(-o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -o ServerAliveInterval=15)
 if [ -n "$VPS_PASS" ]; then
+  # -e e non -p: gli argomenti di un comando li legge ogni utente del PC (`ps`), l'ambiente solo chi lo lancia
   command -v sshpass >/dev/null || die "sshpass non installato (serve per auth password). Installa: apt install sshpass / brew install hudochenkov/sshpass/sshpass"
-  SSH()  { sshpass -p "$VPS_PASS" ssh  "${SSH_OPTS[@]}" "$VPS_USER@$VPS_IP" "$@"; }
-  SSHT() { sshpass -p "$VPS_PASS" ssh -t "${SSH_OPTS[@]}" "$VPS_USER@$VPS_IP" "$@"; }
-  PIPE_IN() { sshpass -p "$VPS_PASS" ssh "${SSH_OPTS[@]}" "$VPS_USER@$VPS_IP" "$@"; }
+  SSH()  { SSHPASS="$VPS_PASS" sshpass -e ssh  "${SSH_OPTS[@]}" "$VPS_USER@$VPS_IP" "$@"; }
+  SSHT() { SSHPASS="$VPS_PASS" sshpass -e ssh -t "${SSH_OPTS[@]}" "$VPS_USER@$VPS_IP" "$@"; }
+  PIPE_IN() { SSHPASS="$VPS_PASS" sshpass -e ssh "${SSH_OPTS[@]}" "$VPS_USER@$VPS_IP" "$@"; }
 else
   # SC2029 dice «questo espande sul client»: è VERO ed è il mestiere di questi
   # wrapper — ricevono un comando già costruito dal chiamante e lo passano.
@@ -940,6 +941,9 @@ if [ "$DEV_BUILD" != "1" ]; then
     INSTALL_VERSION="$(printf '%s' "$_rel_json" \
       | python3 -c 'import sys,json;print(json.load(sys.stdin).get("tag_name","").lstrip("v"))' 2>/dev/null || true)"
   fi
+  # finisce dentro uno script che gira sulla VPS: deve essere una versione, e nient'altro
+  [ -z "$INSTALL_VERSION" ] || [[ "$INSTALL_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$ ]] \
+    || die "versione da installare non valida: attesa X.Y.Z, o X.Y.Z-qualcosa"
   if [ -n "$INSTALL_VERSION" ]; then
     ok "Installerò la release v$INSTALL_VERSION (pull da ghcr, nessuna build)"
   else

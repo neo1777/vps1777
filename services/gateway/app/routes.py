@@ -225,7 +225,8 @@ def _path_del_db(db: str) -> tuple[Path | None, JSONResponse | None]:
     costruisce il gateway a partire dalla propria directory, mai il chiamante —
     niente path traversal possibile per costruzione.
     """
-    if not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", db):
+    # `<nome>.vec` è l'indice accanto all'archivio, non un archivio: di là non si scrive
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", db) or db.endswith(".vec"):
         return None, JSONResponse({"error": "bad_db"}, status_code=400)
     db_path = Path(get_settings().archive_db_dir) / f"{db}.db"
     if not db_path.is_file():
@@ -241,7 +242,7 @@ async def internal_archive_description(request: Request) -> JSONResponse:
 
     try:
         body = await request.json()
-    except ValueError:      # JSON non valido o non UTF-8
+    except (ValueError, RecursionError):      # JSON non valido, non UTF-8, o annidato fino a cadere
         return JSONResponse({"error": "bad_json"}, status_code=400)
     if not isinstance(body, dict):
         return JSONResponse({"error": "bad_json"}, status_code=400)
@@ -286,7 +287,7 @@ async def internal_archive_ruolo(request: Request) -> JSONResponse:
 
     try:
         body = await request.json()
-    except ValueError:      # JSON non valido o non UTF-8
+    except (ValueError, RecursionError):      # JSON non valido, non UTF-8, o annidato fino a cadere
         return JSONResponse({"error": "bad_json"}, status_code=400)
     if not isinstance(body, dict):
         return JSONResponse({"error": "bad_json"}, status_code=400)

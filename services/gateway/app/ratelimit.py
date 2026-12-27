@@ -18,7 +18,8 @@ from collections import defaultdict
 
 # Tetto alle chiavi tenute in memoria. Dentro la finestra c'è una voce per ogni IP visto, e con
 # IPv6 gli indirizzi non finiscono: oltre il tetto si fa pulizia e, se non basta, un IP NUOVO
-# si rifiuta (fail-closed) finché la finestra non scorre. Chi è già dentro non ne risente.
+# si conta con la sua rete più larga (/24, o /48 in IPv6): prima si rifiutava, e chi ha una rete IPv6 riempiva
+# l'elenco da solo chiudendo fuori tutti gli altri. Solo se si riempie anche quello, un IP nuovo si rifiuta.
 MAX_CHIAVI = 20_000
 
 
@@ -40,6 +41,15 @@ def chiave(ip: str) -> str:
     return str(ipaddress.ip_network((int(a) >> 64 << 64, 64)))
 
 
+def chiave_larga(ip: str) -> str:
+    """La rete più larga di `chiave`: /24 in IPv4, /48 in IPv6. Per quando le sorgenti sono troppe per contarle."""
+    try:
+        a = ipaddress.ip_network(ip, strict=False)
+    except ValueError:
+        return "larga:altro"
+    return f"larga:{a.supernet(new_prefix=24 if a.version == 4 else 48)}"
+
+
 class RateLimiter:
     """Max `max_calls` richieste per IP entro `window_s` secondi."""
 
@@ -48,6 +58,7 @@ class RateLimiter:
         self._window = window_s
         self._hits: dict[str, list[float]] = defaultdict(list)
         self._chiamate = 0
+        self._pulito = float("-inf")
 
     def allow(self, ip: str, now: float) -> bool:
         """True se la chiamata è ammessa (e la registra); False se oltre soglia."""
@@ -58,9 +69,13 @@ class RateLimiter:
         if self._chiamate % 256 == 0:
             self.sweep(now)
         if ip not in self._hits and len(self._hits) >= MAX_CHIAVI:
-            self.sweep(now)
+            if not 0 <= now - self._pulito < 1:     # a elenco pieno costa millisecondi: una al secondo basta
+                self.sweep(now)
+                self._pulito = now
             if len(self._hits) >= MAX_CHIAVI:
-                return False
+                ip = chiave_larga(ip)
+                if ip not in self._hits and len(self._hits) >= 2 * MAX_CHIAVI:
+                    return False
         q = self._hits[ip]
         cutoff = now - self._window
         # pota le vecchie in-place (memoria limitata alla finestra)

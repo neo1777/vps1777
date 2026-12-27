@@ -19,6 +19,7 @@ import contextvars
 import functools
 import time
 import uuid
+import weakref
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
 
@@ -40,9 +41,14 @@ async def in_nlm(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
 TTL_S = 1800.0                 # un risultato non ritirato 30 minuti dopo la FINE si butta
 ATTESA_MAX_TETTO = 270.0
 
+# Ogni lavoro in attesa tiene in memoria i suoi argomenti (anche il testo intero di una fonte), e ne girano 3.
+MAX_IN_CORSO = 40
+MAX_RICORDATI = 200            # finiti e non ritirati: oltre, si buttano i più vecchi
 _LAVORI: dict[str, dict[str, Any]] = {}       # job_id → {task, nato, nome}
 _PER_CHIAVE: dict[tuple, str] = {}            # (tool, argomenti…) → job_id
-_LOCK_NB: dict[str, asyncio.Lock] = {}
+# Un lucchetto vive finché qualcuno lo tiene o lo aspetta. Potarlo a mano sbagliava: fra chi lo lascia e chi lo
+# aspetta risulta libero per un giro del ciclo, e chi arrivava in quel momento ne creava un secondo.
+_LOCK_NB: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
 _posti: asyncio.Semaphore | None = None
 
 
@@ -73,6 +79,9 @@ def _pulisci() -> None:
         finito = voce.get("finito")
         if voce["task"].done() and finito is not None and ora - finito > TTL_S:
             _dimentica(jid)
+    finiti = sorted((v["finito"], j) for j, v in _LAVORI.items() if v["task"].done() and v.get("finito") is not None)
+    for _, jid in finiti[:max(0, len(finiti) - MAX_RICORDATI)]:
+        _dimentica(jid)
 
 
 def avvia(nome: str, chiave: tuple, nb_id: str, fn: Callable[..., Any], *args, **kw) -> str:
@@ -82,6 +91,10 @@ def avvia(nome: str, chiave: tuple, nb_id: str, fn: Callable[..., Any], *args, *
     jid = _PER_CHIAVE.get(chiave)
     if jid in _LAVORI:
         return jid
+
+    if sum(not v["task"].done() for v in _LAVORI.values()) >= MAX_IN_CORSO:
+        raise ValueError(f"troppi lavori in attesa ({MAX_IN_CORSO}): ne girano {POSTI} alla volta. Aspetta che ne "
+                         "finisca qualcuno e rilancia la stessa chiamata")
 
     async def corsa():
         async with _semaforo():

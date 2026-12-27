@@ -401,6 +401,10 @@ async def internal_nlm_link(request: "Request") -> "Response":
     except core.NLMError:
         return JSONResponse({"error": "not_found",
                              "reason": "il file non c'è più sul server"}, status_code=404)
+    if not await asyncio.to_thread(link_firmati.stesso_file, request.query_params.get("t", ""), p):
+        return JSONResponse({"error": "link_non_valido",
+                             "reason": "il file è stato sostituito da uno scaricato dopo con lo stesso nome: "
+                                       "chiedi un link nuovo con studio_download"}, status_code=403)
     return FileResponse(p, filename=p.name, media_type="application/octet-stream")
 
 
@@ -1302,7 +1306,7 @@ def _scarica_e_descrivi(kind: str, notebook_id: str, output_path: str,
         "name": p.name,
         "bytes": p.stat().st_size,
         "download_url": f"/admin/nlm/artifact/{p.name}",
-        "link": link_firmati.link(p.name),
+        "link": link_firmati.link(p.name, p),
         "nota": "Il file è sul server: aprilo da `link.url` (30 minuti, senza password) o "
                 "dal pannello /admin/nlm. Il path del container non è raggiungibile da qui.",
     }
@@ -1344,7 +1348,7 @@ def _censisci_con_link(notebook_ids: Optional[list[str]], descrizioni: bool,
                        contenuti: bool) -> dict:
     r = core.censisci(notebook_ids, descrizioni=descrizioni, contenuti=contenuti)
     return {**r, "download_url": f"/admin/nlm/artifact/{r['name']}",
-            "link": link_firmati.link(r["name"]),
+            "link": link_firmati.link(r["name"], core.artifact_path(r["name"])),
             "nota": "Il file JSON è sul server: aprilo da `link.url` (30 minuti, senza "
                     "password) o dal pannello /admin/nlm."}
 

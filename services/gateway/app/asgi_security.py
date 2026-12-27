@@ -90,11 +90,18 @@ BODY_CAP_DEFAULT = 32 * 1024 * 1024      # 32 MB — largo per form, OAuth, JSON
 UPLOAD_PREFIXES = ("/admin/archive", "/carica")   # /carica: P15, il tetto vero (200 MB) lo mette nb1777
 
 
+# Dove il corpo si legge PRIMA di sapere chi è (`_SENZA_CREDENZIALI`, più sotto) passano un modulo o un JSON piccolo.
+# I corpi stanno in memoria, e il servizio ne ha 512 MB per tutte le connessioni insieme.
+BODY_CAP_ANONIMO = 256 * 1024
+
+
 def body_cap_for(path: str, *, default: int, upload: int) -> int:
     """Il tetto che vale per QUESTO path. Logica pura: stdlib, testabile senza rete."""
     for p in UPLOAD_PREFIXES:
         if path == p or path.startswith(p + "/"):
             return upload
+    if any(path == p or path.startswith(p + "/") for p in _SENZA_CREDENZIALI):
+        return min(default, BODY_CAP_ANONIMO)
     return default
 
 

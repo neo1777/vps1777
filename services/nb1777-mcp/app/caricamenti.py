@@ -88,12 +88,18 @@ def link(t: str, scade: float) -> dict:
                 "%Y-%m-%dT%H:%M:%SZ")}
 
 
+_in_arrivo = 0      # quanti file si stanno scrivendo adesso: ognuno può diventare grande quanto il tetto
+
+
 async def scrivi(pezzi: AsyncIterator[bytes], dest: Path) -> int:
     """Scrive lo stream in `dest` a pezzi, contando: oltre TETTO_BYTE si ferma e cancella.
-    Prima di cominciare controlla che sul disco ci stiano il tetto e un margine."""
-    if shutil.disk_usage(dest.parent).free < TETTO_BYTE + MARGINE_DISCO:
+    Prima di cominciare controlla che sul disco ci stiano il tetto e un margine, contando anche i
+    file che altri stanno mandando in questo momento."""
+    global _in_arrivo
+    if shutil.disk_usage(dest.parent).free < TETTO_BYTE * (_in_arrivo + 1) + MARGINE_DISCO:
         raise SenzaSpazio("spazio su disco insufficiente sul server per ricevere il file")
     scritti = 0
+    _in_arrivo += 1
     try:
         with open(dest, "wb") as fh:
             async for pezzo in pezzi:
@@ -105,4 +111,6 @@ async def scrivi(pezzi: AsyncIterator[bytes], dest: Path) -> int:
     except BaseException:
         dest.unlink(missing_ok=True)
         raise
+    finally:
+        _in_arrivo -= 1
     return scritti

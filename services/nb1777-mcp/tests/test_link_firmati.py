@@ -59,8 +59,8 @@ def artefatto(monkeypatch, tmp_path):
 
 
 def test_l_endpoint_interno_serve_solo_con_un_gettone_valido(artefatto):
-    buono = asyncio.run(server.internal_nlm_link(_richiesta("audio.m4a", link_firmati.gettone("audio.m4a"))))
-    assert buono.status_code == 200
+    t = link_firmati.gettone("audio.m4a", artefatto / "audio.m4a")
+    assert asyncio.run(server.internal_nlm_link(_richiesta("audio.m4a", t))).status_code == 200
     cattivo = asyncio.run(server.internal_nlm_link(_richiesta("audio.m4a", "1.abc")))
     assert cattivo.status_code == 403
 
@@ -72,6 +72,18 @@ def test_senza_gettone_valido_non_dice_se_il_file_esiste(artefatto):
     finto = asyncio.run(server.internal_nlm_link(_richiesta("inventato.m4a", "1.abc")))
     assert vero.status_code == finto.status_code == 403
     assert vero.body == finto.body
+
+
+def test_il_link_vale_per_quel_file_e_non_per_il_suo_nome(artefatto):
+    """Un secondo artefatto con lo stesso nome sostituisce il primo: chi aveva il link del primo riceveva il secondo."""
+    f = artefatto / "audio.m4a"
+    t = link_firmati.gettone("audio.m4a", f)
+    f.unlink()
+    f.write_bytes(b"un altro contenuto")
+    r = asyncio.run(server.internal_nlm_link(_richiesta("audio.m4a", t)))
+    assert r.status_code == 403 and "sostituito".encode() in r.body
+    senza_sigillo = ".".join(link_firmati.gettone("audio.m4a", f).split(".")[:2])
+    assert asyncio.run(server.internal_nlm_link(_richiesta("audio.m4a", senza_sigillo))).status_code == 403
 
 
 def test_gettone_valido_su_un_file_sparito(artefatto):

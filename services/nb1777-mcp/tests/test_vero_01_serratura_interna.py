@@ -84,7 +84,7 @@ def _richiesta(percorso: str) -> dict:
     if percorso == "/internal/nlm/artifact":
         return {"query": urlencode({"name": "a.bin"}).encode()}
     if percorso == "/internal/nlm/link":
-        return {"query": urlencode({"name": "a.bin", "t": link_firmati.gettone("a.bin")}).encode()}
+        return {"query": urlencode({"name": "a.bin", "t": link_firmati.gettone("a.bin", core.artifact_path("a.bin"))}).encode()}
     if percorso == "/internal/nlm/carica":
         gettone = caricamenti.apri("nb-" + uuid.uuid4().hex[:6], "")
         return {"query": urlencode({"nome": "n.txt"}).encode(), "corpo": b"ciao",

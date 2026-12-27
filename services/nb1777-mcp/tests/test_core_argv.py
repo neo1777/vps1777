@@ -13,6 +13,8 @@ import os
 import stat
 from pathlib import Path
 
+import pytest
+
 from app import core
 
 
@@ -104,3 +106,11 @@ def test_run_timeout_non_versa_argv(monkeypatch) -> None:
 def test_os_module_disponibile() -> None:
     # sanity: il fix usa os/tempfile — se un refactor li togliesse, salta qui
     assert hasattr(os, "fdopen")
+
+
+def test_l_errore_di_un_uscita_che_non_e_json_non_ne_riporta_il_testo(monkeypatch):
+    """Quel testo è il contenuto di un notebook, e l'errore finisce anche nei registri."""
+    monkeypatch.setattr(core, "_run", lambda *a, **k: type("P", (), {"stdout": "Diario segreto di qualcuno"})())
+    with pytest.raises(core.NLMError) as e:
+        core._run_json(["source", "content", "id-riservato"])
+    assert "Diario" not in str(e.value) and "id-riservato" not in str(e.value) and "source content" in str(e.value)

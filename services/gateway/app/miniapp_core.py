@@ -91,7 +91,8 @@ def verify_init_data(
     gateway. Se manca, si deriva dal token — quindi le installazioni esistenti si
     comportano esattamente come prima, senza toccare niente.
     """
-    if not init_data or len(init_data) > INIT_DATA_MAX_BYTE:
+    # un numero o una lista non è una firma: come il testo vuoto
+    if not isinstance(init_data, str) or not init_data or len(init_data) > INIT_DATA_MAX_BYTE:
         return None
     secret_key = _chiave_di_firma(bot_token, webapp_secret_hex)
     if secret_key is None:

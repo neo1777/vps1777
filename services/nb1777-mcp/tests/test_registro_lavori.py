@@ -11,8 +11,10 @@ due aggiunte parallele sullo stesso notebook potrebbero scambiarsi gli id.
 from __future__ import annotations
 
 import asyncio
+import gc
 import threading
 import time
+import weakref
 
 import pytest
 
@@ -23,7 +25,7 @@ from app import core, lavori, server
 def registro_pulito(monkeypatch):
     monkeypatch.setattr(lavori, "_LAVORI", {})
     monkeypatch.setattr(lavori, "_PER_CHIAVE", {})
-    monkeypatch.setattr(lavori, "_LOCK_NB", {})
+    monkeypatch.setattr(lavori, "_LOCK_NB", weakref.WeakValueDictionary())
     monkeypatch.setattr(lavori, "_posti", None)
     monkeypatch.setattr(server, "_check_auth_or_raise", lambda: None)
 
@@ -160,3 +162,63 @@ def test_i_30_minuti_contano_dalla_fine_non_dalla_partenza():
         assert jid2 not in lavori._LAVORI, "finito da più di 30 minuti e mai ritirato: si butta"
 
     asyncio.run(go())
+
+
+# ── i tetti (26/12/2026) ─────────────────────────────────────────────────────
+
+def test_i_lavori_in_attesa_hanno_un_tetto_e_riagganciarsi_non_conta(monkeypatch):
+    """Ogni lavoro in attesa tiene in memoria i suoi argomenti, anche il testo intero di una fonte."""
+    monkeypatch.setattr(lavori, "MAX_IN_CORSO", 5)
+    via = threading.Event()
+
+    async def go():
+        primi = [lavori.avvia("prova", ("k", i), f"nb{i}", via.wait, 10) for i in range(5)]
+        with pytest.raises(ValueError, match="troppi lavori in attesa"):
+            lavori.avvia("prova", ("k", 99), "nb99", via.wait, 10)
+        assert lavori.avvia("prova", ("k", 0), "nb0", via.wait, 10) == primi[0]
+        via.set()
+        for j in primi:
+            await lavori.aspetta(j, 5)
+        return await lavori.aspetta(lavori.avvia("prova", ("k", 99), "nb99", lambda: "ora sì"), 5)
+    assert asyncio.run(go()) == "ora sì"
+
+
+def test_i_finiti_mai_ritirati_e_i_lucchetti_non_crescono_per_sempre(monkeypatch):
+    monkeypatch.setattr(lavori, "MAX_RICORDATI", 3)
+
+    async def go():
+        for i in range(10):
+            j = lavori.avvia("prova", ("k", i), f"nb{i}", lambda: 1)
+            await lavori._LAVORI[j]["task"]
+            await asyncio.sleep(0)
+        async with lavori.lucchetto("tenuto"):
+            lavori._pulisci()
+            gc.collect()
+            return len(lavori._LAVORI), set(lavori._LOCK_NB)
+    assert asyncio.run(go()) == (3, {"tenuto"})
+
+
+def test_un_lucchetto_che_qualcuno_aspetta_non_si_butta():
+    """Il caricamento monouso lo prende senza essere un lavoro. Fra chi lo lascia e chi lo aspetta risulta libero per un
+    giro: un lavoro nato in quel momento ne creava un altro, e scrivevano in due sullo stesso notebook."""
+    insieme, massimo = 0, 0
+
+    async def scrive():
+        nonlocal insieme, massimo
+        async with lavori.lucchetto("nb"):
+            insieme += 1
+            massimo = max(massimo, insieme)
+            await asyncio.sleep(0.02)
+            insieme -= 1
+
+    async def lascia_e_un_altro_arriva():
+        await scrive()
+        # adesso: lasciato, e chi lo aspetta non si è ancora svegliato
+        lavori._pulisci()
+        gc.collect()
+        await scrive()
+
+    async def go():
+        await asyncio.gather(lascia_e_un_altro_arriva(), scrive())
+    asyncio.run(go())
+    assert massimo == 1

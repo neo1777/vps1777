@@ -194,7 +194,7 @@ async def miniapp_auth(request: Request) -> Response:
         return JSONResponse({"error": "bot_token_not_configured"}, status_code=503)
     try:
         body = await request.json()
-    except ValueError:      # JSON non valido o non UTF-8
+    except (ValueError, RecursionError):      # JSON non valido, non UTF-8, o annidato fino a cadere
         return JSONResponse({"error": "invalid_request"}, status_code=400)
     if not isinstance(body, dict):      # `[1]` è JSON valido, ma qui serve un oggetto
         return JSONResponse({"error": "invalid_request"}, status_code=400)
@@ -366,7 +366,7 @@ async def api_ask(request: Request) -> Response:
         return _unauthorized()
     try:
         body = await request.json()
-    except ValueError:      # JSON non valido o non UTF-8
+    except (ValueError, RecursionError):      # JSON non valido, non UTF-8, o annidato fino a cadere
         return JSONResponse({"error": "invalid_request"}, status_code=400)
     if not isinstance(body, dict):      # `[1]` è JSON valido, ma qui serve un oggetto
         return JSONResponse({"error": "invalid_request"}, status_code=400)
@@ -423,7 +423,7 @@ async def api_archive_db_delete(request: Request) -> Response:
         return _unauthorized()
     try:
         body = await request.json()
-    except ValueError:      # JSON non valido o non UTF-8
+    except (ValueError, RecursionError):      # JSON non valido, non UTF-8, o annidato fino a cadere
         return JSONResponse({"error": "invalid_request"}, status_code=400)
     if not isinstance(body, dict):      # `[1]` è JSON valido, ma qui serve un oggetto
         return JSONResponse({"error": "invalid_request"}, status_code=400)
@@ -453,7 +453,7 @@ async def api_archive_search(request: Request) -> Response:
         return _unauthorized()
     try:
         body = await request.json()
-    except ValueError:      # JSON non valido o non UTF-8
+    except (ValueError, RecursionError):      # JSON non valido, non UTF-8, o annidato fino a cadere
         return JSONResponse({"error": "invalid_request"}, status_code=400)
     if not isinstance(body, dict):      # `[1]` è JSON valido, ma qui serve un oggetto
         return JSONResponse({"error": "invalid_request"}, status_code=400)
@@ -493,7 +493,7 @@ async def api_archive_context(request: Request) -> Response:
         return _unauthorized()
     try:
         body = await request.json()
-    except ValueError:      # JSON non valido o non UTF-8
+    except (ValueError, RecursionError):      # JSON non valido, non UTF-8, o annidato fino a cadere
         return JSONResponse({"error": "invalid_request"}, status_code=400)
     if not isinstance(body, dict):      # `[1]` è JSON valido, ma qui serve un oggetto
         return JSONResponse({"error": "invalid_request"}, status_code=400)
@@ -535,7 +535,7 @@ async def api_secrets_posticipa(request: Request) -> Response:
         return _unauthorized()
     try:
         body = await request.json()
-    except ValueError:      # JSON non valido o non UTF-8
+    except (ValueError, RecursionError):      # JSON non valido, non UTF-8, o annidato fino a cadere
         return JSONResponse({"error": "invalid_request"}, status_code=400)
     if not isinstance(body, dict):      # `[1]` è JSON valido, ma qui serve un oggetto
         return JSONResponse({"error": "invalid_request"}, status_code=400)
@@ -623,12 +623,12 @@ async def api_update_trigger(request: Request) -> Response:
     path = ob / "update_pending_update.json"
     # Tutto o niente: la path unit dell'host scatta appena il file ESISTE, e con una scrittura
     # diretta poteva leggerlo a metà (e a disco pieno usciva un errore interno muto).
-    # 0644 come nell'admin: l'intent non contiene segreti e dev'essere leggibile
-    # dalla CLI host (uid diverso dal container).
+    # 0640 come nell'admin (H36): il nonce autorizza, e non è affare degli altri utenti della macchina.
+    # L'operatore è il proprietario, o sta nel gruppo dei servizi (H102).
     tmp = path.with_name(f".{path.name}.{os.getpid()}.{pysecrets.token_hex(4)}.tmp")
     try:
         tmp.write_text(json.dumps(intent, indent=2) + "\n")
-        tmp.chmod(0o644)
+        tmp.chmod(0o640)
         os.replace(tmp, path)
     except OSError as exc:
         tmp.unlink(missing_ok=True)

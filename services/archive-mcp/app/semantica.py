@@ -638,6 +638,7 @@ def fondi_rrf_liste(liste: list[tuple[list, float]], *, k: int = RRF_K) -> list:
 # embedding e due interrogazioni per DB; tre bastano a coprire i modi in cui una
 # domanda si dice (il banco del 30/09 ne usa due).
 RIFORMULAZIONI_MAX = 3
+TESTO_RICERCA_MAX = 8000
 
 
 def testi_della_ricerca(query: str, riformulazioni: list[str] | None) -> list[str]:
@@ -654,6 +655,11 @@ def testi_della_ricerca(query: str, riformulazioni: list[str] | None) -> list[st
             f"riformulazioni: al massimo {RIFORMULAZIONI_MAX}, ne sono arrivate "
             f"{len(extra)}. Tieni le più diverse fra loro: due modi davvero "
             "diversi di dire la domanda valgono più di cinque parafrasi.")
+    # il modello legge al più 512 token: il resto costerebbe tempo e memoria senza cambiare la risposta
+    lungo = max(len(t) for t in [query.strip(), *extra])
+    if lungo > TESTO_RICERCA_MAX:
+        raise ValueError(f"un testo della ricerca è di {lungo} caratteri, il massimo è {TESTO_RICERCA_MAX}: scrivi la "
+                         "domanda, non il documento da cercare")
     testi, visti = [], set()
     for t in [query.strip(), *extra]:
         chiave = " ".join(t.lower().split())

@@ -31,6 +31,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 LINGUE = os.environ.get("OCR_LINGUE", "ita+eng")
 TIMEOUT_S = int(os.environ.get("OCR_TIMEOUT_S", "120"))
 MAX_BODY = int(os.environ.get("OCR_MAX_BODY", str(16 * 1024 * 1024)))
+CORPO_ENTRO_S = 60.0      # sulla rete interna 16 MB arrivano in un attimo
 
 log = logging.getLogger("ocr")
 
@@ -78,6 +79,20 @@ class _H(BaseHTTPRequestHandler):
         else:
             self._rispondi(404, b"solo POST /ocr e GET /health")
 
+    def _corpo(self, n: int) -> bytes:
+        """Il corpo intero entro `CORPO_ENTRO_S`, o OSError. `timeout` vale per ogni lettura: un byte ogni venti secondi
+        lo rispettava, e teneva uno dei pochi posti per ore."""
+        fine, pezzi, letti = time.monotonic() + CORPO_ENTRO_S, [], 0
+        while letti < n:
+            if time.monotonic() > fine:
+                raise TimeoutError("corpo troppo lento")
+            pezzo = self.rfile.read1(min(65536, n - letti))
+            if not pezzo:
+                break
+            pezzi.append(pezzo)
+            letti += len(pezzo)
+        return b"".join(pezzi)
+
     def do_POST(self) -> None:                                 # noqa: N802
         if self.path != "/ocr":
             self._rispondi(404, b"solo POST /ocr e GET /health")
@@ -99,7 +114,7 @@ class _H(BaseHTTPRequestHandler):
             self._rispondi(503, b"OCR occupato: riprova fra poco")
             return
         try:
-            raw = self.rfile.read(n)
+            raw = self._corpo(n)
             status, body = ocr_bytes(raw)
         except OSError:
             return                     # il client se n'è andato o non ha mandato il corpo in tempo

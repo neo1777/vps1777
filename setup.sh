@@ -242,6 +242,8 @@ if [ "$DEV_BUILD" != "1" ]; then
     INSTALL_VERSION="$(printf '%s' "$_rel_json" \
       | python3 -c 'import sys,json;print(json.load(sys.stdin).get("tag_name","").lstrip("v"))' 2>/dev/null || true)"
   fi
+  [ -z "$INSTALL_VERSION" ] || [[ "$INSTALL_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$ ]] \
+    || die "versione da installare non valida: attesa X.Y.Z, o X.Y.Z-qualcosa"
   if [ -n "$INSTALL_VERSION" ]; then
     ok "Installerò la release v$INSTALL_VERSION (pull da ghcr, nessuna build)"
   else

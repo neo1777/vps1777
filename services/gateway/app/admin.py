@@ -12,6 +12,8 @@ installa nb1777-mcp (nlm_profile.py), senza riavvii.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import contextvars
 import hashlib
 import hmac
 import html
@@ -24,6 +26,7 @@ import shutil
 import sqlite3
 import time
 import zipfile
+from collections.abc import Iterator
 from contextlib import AsyncExitStack
 from datetime import datetime, timezone
 from pathlib import Path
@@ -152,6 +155,7 @@ def _admin_claims(request: Request) -> dict | None:
     if not hmac.compare_digest(str(claims.get("pw") or "").encode("utf-8", "surrogatepass"),
                                _impronta_password().encode("utf-8", "surrogatepass")):
         return None
+    _sessione_ora.set(jti)
     return claims
 
 
@@ -201,10 +205,15 @@ def _clear_admin_cookie(response: Response) -> None:
 _CSRF_TTL_FALLBACK = 8 * 3600
 
 
+# La sessione della richiesta in corso (il `jti` del suo cookie): la scrive `_admin_claims`, la legge il token CSRF.
+# Il token diceva solo DI CHI è: uno preso da una sessione chiusa valeva ancora in quella dopo.
+_sessione_ora: contextvars.ContextVar[str] = contextvars.ContextVar("sessione_admin", default="")
+
+
 def _csrf_token(email: str) -> str:
     s = get_settings()
     return issue(typ="csrf", sub=email, aud="csrf",
-                 ttl=s.oauth_admin_cookie_lifetime or _CSRF_TTL_FALLBACK)
+                 ttl=s.oauth_admin_cookie_lifetime or _CSRF_TTL_FALLBACK, extra={"sid": _sessione_ora.get()})
 
 
 def _verify_csrf(form, email: str) -> bool:
@@ -215,7 +224,7 @@ def _verify_csrf(form, email: str) -> bool:
         claims = verify(tok, expected_typ="csrf", expected_aud="csrf")
     except JWTError:
         return False
-    return claims.get("sub", "").lower() == email
+    return claims.get("sub", "").lower() == email and claims.get("sid") == _sessione_ora.get()
 
 
 async def _require_admin(request: Request) -> tuple[str | None, Response | None]:
@@ -251,6 +260,7 @@ _LOGIN_LOCKOUT = 900.0
 # E bcrypt (rounds 12, decine di millisecondi di CPU) gira fuori dal ciclo, in un thread, al più due
 # alla volta: dentro il ciclo, una raffica di tentativi con l'email giusta fermava tutto il gateway.
 _BCRYPT_POSTI = asyncio.Semaphore(2)
+_BCRYPT_POSTO_NOTO = asyncio.Semaphore(1)       # per i browser già entrati (`_browser_noto`)
 # Fuori dal ciclo, il controllo del blocco e il conto dell'errore non sono più uno di seguito
 # all'altro: venti tentativi in parallelo passavano tutti il controllo mentre i primi aspettavano il
 # posto (rilettura di Sagoma, 20/12/2026). Quindi si contano anche i tentativi IN VOLO per sorgente, e
@@ -259,6 +269,56 @@ _BCRYPT_POSTI = asyncio.Semaphore(2)
 _BCRYPT_ATTESE_MAX = 10
 _bcrypt_attese = 0
 _IN_VOLO: dict[str, int] = {}
+
+
+# Quanti accessi si guardano insieme, e quanti da una sorgente sola. Il posto si prende PRIMA di guardare l'email, e
+# dietro un rifiuto c'è lo stesso lavoro con qualunque email: chi ci mette di più con quella giusta la rivela.
+# Chi aspetta tiene aperta una connessione, e quelle sono cento per tutti: per questo i posti sono pochi.
+_LOGIN_POSTI = 10
+_LOGIN_POSTI_PER_SORGENTE = 2
+_LOGIN_RIFIUTO_DOPO_S = 0.5
+_login_dentro: dict[str, int] = {}
+
+# I posti sono pochi, e chi ha molti indirizzi li può tenere pieni. Un browser che è già entrato una volta ne ha due
+# suoi, e un conto suo dei tentativi sbagliati: si riconosce da un cookie firmato, che non apre niente (la password
+# serve lo stesso) e dice solo «sono già entrato da qui».
+BROWSER_COOKIE = "vps1777_browser"
+BROWSER_S = 180 * 86400
+_NOTO = "browser:"
+_LOGIN_POSTI_NOTI = 2
+
+
+def _browser_noto(request: Request) -> str:
+    """L'identificativo del browser già entrato, o "" se non lo è (o il cookie non è firmato da noi)."""
+    try:
+        c = verify(request.cookies.get(BROWSER_COOKIE, ""), expected_typ="browser", expected_aud="browser")
+    except JWTError:
+        return ""
+    # Cade con la password e con «chiudi tutte le sessioni», come la sessione: chi era entrato con una password rubata
+    # non deve restare un browser conosciuto dopo che è stata cambiata.
+    stessa = hmac.compare_digest(str(c.get("pw") or "").encode("utf-8", "surrogatepass"),
+                                 _impronta_password().encode("utf-8", "surrogatepass"))
+    if c.get("sub") != get_settings().admin_email or not stessa or _revocations().prima_della_soglia(c.get("iat")):
+        return ""
+    return str(c.get("jti") or "")
+
+
+@contextlib.contextmanager
+def _posto_al_login(chi: str) -> "Iterator[bool]":
+    noto = chi.startswith(_NOTO)
+    dentro = sum(n for k, n in _login_dentro.items() if k.startswith(_NOTO) == noto)
+    if (dentro >= (_LOGIN_POSTI_NOTI if noto else _LOGIN_POSTI)
+            # fra i noti uno a testa: da solo, un browser non deve poter chiudere fuori l'altro
+            or _login_dentro.get(chi, 0) >= (1 if noto else _LOGIN_POSTI_PER_SORGENTE)):
+        yield False
+        return
+    _login_dentro[chi] = _login_dentro.get(chi, 0) + 1
+    try:
+        yield True
+    finally:
+        _login_dentro[chi] -= 1
+        if not _login_dentro[chi]:
+            del _login_dentro[chi]
 
 
 def _errori_recenti(chi: str) -> int:
@@ -272,22 +332,23 @@ async def _verifica_password(chi: str, password: str) -> str:
     global _bcrypt_attese
     if _login_lock_remaining(chi) > 0:
         return "bloccato"
-    if _bcrypt_attese >= _BCRYPT_ATTESE_MAX:
+    noto = chi.startswith(_NOTO)
+    if not noto and _bcrypt_attese >= _BCRYPT_ATTESE_MAX:
         return "occupato"
     if _errori_recenti(chi) + _IN_VOLO.get(chi, 0) >= _LOGIN_MAX:
         # non conta un errore: la password non è stata nemmeno guardata, e i tentativi già in corso
         # della stessa sorgente conteranno il loro
         return "bloccato"
-    _bcrypt_attese += 1
+    _bcrypt_attese += not noto
     _IN_VOLO[chi] = _IN_VOLO.get(chi, 0) + 1
     try:
-        async with _BCRYPT_POSTI:
+        async with _BCRYPT_POSTO_NOTO if noto else _BCRYPT_POSTI:
             if _login_lock_remaining(chi) > 0:
                 return "bloccato"
             ok = await asyncio.to_thread(verify_admin_password, password)
             return "ok" if ok else "no"
     finally:
-        _bcrypt_attese -= 1
+        _bcrypt_attese -= not noto
         _IN_VOLO[chi] -= 1
         if not _IN_VOLO[chi]:
             del _IN_VOLO[chi]
@@ -556,41 +617,40 @@ async def login(request: Request) -> Response:
     next_url = str(form.get("next", "/admin/"))
     s = get_settings()
     ip = _client_ip(request)
-    chi = ratelimit.chiave(ip)          # IPv6: la rete /64, non l'indirizzo
+    noto = _browser_noto(request)
+    # IPv6: la rete /64, non l'indirizzo. Un indirizzo che non è un indirizzo non diventa un browser noto.
+    chi = _NOTO + noto if noto else ratelimit.chiave(ip).removeprefix(_NOTO)
 
-    esito = "no"
-    if email == s.admin_email:
-        esito = await _verifica_password(chi, password)
-    if esito == "occupato":
-        audit({"event": "admin_login_occupato", "ip": ip})
-        r = _layout("login", '<section><div class="kicker">accedi</div><p>Troppi accessi in corso. '
-                    'Riprova fra qualche secondo.</p></section>',
-                    flash="Accesso momentaneamente occupato", flash_kind="err")
-        r.status_code = 503
-        return r
-    locked = _login_lock_remaining(chi)
-    if esito == "bloccato" and locked <= 0:
-        locked = 60.0          # i tentativi della sorgente sono già tutti in corso
-    if locked > 0 and esito != "ok":
-        audit({"event": "admin_login_locked", "ip": ip})
-        await asyncio.sleep(0.5)
-        return _layout(
-            "login",
-            '<section><div class="kicker">accedi</div><p>Troppi tentativi falliti. '
-            f'Riprova fra {int(locked // 60) + 1} minuti.</p></section>',
-            flash="Accesso temporaneamente bloccato per questo IP", flash_kind="err",
-        )
-
+    if _login_lock_remaining(chi) > 0:
+        # già bloccata: si risponde subito, con qualunque email, senza tenere aperta la connessione
+        return _login_bloccato(chi, ip)
+    arrivo = time.monotonic()
+    with _posto_al_login(chi) as posto:
+        # La password si verifica SEMPRE, anche con un'email sbagliata: stessa coda, stesso conto dei tentativi in
+        # corso, stesso blocco. Un'attesa fissa coprirebbe la differenza solo finché la coda di bcrypt è corta.
+        esito = await _verifica_password(chi, password) if posto else "occupato"
+        if esito == "ok" and not hmac.compare_digest(
+                email.encode("utf-8", "surrogatepass"), s.admin_email.encode("utf-8", "surrogatepass")):
+            esito = "no"
+        if esito == "occupato":
+            audit({"event": "admin_login_occupato", "ip": ip})
+            r = _layout("login", '<section><div class="kicker">accedi</div><p>Troppi accessi in corso. '
+                        'Riprova fra qualche secondo.</p></section>',
+                        flash="Accesso momentaneamente occupato", flash_kind="err")
+            r.status_code = 503
+            return r
+        if esito == "no":
+            _login_record_fail(chi)
+            # NON loggare il valore digitato nel campo email: chi sbaglia campo può
+            # averci scritto la PASSWORD. Basta sapere se l'utente esiste (per il
+            # triage: raffica su email nota = credential stuffing; su ignota = scan).
+            audit({"event": "admin_login_fail", "email_known": email == s.admin_email, "ip": ip})
+        if esito != "ok":
+            # ASINCRONO: `time.sleep` bloccherebbe l'intero event loop.
+            await asyncio.sleep(max(0.0, arrivo + _LOGIN_RIFIUTO_DOPO_S - time.monotonic()))
+    if esito == "bloccato":
+        return _login_bloccato(chi, ip)
     if esito != "ok":
-        _login_record_fail(chi)
-        # NON loggare il valore digitato nel campo email: chi sbaglia campo può
-        # averci scritto la PASSWORD. Basta sapere se l'utente esiste (per il
-        # triage: raffica su email nota = credential stuffing; su ignota = scan).
-        audit({"event": "admin_login_fail", "email_known": email == s.admin_email, "ip": ip})
-        # Delay anti-brute-force ASINCRONO: `time.sleep` bloccherebbe l'intero
-        # event loop (un attaccante che martella /admin/login renderebbe il
-        # gateway irraggiungibile — DoS su endpoint pubblico).
-        await asyncio.sleep(0.5)
         return _layout(
             "login",
             f'<form method="POST" action="/admin/login"><input type="hidden" name="next" value="{html.escape(next_url)}"><section><div class="kicker">accedi</div><div class="row"><label>email</label><input type="email" name="email" required value="{html.escape(email)}"></div><div class="row"><label>password</label><input type="password" name="password" required autofocus></div><div class="toolbar"><button type="submit" class="primary">Entra</button></div></section></form>',
@@ -608,6 +668,18 @@ async def login(request: Request) -> Response:
     return apri_sessione(request, next_url, "password")
 
 
+def _login_bloccato(chi: str, ip: str) -> Response:
+    # senza un blocco scritto, i tentativi della sorgente sono già tutti in corso: un minuto
+    locked = _login_lock_remaining(chi) or 60.0
+    audit({"event": "admin_login_locked", "ip": ip})
+    return _layout(
+        "login",
+        '<section><div class="kicker">accedi</div><p>Troppi tentativi falliti. '
+        f'Riprova fra {int(locked // 60) + 1} minuti.</p></section>',
+        flash="Accesso temporaneamente bloccato per questo IP", flash_kind="err",
+    )
+
+
 def apri_sessione(request: Request, next_url: str, come: str) -> Response:
     """La sessione del pannello, per chi ha già provato chi è. `come`: password, telegram, codice."""
     email = get_settings().admin_email
@@ -618,6 +690,9 @@ def apri_sessione(request: Request, next_url: str, come: str) -> Response:
            "come": come})
     resp = RedirectResponse(next_url, status_code=302)
     _set_admin_cookie(resp, email)
+    resp.set_cookie(BROWSER_COOKIE, issue(typ="browser", sub=email, aud="browser", ttl=BROWSER_S,
+                                          extra={"pw": _impronta_password()}), max_age=BROWSER_S,
+                    httponly=True, samesite="strict", path="/admin/login", secure=_https)
     return resp
 
 

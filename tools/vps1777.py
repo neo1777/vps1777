@@ -1730,14 +1730,11 @@ def migrations_pending(repo: Path) -> list[Path]:
     migdir = repo / "migrations"
     if not migdir.is_dir():
         return []
+    tutte = [d for d in sorted(migdir.iterdir()) if d.is_dir() and (d / "migration.json").is_file()]
+    if not tutte:       # niente da applicare: il registro sta dove scrive il gateway, e non deve poter fermare niente
+        return []
     applied = {e["id"] for e in registry_read()["applied"]}
-    pending = []
-    for d in sorted(migdir.iterdir()):
-        if d.is_dir() and (d / "migration.json").is_file():
-            meta = json.loads((d / "migration.json").read_text())
-            if meta["id"] not in applied:
-                pending.append(d)
-    return pending
+    return [d for d in tutte if json.loads((d / "migration.json").read_text())["id"] not in applied]
 
 
 def run_migrations(repo: Path, images: dict[str, str],

@@ -104,6 +104,15 @@ def test_tutto_il_resto_prende_il_tetto_basso():
         assert asgi_security.body_cap_for(p, default=10, upload=999) == 10, p
 
 
+def test_dove_non_si_sa_ancora_chi_e_il_corpo_e_piccolo():
+    """I corpi stanno in memoria: sei registrazioni da 30 MB ne prendevano 260, e il servizio ne ha 512 in tutto."""
+    for p in ("/token", "/register", "/authorize", "/admin/login", "/app/auth", "/app/api/ask"):
+        assert asgi_security.body_cap_for(p, default=asgi_security.BODY_CAP_DEFAULT, upload=1) == asgi_security.BODY_CAP_ANONIMO, p
+    assert asgi_security.BODY_CAP_ANONIMO * 100 <= 64 * 1024 * 1024        # cento connessioni insieme
+    for p in ("/s3cr3t/archive/mcp", "/admin/setup", "/appunti"):
+        assert asgi_security.body_cap_for(p, default=asgi_security.BODY_CAP_DEFAULT, upload=1) == asgi_security.BODY_CAP_DEFAULT, p
+
+
 def test_un_path_che_SOMIGLIA_a_uno_di_upload_non_eredita_il_tetto_alto():
     # `/admin/archiveXYZ` non è sotto `/admin/archive`: il confronto è per
     # segmento, non per prefisso di stringa.
