@@ -132,6 +132,10 @@ def test_cartella_di_snapshot_senza_volumes_only_ripristina_i_tar_e_prepara_le_c
     r = b.restore(str(snap))          # niente --volumes-only, niente age: è una cartella
     assert r.returncode == 0, r.stdout + r.stderr
     assert _volumi_scritti(b.log) == ["vps1777_archive-data", "vps1777_gateway-data"]
+    # connettori e revoche tornano a quel giorno: lo si dice, e solo se quel volume è fra i ripristinati
+    assert "un connettore tolto DOPO è di nuovo valido" in r.stdout
+    solo = b.restore("--volumes-only", "archive-data", str(snap))
+    assert solo.returncode == 0 and "connettore tolto" not in solo.stdout
     for c in _chiamate(b.log):
         if c[:2] == ["run", "--rm"]:
             # il tar montato è quello dello snapshot, letto dov'è

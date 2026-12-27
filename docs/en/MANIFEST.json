@@ -13,8 +13,8 @@
     },
     "docs/en/ARCHITECTURE.md": {
       "sorgente": "docs/ARCHITECTURE.md",
-      "sorgente_sha256": "b1e3fa98dcc836d3d90cee2497300988182403cfa28b5b15b5fade25c79ed2a9",
-      "traduzione_sha256": "86ef20109f42ce82770e4da9850c4b9a43b5d5136121050a2fda39524f39e380"
+      "sorgente_sha256": "a9d72860c8d1eafe2527f5c78c9b54841ebbf8c59b86f26093eb7593744f7705",
+      "traduzione_sha256": "b90a2889e5091a21c8e7d58025d4b99e5b9a5c5454e117c0fc9b51d288e2ddc4"
     },
     "docs/en/ARCHIVE.md": {
       "sorgente": "docs/ARCHIVE.md",
@@ -33,8 +33,8 @@
     },
     "docs/en/BACKUP-RESTORE.md": {
       "sorgente": "docs/BACKUP-RESTORE.md",
-      "sorgente_sha256": "d76872a5946f44a6acc52f96e37606948c69fc946b387989c29c885b2245c768",
-      "traduzione_sha256": "51b9dbad7c7b135a7ed2275c65f41fdd7ccb714722b245dd197c7040d4918ac0"
+      "sorgente_sha256": "38cda66872ff809a33c57c3f9668c5ba3f016e622d9e4b1c85bc0d4b83977e2a",
+      "traduzione_sha256": "d253e9ba594b655f26e96b0a0b481cc6220ca7817260c474a4d24112d9d9c59a"
     },
     "docs/en/CLI.md": {
       "sorgente": "docs/CLI.md",
@@ -63,8 +63,8 @@
     },
     "docs/en/PLUGINS.md": {
       "sorgente": "docs/PLUGINS.md",
-      "sorgente_sha256": "1e154f15334f3a0c5e25a36daa147953a96fb8afa623a384a0c360c993f48826",
-      "traduzione_sha256": "7ec3d26c28bf26d9c08ca80fb5626c008d4e7b6d47155790fd4879f50806ce16"
+      "sorgente_sha256": "5514af944efa7c6c871d53d3a228a07cf58052e499e0a5fd93b2d46c1429b1bb",
+      "traduzione_sha256": "ac0b4987de717524bf554c4fbd03565ed933574d053448bebd6290c6c47d4f9d"
     },
     "docs/en/ONBOARDING.md": {
       "sorgente": "docs/ONBOARDING.md",
@@ -83,8 +83,8 @@
     },
     "docs/en/OPS.md": {
       "sorgente": "docs/OPS.md",
-      "sorgente_sha256": "8689db157c1178039c2ed1e289d09add1e8facf48e4b85a340b512abb234e790",
-      "traduzione_sha256": "c3f9505eaa58e6a72b68a8187afa736225bbb2128c85ee3d12f49b33f149910e"
+      "sorgente_sha256": "7507953f22e6ac90e68e1024551d1e8fc182b29e1f5d144ac589251d4b3e2590",
+      "traduzione_sha256": "dcad528f865e744dc1deb22451a6a0163e9f9ccd73209cf15ed23624c95bf467"
     },
     "docs/en/SECRETS.md": {
       "sorgente": "docs/SECRETS.md",

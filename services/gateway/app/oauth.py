@@ -653,7 +653,9 @@ def all_avvio() -> None:
 
 
 _SPIEGA = {
-    "nota": "una destinazione nota.",
+    # Nota è la destinazione, non chi ha avviato il collegamento: un link di consenso mandato da altri porta lì pure lui.
+    "nota": ("una destinazione nota. Autorizza solo se il collegamento l'hai appena avviato tu: con un link "
+             "arrivato da altri potresti dare l'accesso a loro."),
     "locale": "un'app su questo computer.",
     "app": "un'app installata, che si presenta con questo schema.",
     "sconosciuta": "una destinazione che questo gateway non conosce.",

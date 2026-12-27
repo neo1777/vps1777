@@ -155,6 +155,16 @@ def test_il_consenso_non_mostra_piu_permessi_che_non_esistono(gateway):
     assert "mcp:read" not in testo and "ambiti richiesti" not in testo
 
 
+def test_anche_verso_claude_ai_la_pagina_dice_di_guardare_chi_ha_avviato_il_collegamento(gateway):
+    """Un link di consenso preparato da un altro porta a una destinazione nota anche lui."""
+    params = {"client_id": "c1", "redirect_uri": "https://claude.ai/cb", "code_challenge": "x" * 43,
+              "code_challenge_method": "S256", "state": "s", "response_type": "code",
+              "client_name": "prova"}
+    testo = oauth._consent_page(PROPRIETARIO, params).body.decode("utf-8")
+    assert "una destinazione nota. Autorizza solo se il collegamento l'hai appena avviato tu" in testo
+    assert 'name="conferma_destinazione"' not in testo
+
+
 def test_la_sonda_del_segreto_sa_dire_di_no():
     """Com'era la prima stesura: lo scope ripulito a un alfabeto, cioè il segreto senza le barre."""
     ripulito = "".join(c for c in CONNETTORE.lower() if c in "abcdefghijklmnopqrstuvwxyz0123456789:_-. ")

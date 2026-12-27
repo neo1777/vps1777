@@ -462,6 +462,13 @@ if [ "$_ripristinati" -eq 0 ]; then
 fi
 ok "Volumi ripristinati: $_ripristinati"
 
+# Le credenziali tornano indietro coi dati: chi era stato tolto dopo il backup rientra, e va detto qui, a chi lo fa.
+if [ -d "$VOLDIR" ] && _want_volume vps1777_gateway-data \
+   && { [ -f "$VOLDIR/gateway-data.tar" ] || [ -f "$VOLDIR/vps1777_gateway-data.tar" ]; }; then
+  warn "Connettori e revoche sono quelli del giorno della copia: un connettore tolto DOPO è di nuovo valido."
+  warn "Guarda /admin/connettori. Se ripristini dopo un furto o una manomissione, ruota anche oauth_signing_secret (docs/SECRETS.md): chiude tutti i gettoni."
+fi
+
 # ───── 5. done ─────
 echo
 ok "Restore completato."

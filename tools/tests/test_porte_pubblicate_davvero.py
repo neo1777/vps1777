@@ -88,3 +88,11 @@ def test_portainer_pubblica_solo_sul_loopback_e_la_sua_rete_non_ha_uscita():
     gestione = documento["networks"]["gestione"]
     assert gestione.get("internal") is not True
     assert gestione["driver_opts"]["com.docker.network.bridge.enable_ip_masquerade"] == "false"
+
+
+def test_nessun_altro_contenitore_raggiunge_portainer():
+    """Ha il socket di Docker: chi entra nella sua pagina comanda la macchina. Sulla rete sua non c'è nessuno."""
+    assert _carica("compose.ops.portainer.yaml")["services"]["portainer"]["networks"] == ["gestione"]
+    altri = [(f.name, nome) for f in RADICE.glob("compose*.yaml") for nome, s in (_carica(f.name).get("services") or {}).items()
+             if nome != "portainer" and "gestione" in (s.get("networks") or [])]
+    assert altri == []

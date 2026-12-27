@@ -73,8 +73,8 @@ GATEWAY_UPSTREAMS=archive=archive-mcp:8002,nb1777=nb1777-mcp:8003,mio-mcp=mio-mc
 > update.
 
 > **Honesty about trust.** A plugin on the `backend` network enjoys **full trust**
-> toward what sits on that network: the gateway and, if its profile is on, Portainer
-> (behind its login). Since 0.98.54 the archive, the notebooks and the OCR are no longer there:
+> toward what sits on that network: the gateway (up to 0.98.70 Portainer
+> too, if on). Since 0.98.54 the archive, the notebooks and the OCR are no longer there:
 > each has a network of its own, shared only with the gateway (`H117`). The gateway treats
 > every private address as internal, so from `backend` a plugin reaches its internal routes
 > (each behind its own secret) and `/health?deep`. If your plugin needs to **reach out** to the

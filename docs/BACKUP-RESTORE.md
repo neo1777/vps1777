@@ -186,6 +186,10 @@ scrive). I marchi della mappa dei temi stanno in `temi/`, con lo stato: rimetti 
 `/var/lib/archive/temi/`. **Fallo prima di cercare**: finché non è riapplicato, un DB riservato è nel
 perimetro di default.
 
+**Connettori e revoche tornano a quel giorno.** Stanno nel volume del gateway: un connettore tolto dopo la copia è
+di nuovo valido, e lo script lo ricorda. Guarda `/admin/connettori`; se ripristini dopo un furto o una manomissione,
+ruota anche `oauth_signing_secret` ([SECRETS.md](SECRETS.md)), che chiude tutti i gettoni.
+
 Default: interattivo (chiede conferma). Flag:
 
 - `--yes` — nessuna conferma (per script/automazioni)

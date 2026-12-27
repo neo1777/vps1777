@@ -35,12 +35,12 @@
 | `interna-notebook` | bridge | ✅ true | gateway e `nb1777-mcp` (H117) |
 | `interna-ocr` | bridge | ✅ true | gateway, `ingest` e `ocr`: l'OCR lo chiamano loro due (H117) |
 | `interna-bot` | bridge | ✅ true | gateway e il bot (H117) |
-| `backend` | bridge | ✅ true | il gateway, i plugin (`GATEWAY_UPSTREAMS`) e Portainer; dal 20/12/2026 nessun servizio di `compose.yaml` oltre al gateway |
+| `backend` | bridge | ✅ true | il gateway e i plugin (`GATEWAY_UPSTREAMS`); fino alla 0.98.70 anche Portainer; dal 20/12/2026 nessun servizio di `compose.yaml` oltre al gateway |
 | `ingress` | bridge | ❌ false | **solo** il proxy d'ingresso (caddy/cloudflared) e, col suo profilo, il gateway |
 | `uscita-notebook` | bridge | ❌ false | fra i servizi, `nb1777-mcp` e nessun altro: esce verso NotebookLM, **fuori** da `ingress` |
 | `uscita-bot` | bridge | ❌ false | solo il bot, che esce verso Telegram, **fuori** da `ingress` |
 | `egress` | bridge | ❌ false | i plugin che devono uscire su Internet; nessun servizio di `compose.yaml` |
-| `gestione` | bridge senza masquerade | ❌ false | solo Portainer (profilo `ops.portainer`, dalla 0.98.46): serve a pubblicare la 9443 sul loopback, senza uscita verso Internet |
+| `gestione` | bridge senza masquerade | ❌ false | solo Portainer (profilo `ops.portainer`, dalla 0.98.46; l'unica sua rete dalla 0.98.71): serve a pubblicare la 9443 sul loopback, senza uscita verso Internet |
 | `funnel` | bridge senza masquerade | ❌ false | solo col profilo Tailscale: il gateway. Ingresso sì, connessioni verso fuori no; i nomi esterni si risolvono (H50) |
 
 In `compose.yaml` il gateway sta **solo** sulle reti interne (H50): dichiarargli `ingress` gli

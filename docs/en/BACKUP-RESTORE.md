@@ -194,6 +194,10 @@ it with `set_ruolo` from the connector (the panel shows it, it doesn't write it)
 the two files back in `/var/lib/archive/temi/`. **Do it
 before searching**: until it is reapplied, a reserved DB is in the default perimeter.
 
+**Connectors and revocations go back to that day.** They live in the gateway volume: a connector removed after the
+copy is valid again, and the script reminds you. Check `/admin/connettori`; if you are restoring after a theft or
+tampering, also rotate `oauth_signing_secret` ([SECRETS.md](SECRETS.md)), which closes every token.
+
 Default: interactive (asks for confirmation). Flags:
 
 - `--yes` — no confirmation (for scripts/automation)
