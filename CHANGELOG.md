@@ -5,8 +5,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Sicurezza
-- **Il traffico di un connettore non spinge più fuori dal registro consensi, revoche e accessi.** Oltre i 20 MB il
-  registro teneva le righe più nuove, qualunque fossero. Ora se ne vanno prima le chiamate e i rinnovi dei connettori.
+- **Né un connettore né un anonimo possono più spingere fuori dal registro consensi, revoche e accessi.** Oltre i 20 MB
+  il registro teneva le righe più nuove, qualunque fossero. Ora chiamate dei connettori, richieste anonime e tutto il
+  resto hanno ognuno la sua parte dello spazio, e chi scrive tanto toglie posto solo alla sua.
 
 ### Cambiato
 - **La pagina audit del pannello mostra gli ultimi eventi che contano anche dopo migliaia di chiamate**: prima li cercava

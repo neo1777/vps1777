@@ -137,16 +137,6 @@ _riprova_potatura_dopo = 0.0
 # il file è cresciuto di metà, non di 1 MB: il costo resta ammortizzato.
 _MAX_BYTES = 20 * 1024 * 1024
 _TIENI_DOPO_TAGLIO = 0.6            # dopo un taglio per dimensione resta il 60% del tetto
-# Il TRAFFICO: le righe che un connettore autorizzato scrive a ogni chiamata e a ogni rinnovo del suo gettone. Non hanno
-# un freno al minuto, perché servono a ricostruire che cosa ha fatto. Ma il taglio teneva la coda qualunque cosa fosse, e
-# un connettore solo, chiamando a lungo, spingeva fuori consensi, revoche e accessi (27/12/2026). Ora quando il file
-# supera il tetto se ne va prima il traffico; le altre righe solo se non basta, e a lui resta almeno un quarto.
-TRAFFICO = frozenset({"proxy_request", "proxy_tool", "oauth_access_issued", "oauth_refresh_rotated",
-                      "oauth_refresh_senza_servizio"})
-_QUOTA_TRAFFICO = 0.25
-# Si riconosce dai byte, senza leggere il JSON: dentro un valore le virgolette sono scritte `\"`, quindi nessun testo
-# scelto da un client può far passare per traffico una riga che non lo è.
-_MARCHIO_TRAFFICO = re.compile(b'"event": "(?:' + "|".join(sorted(TRAFFICO)).encode() + b')"')
 # Dentro ci sta ogni evento che si provoca SENZA credenziali valide. I tre `*_denied` sono le rotte
 # native `/internal/*` del gateway: Caddy inoltra tutto, quindi da fuori si raggiungono (e cadono
 # sull'IP non interno), una riga a richiesta. `oauth_refresh_revoked_client` è `/token` con un
@@ -169,6 +159,18 @@ _ANONIMI = frozenset({"proxy_secret_mismatch", "proxy_internal_blocked", "proxy_
                       "oauth_clients_persist_error", "link_scarica", "link_carica",
                       "proxy_scoperta_servizio", "nb1777_inoltro_denied",
                       "admin_login_occupato", "conferme_denied"})
+# Il TRAFFICO: le righe che un connettore autorizzato scrive a ogni chiamata e a ogni rinnovo del suo gettone. Non hanno
+# un freno al minuto, perché servono a ricostruire che cosa ha fatto.
+TRAFFICO = frozenset({"proxy_request", "proxy_tool", "oauth_access_issued", "oauth_refresh_rotated",
+                      "oauth_refresh_senza_servizio"})
+# Il taglio per dimensione teneva la coda qualunque cosa fosse: un connettore che chiama a lungo, o un anonimo paziente
+# (60 righe al minuto per tipo sono circa 15 MB al giorno), spingevano fuori consensi, revoche e accessi (27/12/2026).
+# Ora le righe stanno in tre gruppi: `traffico`, `anonimi`, e tutto il resto, la `storia`. Ognuno ha diritto a un terzo
+# dello spazio, e ciò che non usa va agli altri: chi scrive tanto toglie posto solo alle righe del suo gruppo.
+_GRUPPI = {**dict.fromkeys(_ANONIMI | {"audit_suppressed"}, "anonimi"), **dict.fromkeys(TRAFFICO, "traffico")}
+# L'evento si legge dai byte, senza interpretare il JSON: dentro un valore le virgolette sono scritte `\"`, quindi nessun
+# testo scelto da chi chiama può far passare una riga per un altro gruppo.
+_EVENTO = re.compile(rb'"event": "([A-Za-z0-9_]+)"')
 _ANONIMI_AL_MINUTO = 60
 # Una finestra PER TIPO di evento: con una sola per tutti, 60 richieste a un indirizzo qualunque
 # (un tipo) esaurivano il minuto e nascondevano gli eventi degli altri tipi, per esempio i
@@ -300,37 +302,46 @@ def _su_disco(fh: Any) -> None:
     os.fsync(fh.fileno())
 
 
-def _e_traffico(riga: bytes) -> bool:
-    return _MARCHIO_TRAFFICO.search(riga) is not None
+def _gruppo(riga: bytes) -> str:
+    trovato = _EVENTO.search(riga)
+    return _GRUPPI.get(trovato[1].decode(), "storia") if trovato else "storia"
 
 
-def _quali_restano(f: Path, spazio: int) -> tuple[bytearray, dict[bool, int]]:
-    """(per ogni riga: 1 se resta, 0 se va via; quante ne vanno via, di traffico e altre). Di ogni gruppo restano le più
-    nuove. Al traffico tocca ciò che le altre lasciano libero, e mai meno di `_QUOTA_TRAFFICO`: anche le ultime chiamate
-    servono a chi ricostruisce un accesso."""
-    lunghe = array("q")                     # col segno meno le righe di traffico: 8 byte a riga, non il testo
-    peso = {True: 0, False: 0}
+def _spartisci(pesi: dict[str, int], spazio: int) -> dict[str, int]:
+    """Quanto spazio tocca a ogni gruppo: parti uguali, e ciò che un gruppo non riempie va agli altri."""
+    quote: dict[str, int] = {}
+    for fatti, g in enumerate(sorted(pesi, key=lambda k: pesi[k])):
+        quote[g] = min(pesi[g], spazio // (len(pesi) - fatti))
+        spazio -= quote[g]
+    return quote
+
+
+def _quali_restano(f: Path, spazio: int) -> tuple[bytearray, dict[str, int]]:
+    """(per ogni riga: 1 se resta, 0 se va via; quante ne vanno via per gruppo). Di ogni gruppo restano le più nuove."""
+    nomi = ("storia", "anonimi", "traffico")
+    lunghe, di_chi = array("q"), bytearray()    # nove byte a riga in memoria, non il testo
+    pesi = dict.fromkeys(nomi, 0)
     with f.open("rb") as src:
         for raw in src:
-            suo = _e_traffico(raw)
-            lunghe.append(-len(raw) if suo else len(raw))
-            peso[suo] += len(raw)
-    altre = min(peso[False], spazio - min(peso[True], int(spazio * _QUOTA_TRAFFICO)))
-    da_togliere = {True: peso[True] - (spazio - altre), False: peso[False] - altre}
-    tolte = {True: 0, False: 0}
+            g = _gruppo(raw)
+            pesi[g] += len(raw)
+            lunghe.append(len(raw))
+            di_chi.append(nomi.index(g))
+    quote = _spartisci(pesi, spazio)
+    da_togliere = [pesi[g] - quote[g] for g in nomi]
+    tolte = dict.fromkeys(nomi, 0)
     restano = bytearray(b"\x01") * len(lunghe)
-    for i, n in enumerate(lunghe):
-        suo = n < 0
-        if da_togliere[suo] > 0:
-            da_togliere[suo] -= abs(n)
-            tolte[suo] += 1
+    for i, (n, chi) in enumerate(zip(lunghe, di_chi, strict=True)):
+        if da_togliere[chi] > 0:
+            da_togliere[chi] -= n
+            tolte[nomi[chi]] += 1
             restano[i] = 0
     return restano, tolte
 
 
 def _taglia_alla_coda(f: Path) -> None:
-    """Se `f` supera `_MAX_BYTES`, tiene le righe più NUOVE fino a una frazione del tetto, togliendo prima il traffico
-    (`TRAFFICO`), e mette in testa una riga che dice quante ne sono state tolte. Un audit che perde
+    """Se `f` supera `_MAX_BYTES`, tiene le righe più NUOVE di ogni gruppo (`_GRUPPI`) fino a una frazione del
+    tetto, e mette in testa una riga che dice quante ne sono state tolte. Un audit che perde
     righe lo deve dire: «non c'è» e «è stato tagliato» sono risposte diverse."""
     if f.stat().st_size <= _MAX_BYTES:
         return
@@ -339,7 +350,7 @@ def _taglia_alla_coda(f: Path) -> None:
     with f.open("rb") as src, _apri_chiuso(corto, "wb") as dst:
         ora = datetime.now(timezone.utc).isoformat(timespec="seconds")
         dst.write((json.dumps({"ts": ora, "event": "audit_trimmed", "dropped": sum(tolte.values()),
-                               "reason": f"tetto di dimensione: {tolte[True]} righe di traffico, {tolte[False]} altre"},
+                               "reason": "tetto di dimensione: " + ", ".join(f"{g} {n}" for g, n in tolte.items())},
                               ensure_ascii=False) + "\n").encode("utf-8"))
         for i, raw in enumerate(src):
             if i >= len(restano) or restano[i]:     # una riga arrivata dopo il conto si tiene
@@ -648,17 +659,19 @@ def ripulisci_dai_segreti() -> int:
 
 def _tail_lines(path: Path, limit: int, senza_traffico: bool = False) -> list[str]:
     """Ultime `limit` righe di `path`, risalendo dalla CODA a blocchi. Con `senza_traffico` quelle di `TRAFFICO` non
-    contano e non si rendono: si risale di più, entro lo stesso tetto.
+    contano e non si rendono, e si risale quanto serve: dopo una raffica la storia sta in testa al file. Costa poco (un
+    registro intero, circa un decimo di secondo) e in memoria restano solo le righe rese.
 
-    Non legge mai più di `_TAIL_MAX_BYTES`, né più di quanto serva. Un blocco comincia quasi sempre a metà riga: quel
+    Altrimenti non legge mai più di `_TAIL_MAX_BYTES`, né più di quanto serva. Un blocco comincia quasi sempre a metà riga: quel
     pezzo si tiene da parte e si completa col blocco prima. Se non lo si legge (il tetto), la riga a metà si scarta.
     """
     gruppi: list[list[bytes]] = []          # un gruppo di righe intere per blocco, dal più nuovo
     trovate = letti = 0
     pezzo = b""
+    tetto = _MAX_BYTES if senza_traffico else _TAIL_MAX_BYTES
     with path.open("rb") as fh:
         pos = fh.seek(0, os.SEEK_END)
-        while pos > 0 and trovate < limit and letti < _TAIL_MAX_BYTES:
+        while pos > 0 and trovate < limit and letti < tetto:
             step = min(_TAIL_BLOCK, pos)
             pos -= step
             fh.seek(pos)
@@ -666,7 +679,7 @@ def _tail_lines(path: Path, limit: int, senza_traffico: bool = False) -> list[st
             letti += step
             if pos > 0:
                 pezzo, _, blocco = blocco.partition(b"\n")
-            righe = [r for r in blocco.split(b"\n") if r and not (senza_traffico and _e_traffico(r))]
+            righe = [r for r in blocco.split(b"\n") if r and not (senza_traffico and _gruppo(r) == "traffico")]
             gruppi.append(righe)
             trovate += len(righe)
     tutte = [r for righe in reversed(gruppi) for r in righe]
