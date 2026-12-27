@@ -6686,3 +6686,167 @@ findings:
         output: "5 passed"
         exit: 0
         quando: "2026-12-27"
+
+  - id: H144
+    severity: medium
+    title: "Caddy scriveva nei registri il segreto del gateway quando il gateway non rispondeva, e il codice OAuth a ogni autorizzazione"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-27"
+      come: campagna
+      nota: >
+        Il codice OAuth dalla seconda campagna alla cieca; il segreto nel registro degli errori l'ho trovato provando quella cura. Misurato col Caddy vero, gateway acceso e spento. Tocca solo chi usa l'ingresso Caddy. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.70
+    why: >
+      Il filtro di `H78` e `H79` stava nel blocco del sito, che governa il registro degli ACCESSI. Quando il gateway non risponde, a ogni suo riavvio, Caddy scrive anche un registro degli errori, con lo stesso indirizzo, senza filtro. E le intestazioni uscivano tutte: il `Location` di risposta porta il codice OAuth, che vale una volta e per cinque minuti.
+    evidence:
+      - file: ingress/Caddyfile
+        contains:
+          - 'log default {'
+          - 'resp_headers delete'
+      - file: ingress/Caddyfile.dns01
+        contains:
+          - 'log default {'
+          - 'resp_headers delete'
+      - file: tools/tests/test_caddy_configurazione.py
+        contains:
+          - 'def test_il_filtro_vale_per_ogni_registro_di_caddy(file: str) -> None:'
+          - 'def test_un_caddyfile_nuovo_fa_ricreare_caddy(comp: str, file: str) -> None:'
+    fix: >
+      Il filtro sta sul registro di fabbrica e vale per tutto ciò che Caddy scrive; le intestazioni si tolgono nei due versi. Un'etichetta con l'impronta del Caddyfile fa ricreare il contenitore all'aggiornamento. **Chi ha mandato in giro i registri di Caddy roti il segreto del gateway.**
+    prova:
+      - comando: "uvx --with pyyaml==6.0.4 pytest@9.2.0 -q test_caddy_configurazione.py  (da tools/tests)"
+        dove: "PC"
+        output: "5 passed"
+        exit: 0
+        quando: "2026-12-27"
+
+  - id: H145
+    severity: low
+    title: "Con Caddy, chi arrivava in IPv6 sembrava un servizio interno, e tutti insieme erano una sorgente sola"
+    status: partial
+    natura: comportamento
+    resta_aperto: >
+      Senza CADDY_IPV6=true, che nasce spento, i clienti IPv6 dietro Caddy restano una sorgente sola per i blocchi e per il registro degli accessi.
+    missing: >
+      Accenderla di fabbrica: vuole Docker 27 o più nuovo, e su uno più vecchio non è provata.
+    scoperta:
+      quando: "2026-12-20"
+      come: campagna
+      nota: >
+        Dalla prima campagna alla cieca, ritrovata dalla seconda. Misurata con Docker 29 e un cliente su un'altra rete: in IPv4 l'indirizzo arriva, in IPv6 diventa quello della rete Docker. `low`: sulle rotte interne restava il segreto. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.70
+    why: >
+      Su una rete Docker senza IPv6 i collegamenti IPv6 passano da un processo che ne nasconde l'indirizzo.
+    evidence:
+      - file: services/gateway/app/asgi_security.py
+        contains:
+          - 'def chiamante_interno(request) -> bool:'
+      - file: compose.ingress.caddy.yaml
+        contains:
+          - 'CADDY_IPV6'
+      - file: services/gateway/tests_runtime/test_chiamante_interno.py
+        contains:
+          - 'def test_attraverso_un_ingresso_le_rotte_interne_non_esistono_nemmeno_col_segreto(dentro):'
+    fix: >
+      Chi porta `X-Forwarded-For` è passato da un ingresso, e per il gateway non è mai interno. `CADDY_IPV6=true` dà a Caddy una rete IPv6, e l'indirizzo vero arriva.
+    prova:
+      - comando: "uv run --locked --with pytest==9.2.0 pytest -q tests_runtime/test_chiamante_interno.py  (da services/gateway)"
+        dove: "PC"
+        output: "6 passed"
+        exit: 0
+        quando: "2026-12-27"
+
+  - id: H146
+    severity: medium
+    title: "L'installatore grafico rispondeva a ogni utente del PC: password SSH, password del pannello, segreto"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-27"
+      come: campagna
+      nota: >
+        Dalla seconda campagna alla cieca. La prima cura, un link monouso con un cookie, è stata bocciata da chi l'ha riletta, con tre prove. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.70
+    why: >
+      `127.0.0.1` è di tutti gli utenti di una macchina. `H98` fermava le pagine web, non un altro programma: un altro utente leggeva la console dell'installazione, o ne faceva partire una con le chiavi SSH di chi aveva lanciato l'installatore.
+    evidence:
+      - file: installer/installer.py
+        contains:
+          - 'def _chiave_per(codice: object) -> str:'
+      - file: tools/tests/test_installer_altri_utenti.py
+        contains:
+          - 'def test_senza_la_chiave_niente_risponde_e_niente_parte(installer, monkeypatch, intest) -> None:'
+          - 'def test_nessun_segreto_negli_argomenti_del_browser(installer, monkeypatch, capsys) -> None:'
+    fix: >
+      La pagina chiede il codice stampato nel terminale, che vale una volta, e riceve una chiave che viaggia in un'intestazione. Niente segreti negli indirizzi, che si leggono fra gli argomenti del browser, né nei cookie, che vanno a tutte le porte.
+    residuo: >
+      Non provato su Windows, WSL e Mac.
+    prova:
+      - comando: "uvx --with pyyaml==6.0.4 pytest@9.2.0 -q test_installer_altri_utenti.py  (da tools/tests)"
+        dove: "PC"
+        output: "13 passed"
+        exit: 0
+        quando: "2026-12-27"
+
+  - id: H147
+    severity: low
+    title: "Durante l'installazione root apriva sulla VPS un pacchetto da un nome fisso in `/tmp`"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-27"
+      come: campagna
+      nota: >
+        Dalla seconda campagna alla cieca. `low`: serve un altro utente su una macchina appena nata. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.70
+    why: >
+      Chi conosce il nome può farsi trovare già lì, e cambiare ciò che root copia ed esegue.
+    evidence:
+      - file: deploy.sh
+        contains:
+          - 'mktemp -d /tmp/vps1777-xfer.'
+      - file: installer/engine.py
+        contains:
+          - 'mktemp -d /tmp/vps1777-xfer.'
+      - file: tools/tests/test_cartella_di_passaggio.py
+        contains:
+          - 'def test_nessun_percorso_fisso_in_tmp(nome: str) -> None:'
+    fix: >
+      Una cartella dal nome a caso, chiusa agli altri; i file stanno in una sottocartella, perché il pacchetto porta i permessi del PC.
+    prova:
+      - comando: "uvx --with pyyaml==6.0.4 pytest@9.2.0 -q test_cartella_di_passaggio.py  (da tools/tests)"
+        dove: "PC"
+        output: "9 passed"
+        exit: 0
+        quando: "2026-12-27"
+
+  - id: H148
+    severity: low
+    title: "Il promemoria sulle credenziali si poteva zittire per sempre dal gateway"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-26"
+      come: campagna
+      nota: >
+        Trovata da chi ha riletto le cure di dicembre. `low`: serve un gateway compromesso, e la pagina delle credenziali resta vera. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.70
+    why: >
+      La data del posticipo la scrive il gateway, e l'host la prendeva com'era: anche il 2099.
+    evidence:
+      - file: tools/vps1777.py
+        contains:
+          - 'POSTICIPO_MAX_GIORNI = 31'
+      - file: tools/tests/test_secrets_posticipa.py
+        contains:
+          - 'def test_un_posticipo_oltre_il_massimo_non_zittisce_il_promemoria('
+    fix: >
+      Oltre 31 giorni il posticipo non vale, il promemoria parte e lo si dice.
+    prova:
+      - comando: "uvx --with pyyaml==6.0.4 pytest@9.2.0 -q test_secrets_posticipa.py  (da tools/tests)"
+        dove: "PC"
+        output: "10 passed"
+        exit: 0
+        quando: "2026-12-27"

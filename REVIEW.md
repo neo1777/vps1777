@@ -26,7 +26,7 @@ Riserva la severità alta per ciò che in questo repo fa danni veri:
 ## ⚠️ Cosa sappiamo GIÀ — non serve ridircelo
 
 Questo repo tiene un registro dei rilievi di sicurezza in **`security/findings.yml`**:
-143 voci, **127 chiuse**, e le **16 qui sotto non chiuse** (12 parziali, 4 accettate, 0 aperte), ognuna con data, motivo e
+148 voci, **131 chiuse**, e le **17 qui sotto non chiuse** (13 parziali, 4 accettate, 0 aperte), ognuna con data, motivo e
 stato. Sono già state trovate, discusse e classificate: segnalarle di nuovo consuma il
 giro senza aggiungere niente.
 
@@ -48,6 +48,7 @@ giro senza aggiungere niente.
 | H102 | partial | dove l'uid 1000 è già di un altro utente i segreti sono leggibili al gruppo 1000 dell'host (rimedio provvisorio, scelta del 24/11/2026); la cura pulita è far girare i servizi col numero dell'operatore |
 | H117 | partial | i servizi interni hanno ognuno una rete sua col gateway (fatto); manca il segreto per destinazione, la seconda difesa |
 | H124 | partial | un backup non ha una firma: l'impronta annotata al prelievo dice che non è cambiato da allora, non chi l'ha fatto |
+| H145 | partial | con l'ingresso Caddy i clienti IPv6 sono una sorgente sola, finché non si mette `CADDY_IPV6=true`; che non passino per interni è fatto |
 
 `partial` = curata a metà, e il file dice quale metà. `open` = nota e non ancora curata, con scritto che cosa manca. `accepted` = rischio **accettato
 consapevolmente**, con la ragione scritta accanto: non è una svista.
