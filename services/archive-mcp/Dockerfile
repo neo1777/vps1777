@@ -46,6 +46,7 @@ COPY tools/costruisci_indice.py tools/costruisci_temi.py /app/tools/
 # Versione iniettata dalla CI di release (build-arg); nei build locali resta dev.
 ARG VPS1777_VERSION=0.0.0-dev
 ENV PATH="/opt/venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
+    ORT_DISABLE_TELEMETRY=1 \
     VPS1777_VERSION=${VPS1777_VERSION}
 WORKDIR /app
 USER app

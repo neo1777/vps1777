@@ -44,6 +44,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
 import struct
 import threading
@@ -202,6 +203,11 @@ def apri_modello(model_dir: Path, *, thread: int = 2) -> tuple[Any, Any]:
             "(vedi docs/RICERCA-IBRIDA.md). Nel frattempo `search` (FTS5) "
             "funziona normalmente: nessun'altra capacità è compromessa."
         )
+    # onnxruntime ≥ 1.32 porta una telemetria che parte già all'`import`: contatta un server di Microsoft anche se subito
+    # dopo si chiama `disable_telemetry_events` (misurato il 27/12/2026 con strace). La ferma solo questa variabile, e
+    # solo se c'è PRIMA. Nel contenitore non uscirebbe comunque niente, perché non ha Internet; ma questo codice
+    # gira anche su un PC, quando l'indice si costruisce lì.
+    os.environ["ORT_DISABLE_TELEMETRY"] = "1"
     try:
         import onnxruntime as ort
         from tokenizers import Tokenizer
@@ -210,10 +216,7 @@ def apri_modello(model_dir: Path, *, thread: int = 2) -> tuple[Any, Any]:
             f"Runtime di embedding non installato nell'immagine ({exc}). "
             "Attese: onnxruntime, tokenizers."
         ) from exc
-    # onnxruntime ≥ 1.32 porta una telemetria (nel log: «Failed to persist telemetry device
-    # ID»). Questo container non ha uscita su Internet e il job notturno non ha rete, quindi
-    # non partirebbe niente comunque: la si spegne lo stesso, perché «non può uscire» è una
-    # proprietà della rete e «non ci prova» è una proprietà nostra.
+    # e in più la strada ufficiale, se una versione futura cambiasse nome alla variabile
     spegni = getattr(ort, "disable_telemetry_events", None)
     if callable(spegni):
         spegni()

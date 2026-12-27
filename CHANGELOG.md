@@ -4,6 +4,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **La telemetria di onnxruntime adesso è spenta davvero.** La spegnevamo dopo aver caricato la libreria, ma dalla 1.32
+  parte già al caricamento. Sulla VPS non è uscito niente: quel contenitore non ha Internet. Chi dalla 0.95.3 ha costruito
+  gli indici **sul PC** può aver mandato a Microsoft dati tecnici sul computer; ciò che la libreria ha lasciato sta in
+  `~/.cache/Microsoft/DeveloperTools/.onnxruntime/`, e si può cancellare.
+
 ## [0.98.71] — 2026-12-27
 
 ### Sicurezza
