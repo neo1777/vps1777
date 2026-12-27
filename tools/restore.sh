@@ -412,8 +412,32 @@ _want_volume() {
   esac
 }
 
+# Uno snapshot dalla 0.98.71 non porta gli indici della ricerca per senso (`"senza_indici": true` in meta.json): si
+# tengono quelli del volume, che altrimenti costerebbero giorni di calcolo. Tutto il resto si svuota come sempre. Se
+# qualcuno sta scrivendo e qualcosa resta, si estrae LO STESSO (un volume vuoto è peggio) e si esce 3. Poi via gli
+# indici rimasti senza il loro DB (hanno i vettori di messaggi che non ci sono più), e gli altri si segnano vecchi,
+# così il giro notturno li riallinea col DB tornato.
+SVUOTA='rm -rf /dst/* /dst/..?* /dst/.[!.]* 2>/dev/null; tar -C /dst -xf /src.tar'
+if [ -d "$ARCHIVE" ] && grep -q '"senza_indici": true' "$ARCHIVE/meta.json" 2>/dev/null; then
+  log "Lo snapshot non porta gli indici della ricerca per senso: tengo quelli che ci sono"
+  # shellcheck disable=SC2016  # si espande nel contenitore
+  SVUOTA='set -e; cd /dst
+via() { find . -mindepth 1 ! -type d ! \( -type f \( -path "./db/*.vec.db" -o -path "./db/*.vec.db-journal" \
+  -o -path "./db/*.vec.db.parziale" -o -path "./db/*.vec.db.parziale-journal" \) \) "$@"; }
+via -delete || true
+find . -mindepth 1 -depth -type d -exec rmdir {} \; 2>/dev/null || true
+sporco="$(via | head -n 1)" || true
+tar -xf /src.tar
+for f in ./db/*.vec.db ./db/*.vec.db-journal ./db/*.vec.db.parziale ./db/*.vec.db.parziale-journal; do
+  [ -f "$f" ] || continue
+  if [ -f "${f%.vec.db*}.db" ]; then touch -c -d "2000-01-01 00:00:00" "$f"; else rm -f "$f"; fi
+done
+[ -z "$sporco" ] || exit 3'
+fi
+
 log "Ripristino volumi Docker..."
 _ripristinati=0
+_sporchi=""
 if [ -d "$VOLDIR" ]; then
   for tar_file in "$VOLDIR"/*.tar; do
     [ -f "$tar_file" ] || continue
@@ -429,8 +453,9 @@ if [ -d "$VOLDIR" ]; then
       -v "$tar_file:/src.tar:ro" \
       --entrypoint sh \
       busybox:1.37.0@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e \
-      -c "rm -rf /dst/* /dst/..?* /dst/.[!.]* 2>/dev/null; tar -C /dst -xf /src.tar" \
-      || die "ripristino del volume $vol_name FALLITO: il volume è stato svuotato e non riempito. Rilancia il restore prima di riavviare lo stack."
+      -c "$SVUOTA" || {
+        [ $? -eq 3 ] || die "ripristino del volume $vol_name FALLITO: il volume è stato svuotato e non riempito. Rilancia il restore prima di riavviare lo stack."
+        _sporchi="$_sporchi $vol_name"; }
     _ripristinati=$((_ripristinati + 1))
   done
 fi
@@ -441,8 +466,20 @@ if [ "$_ripristinati" -eq 0 ]; then
 fi
 ok "Volumi ripristinati: $_ripristinati"
 
+# Le credenziali tornano indietro coi dati: chi era stato tolto dopo il backup rientra, e va detto qui, a chi lo fa.
+if [ -d "$VOLDIR" ] && _want_volume vps1777_gateway-data \
+   && { [ -f "$VOLDIR/gateway-data.tar" ] || [ -f "$VOLDIR/vps1777_gateway-data.tar" ]; }; then
+  warn "Connettori e revoche sono quelli del giorno della copia: un connettore tolto DOPO è di nuovo valido."
+  warn "Guarda /admin/connettori. Se ripristini dopo un furto o una manomissione, ruota anche oauth_signing_secret (docs/SECRETS.md): chiude tutti i gettoni."
+fi
+
 # ───── 5. done ─────
 echo
+if [ -n "$_sporchi" ]; then
+  warn "Lo stack è FERMO. Per riavviarlo com'è adesso:"
+  comando_riavvio
+  die "i dati sono stati rimessi, ma qualcuno scriveva nel volume durante il ripristino:$_sporchi. Ferma chi scrive (vps1777 indice-notturno, un caricamento) e rilancia il ripristino."
+fi
 ok "Restore completato."
 log "Per riavviare lo stack:"
 comando_riavvio

@@ -71,8 +71,8 @@ GATEWAY_UPSTREAMS=archive=archive-mcp:8002,nb1777=nb1777-mcp:8003,mio-mcp=mio-mc
 > dell'update.
 
 > **Onestà sulla fiducia.** Un plugin sulla rete `backend` gode di **fiducia piena**
-> verso ciò che sta su quella rete: il gateway e, se il suo profilo è acceso, Portainer
-> (dietro il suo login). Dalla 0.98.54 archivio, notebook e OCR non ci sono più: ognuno ha
+> verso ciò che sta su quella rete: il gateway (fino alla 0.98.70 anche
+> Portainer, se acceso). Dalla 0.98.54 archivio, notebook e OCR non ci sono più: ognuno ha
 > una rete sua col solo gateway (`H117`). Il gateway considera interno ogni indirizzo privato,
 > quindi da `backend` un plugin raggiunge le sue rotte interne (ognuna dietro il suo segreto)
 > e `/health?deep`. Se il tuo plugin deve **uscire** su Internet, mettilo sulla rete `egress`,

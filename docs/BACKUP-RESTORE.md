@@ -186,6 +186,10 @@ scrive). I marchi della mappa dei temi stanno in `temi/`, con lo stato: rimetti 
 `/var/lib/archive/temi/`. **Fallo prima di cercare**: finché non è riapplicato, un DB riservato è nel
 perimetro di default.
 
+**Connettori e revoche tornano a quel giorno.** Stanno nel volume del gateway: un connettore tolto dopo la copia è
+di nuovo valido, e lo script lo ricorda. Guarda `/admin/connettori`; se ripristini dopo un furto o una manomissione,
+ruota anche `oauth_signing_secret` ([SECRETS.md](SECRETS.md)), che chiude tutti i gettoni.
+
 Default: interattivo (chiede conferma). Flag:
 
 - `--yes` — nessuna conferma (per script/automazioni)
@@ -197,7 +201,7 @@ Default: interattivo (chiede conferma). Flag:
 
 ## Snapshot pre-update
 
-`vps1777 update` crea in `var/snapshot/pre-update/` uno snapshot locale **non cifrato** dei volumi dati prima di ogni update — serve all'auto-rollback, che non può dipendere dalla age-key. Dentro ci sono `gateway-data` e `archive-data`; **`nlm-auth` è escluso di proposito**: contiene i cookie di sessione Google, e lo snapshot è in chiaro (il profilo NotebookLM si ricarica da `/admin/nlm`, e sta comunque nel backup age). Gli snapshot si potano a ogni update riuscito, a ogni auto-rollback e a ogni `vps1777 check` (il timer giornaliero): restano l'ultimo di n e n-1 (decisione owner del 29/08), più quello in uso come punto di ritorno e, sempre, quello della versione in esercizio (l'unico che `rollback --with-data` usa: dopo due update falliti verso versioni diverse stava fuori da n e n-1). Vedi [UPDATE.md](UPDATE.md). Ripristino manuale:
+`vps1777 update` crea in `var/snapshot/pre-update/` uno snapshot locale **non cifrato** dei volumi dati prima di ogni update — serve all'auto-rollback, che non può dipendere dalla age-key. Dentro ci sono `gateway-data` e `archive-data`; **`nlm-auth` è escluso di proposito**: contiene i cookie di sessione Google, e lo snapshot è in chiaro (il profilo NotebookLM si ricarica da `/admin/nlm`, e sta comunque nel backup age). Dalla 0.98.71 restano fuori anche gli **indici della ricerca per senso** (`<db>.vec.db`), che si ricalcolano e pesano gigabyte: un ripristino tiene quelli che trova nel volume, toglie quelli rimasti senza il loro DB, e il giro notturno li riallinea ai dati tornati. Per questo lo snapshot porta con sé il `restore.sh` che lo sa rimettere. Se ripristini perché qualcuno ha manomesso la macchina, gli indici tenuti non sono quelli di prima: rifalli con `--ricostruisci` ([RICERCA-IBRIDA.md](RICERCA-IBRIDA.md)). Gli snapshot si potano a ogni update riuscito, a ogni auto-rollback e a ogni `vps1777 check` (il timer giornaliero): restano l'ultimo di n e n-1 (decisione owner del 29/08), più quello in uso come punto di ritorno e, sempre, quello della versione in esercizio (l'unico che `rollback --with-data` usa: dopo due update falliti verso versioni diverse stava fuori da n e n-1). Vedi [UPDATE.md](UPDATE.md). Ripristino manuale:
 
 ```bash
 ./tools/restore.sh --yes --volumes-only gateway-data,archive-data var/snapshot/pre-update/<dir>

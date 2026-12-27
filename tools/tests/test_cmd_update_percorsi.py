@@ -159,7 +159,7 @@ class Banco:
             raise Reexec()
         mp.setattr(v.os, "execv", execv)
         mp.setattr(v, "backup_sh_della_release", lambda repo, bundle: repo / "tools" / "backup.sh")
-        mp.setattr(v, "snapshot_create", lambda repo, cur, target: b.ev.append(("snapshot",)) or Path("/snap"))
+        mp.setattr(v, "snapshot_create", lambda repo, cur, target, bundle: b.ev.append(("snapshot",)) or Path("/snap"))
         mp.setattr(v, "compose_cmd", lambda repo, files=None: ["compose", "nuovo" if files else "installato"])
 
         def run(cmd, **k):

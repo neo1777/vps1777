@@ -162,8 +162,8 @@ containers, stacks, logs and volumes.
   > `docker restart vps1777-portainer` and reopen the tunnel right away.
 - It mounts the Docker socket (it needs it to manage the containers): this is the reason
   why it is **never exposed to the internet**. The public gateway stays without the socket;
-  Portainer is a separate, local admin tool. It sits on `backend` (internal) and, since
-  0.98.46, on `gestione`: a bridge network with masquerade turned off, which only serves to publish
+  Portainer is a separate, local admin tool. Since 0.98.71 it sits
+  only on `gestione`, where there is no other container: a bridge network with masquerade turned off, which only serves to publish
   the port on the loopback (from an internal Docker network nothing gets published). From there connections
   to the Internet do not get back; external names do resolve, though. Tested on 06/12/2026 on a
   real machine: through the tunnel it answers, from outside without the tunnel the connection is refused.

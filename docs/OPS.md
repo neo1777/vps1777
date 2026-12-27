@@ -160,8 +160,8 @@ container, stack, log e volumi.
   > `docker restart vps1777-portainer` e riapri subito il tunnel.
 - Monta il Docker socket (gli serve per gestire i container): è il motivo per
   cui **non si espone mai a internet**. Il gateway pubblico resta senza socket;
-  Portainer è un tool admin separato e locale. Sta su `backend` (interna) e, dalla
-  0.98.46, su `gestione`: una rete ponte col masquerade spento, che serve solo a pubblicare
+  Portainer è un tool admin separato e locale. Dalla 0.98.71 sta
+  solo su `gestione`, dove non c'è nessun altro contenitore: una rete ponte col masquerade spento, che serve solo a pubblicare
   la porta sul loopback (da una rete interna Docker non pubblica niente). Da lì le connessioni
   verso Internet non tornano; i nomi esterni però si risolvono. Provato il 06/12/2026 su una
   macchina vera: dal tunnel risponde, da fuori senza tunnel la connessione è rifiutata.

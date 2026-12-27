@@ -11,12 +11,14 @@
 #   • Portainer monta il Docker socket (gli serve per gestire i container): è
 #     ESATTAMENTE il motivo per cui non lo si espone mai a internet. Il gateway
 #     pubblico resta senza socket; Portainer è un tool admin separato e locale.
-#   • Sta su `backend` (internal: true) e su `gestione`, un ponte col masquerade spento:
-#     l'ingresso dal loopback funziona e le connessioni verso Internet non tornano. NON è
+#   • Sta SOLO su `gestione`, un ponte tutto suo col masquerade spento: l'ingresso dal
+#     loopback funziona e le connessioni verso Internet non tornano. Fino alla 0.98.70 stava
+#     anche su `backend`, che non gli serve: la sua pagina la raggiungevano il gateway e i plugin
+#     (il gateway non lo interroga, lo guarda l'host con `tools/portainer-vivo.sh`). NON è
 #     «nessuna uscita»: da un ponte non interno i nomi esterni si risolvono (misurato il
-#     04/12/2026: su `backend` la risoluzione fallisce, qui riesce) e un pacchetto a senso
+#     04/12/2026: su una rete interna la risoluzione fallisce, qui riesce) e un pacchetto a senso
 #     unico può uscire. Per chi tiene il socket di Docker non sposta niente.
-#     Perché due reti: UNA PORTA NON SI PUBBLICA DA UNA RETE `internal`. Docker accetta
+#     Perché non una rete interna: UNA PORTA NON SI PUBBLICA DA UNA RETE `internal`. Docker accetta
 #     `ports:` e non la applica, in silenzio (misurato sul gateway il 27/07:
 #     compose.ingress.tailscale.yaml, «LA RETE `funnel`»). Fino alla 0.98.45 Portainer stava
 #     solo su `backend`: la porta 9443 non era pubblicata e il tunnel SSH qui sopra non
@@ -73,8 +75,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - portainer-data:/data
     networks:
-      - backend                         # internal: nessun egress
-      - gestione                        # la porta sul loopback si pubblica da qui
+      - gestione                        # solo sua: la porta sul loopback si pubblica da qui
     # NB: l'immagine Portainer non ha shell/wget → niente healthcheck via exec.
 
 networks:

@@ -659,6 +659,10 @@ _SPIEGA = {
     "sconosciuta": "una destinazione che questo gateway non conosce.",
 }
 _DA_CONFERMARE = {"app", "sconosciuta"}
+# Nota è la destinazione, non chi ha avviato il collegamento: un link di consenso mandato da altri porta lì pure lui.
+# Sta solo nella pagina: `_SPIEGA` finisce anche nell'avviso Telegram, che parte a cosa fatta.
+_CHI_L_HA_AVVIATO = (" Autorizza solo se il collegamento l'hai appena avviato tu: con un link arrivato da altri "
+                     "potresti dare l'accesso a loro.")
 
 
 # I soli nomi di permesso che l'audit scrive per esteso. Tutto il resto si CONTA e basta.
@@ -882,7 +886,7 @@ def _consent_page(email: str, p: dict[str, str], manca_conferma: bool = False,
     <div class="kicker">richiesta di accesso</div>
     <p>L'applicazione <strong>{html.escape(p["client_name"])}</strong> (il nome lo
        dichiara lei, non è verificato) chiede di collegarsi a questo gateway per tuo
-       conto. Il permesso arriva a <strong>{html.escape(dove)}</strong>: {_SPIEGA[tipo]}</p>
+       conto. Il permesso arriva a <strong>{html.escape(dove)}</strong>: {_SPIEGA[tipo]}{_CHI_L_HA_AVVIATO if tipo == "nota" else ""}</p>
     {avviso}
     <div class="row stack"><label>redirect_uri</label><input type="text" value="{html.escape(p["redirect_uri"])}" readonly></div>
     {f'<div class="flash err">{html.escape(errore)}</div>' if errore else ""}
