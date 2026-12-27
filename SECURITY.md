@@ -290,6 +290,8 @@ tutti i default. Ogni voce cita la versione in cui è entrata.
   ogni apertura lascia una riga `link_scarica` nell'audit; ④ l'access-log di Caddy redige
   il gettone (`?t=***`, misurato con caddy:2.11). Chi riceve il link può scaricare quel
   file, e solo quello, finché scade: trattalo come un allegato, non come una pagina.
+  Un artefatto scaricato con lo stesso nome di uno che c'è già lo sostituisce: il nome lo sceglie chi chiama,
+  e il link dato per il primo smette di valere (`H134`).
 - **Caricamento monouso** (`v0.77.0`, P15). `source_upload_link` apre `/carica/<gettone>`:
   chi ha il link può aggiungere **un** file come fonte di **un** notebook, entro 15 minuti.
   Il gettone è casuale (192 bit) e il registro sta solo nella memoria di nb1777-mcp, legato
@@ -299,6 +301,8 @@ tutti i default. Ogni voce cita la versione in cui è entrata.
   aggiunto. La rotta è limitata a 20 richieste ogni 5 minuti per IP, la pagina ha una CSP
   `default-src 'none'` con nonce, ogni tentativo lascia `link_carica` nell'audit, e il
   gettone nel path è redatto dall'access-log di Caddy (ramo di H79).
+  Cosa **non** copre: i link aperti insieme sono al più 50, per tutti. Un connettore autorizzato che ne apre 50
+  impedisce di aprirne altri finché non scadono, un quarto d'ora.
 
 ### Rete — l'IP client non è più falsificabile
 
@@ -592,7 +596,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 
 ## Residui noti — cosa NON è ancora chiuso
 
-> **Questo conteggio è verificato dalla CI.** I 129 rilievi vivono in
+> **Questo conteggio è verificato dalla CI.** I 143 rilievi vivono in
 > [`security/findings.yml`](security/findings.yml): ognuno con il suo stato e, se
 > chiuso, con l'**evidenza puntuale** nel codice.
 > [`security/check_findings.py`](security/check_findings.py) gira a ogni PR e
@@ -612,7 +616,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 > aperto» quando i chiusi erano 8 su 43. Un claim senza coordinata è
 > infalsificabile: marcisce in silenzio. Ora non può più.
 
-Il registro conta **129 voci** (2 critiche, 19 alte, 70 medie, 38 basse): 43 dalla
+Il registro conta **143 voci** (2 critiche, 20 alte, 75 medie, 46 basse): 43 dalla
 campagna originaria (`v0.19.1 → v0.33.0`, affrontate tutte), 7 (`H44`-`H50`) dal
 ciclo di audit con misure sul sistema vivo culminato nella `v0.40.3`, 4 che non
 vengono da una review ma da quello che è successo dopo (`H51` da un guasto in
@@ -740,11 +744,16 @@ E cinque (`H125`-`H129`, 26/12) dalla seconda campagna alla cieca: la CLI che se
 condivisa col gateway, e da lì si usciva sulla macchina; il pulsante che si fidava della versione annotata dal pannello;
 la maschera dell'archivio che rileggeva il testo da ogni inizio; il token nei registri del bot d'esempio; e la pagina
 dell'installatore che eseguiva ciò che la macchina dichiarava di essere.
+Altre quattordici (`H130`-`H143`, 26/12) dalle stesse due campagne. La più seria: senza password si poteva tenere
+occupato il gateway. Le altre: il login che diceva l'email dai tempi, la registrazione di un connettore che si poteva
+sfrattare, il limitatore pieno che chiudeva fuori gli indirizzi nuovi, `internal/` scritto con le codifiche, il token dei
+moduli valido nella sessione dopo; la maschera dei nomi spenta da un errore di lettura; i tetti che mancavano a nb1777,
+all'archivio e all'OCR; la password SSH e il `.env` durante l'installazione; il registro delle migrazioni.
 Nessuna è aperta. Il conteggio, verificato contro il codice dal gate in CI:
 
 | | |
 |---|---|
-| **chiusi** | 113 |
+| **chiusi** | 127 |
 | **parziali** | 12 |
 | **accettati** | 4 |
 | **aperti** | 0 |

@@ -6243,3 +6243,446 @@ findings:
         output: "3 passed; in un browser vero la pagina di prima eseguiva lo script, quella nuova lo mostra come testo"
         exit: 0
         quando: "2026-12-26"
+
+  - id: H130
+    severity: high
+    title: "Chi non ha una password poteva tenere occupato il gateway: richieste di accesso in attesa, o corpi grandi tenuti in memoria"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-26"
+      come: campagna
+      nota: >
+        Dalla seconda campagna alla cieca. Riprodotta col gateway vero in locale: 8 richieste su 23 di chi non c'entrava ricevevano «occupato», e con sei richieste la memoria saliva da 62 a 319 MB, su un tetto di 512. `high`: da fuori, senza credenziali, si ferma tutto, connettori compresi; nessun dato esce. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.69
+    why: >
+      Un accesso rifiutato aspettava mezzo secondo tenendo aperta una delle cento connessioni, anche per chi era già bloccato. E il corpo di una richiesta senza credenziali poteva essere di 32 MB, letto in memoria prima di sapere chi la manda.
+    evidence:
+      - file: services/gateway/app/admin.py
+        contains:
+          - '_LOGIN_POSTI_PER_SORGENTE = 2'
+          - 'def _posto_al_login(chi: str)'
+      - file: services/gateway/app/asgi_security.py
+        contains:
+          - 'BODY_CAP_ANONIMO = 256 * 1024'
+      - file: services/gateway/tests_runtime/test_login_blocco_per_rete.py
+        contains:
+          - 'def test_i_posti_al_login_sono_pochi_per_tutti_e_meno_per_uno(tempo_vero):'
+          - 'def test_chi_e_gia_entrato_entra_anche_coi_posti_pieni_e_la_sua_rete_bloccata(monkeypatch):'
+    fix: >
+      Al più dieci accessi si guardano insieme, due per sorgente; una sorgente bloccata riceve risposta subito; dove non si sa ancora chi è, il corpo può essere di 256 KB. Un browser già entrato una volta ha due posti suoi. Con la cura, nella stessa prova, 14 risposte buone su 14 e memoria ferma a 61 MB.
+    residuo: >
+      Chi ha molte sorgenti può tenere pieni i dieci posti, e in IPv6 non costa: finché dura, da un browser mai visto non si entra nel pannello. Il resto del gateway risponde.
+    prova:
+      - comando: "uv run --locked --with pytest==9.2.0 pytest -q tests_runtime/test_login_blocco_per_rete.py  (da services/gateway)"
+        dove: "PC"
+        output: "24 passed"
+        exit: 0
+        quando: "2026-12-27"
+
+  - id: H131
+    severity: low
+    title: "Il tempo di risposta del login diceva se l'email era quella giusta"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-26"
+      come: campagna
+      nota: >
+        Dalla seconda campagna alla cieca. Misurata: 1,086 secondi con l'email giusta, 0,507 con una qualunque. `low`: rivela un'email, non fa entrare. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.69
+    why: >
+      La password si verificava solo quando l'email era quella del proprietario, e la verifica dura mezzo secondo.
+    evidence:
+      - file: services/gateway/app/admin.py
+        contains:
+          - 'esito = await _verifica_password(chi, password) if posto else "occupato"'
+      - file: services/gateway/tests_runtime/test_login_blocco_per_rete.py
+        contains:
+          - 'def test_con_qualunque_email_si_fa_lo_stesso_lavoro(monkeypatch, tempo_vero, email):'
+    fix: >
+      La password si verifica sempre, con la stessa coda, lo stesso conto dei tentativi e lo stesso blocco.
+    prova:
+      - comando: "uv run --locked --with pytest==9.2.0 pytest -q tests_runtime/test_login_blocco_per_rete.py  (da services/gateway)"
+        dove: "PC"
+        output: "24 passed"
+        exit: 0
+        quando: "2026-12-27"
+
+  - id: H132
+    severity: medium
+    title: "Cinquanta registrazioni di connettori da uno sconosciuto toglievano quella che il proprietario stava per autorizzare"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-20"
+      come: campagna
+      nota: >
+        Dalla prima campagna alla cieca, ritrovata dalla seconda. `medium`: da fuori, senza credenziali, si impediva di collegare un connettore nuovo. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.69
+    why: >
+      Le registrazioni in attesa hanno un tetto, e oltre il tetto se ne andava la più vecchia di tutte.
+    evidence:
+      - file: services/gateway/app/oauth.py
+        contains:
+          - 'def _vista_dal_proprietario(client_id: str) -> None:'
+      - file: services/gateway/tests/test_oauth_consent.py
+        contains:
+          - 'def test_uno_sconosciuto_non_sfratta_la_registrazione_di_un_altro(monkeypatch):'
+          - 'def test_quella_che_il_proprietario_ha_davanti_non_si_sfratta_nemmeno_dalla_sua_rete(monkeypatch):'
+    fix: >
+      Oltre il tetto se ne va la più vecchia della rete che ne ha registrate di più, e mai quella di cui il proprietario ha davanti la pagina di consenso.
+    residuo: >
+      Fra la registrazione e l'apertura della pagina di consenso, chi sta nella stessa rete del proprietario può ancora toglierla: si ricollega e si riprova.
+    prova:
+      - comando: "uvx pytest@9.2.0 -q services/gateway/tests/ -k oauth_consent"
+        dove: "PC"
+        output: "55 passed"
+        exit: 0
+        quando: "2026-12-27"
+
+  - id: H133
+    severity: medium
+    title: "Un errore di lettura dell'anagrafica spegneva la maschera dei nomi dell'archivio, e il vuoto restava in memoria"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-26"
+      come: campagna
+      nota: >
+        Dalla seconda campagna alla cieca. `medium`: per un guasto passeggero i nomi uscivano in chiaro fino al riavvio; li vedeva solo chi ha già il connettore. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.69
+    why: >
+      «Nessun nome da mascherare» e «non sono riuscito a leggere i nomi» erano lo stesso valore.
+    evidence:
+      - file: services/archive-mcp/app/db.py
+        contains:
+          - 'def _non_letta(name: str, exc: Exception) -> set[str]:'
+      - file: services/archive-mcp/tests/test_tetti_e_anagrafica.py
+        contains:
+          - 'def test_un_errore_di_lettura_non_spegne_la_maschera_dei_nomi_e_si_riprova(un_db):'
+          - 'def test_un_archivio_che_non_si_apre_non_scopre_i_nomi_degli_altri(un_db, monkeypatch):'
+    fix: >
+      Se la lettura fallisce valgono i nomi di prima, e alla chiamata dopo si riprova.
+    residuo: >
+      Se fallisce proprio la prima lettura dopo un riavvio non c'è un «prima»: restano le maschere per formato (email, telefoni, credenziali), e si riprova alla chiamata dopo.
+    prova:
+      - comando: "uv run --locked --with pytest==9.2.0 pytest -q tests/test_tetti_e_anagrafica.py  (da services/archive-mcp)"
+        dove: "PC"
+        output: "7 passed"
+        exit: 0
+        quando: "2026-12-27"
+
+  - id: H134
+    severity: medium
+    title: "nb1777: lavori, avvisi e spazio su disco senza un tetto; un link consegnava il file sbagliato; il testo di un notebook finiva negli errori"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-26"
+      come: campagna
+      nota: >
+        Cinque difetti vicini dalla seconda campagna alla cieca. `medium`: li raggiunge solo chi ha già un connettore autorizzato, ma un modello in un giro sbagliato bastava a riempire la memoria del servizio o a mandare un messaggio Telegram dopo l'altro. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.69
+    why: >
+      Ogni chiamata diversa apriva un lavoro che tiene in memoria i suoi argomenti; ogni versione inventata della memoria era un avviso; lo spazio su disco si guardava all'inizio, senza contare chi stava già mandando; il link firmato valeva per il nome del file; e se nlm non rispondeva in JSON l'errore ne riportava il testo.
+    evidence:
+      - file: services/nb1777-mcp/app/lavori.py
+        contains:
+          - 'MAX_IN_CORSO = 40'
+      - file: services/nb1777-mcp/app/memoria.py
+        contains:
+          - '_DRIFT_AL_GIORNO = 3'
+      - file: services/nb1777-mcp/app/link_firmati.py
+        contains:
+          - 'def stesso_file(valore: str, file: Path) -> bool:'
+      - file: services/nb1777-mcp/tests/test_registro_lavori.py
+        contains:
+          - 'def test_i_lavori_in_attesa_hanno_un_tetto_e_riagganciarsi_non_conta(monkeypatch):'
+      - file: services/nb1777-mcp/tests/test_caricamento_monouso.py
+        contains:
+          - 'def test_lo_spazio_si_conta_anche_per_chi_sta_ancora_mandando(monkeypatch, tmp_path):'
+    fix: >
+      Al più 40 lavori in attesa, tre avvisi al giorno sulla versione, 50 messaggi in coda; lo spazio si conta anche per i caricamenti in corso; il link vale per quel file, com'era quando è stato dato; l'errore dice quanto era lungo il testo, non che cosa diceva.
+    prova:
+      - comando: "uv run --locked --with pytest==9.2.0 pytest -q tests/test_registro_lavori.py tests/test_memoria.py tests/test_caricamento_monouso.py tests/test_link_firmati.py tests/test_core_argv.py  (da services/nb1777-mcp)"
+        dove: "PC"
+        output: "74 passed"
+        exit: 0
+        quando: "2026-12-27"
+
+  - id: H135
+    severity: low
+    title: "Archivio: una risposta o una domanda sola potevano essere grandi quanto si voleva"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-26"
+      come: campagna
+      nota: >
+        Dalla seconda campagna alla cieca. `low`: serve un connettore autorizzato, e il servizio ha un tetto di memoria suo. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.69
+    why: >
+      Duemila righe intere fanno centinaia di MB, tenuti in memoria due volte; e la ricerca per senso accettava domande lunghe come un documento, di cui il modello legge 512 token.
+    evidence:
+      - file: services/archive-mcp/app/db.py
+        contains:
+          - 'RISPOSTA_MAX_CARATTERI = 4_000_000'
+      - file: services/archive-mcp/app/semantica.py
+        contains:
+          - 'TESTO_RICERCA_MAX = 8000'
+      - file: services/archive-mcp/tests/test_tetti_e_anagrafica.py
+        contains:
+          - 'def test_una_risposta_ha_un_tetto_e_le_righe_restano(monkeypatch):'
+    fix: >
+      Una risposta porta al più 4 milioni di caratteri: oltre, le righe restano, senza testo, e lo dicono. Una domanda può essere di 8.000.
+    prova:
+      - comando: "uv run --locked --with pytest==9.2.0 pytest -q tests/test_tetti_e_anagrafica.py  (da services/archive-mcp)"
+        dove: "PC"
+        output: "7 passed"
+        exit: 0
+        quando: "2026-12-27"
+
+  - id: H136
+    severity: medium
+    title: "Il limitatore pieno rifiutava ogni indirizzo nuovo: chi ha una rete IPv6 chiudeva fuori tutti gli altri"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-20"
+      come: campagna
+      nota: >
+        Dalla prima campagna alla cieca, ritrovata dalla seconda. `medium`: da fuori, senza credenziali; chi era già contato continuava a entrare. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.69
+    why: >
+      L'elenco delle sorgenti ha un tetto di 20.000, e arrivati lì una sorgente mai vista riceveva un rifiuto. In IPv6 ventimila sorgenti le ha una sola connessione.
+    evidence:
+      - file: services/gateway/app/ratelimit.py
+        contains:
+          - 'def chiave_larga(ip: str) -> str:'
+      - file: services/gateway/tests/test_prova_a_fetta01.py
+        contains:
+          - 'def test_il_limitatore_ha_un_tetto_alle_chiavi(monkeypatch):'
+    fix: >
+      Oltre il tetto una sorgente nuova si conta con la sua rete più larga (/24, o /48 in IPv6).
+    residuo: >
+      Chi ha ventimila reti larghe diverse riempie anche il secondo elenco, e allora un indirizzo nuovo si rifiuta.
+    prova:
+      - comando: "uvx pytest@9.2.0 -q services/gateway/tests/test_prova_a_fetta01.py"
+        dove: "PC"
+        output: "11 passed"
+        exit: 0
+        quando: "2026-12-27"
+
+  - id: H137
+    severity: low
+    title: "Il divieto di attraversare `internal/` si aggirava scrivendo il percorso con le codifiche"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-20"
+      come: campagna
+      nota: >
+        Dalla prima campagna alla cieca, ritrovata dalla seconda. `low`: di là restava il segreto condiviso, che ha solo il gateway. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.69
+    why: >
+      Il proxy confrontava il percorso com'era scritto, e chi riceve toglie la codifica prima di scegliere la rotta: `%69nternal` è `internal`.
+    evidence:
+      - file: services/gateway/app/proxy.py
+        contains:
+          - 'def _non_si_attraversa(sub_path: str) -> bool:'
+      - file: services/gateway/tests_runtime/test_testo_ostile.py
+        contains:
+          - 'def test_internal_non_si_attraversa_comunque_sia_scritto(percorso):'
+    fix: >
+      Il confronto si fa sul percorso con tutte le codifiche tolte; uno che ne ha troppe, una sull'altra, si rifiuta.
+    prova:
+      - comando: "uv run --locked --with pytest==9.2.0 pytest -q tests_runtime/test_testo_ostile.py  (da services/gateway)"
+        dove: "PC"
+        output: "29 passed"
+        exit: 0
+        quando: "2026-12-27"
+
+  - id: H138
+    severity: low
+    title: "Il token dei moduli del pannello valeva anche nella sessione dopo"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-20"
+      come: campagna
+      nota: >
+        Dalla prima campagna alla cieca, ritrovata dalla seconda. `low`: per usarlo serve averlo già letto da una pagina del pannello. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.69
+    why: >
+      Il token diceva di chi era, non di quale sessione: uno preso da una sessione chiusa valeva ancora in quella seguente.
+    evidence:
+      - file: services/gateway/app/admin.py
+        contains:
+          - '_sessione_ora: contextvars.ContextVar[str]'
+      - file: services/gateway/tests_runtime/test_login_blocco_per_rete.py
+        contains:
+          - 'def test_un_token_csrf_vale_nella_sua_sessione_e_non_in_un_altra(monkeypatch):'
+    fix: >
+      Il token porta l'identificativo della sessione e vale solo lì.
+    prova:
+      - comando: "uv run --locked --with pytest==9.2.0 pytest -q tests_runtime/test_login_blocco_per_rete.py  (da services/gateway)"
+        dove: "PC"
+        output: "24 passed"
+        exit: 0
+        quando: "2026-12-27"
+
+  - id: H139
+    severity: low
+    title: "Installazione: la password SSH fra gli argomenti di un comando, e una versione non controllata dentro uno script"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-20"
+      come: campagna
+      nota: >
+        Dalla prima campagna alla cieca, ritrovata dalla seconda. `low`: la password la leggeva chi ha un utente sullo stesso PC, mentre `deploy.sh` lavorava; la versione la sceglie chi installa. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.69
+    why: >
+      Gli argomenti di un processo li vede ogni utente della macchina. E il valore di `INSTALL_VERSION` finiva così com'era in uno script eseguito sulla VPS.
+    evidence:
+      - file: deploy.sh
+        contains:
+          - 'SSHPASS="$VPS_PASS" sshpass -e ssh'
+          - 'versione da installare non valida'
+      - file: installer/engine.py
+        contains:
+          - 'def pretendi_una_versione(version: object) -> None:'
+      - file: tools/tests/test_installer_testi_della_pagina.py
+        contains:
+          - 'def test_la_password_ssh_non_sta_negli_argomenti():'
+    fix: >
+      La password passa dall'ambiente; la versione dev'essere una versione, nei tre installatori.
+    prova:
+      - comando: "uvx pytest@9.2.0 -q test_installer_testi_della_pagina.py  (da tools/tests)"
+        dove: "PC"
+        output: "22 passed"
+        exit: 0
+        quando: "2026-12-27"
+
+  - id: H140
+    severity: low
+    title: "L'installatore grafico caricava sulla VPS il `.env` del PC"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-26"
+      come: campagna
+      nota: >
+        Dalla seconda campagna alla cieca. `low`: il file va sulla macchina di chi installa; ma porta i valori di un'altra installazione. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.69
+    why: >
+      `deploy.sh` lo esclude da sempre, l'installatore grafico no.
+    evidence:
+      - file: installer/engine.py
+        contains:
+          - 'if Path(name).name == ".env"'
+      - file: tools/tests/test_installer_testi_della_pagina.py
+        contains:
+          - 'def test_l_installatore_non_porta_sulla_vps_il_env_di_questa_macchina():'
+    fix: >
+      Lo esclude anche lui, con le sue varianti; `.env.example` passa.
+    prova:
+      - comando: "uvx pytest@9.2.0 -q test_installer_testi_della_pagina.py  (da tools/tests)"
+        dove: "PC"
+        output: "22 passed"
+        exit: 0
+        quando: "2026-12-27"
+
+  - id: H141
+    severity: low
+    title: "Tre porte socchiuse del gateway: l'indice accanto a un archivio, i permessi di una richiesta, un errore 500 su una firma che non è testo"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-26"
+      come: campagna
+      nota: >
+        Tre difetti piccoli dalla seconda campagna alla cieca. `low`: il primo vuole il segreto interno, il secondo un utente sulla VPS, il terzo non fa danni. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.69
+    why: >
+      La rotta che scrive la descrizione di un archivio accettava `nome.vec`, che è l'indice; la richiesta di aggiornamento della Mini App nasceva leggibile a tutti; una firma di Telegram che non era testo faceva cadere la richiesta invece di rifiutarla.
+    evidence:
+      - file: services/gateway/app/routes.py
+        contains:
+          - 'or db.endswith(".vec")'
+      - file: services/gateway/app/miniapp.py
+        contains:
+          - 'tmp.chmod(0o640)'
+      - file: services/gateway/tests_runtime/test_corpi_ostili.py
+        contains:
+          - 'def test_una_firma_che_non_e_testo_non_e_una_firma(valore):'
+          - 'def test_di_la_non_si_scrive_nell_indice_accanto_all_archivio(monkeypatch, tmp_path):'
+    fix: >
+      La rotta rifiuta gli indici, il file nasce 0640 come quello del pannello, e ciò che non è testo non è una firma.
+    prova:
+      - comando: "uv run --locked --with pytest==9.2.0 pytest -q tests_runtime/test_corpi_ostili.py  (da services/gateway)"
+        dove: "PC"
+        output: "22 passed"
+        exit: 0
+        quando: "2026-12-27"
+
+  - id: H142
+    severity: low
+    title: "OCR: un'immagine mandata un byte alla volta teneva un posto per ore"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-20"
+      come: campagna
+      nota: >
+        Dalla prima campagna alla cieca, ritrovata dalla seconda. `low`: l'OCR lo raggiungono solo il gateway e l'ingest. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.69
+    why: >
+      Il posto si prende prima di leggere, e la scadenza valeva per ogni lettura, non per il corpo intero.
+    evidence:
+      - file: services/ocr/app/__main__.py
+        contains:
+          - 'CORPO_ENTRO_S = 60.0'
+      - file: tools/tests/test_ocr_corpo_lento.py
+        contains:
+          - 'def test_un_corpo_a_gocce_libera_il_posto(porta):'
+    fix: >
+      Il corpo intero deve arrivare entro un minuto.
+    prova:
+      - comando: "uvx pytest@9.2.0 -q test_ocr_corpo_lento.py  (da tools/tests)"
+        dove: "PC"
+        output: "1 passed"
+        exit: 0
+        quando: "2026-12-27"
+
+  - id: H143
+    severity: medium
+    title: "Un registro delle migrazioni rovinato fermava ogni aggiornamento, e quel file lo può scrivere il gateway"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-26"
+      come: campagna
+      nota: >
+        Dalla seconda campagna alla cieca. `medium`: un gateway compromesso poteva impedire gli aggiornamenti che lo avrebbero curato. Curata e pubblicata dopo l'installazione della versione che la cura.
+    since: v0.98.69
+    why: >
+      L'aggiornamento leggeva il registro anche quando non c'era nessuna migrazione da applicare, cioè sempre: finora non ne esiste nessuna.
+    evidence:
+      - file: tools/vps1777.py
+        contains:
+          - 'if not tutte:       # niente da applicare'
+      - file: tools/tests/test_registro_senza_migrazioni.py
+        contains:
+          - 'def test_senza_migrazioni_un_registro_rovinato_non_ferma_l_aggiornamento(tmp_path, registro_rovinato, cosa_c_e):'
+    fix: >
+      Senza migrazioni il registro non si legge.
+    residuo: >
+      Il giorno della prima migrazione il registro tornerà a contare: prima di allora va spostato dove il gateway non scrive.
+    prova:
+      - comando: "uvx pytest@9.2.0 -q test_registro_senza_migrazioni.py  (da tools/tests)"
+        dove: "PC"
+        output: "5 passed"
+        exit: 0
+        quando: "2026-12-27"
