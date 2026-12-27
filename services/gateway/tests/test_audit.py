@@ -300,18 +300,38 @@ def test_se_i_gruppi_sono_tutti_grandi_di_ognuno_resta_la_coda(monkeypatch, tmp_
         assert suoi == list(range(300 - len(suoi), 300)) and len(suoi) >= almeno
 
 
+def test_gruppo_e_tipo_scelgono_le_righe(monkeypatch, tmp_path) -> None:
+    log = _wire(monkeypatch, tmp_path)
+    log.write_text(_r("oauth_client_revoked", 0) + _r("admin_login_fail", 1) + _r("proxy_tool", 2) + _r("mai_visto", 3))
+    for scelta, attesi in (({"gruppo": "storia"}, [0, 3]), ({"gruppo": "anonimi"}, [1]), ({"gruppo": "traffico"}, [2]),
+                           ({"tipo": "proxy_tool"}, [2]), ({"tipo": "proxy"}, []), ({}, [0, 1, 2, 3])):
+        assert [e["i"] for e in audit.leggi_recenti(9, **scelta)[0]] == attesi
+
+
+def test_un_surrogato_spaiato_non_fa_perdere_l_evento(monkeypatch, tmp_path) -> None:
+    """JSON lo ammette (`\\ud800`), UTF-8 no: la scrittura falliva e la riga si perdeva."""
+    log = _wire(monkeypatch, tmp_path)
+    audit.audit({"event": "oauth_client_revoked", "client_id": "a\ud800b"})
+    [riga] = audit.leggi_recenti(5)[0]
+    assert riga["client_id"] == "a?b" and audit._write_failures == 0
+    json.dumps(riga, ensure_ascii=False).encode()       # chi lo mostra lo deve poter scrivere
+    log.write_text(json.dumps({"ts": "2999-01-01T00:00:00+00:00", "event": "x", "path": "\ud800"}) + "\n")
+    audit._prune(log, 90)
+    assert len(log.read_text().splitlines()) == 1
+
+
 def test_si_leggono_gli_ultimi_eventi_saltando_il_traffico(monkeypatch, tmp_path) -> None:
     log = _wire(monkeypatch, tmp_path)
     monkeypatch.setattr(audit, "_TAIL_BLOCK", 256)
     log.write_text("".join([_r("oauth_client_revoked", i) for i in range(5)]
                            + [_r("proxy_tool" if i % 2 else "proxy_request", i) for i in range(1500)]))
     assert {e["event"] for e in audit.leggi_recenti(1000)[0]} == {"proxy_tool", "proxy_request"}
-    assert [e["i"] for e in audit.leggi_recenti(3, senza_traffico=True)[0]] == [2, 3, 4]
+    assert [e["i"] for e in audit.leggi_recenti(3, gruppo="storia")[0]] == [2, 3, 4]
     monkeypatch.setattr(audit, "_TAIL_MAX_BYTES", 2000)     # dopo una raffica la storia sta in testa, oltre questo tetto
     assert len(audit.leggi_recenti(1000)[0]) < 40
-    assert [e["i"] for e in audit.leggi_recenti(3, senza_traffico=True)[0]] == [2, 3, 4]
+    assert [e["i"] for e in audit.leggi_recenti(3, gruppo="storia")[0]] == [2, 3, 4]
     monkeypatch.setattr(audit, "_MAX_BYTES", 2000)          # ma non si legge più di un registro intero
-    assert audit.leggi_recenti(3, senza_traffico=True)[0] == []
+    assert audit.leggi_recenti(3, gruppo="storia")[0] == []
 
 
 def test_gli_eventi_anonimi_hanno_un_tetto_al_minuto_e_i_soppressi_si_contano(monkeypatch, tmp_path) -> None:

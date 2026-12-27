@@ -42,7 +42,7 @@ from pathlib import Path
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response
 
-from . import coda_indice
+from . import admin_core, coda_indice
 from .archive_indexer import count_rows, find_db, list_db_infos, togli_indice
 from .audit import audit, leggi_recenti
 from .jwt_helpers import JWTError, issue, verify
@@ -557,14 +557,15 @@ async def api_secrets_posticipa(request: Request) -> Response:
 
 
 async def api_audit(request: Request) -> Response:
-    """GET /app/api/audit?n=50 — ultimi eventi audit (più recente per primo)."""
+    """GET /app/api/audit?n=50 — gli ultimi eventi che contano (più recente per primo): la storia e ciò che fanno gli
+    anonimi, senza il traffico dei connettori, come la pagina del pannello."""
     if not _bearer_claims(request):
         return _unauthorized()
     try:
         n = max(1, min(int(request.query_params.get("n", "50")), 200))
     except ValueError:
         n = 50
-    events, lettura = leggi_recenti(n)
+    events, lettura = await asyncio.to_thread(admin_core.audit_da_mostrare, leggi_recenti, "", n)
     events.reverse()
     # `scartate` e `illeggibile`: «nessun evento» e «non riesco a leggere» sono risposte diverse
     return JSONResponse({"events": events, **lettura})

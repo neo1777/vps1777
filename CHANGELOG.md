@@ -10,8 +10,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   resto hanno ognuno la sua parte dello spazio, e chi scrive tanto toglie posto solo alla sua.
 
 ### Cambiato
-- **La pagina audit del pannello mostra gli ultimi eventi che contano anche dopo migliaia di chiamate**: prima li cercava
-  solo fra le ultime 1000 righe. Le righe di traffico nascoste comprendono anche quelle dei singoli strumenti e dei rinnovi.
+- **La pagina audit del pannello e quella della Mini App mostrano consensi, revoche e accessi anche dopo una raffica**:
+  prima li cercavano solo fra le ultime righe. Le chiamate dei connettori restano nascoste, e si vedono con «tutti».
+
+### Corretto
+- Un evento con un carattere che non si può scrivere non si perde più: al suo posto c'è un punto interrogativo.
 
 ## [0.98.72] — 2026-12-27
 
