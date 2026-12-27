@@ -426,29 +426,32 @@ def test_ogni_classe_produce_un_testo_non_vuoto():
 # trovare un login o un errore. La selezione è qui perché admin.py non è
 # testabile stdlib-only.
 
+RUMORE = frozenset({"proxy_request", "proxy_tool"})
+
+
 def _ev(*tipi):
     return [{"ts": f"t{i}", "event": t} for i, t in enumerate(tipi)]
 
 
 def test_filtra_audit_nasconde_il_rumore_di_default_e_lo_conta():
-    ev = _ev("proxy_request", "admin_login_ok", "proxy_request", "proxy_auth_fail")
-    sel, conteggi, nascosti = admin_core.filtra_audit(ev)
+    ev = _ev("proxy_request", "admin_login_ok", "proxy_tool", "proxy_auth_fail")
+    sel, conteggi, nascosti = admin_core.filtra_audit(ev, RUMORE)
     assert [e["event"] for e in sel] == ["admin_login_ok", "proxy_auth_fail"]
-    assert conteggi == {"proxy_request": 2, "admin_login_ok": 1, "proxy_auth_fail": 1}
+    assert conteggi == {"proxy_request": 1, "proxy_tool": 1, "admin_login_ok": 1, "proxy_auth_fail": 1}
     assert nascosti == 2
 
 
 def test_filtra_audit_tutti_e_per_tipo():
     ev = _ev("proxy_request", "admin_login_ok", "proxy_request")
-    assert len(admin_core.filtra_audit(ev, "tutti")[0]) == 3
-    sel, _, nascosti = admin_core.filtra_audit(ev, "proxy_request")
+    assert len(admin_core.filtra_audit(ev, RUMORE, "tutti")[0]) == 3
+    sel, _, nascosti = admin_core.filtra_audit(ev, RUMORE, "proxy_request")
     assert len(sel) == 2 and nascosti == 0  # chiesto esplicitamente: niente è nascosto
-    assert admin_core.filtra_audit(ev, "inesistente")[0] == []
+    assert admin_core.filtra_audit(ev, RUMORE, "inesistente")[0] == []
 
 
 def test_filtra_audit_tiene_gli_ULTIMI_e_tollera_eventi_senza_tipo():
     ev = _ev(*(["x"] * 5)) + [{"ts": "z"}]
-    sel, conteggi, _ = admin_core.filtra_audit(ev, "tutti", mostra=3)
+    sel, conteggi, _ = admin_core.filtra_audit(ev, RUMORE, "tutti", mostra=3)
     assert [e["ts"] for e in sel] == ["t3", "t4", "z"]
     assert conteggi["?"] == 1
 

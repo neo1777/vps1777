@@ -1246,7 +1246,7 @@ un'intenzione; dove non c'è una scadenza è scritto.
 | Che cosa | Perché | Fino a quando |
 |---|---|---|
 | I database dell'archivio (le tue conversazioni) | è il prodotto: ritrovarle | **nessuna scadenza**: restano finché non cancelli tu il database, intero, dal pannello. Non si cancella una conversazione sola |
-| Il log di audit del gateway (chi ha chiamato quale strumento, da quale IP; mai i contenuti) | ricostruire un accesso sospetto | 90 giorni (`AUDIT_RETENTION_DAYS`), e comunque un tetto in dimensione. Le righe più vecchie si tolgono al primo evento dopo l'avvio e poi ogni 24 ore (fino alla 0.98.45 solo quando il file superava i 5 MB: un registro piccolo le teneva oltre) |
+| Il log di audit del gateway (chi ha chiamato quale strumento, da quale IP; mai i contenuti) | ricostruire un accesso sospetto | 90 giorni (`AUDIT_RETENTION_DAYS`), e comunque un tetto in dimensione (20 MB): oltre, se ne vanno prima le chiamate e i rinnovi dei connettori, e solo se non basta consensi, revoche e accessi. Le righe più vecchie si tolgono al primo evento dopo l'avvio e poi ogni 24 ore (fino alla 0.98.45 solo quando il file superava i 5 MB: un registro piccolo le teneva oltre) |
 | I log dei container (stdout) | diagnosi | 10 MB × 5 file per servizio, poi i più vecchi si perdono |
 | L'access-log di Caddy, solo col profilo Caddy (IP del client, percorso col segreto mascherato) | diagnosi dell'ingresso | rotazione per dimensione; **nessuna scadenza in giorni** |
 | Gli snapshot pre-update (i volumi, **in chiaro**) | poter tornare indietro dopo un aggiornamento | l'ultimo delle ultime due versioni; il resto si cancella a ogni update, rollback o controllo giornaliero |

@@ -21,7 +21,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import time
+from array import array
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -135,6 +137,16 @@ _riprova_potatura_dopo = 0.0
 # il file è cresciuto di metà, non di 1 MB: il costo resta ammortizzato.
 _MAX_BYTES = 20 * 1024 * 1024
 _TIENI_DOPO_TAGLIO = 0.6            # dopo un taglio per dimensione resta il 60% del tetto
+# Il TRAFFICO: le righe che un connettore autorizzato scrive a ogni chiamata e a ogni rinnovo del suo gettone. Non hanno
+# un freno al minuto, perché servono a ricostruire che cosa ha fatto. Ma il taglio teneva la coda qualunque cosa fosse, e
+# un connettore solo, chiamando a lungo, spingeva fuori consensi, revoche e accessi (27/12/2026). Ora quando il file
+# supera il tetto se ne va prima il traffico; le altre righe solo se non basta, e a lui resta almeno un quarto.
+TRAFFICO = frozenset({"proxy_request", "proxy_tool", "oauth_access_issued", "oauth_refresh_rotated",
+                      "oauth_refresh_senza_servizio"})
+_QUOTA_TRAFFICO = 0.25
+# Si riconosce dai byte, senza leggere il JSON: dentro un valore le virgolette sono scritte `\"`, quindi nessun testo
+# scelto da un client può far passare per traffico una riga che non lo è.
+_MARCHIO_TRAFFICO = re.compile(b'"event": "(?:' + "|".join(sorted(TRAFFICO)).encode() + b')"')
 # Dentro ci sta ogni evento che si provoca SENZA credenziali valide. I tre `*_denied` sono le rotte
 # native `/internal/*` del gateway: Caddy inoltra tutto, quindi da fuori si raggiungono (e cadono
 # sull'IP non interno), una riga a richiesta. `oauth_refresh_revoked_client` è `/token` con un
@@ -288,28 +300,50 @@ def _su_disco(fh: Any) -> None:
     os.fsync(fh.fileno())
 
 
-def _taglia_alla_coda(f: Path) -> None:
-    """Se `f` supera `_MAX_BYTES`, tiene le righe più NUOVE (la coda) fino a una frazione del
-    tetto e mette in testa una riga che dice quante ne sono state tolte. Un audit che perde la
-    testa lo deve dire: «non c'è» e «è stato tagliato» sono risposte diverse."""
-    dim = f.stat().st_size
-    if dim <= _MAX_BYTES:
-        return
-    da = dim - int(_MAX_BYTES * _TIENI_DOPO_TAGLIO)
-    corto = f.with_suffix(f.suffix + ".coda")
-    tolte = 0
-    with f.open("rb") as src, _apri_chiuso(corto, "wb") as dst:
+def _e_traffico(riga: bytes) -> bool:
+    return _MARCHIO_TRAFFICO.search(riga) is not None
+
+
+def _quali_restano(f: Path, spazio: int) -> tuple[bytearray, dict[bool, int]]:
+    """(per ogni riga: 1 se resta, 0 se va via; quante ne vanno via, di traffico e altre). Di ogni gruppo restano le più
+    nuove. Al traffico tocca ciò che le altre lasciano libero, e mai meno di `_QUOTA_TRAFFICO`: anche le ultime chiamate
+    servono a chi ricostruisce un accesso."""
+    lunghe = array("q")                     # col segno meno le righe di traffico: 8 byte a riga, non il testo
+    peso = {True: 0, False: 0}
+    with f.open("rb") as src:
         for raw in src:
-            if src.tell() <= da:
-                tolte += 1
-                continue
-            if tolte is not None:
-                ora = datetime.now(timezone.utc).isoformat(timespec="seconds")
-                dst.write((json.dumps({"ts": ora, "event": "audit_trimmed", "dropped": tolte,
-                                       "reason": "tetto di dimensione"}, ensure_ascii=False)
-                           + "\n").encode("utf-8"))
-                tolte = None
-            dst.write(raw)
+            suo = _e_traffico(raw)
+            lunghe.append(-len(raw) if suo else len(raw))
+            peso[suo] += len(raw)
+    altre = min(peso[False], spazio - min(peso[True], int(spazio * _QUOTA_TRAFFICO)))
+    da_togliere = {True: peso[True] - (spazio - altre), False: peso[False] - altre}
+    tolte = {True: 0, False: 0}
+    restano = bytearray(b"\x01") * len(lunghe)
+    for i, n in enumerate(lunghe):
+        suo = n < 0
+        if da_togliere[suo] > 0:
+            da_togliere[suo] -= abs(n)
+            tolte[suo] += 1
+            restano[i] = 0
+    return restano, tolte
+
+
+def _taglia_alla_coda(f: Path) -> None:
+    """Se `f` supera `_MAX_BYTES`, tiene le righe più NUOVE fino a una frazione del tetto, togliendo prima il traffico
+    (`TRAFFICO`), e mette in testa una riga che dice quante ne sono state tolte. Un audit che perde
+    righe lo deve dire: «non c'è» e «è stato tagliato» sono risposte diverse."""
+    if f.stat().st_size <= _MAX_BYTES:
+        return
+    restano, tolte = _quali_restano(f, int(_MAX_BYTES * _TIENI_DOPO_TAGLIO))
+    corto = f.with_suffix(f.suffix + ".coda")
+    with f.open("rb") as src, _apri_chiuso(corto, "wb") as dst:
+        ora = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        dst.write((json.dumps({"ts": ora, "event": "audit_trimmed", "dropped": sum(tolte.values()),
+                               "reason": f"tetto di dimensione: {tolte[True]} righe di traffico, {tolte[False]} altre"},
+                              ensure_ascii=False) + "\n").encode("utf-8"))
+        for i, raw in enumerate(src):
+            if i >= len(restano) or restano[i]:     # una riga arrivata dopo il conto si tiene
+                dst.write(raw)
         _su_disco(dst)
     _al_posto_di(corto, f)
 
@@ -612,37 +646,34 @@ def ripulisci_dai_segreti() -> int:
         return 0
 
 
-def _tail_lines(path: Path, limit: int) -> list[str]:
-    """Ultime `limit` righe di `path`, risalendo dalla CODA a blocchi.
+def _tail_lines(path: Path, limit: int, senza_traffico: bool = False) -> list[str]:
+    """Ultime `limit` righe di `path`, risalendo dalla CODA a blocchi. Con `senza_traffico` quelle di `TRAFFICO` non
+    contano e non si rendono: si risale di più, entro lo stesso tetto.
 
-    Non carica mai più di `_TAIL_MAX_BYTES` (né più di quanto serva a trovare
-    `limit` a-capo). Il primo blocco letto — cioè il più VECCHIO — comincia quasi
-    sempre a metà riga: quella riga parziale si scarta, a meno di essere arrivati
-    all'inizio del file.
+    Non legge mai più di `_TAIL_MAX_BYTES`, né più di quanto serva. Un blocco comincia quasi sempre a metà riga: quel
+    pezzo si tiene da parte e si completa col blocco prima. Se non lo si legge (il tetto), la riga a metà si scarta.
     """
+    gruppi: list[list[bytes]] = []          # un gruppo di righe intere per blocco, dal più nuovo
+    trovate = letti = 0
+    pezzo = b""
     with path.open("rb") as fh:
-        fh.seek(0, os.SEEK_END)
-        pos = fh.tell()
-        chunks: list[bytes] = []
-        newlines = 0
-        read = 0
-        while pos > 0 and newlines <= limit and read < _TAIL_MAX_BYTES:
+        pos = fh.seek(0, os.SEEK_END)
+        while pos > 0 and trovate < limit and letti < _TAIL_MAX_BYTES:
             step = min(_TAIL_BLOCK, pos)
             pos -= step
             fh.seek(pos)
-            block = fh.read(step)
-            chunks.append(block)
-            newlines += block.count(b"\n")
-            read += step
-        data = b"".join(reversed(chunks))
+            blocco = fh.read(step) + pezzo
+            letti += step
+            if pos > 0:
+                pezzo, _, blocco = blocco.partition(b"\n")
+            righe = [r for r in blocco.split(b"\n") if r and not (senza_traffico and _e_traffico(r))]
+            gruppi.append(righe)
+            trovate += len(righe)
+    tutte = [r for righe in reversed(gruppi) for r in righe]
+    return [r.decode("utf-8", errors="replace") for r in tutte[-limit:]]
 
-    lines = data.decode("utf-8", errors="replace").splitlines()
-    if pos > 0 and lines:
-        lines = lines[1:]  # riga tagliata a metà dal blocco più vecchio
-    return lines[-limit:]
 
-
-def leggi_recenti(limit: int = 200) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def leggi_recenti(limit: int = 200, *, senza_traffico: bool = False) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Gli ultimi N eventi e COSA non si è potuto leggere: `{"scartate": n, "illeggibile": str}`.
 
     «Nessun evento» e «il file non si legge» sono risposte diverse, e così «200 eventi» e «200
@@ -650,6 +681,7 @@ def leggi_recenti(limit: int = 200) -> tuple[list[dict[str, Any]], dict[str, Any
     saltavano e un file illeggibile diventava una lista vuota, senza traccia).
     `limit` è clampato a MAX_READ_LIMIT: nessun chiamante (né un `?n=` in query string) può
     trasformare questa funzione in "carica tutto il file".
+    `senza_traffico`: le ultime N che non sono chiamate o rinnovi di un connettore (`TRAFFICO`).
     """
     stato: dict[str, Any] = {"scartate": 0, "illeggibile": ""}
     try:
@@ -662,7 +694,7 @@ def leggi_recenti(limit: int = 200) -> tuple[list[dict[str, Any]], dict[str, Any
     path = Path(_settings().audit_log_path)
     events: list[dict[str, Any]] = []
     try:
-        for line in _tail_lines(path, limit):
+        for line in _tail_lines(path, limit, senza_traffico):
             line = line.strip()
             if not line:
                 continue

@@ -42,7 +42,7 @@ import httpx
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from .audit import audit, audit_health, leggi_recenti
+from .audit import TRAFFICO, audit, audit_health, leggi_recenti
 from .jwt_helpers import JWTError, issue, verify
 from .risposte import RispostaChiusa
 from .security import verify_admin_password
@@ -1804,7 +1804,12 @@ async def audit_view(request: Request) -> Response:
     # con il conto, il rumore nascosto di default e dichiarato.
     tipo = request.query_params.get("tipo", "").strip()[:64]
     tutti, lettura = leggi_recenti(admin_core.AUDIT_LETTURA)
-    events, conteggi, nascosti = admin_core.filtra_audit(tutti, tipo)
+    events, conteggi, nascosti = admin_core.filtra_audit(tutti, TRAFFICO, tipo)
+    if nascosti:
+        # Le ultime 1000 righe possono essere tutte chiamate di un connettore: consensi, revoche e accessi si cercano
+        # più indietro, invece di mostrare solo quelli rimasti fra una chiamata e l'altra.
+        altri, _ = leggi_recenti(admin_core.AUDIT_LETTURA, senza_traffico=True)
+        events = admin_core.filtra_audit(altri, TRAFFICO)[0]
     rows: list[str] = []
     for e in reversed(events):
         ts = html.escape(e.get("ts", "?"))
@@ -1812,13 +1817,13 @@ async def audit_view(request: Request) -> Response:
         extra = {k: v for k, v in e.items() if k not in ("ts", "event")}
         ex = html.escape(json.dumps(extra, ensure_ascii=False))
         rows.append(f'<div class="audit-event"><span class="ts">{ts}</span><span class="ev">{ev}</span><span>{ex}</span></div>')
-    chips = [f'<a href="/admin/audit" class="{"on" if not tipo else ""}">senza {admin_core.AUDIT_RUMORE}</a>',
+    chips = [f'<a href="/admin/audit" class="{"on" if not tipo else ""}">senza traffico</a>',
              f'<a href="/admin/audit?tipo=tutti" class="{"on" if tipo == "tutti" else ""}">tutti ({len(tutti)})</a>']
     for ev, n in sorted(conteggi.items(), key=lambda kv: (-kv[1], kv[0])):
         q = quote_plus(ev)
         chips.append(f'<a href="/admin/audit?tipo={q}" class="{"on" if tipo == ev else ""}">{html.escape(ev)} ({n})</a>')
-    nascosti_html = (f'<p class="hint">{nascosti} eventi <code>{admin_core.AUDIT_RUMORE}</code> nascosti '
-                     f'(uno per chiamata MCP): <a href="/admin/audit?tipo={admin_core.AUDIT_RUMORE}">mostrali</a>.</p>'
+    nascosti_html = (f'<p class="hint">{nascosti} righe di traffico nascoste (chiamate e rinnovi dei connettori): '
+                     '<a href="/admin/audit?tipo=tutti">mostra tutto</a>.</p>'
                      if nascosti else "")
     # Salute dell'audit (H17): se la scrittura ha fallito, un elenco che sembra
     # solo "vuoto" è una bugia per omissione. Va detto a schermo.

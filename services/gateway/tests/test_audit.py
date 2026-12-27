@@ -12,6 +12,8 @@ import sys
 import types
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import audit  # noqa: E402
 
@@ -245,6 +247,53 @@ def test_oltre_il_tetto_resta_la_coda_e_si_dice_quante_righe_sono_andate(monkeyp
     assert lette[0]["event"] == "audit_trimmed" and lette[0]["dropped"] > 0
     assert lette[-1]["i"] == 199                       # la più nuova c'è
     assert lette[0]["dropped"] + len(lette) - 1 == 200  # nessuna riga persa senza dirlo
+
+
+def _r(evento: str, i: int, **altro) -> str:
+    return json.dumps({"ts": "2999-01-01T00:00:00+00:00", "event": evento, "i": i, **altro}) + "\n"
+
+
+def _dopo_il_taglio(monkeypatch, tmp_path, righe: list[str], tetto: int) -> list[dict]:
+    log = _wire(monkeypatch, tmp_path)
+    monkeypatch.setattr(audit, "_MAX_BYTES", tetto)
+    log.write_text("".join(righe), encoding="utf-8")
+    audit._prune(log, retention_days=30)
+    assert log.stat().st_size <= tetto
+    lette = [json.loads(r) for r in log.read_text().splitlines()]
+    assert lette[0]["event"] == "audit_trimmed" and lette[0]["dropped"] == len(righe) - len(lette) + 1
+    return lette[1:]
+
+
+@pytest.mark.parametrize("traffico", sorted(audit.TRAFFICO))
+def test_il_traffico_di_un_connettore_non_spinge_fuori_consensi_e_revoche(monkeypatch, tmp_path, traffico) -> None:
+    """Il registro teneva la coda qualunque cosa fosse: un connettore che chiama a lungo cancellava la storia."""
+    storia = [_r("oauth_code_issued", 0), _r("oauth_client_revoked", 1), _r("admin_login_ok", 2)]
+    # un nome scelto dal client non può far passare per traffico una riga che non lo è
+    storia.append(_r("admin_login_fail", 3, path=f'"event": "{traffico}"'))
+    lette = _dopo_il_taglio(monkeypatch, tmp_path, storia + [_r(traffico, i) for i in range(400)], 8000)
+    assert [e["i"] for e in lette[:4]] == [0, 1, 2, 3], "la storia resta, e nel suo ordine"
+    chiamate = [e["i"] for e in lette[4:]]
+    assert chiamate == list(range(400 - len(chiamate), 400)) and len(chiamate) > 20, "del traffico resta la coda"
+
+
+def test_se_togliere_il_traffico_non_basta_vanno_via_anche_le_righe_vecchie(monkeypatch, tmp_path) -> None:
+    """Tante altre righe non cancellano le ultime chiamate: al traffico resta il suo quarto."""
+    righe = [x for i in range(300) for x in (_r("oauth_client_revoked", i), _r("proxy_request", i))]
+    lette = _dopo_il_taglio(monkeypatch, tmp_path, righe, 8000)
+    for evento, almeno in (("oauth_client_revoked", 30), ("proxy_request", 10)):
+        suoi = [e["i"] for e in lette if e["event"] == evento]
+        assert suoi == list(range(300 - len(suoi), 300)) and len(suoi) >= almeno
+
+
+def test_si_leggono_gli_ultimi_eventi_saltando_il_traffico(monkeypatch, tmp_path) -> None:
+    log = _wire(monkeypatch, tmp_path)
+    monkeypatch.setattr(audit, "_TAIL_BLOCK", 256)
+    log.write_text("".join([_r("oauth_client_revoked", i) for i in range(5)]
+                           + [_r("proxy_tool" if i % 2 else "proxy_request", i) for i in range(1500)]))
+    assert {e["event"] for e in audit.leggi_recenti(1000)[0]} == {"proxy_tool", "proxy_request"}
+    assert [e["i"] for e in audit.leggi_recenti(3, senza_traffico=True)[0]] == [2, 3, 4]
+    monkeypatch.setattr(audit, "_TAIL_MAX_BYTES", 2000)     # il tetto di lettura vale anche qui
+    assert audit.leggi_recenti(3, senza_traffico=True)[0] == []
 
 
 def test_gli_eventi_anonimi_hanno_un_tetto_al_minuto_e_i_soppressi_si_contano(monkeypatch, tmp_path) -> None:

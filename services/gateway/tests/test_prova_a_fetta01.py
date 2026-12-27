@@ -154,6 +154,8 @@ def test_ogni_evento_di_audit_del_gateway_e_classificato():
     assert not senza_casa, ("eventi di audit non classificati: mettili in audit._ANONIMI se li "
                             "provoca un anonimo, altrimenti in NON_ANONIMI: " + ", ".join(senza_casa))
     assert not (audit._ANONIMI & NON_ANONIMI), audit._ANONIMI & NON_ANONIMI
+    # il traffico, che il taglio toglie per primo: se fosse di un anonimo avrebbe il freno al minuto
+    assert audit.TRAFFICO <= NON_ANONIMI
     morti = sorted((audit._ANONIMI | NON_ANONIMI) - tutti)
     assert not morti, f"eventi negli elenchi che il codice non scrive più: {morti}"
 

@@ -4,6 +4,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **Il traffico di un connettore non spinge più fuori dal registro consensi, revoche e accessi.** Oltre i 20 MB il
+  registro teneva le righe più nuove, qualunque fossero. Ora se ne vanno prima le chiamate e i rinnovi dei connettori.
+
+### Cambiato
+- **La pagina audit del pannello mostra gli ultimi eventi che contano anche dopo migliaia di chiamate**: prima li cercava
+  solo fra le ultime 1000 righe. Le righe di traffico nascoste comprendono anche quelle dei singoli strumenti e dei rinnovi.
+
 ## [0.98.72] — 2026-12-27
 
 ### Sicurezza

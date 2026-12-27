@@ -398,13 +398,12 @@ def testo_verdetto_update(classe: str, ore: int | None, current: str,
 # La selezione sta qui (stdlib-only, testata); admin.py la veste.
 AUDIT_LETTURA = 1000          # quanti eventi si leggono dal log (≤ audit.MAX_READ_LIMIT)
 AUDIT_MOSTRA = 200            # quanti se ne mostrano dopo il filtro
-AUDIT_RUMORE = "proxy_request"
 
 
-def filtra_audit(eventi: list[dict], tipo: str = "",
+def filtra_audit(eventi: list[dict], rumore: frozenset[str], tipo: str = "",
                  mostra: int = AUDIT_MOSTRA) -> tuple[list[dict], dict[str, int], int]:
-    """(selezionati in ordine cronologico, conteggi per tipo, quanti `proxy_request`
-    sono nascosti). `tipo` vuoto = tutto tranne il rumore; «tutti» = tutto;
+    """(selezionati in ordine cronologico, conteggi per tipo, quanti di `rumore` (il traffico
+    dei connettori, `audit.TRAFFICO`) sono nascosti). `tipo` vuoto = tutto tranne quelli; «tutti» = tutto;
     altrimenti solo quel tipo. Un evento senza `event` conta come «?»."""
     def _t(e: dict) -> str:
         return str(e.get("event") or "?")
@@ -416,8 +415,8 @@ def filtra_audit(eventi: list[dict], tipo: str = "",
     elif tipo:
         sel, nascosti = [e for e in eventi if _t(e) == tipo], 0
     else:
-        sel = [e for e in eventi if _t(e) != AUDIT_RUMORE]
-        nascosti = conteggi.get(AUDIT_RUMORE, 0)
+        sel = [e for e in eventi if _t(e) not in rumore]
+        nascosti = len(eventi) - len(sel)
     return sel[-max(0, mostra):], conteggi, nascosti
 
 
