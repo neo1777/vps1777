@@ -74,7 +74,7 @@ nota_sulle_prove: >
   chi cerca, e per G-1bb75a, che allora aveva visto solo il linter. Gli altri dieci hanno una prova che c'era già, o nata nel
   frattempo per un altro lavoro. Diciannove guasti rimessi con la modifica di allora; due, G-318102 e G-4dc80b, su righe
   riscritte da allora, con lo stesso guasto nella forma di oggi. Si sono lanciate le prove nominate e le vicine, non la suite intera.
-ramo_cancellato: QUANDO
+ramo_cancellato: 2026-12-27T15:57Z   # il clone con la semina e i due banchi; nessuno aveva un remoto
 come_si_è_contato: >
   155 segnalazioni da 12 resoconti, messe in un elenco uniforme. Classificate al buio, con identificativi anonimi,
   contro il codice del tag e il registro al tag, prima di sapere quale banco avesse i guasti: vero, vero ma già
