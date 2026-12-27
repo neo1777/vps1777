@@ -169,6 +169,14 @@ Threat model dichiarato:
   quindi quell'indirizzo passa dalla barra degli indirizzi e dalla cronologia di quel browser
 - Path namespacing via `GATEWAY_SECRET`: l'URL contiene un segreto rotabile (se compromesso, rota e cambi URL)
 - Bcrypt rounds=12 per password admin (file `secrets/admin_password_bcrypt.txt`)
+- **Il login del pannello non dice l'email e non occupa il gateway**: dietro un rifiuto c'è lo stesso lavoro con
+  qualunque email; si guardano al più 10 accessi insieme, 2 per sorgente, e una sorgente bloccata riceve risposta
+  subito. Dove non si sa ancora chi è (login, OAuth, Mini App) il corpo può essere di 256 KB. Cosa **non** copre: chi
+  ha molte sorgenti può tenere pieni i dieci posti, e non è caro: in IPv6 una sorgente è una /64, e una sola /48 ne
+  contiene 65.536. Un browser che è già entrato una volta ha due posti suoi e un conto suo dei tentativi (un cookie
+  firmato, che da solo non apre niente); da un browser mai visto, finché dura, si resta fuori dal pannello. La Mini
+  App e il terminale del server non passano da lì. Provato in
+  `services/gateway/tests_runtime/test_login_blocco_per_rete.py`.
 - Pannello admin: token **CSRF** (synchronizer, verificato centralmente su ogni POST),
   **CSP** con nonce per-risposta, lockout per-IP sul login, `Cache-Control: no-store`
 - Pannello admin, a scelta: **conferma su Telegram** dopo la password (`/admin/accesso`). Decide la firma
