@@ -38,8 +38,8 @@
     },
     "docs/en/CLI.md": {
       "sorgente": "docs/CLI.md",
-      "sorgente_sha256": "554b4a8dd2ce2568026866106fa233331bb363b6a95c9f7605358673907ffb09",
-      "traduzione_sha256": "b74cde61ddac4f96aeebbbfca2d3068807272bf8cfbe461b8d26789fce57e4ba"
+      "sorgente_sha256": "a68ea12db2b9299d6945e136d61b0b48e62f9572a2e474e1398a8fe5915e7263",
+      "traduzione_sha256": "d2ae0a22061c0b0113601a3ad1d34eff6d9a26c1eef3c15076d6be2a4f20c4a9"
     },
     "docs/en/MEMORIA-1777.md": {
       "sorgente": "docs/MEMORIA-1777.md",
@@ -48,8 +48,8 @@
     },
     "docs/en/RICERCA-IBRIDA.md": {
       "sorgente": "docs/RICERCA-IBRIDA.md",
-      "sorgente_sha256": "f477ae766cd139a2f5d06317eff3d29449451be641064e9e643305ab67cd818b",
-      "traduzione_sha256": "a67dc6c56ac35edd61798ce1b5ad272a2c4f88195592e1022405faca516013b2"
+      "sorgente_sha256": "5487b2dbc42955cc7b6332b40ce27f43f4552d6d17ee42061f4a0dbf3e789ee5",
+      "traduzione_sha256": "6786d228d8ac2a659cb78455574e98676586905e8788ef85b20f1feeaf66caec"
     },
     "docs/en/PRIMI-15-MINUTI.md": {
       "sorgente": "docs/PRIMI-15-MINUTI.md",

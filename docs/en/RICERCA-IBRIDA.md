@@ -571,6 +571,15 @@ Since 0.57.0, after an ingest, the index can update itself, on the VPS, at night
   stays the previous one and the next round resumes from the `.parziale`, reading the DB again as
   it is at that moment. Before, the unit killed it at 6 hours; and if it died in the middle of a
   write, the following rounds could no longer resume;
+- **never computes the same text twice** (since 0.98.70): the vectors of a text that another index of the same
+  model already has are copied, and a text repeated inside one archive is computed once. The resulting index is
+  identical. It matters a lot for successive snapshots of the same source: an archive of 45,000 vectors, all
+  already in another index, is ready in 8 seconds instead of almost 6 hours (measured on the PC on 27/12/2026);
+- **gives way** (since 0.98.70): if an upload is waiting for the archive, the builder stops within a few seconds
+  and resumes after it, from where it was;
+- **by day too, if you ask** (since 0.98.70): `vps1777 indice-notturno --di-giorno si` writes
+  `ARCHIVE_INDICE_DI_GIORNO=true` in `.env`. While there is a queue the round lasts up to 22 hours instead of 5,
+  always on one of the machine's CPUs. Once the queue is empty it goes back to 5 hours by itself;
 - **does a first build only if you ask for it** (since 0.98.60): `--accoda <db>`, or since 0.98.63
   «Costruisci di notte» (build at night) in `/admin/archive`, queues the DB,
   and the round builds it in stretches, one night after another, after the updates. DBs with the

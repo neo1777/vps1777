@@ -62,7 +62,7 @@ class Banco:
 
     def notturno(self, **kw) -> int:
         base = dict(abilita=False, disabilita=False, tutti=False, db=None, temi=False,
-                    temi_da_zero=False, accoda=None, togli=None, coda=False)
+                    temi_da_zero=False, accoda=None, togli=None, coda=False, di_giorno=None)
         self.lanci.clear()
         return self.cli.cmd_indice_notturno(self.repo, SimpleNamespace(**{**base, **kw}))
 

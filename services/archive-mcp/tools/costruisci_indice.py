@@ -85,7 +85,7 @@ if str(_SERVIZIO) not in sys.path:
 
 from app import semantica  # noqa: E402 — dopo il sys.path, di proposito
 
-VERSIONE = "1.0"
+VERSIONE = "1.1"
 
 # Il chunking del POC, misurato: 1400 caratteri ≈ 400-460 token e5 (dentro i
 # 512), overlap 200, al più 12 pezzi per messaggio. È ciò che ha raddoppiato il
@@ -465,7 +465,8 @@ class Esito:
     registro_prima: int
     differenza: dict[str, int]
     vettori_tolti: int = 0
-    vettori_aggiunti: int = 0
+    vettori_aggiunti: int = 0       # calcolati e riusati insieme
+    vettori_riusati: int = 0        # di cui copiati, perché lo stesso testo li aveva già
     messaggi: int = 0
     vettori: int = 0
     in_pari: bool = True
@@ -575,6 +576,100 @@ def _aggiungi(conn: sqlite3.Connection, src: sqlite3.Connection, rowids: list[in
     svuota()
     avanza(fatti, len(rowids), aggiunti)
     return aggiunti, True
+
+
+# ── riusare i vettori che ci sono già (27/12/2026) ───────────────────────────
+# Un archivio nuovo è quasi sempre la fotografia dopo di uno che c'è già: misurato sulla VPS, il secondo export di
+# claude.ai aveva il 7% di testi nuovi. Stesso testo e stesso metro danno lo stesso vettore, e il registro tiene
+# l'impronta di ogni testo: si copia invece di ricalcolare. Vale anche dentro lo stesso archivio (un prompt incollato
+# dieci volte si calcola una volta).
+
+def _donatori(out: Path, metro: dict[str, str]) -> Iterator[tuple[Path, sqlite3.Connection]]:
+    """Gli altri indici finiti della stessa cartella, dello STESSO metro, aperti in lettura, uno per volta. Uno che
+    non si apre, a metà o di un altro metro si salta: riusare è un risparmio, non deve poter fermare niente."""
+    for f in sorted(out.parent.glob("*.vec.db")):
+        if f == out:
+            continue
+        try:
+            conn = sqlite3.connect(f"file:{f}?mode=ro", uri=True)
+        except sqlite3.Error:
+            continue
+        try:
+            _carica_vec(conn)
+            meta = leggi_meta(conn)
+            if ha_registro(conn) and meta.get("stato") == "completo":
+                _controlla_metro(meta, metro, f)
+                yield f, conn
+        except (NonRiprendibile, sqlite3.Error):
+            pass
+        finally:
+            conn.close()
+
+
+def _vettori_di(donatore: sqlite3.Connection, primo: int, n: int) -> list[bytes] | None:
+    """Gli `n` vettori da `primo`, o None se ne manca uno o non è un vettore di questo modello."""
+    blobs = []
+    for k in range(n):
+        r = donatore.execute(f"SELECT embedding FROM {semantica.TABELLA} WHERE rowid = ?", (primo + k,)).fetchone()
+        if r is None or len(r[0]) != semantica.DIM * 4:
+            return None
+        blobs.append(r[0])
+    return blobs if n and abs(_norma(blobs[0]) - 1.0) <= 1e-3 else None
+
+
+def _copia_da(conn: sqlite3.Connection, donatore: sqlite3.Connection, mancano: dict[str, list[tuple[int, str]]],
+              fine: float | None) -> int:
+    """Copia i vettori dei testi che il donatore ha già; li toglie da `mancano` (impronta → le righe che la
+    aspettano). Come `_aggiungi`, registro e vettori di un messaggio entrano insieme."""
+    trovati = [(i, p, n) for i, p, n in donatore.execute("SELECT impronta, primo_chunk, n_chunk FROM indice_righe")
+               if i in mancano]
+    prossimo = conn.execute(f"SELECT coalesce(max(rowid), 0) FROM {semantica.TABELLA}").fetchone()[0] + 1
+    copiati = 0
+    for da in range(0, len(trovati), _PAGINA_SQL):
+        if da and _scaduta(fine):
+            break
+        with conn:
+            for impronta, primo, n in trovati[da:da + _PAGINA_SQL]:
+                if impronta not in mancano or (blobs := _vettori_di(donatore, primo, n)) is None:
+                    continue
+                for rid, uuid in mancano.pop(impronta):
+                    conn.executemany(f"INSERT INTO {semantica.TABELLA}(rowid, embedding, msg_rowid) VALUES (?, ?, ?)",
+                                     [(prossimo + k, b, rid) for k, b in enumerate(blobs)])
+                    conn.execute("INSERT INTO indice_righe(msg_rowid, uuid, impronta, primo_chunk, n_chunk) "
+                                 "VALUES (?, ?, ?, ?, ?)", (rid, uuid, impronta, prossimo, n))
+                    prossimo += n
+                    copiati += n
+    return copiati
+
+
+def _da_se(conn: sqlite3.Connection, mancano: dict[str, list[tuple[int, str]]], fine: float | None) -> int:
+    return _copia_da(conn, conn, mancano, fine) if mancano else 0
+
+
+def _riempi(conn: sqlite3.Connection, src: sqlite3.Connection, da_fare: list[int], bers: Bersaglio, embed: Embedder,
+            out: Path, metro: dict[str, str], *, lotto: int, progresso: Callable[[int, int, int], None] | None,
+            fine: float | None) -> tuple[int, int, bool]:
+    """Prima si copia, poi si calcola un rappresentante per ogni testo diverso, poi si copia da quello ai suoi gemelli.
+    Il modello si apre solo se resta qualcosa da calcolare. Rende (aggiunti, di cui riusati, ha finito)."""
+    mancano: dict[str, list[tuple[int, str]]] = {}
+    for rid in da_fare:
+        uuid, impronta = bers.righe[rid]
+        mancano.setdefault(impronta, []).append((rid, uuid))
+    riusati = _da_se(conn, mancano, fine)
+    for f, donatore in _donatori(out, metro):
+        if not mancano or _scaduta(fine):
+            break
+        copiati = _copia_da(conn, donatore, mancano, fine)
+        if copiati:
+            for chi in json.loads(leggi_meta(donatore).get("impronte") or "[]") or [leggi_meta(donatore)["modello_impronta"]]:
+                _segna_chi_scrive(conn, chi)
+            print(f"  {copiati} vettori riusati da {f.name}", file=sys.stderr, flush=True)
+        riusati += copiati
+    primi = sorted(righe[0][0] for righe in mancano.values())
+    gemelli = {i: righe[1:] for i, righe in mancano.items() if len(righe) > 1}
+    calcolati, completo = _aggiungi(conn, src, primi, embed, lotto=lotto, progresso=progresso, fine=fine)
+    riusati += _da_se(conn, gemelli, None if completo else fine)
+    return calcolati + riusati, riusati, completo
 
 
 def _quadra(conn: sqlite3.Connection) -> tuple[int, int]:
@@ -877,10 +972,11 @@ def costruisci(db: Path, embed: Embedder, perimetro: Perimetro | None = None, *,
             d = differenza(registro, bers, src)
             with conn:
                 tolti = _togli(conn, d.da_togliere)
-            aggiunti, completo = _aggiungi(conn, src, d.da_indicizzare(bers), embed, lotto=lotto,
-                                           progresso=progresso, fine=fine)
+            aggiunti, riusati, completo = _riempi(conn, src, d.da_indicizzare(bers), bers, embed, out, metro,
+                                                  lotto=lotto, progresso=progresso, fine=fine)
             esito = _chiudi_il_conto(conn, db, out, modo, perim, bers, registro, d, tolti, aggiunti,
                                      metro, completo)
+            esito.vettori_riusati = riusati
         finally:
             conn.close()
         # ③ Solo ora, a lavoro quadrato, l'indice nuovo prende il posto del vecchio. E solo se il DB
@@ -967,7 +1063,8 @@ def _stampa(esito: Esito, out: Any = None) -> None:
         if k in d:
             righe.append(f"  {et}: {d[k]}")
     if esito.modo != "controllo":
-        righe.append(f"vettori tolti: {esito.vettori_tolti} · aggiunti: {esito.vettori_aggiunti}")
+        righe.append(f"vettori tolti: {esito.vettori_tolti} · aggiunti: {esito.vettori_aggiunti} "
+                     f"(riusati: {esito.vettori_riusati})")
         righe.append(f"dopo: {esito.messaggi} messaggi · {esito.vettori} vettori "
                      "(registro e tabella vec0 quadrano)")
         if not esito.completo:
