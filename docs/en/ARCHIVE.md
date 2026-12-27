@@ -101,6 +101,9 @@ phone number in a recognisable format stays redacted even if you exempt it.
 **The practical rule** (as long as the archive stays yours and the models *you*
 give the connector to, this is a defensible choice):
 
+- Redaction removes the value from the **answer**, not from the **search**: whoever has the connector can search a
+  prefix (`count("abc*")`) and, from the counts, rebuild a masked value one character at a time. It protects against
+  what gets out by accident, not against a model or a person who has access and looks for it on purpose.
 - Don't upload material you don't want to find again searchable in clear text.
 - If you prepare an export **to share or publish**, clean it *before* uploading —
   the archive won't do it for you.

@@ -233,7 +233,7 @@ own when the CLI runs from the extracted bundle; otherwise you point it there wi
 
 ```bash
 vps1777 bootstrap --yes
-vps1777 bootstrap --bundle /tmp/vps1777-bundle --yes   # bundle estratto altrove
+vps1777 bootstrap --bundle ~/vps1777-bundle --yes   # bundle estratto altrove
 ```
 
 ## vps1777 archive-ingest
@@ -320,6 +320,7 @@ vps1777 indice-notturno --db X --tutti     # one DB only, even if already aligne
 vps1777 indice-notturno --accoda X Y       # build (or rebuild) their index, in stretches, at night
 vps1777 indice-notturno --togli X          # out of the queue; the work done stays
 vps1777 indice-notturno --coda             # who is queued, and how far it is
+vps1777 indice-notturno --di-giorno si     # work through the queue by day too (no: only the 5 night hours)
 vps1777 indice-notturno --temi             # recompute the topic map now
 vps1777 indice-notturno --temi-da-zero     # from scratch: topics change, marks must be reviewed
 ```

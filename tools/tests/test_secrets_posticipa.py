@@ -16,6 +16,8 @@ import json
 import urllib.parse
 from pathlib import Path
 
+import pytest
+
 _ROOT = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location("vps1777_posticipa", _ROOT / "tools" / "vps1777.py")
 v = importlib.util.module_from_spec(_spec)
@@ -75,6 +77,21 @@ def test_il_posticipo_valido_si_legge_e_quello_scaduto_no(tmp_path):
     assert v.posticipo_secrets(tmp_path, ora=ora + dt.timedelta(days=8)) is None
     (ob / "secrets_posticipa.json").write_text("rotto")
     assert v.posticipo_secrets(tmp_path, ora=ora) is None
+
+
+@pytest.mark.parametrize("fino_a,vale", [
+    ("2026-11-10T12:00:00+00:00", True),              # i 30 giorni che offre la Mini App
+    ("2026-11-11T12:00:01+00:00", False), ("2099-01-01T00:00:00+00:00", False),
+    ("9999-12-31T23:59:59-23:59", False), ("2099-01-01T00:00:00", False),
+])
+def test_un_posticipo_oltre_il_massimo_non_zittisce_il_promemoria(tmp_path, capsys, fino_a, vale):
+    """Il file lo scrive il servizio esposto: senza un tetto, una data nel 2099 lo zittiva per sempre."""
+    ora = dt.datetime(2026, 10, 11, 12, 0, tzinfo=dt.timezone.utc)
+    (tmp_path / "onboarding").mkdir()
+    (tmp_path / "onboarding" / "secrets_posticipa.json").write_text(json.dumps({"fino_a": fino_a}))
+    assert v.posticipo_secrets(tmp_path, ora=ora) == (fino_a if vale else None)
+    uscita = capsys.readouterr()
+    assert ("oltre 31 giorni" in uscita.out + uscita.err) is not vale
 
 
 def _secrets_vecchi(repo: Path) -> None:

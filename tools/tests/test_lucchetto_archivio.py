@@ -176,7 +176,7 @@ def notturno(cli, tmp_path, monkeypatch):
 
 def _args_notturno(**kw):
     base = dict(abilita=False, disabilita=False, tutti=False, db=None, temi=False, temi_da_zero=False,
-                accoda=None, togli=None, coda=False)
+                accoda=None, togli=None, coda=False, di_giorno=None)
     base.update(kw)
     return SimpleNamespace(**base)
 
@@ -273,7 +273,10 @@ def test_l_attesa_del_lucchetto_non_supera_la_fine_del_giro(notturno, monkeypatc
 
 def test_i_numeri_del_giro_stanno_con_la_unit_e_col_costruttore(cli):
     unit = (RADICE / "systemd/vps1777-indice-notturno.service").read_text(encoding="utf-8")
-    assert "TimeoutStartSec=6h" in unit and cli.GIRO_INDICE_S + 3600 <= 6 * 3600
+    # il giro più lungo, più l'ora della mappa, sta sotto il tetto della unit; e il tetto sotto le 24 ore, o il timer
+    # della notte dopo troverebbe la unit ancora viva e la salterebbe
+    assert "TimeoutStartSec=23h30min" in unit and cli.GIRO_INDICE_S < cli.GIRO_INDICE_DI_GIORNO_S
+    assert cli.GIRO_INDICE_DI_GIORNO_S + 3600 < 23.5 * 3600 < 24 * 3600
     costruttore = (RADICE / "services/archive-mcp/tools/costruisci_indice.py").read_text(encoding="utf-8")
     assert f"return 0 if esito.completo else {cli.COSTRUTTORE_A_META}\n" in costruttore
     assert f"return {cli.COSTRUTTORE_DA_RIFARE} if isinstance(exc, NonRiprendibile) else 2\n" in costruttore

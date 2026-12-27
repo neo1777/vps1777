@@ -192,7 +192,10 @@ else
   #   rosso del 27/08 su rc=0). Il sistema «in esercizio» lo dichiara un
   #   CONTAINER ATTIVO, non un volume: si misura solo su un volume montato in
   #   un container in esecuzione (stessa via di H54: i Mounts di `inspect`).
-  VOL="$(for c in $($SUDO docker ps -q); do
+  # 🪤 E nemmeno un container attivo basta (27/12/2026): mentre quei test girano, per qualche
+  #   secondo il loro volume È montato in un container. Il prodotto lo avvia compose, e i suoi
+  #   container portano l'etichetta del servizio; quelli dei test nascono da `docker run`.
+  VOL="$(for c in $($SUDO docker ps -q --filter label=com.docker.compose.service); do
            $SUDO docker inspect \
              --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$c"
          done 2>/dev/null | grep '^vps1777_' | sort -u | head -1)"

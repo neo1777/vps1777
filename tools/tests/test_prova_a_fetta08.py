@@ -215,6 +215,8 @@ def test_il_pacchetto_arrivato_si_rilegge_prima_di_estrarlo(monkeypatch) -> None
 
     class D(eng.Deployer):
         def _run_capture(self, cmd: str) -> str:
+            if "mktemp" in cmd:
+                return "/tmp/vps1777-xfer.Ab3dE6gH1j"
             return "0" * 64            # un'impronta che non è quella del pacchetto
 
     d = D("192.0.2.10", "root", "")
@@ -262,27 +264,32 @@ def _chiedi(porta: int, metodo: str, percorso: str, intestazioni: dict[str, str]
     return stato
 
 
+def _chiave(mod) -> dict[str, str]:
+    return {"X-Installer-Chiave": mod._SESSIONE["chiave"]}
+
+
 def test_la_pagina_risponde_a_se_stessa(installer) -> None:
-    _mod, porta = installer
-    assert _chiedi(porta, "GET", "/api/status", {"Host": f"127.0.0.1:{porta}"}) == 200
-    assert _chiedi(porta, "GET", "/api/status", {"Host": f"localhost:{porta}",
+    mod, porta = installer
+    assert _chiedi(porta, "GET", "/api/status", {"Host": f"127.0.0.1:{porta}", **_chiave(mod)}) == 200
+    assert _chiedi(porta, "GET", "/api/status", {"Host": f"localhost:{porta}", **_chiave(mod),
                                                  "Origin": f"http://localhost:{porta}"}) == 200
 
 
 def test_un_nome_che_non_e_il_nostro_non_legge_niente(installer) -> None:
     """DNS rebinding: il browser crede di parlare con un altro sito, e lo scrive in Host."""
-    _mod, porta = installer
-    assert _chiedi(porta, "GET", "/api/stream", {"Host": f"sito.example.invalid:{porta}"}) == 403
-    assert _chiedi(porta, "GET", "/api/status", {}) == 403
+    mod, porta = installer          # con la chiave buona: a rifiutare dev'essere il nome
+    assert _chiedi(porta, "GET", "/api/stream", {"Host": f"sito.example.invalid:{porta}", **_chiave(mod)}) == 403
+    assert _chiedi(porta, "GET", "/api/status", _chiave(mod)) == 403
 
 
 def test_un_altro_sito_non_puo_avviare_ne_chiudere_l_installazione(installer) -> None:
     mod, porta = installer
-    intest = {"Host": f"127.0.0.1:{porta}", "Origin": "https://sito.example.invalid"}
+    intest = {"Host": f"127.0.0.1:{porta}", "Origin": "https://sito.example.invalid",
+              "X-Chiave-Uscita": mod._CHIAVE_USCITA, **_chiave(mod)}
     assert _chiedi(porta, "POST", "/__quit", intest) == 403
     assert _chiedi(porta, "POST", "/api/deploy", intest) == 403
     assert mod.DEPLOY["running"] is False
-    assert _chiedi(porta, "GET", "/api/status", {"Host": f"127.0.0.1:{porta}"}) == 200, "il server è stato chiuso"
+    assert _chiedi(porta, "GET", "/api/status", {"Host": f"127.0.0.1:{porta}", **_chiave(mod)}) == 200, "il server è stato chiuso"
 
 
 def test_un_motore_che_finisce_senza_esito_non_e_un_successo(installer) -> None:

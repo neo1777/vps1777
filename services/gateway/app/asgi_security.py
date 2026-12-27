@@ -59,6 +59,18 @@ def ip_is_internal(host: str | None) -> bool:
     return ip.is_loopback or ip.is_private
 
 
+def chiamante_interno(request) -> bool:
+    """La richiesta nasce da dentro: un indirizzo interno E nessun ingresso in mezzo.
+
+    L'indirizzo da solo non basta. Docker, su una rete senza IPv6, consegna i collegamenti IPv6 con
+    l'indirizzo della propria rete: dietro Caddy un cliente IPv6 di Internet si presenta come 172.x
+    (misurato il 27/12/2026). Chi passa da un ingresso porta però `X-Forwarded-For`, che l'ingresso
+    scrive sempre (misurato con Caddy e col Funnel di Tailscale; per cloudflared è un assunto); i nostri servizi e l'updater parlano col gateway direttamente e non lo mandano."""
+    if request.headers.get("x-forwarded-for") is not None:
+        return False
+    return ip_is_internal(request.client.host if request.client else None)
+
+
 # ───── Tetto sul BODY: contare i byte veri, non credere a chi li dichiara ─────
 #
 # PERCHÉ ESISTE (voce 92118d4e, aperta il 03/08 dal rilievo di b82df434 sulla #94):

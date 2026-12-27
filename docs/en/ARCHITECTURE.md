@@ -58,7 +58,7 @@ the mounted volumes and writes to `backups/` (H82).
 The networks have distinct roles (H25, H117):
 - **The internal networks** are `internal: true` → world-isolated: whoever lives only there (`archive-mcp`, the OCR) cannot exfiltrate anything. **One per service**, shared with the gateway alone (and, for the OCR, with `ingest`, which calls it): a compromised container does not see the other services (H117). Until 20/12/2026 they all sat on `backend`, and a compromised service could see the others.
 - **`ingress`** hosts **only** the proxy that publishes the gateway and, with the caddy or cloudflared profile, the gateway itself. Nothing else.
-- **The exits** (`uscita-notebook`, `uscita-bot`) give the Internet to the services that need it (`nb1777-mcp` → NotebookLM, the bot → Telegram), **separating** them from the ingress network and **from each other**: they used to share `egress`, and the bot could have reached nb1777 from there. They are bridges with no published ports → they allow egress (NAT), not ingress.
+- **The exits** (`uscita-notebook`, `uscita-bot`) give the Internet to the services that need it (`nb1777-mcp` → NotebookLM, the bot → Telegram), **separating** them from the ingress network and **from each other**: they used to share `egress`, and the bot could have reached nb1777 from there. They are bridges with no published ports → they allow egress (NAT), not ingress from the network. The host, however, reaches the containers on every bridge, `internal` ones included (measured on 27/12/2026): these networks separate the services from each other and from the Internet, not from someone who already has a user on the machine.
 - **`backend` and `egress`** remain for the plugins, which the gateway reaches on `backend`.
 
 ## Persistent volumes
@@ -212,7 +212,7 @@ it does not open — proven on the simplest case (no `gateway_secret` → the pr
 everything) by `services/gateway/tests/test_fail_closed_senza_config.py`. What follows is the summary of the hardening: first the defensive review (July 2026,
 `v0.19.1 → v0.33.0`, which at the closing of the dossier counted **35 closed · 7
 partial · 1 accepted · 0 open** out of 43), then what came after. Today the register
-holds 129 findings: 113 closed, 12 partial, 4 accepted, 0 open. The operational detail
+holds 143 findings: 127 closed, 12 partial, 4 accepted, 0 open. The operational detail
 lives in [../../SECURITY.md](../../SECURITY.md), which is the source of truth — here is
 the summary, there the register that CI verifies.
 

@@ -17,5 +17,5 @@ GATEWAY_HOST=127.0.0.1 GATEWAY_PORT=18080 GATEWAY_PUBLIC_BASE=https://la-mia-vps
  uv run --locked python -m app > "$L/gateway.log" 2>&1 &
 cd "$R" && VPS1777_INSTALLER_PORT=18777 python3 installer/installer.py > "$L/installer.log" 2>&1 &
 sleep 6
-for u in http://127.0.0.1:18080/health http://127.0.0.1:18080/admin/login http://127.0.0.1:18777/; do printf '%s → %s\n' "$u" "$(curl -s -o /dev/null -w '%{http_code}' -m 5 "$u")"; done
+for u in http://127.0.0.1:18080/health http://127.0.0.1:18080/admin/login http://127.0.0.1:18777/__ping; do printf '%s → %s\n' "$u" "$(curl -s -o /dev/null -w '%{http_code}' -m 5 "$u")"; done
 tail -3 "$L/gateway.log" | cut -c1-200

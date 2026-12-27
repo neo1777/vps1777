@@ -56,7 +56,7 @@ i volumi montati e scrive in `backups/` (H82).
 Le reti hanno ruoli distinti (H25, H117):
 - **Le reti interne** sono `internal: true` → isolate dal mondo: chi sta solo lì (`archive-mcp`, l'OCR) non può esfiltrare nulla. **Una per servizio**, condivisa col solo gateway (e, per l'OCR, con `ingest` che lo chiama): un contenitore compromesso non vede gli altri servizi (H117). Fino al 20/12/2026 stavano tutti su `backend`, e un servizio compromesso vedeva gli altri.
 - **`ingress`** ospita **solo** il proxy che pubblica il gateway e, col profilo caddy o cloudflared, il gateway stesso. Nient'altro.
-- **Le uscite** (`uscita-notebook`, `uscita-bot`) danno Internet ai servizi che ne hanno bisogno (`nb1777-mcp` → NotebookLM, il bot → Telegram), **separandoli** dalla rete d'ingresso e **fra loro**: prima condividevano `egress`, e il bot avrebbe raggiunto nb1777 da lì. Sono bridge senza porte pubblicate → consentono l'uscita (NAT), non l'ingresso.
+- **Le uscite** (`uscita-notebook`, `uscita-bot`) danno Internet ai servizi che ne hanno bisogno (`nb1777-mcp` → NotebookLM, il bot → Telegram), **separandoli** dalla rete d'ingresso e **fra loro**: prima condividevano `egress`, e il bot avrebbe raggiunto nb1777 da lì. Sono bridge senza porte pubblicate → consentono l'uscita (NAT), non l'ingresso dalla rete. L'host invece raggiunge i contenitori su ogni bridge, anche `internal` (misurato il 27/12/2026): queste reti separano i servizi fra loro e da Internet, non da chi ha già un utente sulla macchina.
 - **`backend` ed `egress`** restano per i plugin, che il gateway raggiunge su `backend`.
 
 ## Volumi persistenti
@@ -210,7 +210,7 @@ apre — provato sul caso più semplice (nessun `gateway_secret` → il proxy ne
 tutto) da `services/gateway/tests/test_fail_closed_senza_config.py`. Segue la sintesi degli hardening: prima la review difensiva (luglio 2026,
 `v0.19.1 → v0.33.0`, che alla chiusura del dossier contava **35 chiusi · 7 parziali ·
 1 accettato · 0 aperti** su 43), poi quello che è venuto dopo. Oggi il registro ha
-129 rilievi: 113 chiusi, 12 parziali, 4 accettati, 0 aperti. Il dettaglio operativo sta in
+143 rilievi: 127 chiusi, 12 parziali, 4 accettati, 0 aperti. Il dettaglio operativo sta in
 [SECURITY.md](../SECURITY.md), che è la fonte di verità — qui c'è la sintesi, là il
 registro che la CI verifica.
 

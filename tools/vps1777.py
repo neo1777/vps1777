@@ -52,6 +52,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 import traceback
 import urllib.error
@@ -4808,10 +4809,27 @@ def cmd_update(repo: Path, args) -> int:
     bundle, lockfile = _update_bundle(repo, args, rel, target, step)
     _update_cli_nuova(repo, args, bundle, lock, target)
     _update_segreti_della_release(repo, bundle, target, step)
-    snap = _update_backup(repo, bundle, cur, target, step)
-    env_new = _update_immagini(repo, bundle, lockfile, target, step)
-    # fin qui niente è stato toccato; da qui ogni guasto torna indietro da solo
-    return _update_applica(repo, st, cur, target, bundle, lockfile, snap, env_new, step)
+    with _archivio_fermo(repo):
+        snap = _update_backup(repo, bundle, cur, target, step)
+        env_new = _update_immagini(repo, bundle, lockfile, target, step)
+        # fin qui niente è stato toccato; da qui ogni guasto torna indietro da solo
+        return _update_applica(repo, st, cur, target, bundle, lockfile, snap, env_new, step)
+
+
+UPDATE_ATTESA_ARCHIVIO_S = 180.0
+
+
+@contextlib.contextmanager
+def _archivio_fermo(repo: Path):
+    """Dallo snapshot alla risalita, nessun altro lavora sull'archivio: il costruttore degli indici, che può andare
+    avanti tutto il giorno, cede il posto e riparte dopo, con l'immagine nuova. Un caricamento lungo invece non lo
+    si ferma: scaduta l'attesa l'aggiornamento va avanti com'è sempre andato, e lo dice."""
+    with contextlib.ExitStack() as pila:
+        try:
+            pila.enter_context(lucchetto_archivio(repo, "update", attesa_max=UPDATE_ATTESA_ARCHIVIO_S))
+        except (ArchivioOccupato, OSError) as exc:      # anche un lucchetto che non si apre (nato di root)
+            warn(f"non ho il lucchetto dell'archivio ({exc}): l'aggiornamento prosegue lo stesso")
+        yield
 
 
 def _update_lock(repo: Path, args):
@@ -6462,10 +6480,17 @@ ATTESA_INDICE_S = 2 * 3600
 # quanto dura al più il giro degli indici, attese comprese. La unit muore a 6 ore: l'ora che resta è
 # per la mappa dei temi e per finire l'ultimo lotto. Prima non c'era: un DB grande veniva ucciso.
 GIRO_INDICE_S = 5 * 3600
+# Con ARCHIVE_INDICE_DI_GIORNO il giro va avanti anche di giorno, finché c'è una coda. Ventuno ore: partito al
+# più tardi alle 04:00, con l'ora della mappa e la mezz'ora di margine del costruttore finisce per le 02:30, un'ora
+# prima del timer dopo. Un timer che scatta su una unit ancora viva salta quella notte.
+GIRO_INDICE_DI_GIORNO_S = 21 * 3600
+INDICE_DI_GIORNO = "ARCHIVE_INDICE_DI_GIORNO"
+CEDE_DOPO_S = 5.0              # ogni quanto il costruttore guarda se qualcuno aspetta l'archivio
 TRATTO_MINIMO_S = 300          # sotto, il costruttore passerebbe il tempo ad aprire e a contare
 COSTRUTTORE_A_META = 3         # l'esito di `costruisci_indice.py --secondi` quando il tempo finisce
 COSTRUTTORE_DA_RIFARE = 4      # ciò che c'è non si può riprendere: serve --ricostruisci
 COSTRUTTORE_SCADUTO = 124      # non ha rispettato la sua scadenza: l'abbiamo fermato noi
+COSTRUTTORE_HA_CEDUTO = -1     # fermato da noi perché un altro lavoro aspettava l'archivio (non è un esito suo)
 # Un nome fisso: Docker non ne lascia girare due, e si sa chi fermare. Senza, allo scadere del tempo
 # moriva solo il client di `docker compose run`, e il costruttore restava vivo col lucchetto libero:
 # due sullo stesso `.parziale`, e il più vecchio, finendo, avrebbe pubblicato quello del nuovo.
@@ -6482,6 +6507,7 @@ INDICE_CODA = "indice_coda"
 INDICE_ESITI = "indice_esiti"
 _COSTRUTTORE_ESITI = {0: "pronto", COSTRUTTORE_A_META: "a metà", 2: "rifiutato",
                       COSTRUTTORE_DA_RIFARE: "da rifare", COSTRUTTORE_SCADUTO: "scaduto",
+                      COSTRUTTORE_HA_CEDUTO: "a metà",
                       137: "ucciso"}
 # Gira nel gateway, che ha il volume e sa leggere il ruolo: una riga JSON per DB.
 _SONDA_DB = """
@@ -6539,12 +6565,14 @@ def _in_ordine(voci: dict[str, dict], volume: dict[str, dict]) -> list[str]:
 
 def _segna_esito_indice(repo: Path, nome: str, codice: int, dati: dict, motivo: str) -> dict:
     """Che cosa è successo a questo DB, con quante volte di fila è andata male."""
-    bene = codice in (0, COSTRUTTORE_A_META)
+    bene = codice in (0, COSTRUTTORE_A_META, COSTRUTTORE_HA_CEDUTO)
     fallite = 0 if bene else _intero(scambio_json(repo, f"{nome}.json", INDICE_ESITI).get("fallite_di_fila")) + 1
     esito = {"db": nome, "quando": now_iso(), "esito": _COSTRUTTORE_ESITI.get(codice, "fallito"),
              "messaggi": dati.get("messaggi"), "su": dati.get("indicizzabili"),
              "vettori": dati.get("vettori"), "aggiunti": dati.get("vettori_aggiunti"),
-             "fallite_di_fila": fallite, "motivo": "" if bene else motivo[:300]}
+             "fallite_di_fila": fallite, "motivo": "" if bene else motivo[:300],
+             # ciò che il costruttore ha da dire anche quando finisce bene: un altro indice che non torna, per esempio
+             "avvisi": [str(n)[:400] for n in dati.get("note") or []][:10]}
     if "eliminato o sostituito durante la costruzione" in motivo:
         return esito            # parla di un DB che non c'è più: lo erediterebbe quello nuovo
     try:
@@ -6562,6 +6590,42 @@ def _ferma_costruttore() -> None:
     run(["docker", "rm", "-f", CONTENITORE_INDICE], capture=True, check=False)
 
 
+def _qualcuno_aspetta(repo: Path) -> bool:
+    """Un altro lavoro aspetta il lucchetto dell'archivio? Chi aspetta tiene il turno (`lucchetto_archivio`)."""
+    with open(repo / "var" / ARCHIVIO_TURNO, "a") as turno:
+        try:
+            fcntl.flock(turno, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
+@contextlib.contextmanager
+def _cedendo_il_posto(repo: Path):
+    """Mentre il costruttore lavora, guarda se qualcuno aspetta l'archivio: se sì lo ferma, e l'evento lo dice.
+
+    Una costruzione può durare un giorno intero, e un caricamento non deve aspettarla. Fermarla non perde niente:
+    ogni lotto scritto resta. Il lucchetto si libera quando il costruttore è uscito, non prima."""
+    ceduto, basta = threading.Event(), threading.Event()
+
+    def guarda() -> None:
+        while not basta.wait(CEDE_DOPO_S):
+            try:
+                if _qualcuno_aspetta(repo):
+                    ceduto.set()
+                    _ferma_costruttore()    # e si riguarda: il contenitore può non essere ancora nato
+            except OSError as exc:          # non poter guardare adesso non è un motivo per smettere di guardare
+                warn(f"non riesco a guardare chi aspetta l'archivio: {exc}")
+
+    t = threading.Thread(target=guarda, daemon=True)
+    t.start()
+    try:
+        yield ceduto
+    finally:
+        basta.set()
+        t.join()
+
+
 def _lancia_costruttore(repo: Path, cc: list[str], nome: str, fine: float, *altro: str) -> tuple[int, dict]:
     """Un tratto del costruttore su UN DB, col lucchetto in mano, entro `fine` (time.monotonic).
     Rende (codice, esito). ArchivioOccupato se il lucchetto non si libera in tempo.
@@ -6577,15 +6641,18 @@ def _lancia_costruttore(repo: Path, cc: list[str], nome: str, fine: float, *altr
         _ferma_costruttore()
         secondi = max(TRATTO_MINIMO_S, int(fine - time.monotonic()))
         try:
-            r = run([*cc, "--profile", "indice", "run", "--rm", "-T", "--name", CONTENITORE_INDICE,
-                     "indice-notturno", "--db", f"/var/lib/archive/db/{nome}.db", "--modello",
-                     DIR_MODELLO_VOLUME, "--thread", "1", "--sotto-lotto", "4", "--secondi",
-                     str(secondi), "--json", *altro],
-                    check=False, capture=True, timeout=secondi + 1800)
+            with _cedendo_il_posto(repo) as ceduto:
+                r = run([*cc, "--profile", "indice", "run", "--rm", "-T", "--name", CONTENITORE_INDICE,
+                         "indice-notturno", "--db", f"/var/lib/archive/db/{nome}.db", "--modello",
+                         DIR_MODELLO_VOLUME, "--thread", "1", "--sotto-lotto", "4", "--secondi",
+                         str(secondi), "--json", *altro],
+                        check=False, capture=True, timeout=secondi + 1800)
         except subprocess.TimeoutExpired:
             _ferma_costruttore()
             return COSTRUTTORE_SCADUTO, _segna_esito_indice(
                 repo, nome, COSTRUTTORE_SCADUTO, {}, f"fermato: non si è fermato da sé dopo {secondi} s")
+    if ceduto.is_set() and r.returncode not in (0, COSTRUTTORE_A_META, 2, COSTRUTTORE_DA_RIFARE):
+        return COSTRUTTORE_HA_CEDUTO, _segna_esito_indice(repo, nome, COSTRUTTORE_HA_CEDUTO, {}, "")
     dati: dict = {}
     if r.returncode in (0, COSTRUTTORE_A_META) and "{" in (r.stdout or ""):
         try:
@@ -6598,8 +6665,21 @@ def _lancia_costruttore(repo: Path, cc: list[str], nome: str, fine: float, *altr
     return r.returncode, _segna_esito_indice(repo, nome, r.returncode, dati, " ".join(righe[-4:]))
 
 
+def _un_tratto(repo: Path, cc: list[str], nome: str, fine: float, *altro: str) -> tuple[int, dict]:
+    """Un tratto, ripreso ogni volta che ha ceduto il posto. Riprendere vuol dire senza `--ricostruisci`: ripassato,
+    butterebbe ciò che il tratto aveva già scritto."""
+    while True:
+        codice, esito = _lancia_costruttore(repo, cc, nome, fine, *altro)
+        if codice != COSTRUTTORE_HA_CEDUTO or fine - time.monotonic() < TRATTO_MINIMO_S:
+            return codice, esito
+        _racconta_indice(nome, codice, esito)
+        altro = tuple(a for a in altro if a != "--ricostruisci")
+
+
 def _racconta_indice(nome: str, codice: int, esito: dict) -> int:
-    """Una riga per il registro. Rende 1 se è un guasto del job."""
+    """Una riga per il registro, più gli avvisi. Rende 1 se è un guasto del job."""
+    for avviso in esito.get("avvisi") or []:
+        warn(f"{nome}: {avviso}")
     if codice == 0:
         ok(f"{nome}: indice pronto, {esito['messaggi']} messaggi e {esito['vettori']} vettori "
            f"({esito['aggiunti']} nuovi)")
@@ -6607,6 +6687,9 @@ def _racconta_indice(nome: str, codice: int, esito: dict) -> int:
     if codice == COSTRUTTORE_A_META:
         log(f"{nome}: a metà, {esito['messaggi']} messaggi su {esito['su']}. Il prossimo giro riprende "
             "da qui; fino ad allora l'indice servito resta quello di prima, se c'è")
+        return 0
+    if codice == COSTRUTTORE_HA_CEDUTO:
+        log(f"{nome}: fermato a metà, un altro lavoro aspettava l'archivio. Riprende da qui dopo di lui")
         return 0
     if codice in (2, COSTRUTTORE_DA_RIFARE):
         # rifiuto parlante del costruttore: non è un guasto del job
@@ -6629,10 +6712,10 @@ def _un_tratto_di_coda(repo: Path, cc: list[str], nome: str, fine: float) -> int
     stesso giro. Passato ogni notte, la costruzione non finirebbe mai; passato dopo un rifiuto
     qualunque (il modello guasto, per esempio) butterebbe lavoro buono.
     """
-    codice, esito = _lancia_costruttore(repo, cc, nome, fine, "--tutto")
+    codice, esito = _un_tratto(repo, cc, nome, fine, "--tutto")
     if codice == COSTRUTTORE_DA_RIFARE and fine - time.monotonic() >= TRATTO_MINIMO_S:
         log(f"{nome}: ciò che c'è non si può riprendere ({esito['motivo'][:160]}): ricomincio da zero")
-        codice, esito = _lancia_costruttore(repo, cc, nome, fine, "--tutto", "--ricostruisci")
+        codice, esito = _un_tratto(repo, cc, nome, fine, "--tutto", "--ricostruisci")
     if codice == 0:
         scambio_togli(repo, f"{nome}.json", INDICE_CODA)
     return _racconta_indice(nome, codice, esito)
@@ -6682,15 +6765,31 @@ def _coda_da_lavorare(repo: Path, cc: list[str]) -> dict[str, dict]:
     return {n: voci[n] for n in _in_ordine(voci, volume)}
 
 
+def _impostazioni_del_notturno(repo: Path, args) -> bool:
+    """`--abilita`, `--disabilita`, `--di-giorno`: cambiano come lavora il giro, non lo lanciano. Vero se ce n'era una."""
+    if args.di_giorno:
+        env_set(repo, INDICE_DI_GIORNO, "true" if args.di_giorno == "si" else "false")
+        ok("gli indici in coda si costruiscono anche di giorno, dal prossimo giro" if args.di_giorno == "si"
+           else "gli indici in coda si costruiscono solo nelle 5 ore della notte, dal prossimo giro")
+    if args.abilita or args.disabilita:
+        verbo = "enable" if args.abilita else "disable"
+        sudo(["systemctl", verbo, "--now", TIMER_INDICE])
+        ok(f"{TIMER_INDICE}: {'acceso' if args.abilita else 'spento'}")
+    return bool(args.di_giorno or args.abilita or args.disabilita)
+
+
+def _quanto_dura_il_giro(repo: Path, coda: dict) -> int:
+    """Cinque ore; ventuno se c'è una coda e il proprietario ha detto «anche di giorno»."""
+    di_giorno = env_read(repo).get(INDICE_DI_GIORNO, "").strip().lower() in ("1", "true", "yes", "on")
+    return GIRO_INDICE_DI_GIORNO_S if coda and di_giorno else GIRO_INDICE_S
+
+
 def cmd_indice_notturno(repo: Path, args) -> int:
     """Aggiorna gli indici della ricerca per senso dei DB cambiati dopo l'ultima
     costruzione, poi lavora la coda delle prime costruzioni. Lo lancia il timer; a mano serve a
     provarlo (`--tutti`), ad accenderlo e spegnerlo (`--abilita`, `--disabilita`) e a gestire la
     coda (`--accoda`, `--togli`, `--coda`)."""
-    if args.abilita or args.disabilita:
-        verbo = "enable" if args.abilita else "disable"
-        sudo(["systemctl", verbo, "--now", TIMER_INDICE])
-        ok(f"{TIMER_INDICE}: {'acceso' if args.abilita else 'spento'}")
+    if _impostazioni_del_notturno(repo, args):
         return 0
     cc = compose_cmd(repo)
     if args.accoda or args.togli or args.coda:
@@ -6714,7 +6813,7 @@ def cmd_indice_notturno(repo: Path, args) -> int:
     if not lavori:
         log("nessun indice da aggiornare: ogni DB con un indice è fermo da prima della sua costruzione")
         return _mappa_dei_temi(repo, cc, args.temi_da_zero) if voglio_temi else 0
-    uscita, fine = 0, time.monotonic() + GIRO_INDICE_S
+    uscita, fine = 0, time.monotonic() + _quanto_dura_il_giro(repo, coda)
     for i, (nome, perche) in enumerate(lavori):
         resto = ", ".join(n for n, _ in lavori[i:])
         if fine - time.monotonic() < TRATTO_MINIMO_S:
@@ -6726,7 +6825,7 @@ def cmd_indice_notturno(repo: Path, args) -> int:
                 uscita = _un_tratto_di_coda(repo, cc, nome, fine) or uscita
             else:
                 log(f"{nome}: {perche} → aggiornamento incrementale")
-                uscita = _racconta_indice(nome, *_lancia_costruttore(repo, cc, nome, fine)) or uscita
+                uscita = _racconta_indice(nome, *_un_tratto(repo, cc, nome, fine)) or uscita
         except ArchivioOccupato as exc:
             warn(f"l'archivio è occupato da troppo ({exc}): lascio per stanotte {resto}, "
                  "li prende il prossimo giro")
@@ -7883,10 +7982,15 @@ def cmd_memoria(repo: Path, args) -> int:
 # scrittura, il bot no. Finché `fino_a` è nel futuro, secrets-status non manda il messaggio
 # (lo stato si scrive lo stesso, e la pagina /admin/secrets resta vera).
 POSTICIPO_SECRETS = "secrets_posticipa.json"
+# Il file lo scrive il gateway, che è esposto: il massimo lo decide anche chi legge. La Mini App offre fino a
+# 30 giorni; una data più lontana (il 2099) avrebbe zittito il promemoria per sempre. Un giorno di margine
+# per gli orologi.
+POSTICIPO_MAX_GIORNI = 31
 
 
 def posticipo_secrets(repo: Path, *, ora: "datetime.datetime | None" = None) -> str | None:
-    """`fino_a` del posticipo se vale ancora, altrimenti None (file assente, rotto o scaduto)."""
+    """`fino_a` del posticipo se vale ancora, altrimenti None (file assente, rotto, scaduto o
+    oltre il massimo: in quest'ultimo caso si dice, e il promemoria parte)."""
     import datetime as _dt
     try:
         dati = scambio_leggi_json(repo, POSTICIPO_SECRETS)
@@ -7896,6 +8000,9 @@ def posticipo_secrets(repo: Path, *, ora: "datetime.datetime | None" = None) -> 
     adesso = ora or _dt.datetime.now(_dt.timezone.utc)
     if fino.tzinfo is None:
         fino = fino.replace(tzinfo=_dt.timezone.utc)
+    if fino - adesso > _dt.timedelta(days=POSTICIPO_MAX_GIORNI):
+        warn(f"il posticipo del promemoria va oltre {POSTICIPO_MAX_GIORNI} giorni: non vale, il promemoria parte")
+        return None
     return dati["fino_a"] if fino > adesso else None
 
 
@@ -8129,6 +8236,8 @@ def build_parser() -> "argparse.ArgumentParser":
                    help="mette in coda la prima costruzione dell'indice (o il suo rifacimento): la fa il giro, a tratti")
     p.add_argument("--togli", nargs="+", metavar="DB", help="toglie dalla coda")
     p.add_argument("--coda", action="store_true", help="mostra la coda, e com'è andato l'ultimo tratto")
+    p.add_argument("--di-giorno", choices=("si", "no"),
+                   help="finché c'è una coda, il giro va avanti anche di giorno (scrive ARCHIVE_INDICE_DI_GIORNO nel .env)")
     p.add_argument("--abilita", action="store_true", help=f"accende {TIMER_INDICE}")
     p.add_argument("--disabilita", action="store_true", help=f"spegne {TIMER_INDICE}")
 

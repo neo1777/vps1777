@@ -172,6 +172,18 @@ altro host, subnet fuori dai blocchi privati) richiedono un override via env
 **`GATEWAY_FORWARDED_ALLOW_IPS`** (uvicorn — il gateway chiede `>=0.52.3` — accetta anche
 la notazione CIDR).
 
+### Con Caddy, chi arriva in IPv6
+
+Se il tuo dominio ha un record `AAAA`, i clienti IPv6 arrivano a Caddy passando da un processo di Docker
+che ne nasconde l'indirizzo: per il gateway sono tutti `172.x`, cioè una sorgente sola. Funziona tutto, ma il
+blocco dopo troppi tentativi e il registro degli accessi li confondono. Due rimedi:
+
+- togliere il record `AAAA`: si entra in IPv4 e l'indirizzo è quello vero;
+- con **Docker 27 o più nuovo** e IPv6 acceso sull'host, mettere `CADDY_IPV6=true` nel `.env` e ricreare Caddy
+  col comando del setup base: la rete di Caddy ha IPv6 e l'indirizzo arriva. Con IPv6 spento
+  sull'host Caddy parte lo stesso, in IPv4 (provato con Docker 29). Con un Docker più vecchio della 27 non è
+  provato: se la rete non si crea e Caddy non parte, togli la riga e rilancia.
+
 ## Confronto rapido
 
 | Aspetto | Tailscale | Caddy | Cloudflared |

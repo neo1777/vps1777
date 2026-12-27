@@ -740,16 +740,22 @@ docker compose version >/dev/null 2>&1 && echo "COMPOSE_OK" || echo "COMPOSE_MIS
     def step_upload(self) -> Iterator[str]:
         yield "── Trasferisco il repo (SFTP)…"
         data = _make_repo_tar()
+        # Una cartella col nome a caso, di chi entra e 0700: con un nome fisso in /tmp un altro utente della
+        # macchina poteva farsi trovare lì il file, e cambiarlo fra la rilettura e l'estrazione.
+        cartella = self._run_capture("mktemp -d /tmp/vps1777-xfer.XXXXXXXXXX").strip().rsplit("\n", 1)[-1]
+        if not re.fullmatch(r"/tmp/vps1777-xfer\.[A-Za-z0-9]{10}", cartella):
+            raise DeployError(f"la VPS non ha creato la cartella di passaggio (risposta: «{cartella[:80] or 'vuota'}»)")
+        pacchetto = f"{cartella}/vps1777.tar.gz"
         sftp = self._cliente().open_sftp()
         try:
-            with sftp.open("/tmp/vps1777.tar.gz", "wb") as f:
+            with sftp.open(pacchetto, "wb") as f:
                 f.write(data)
         finally:
             sftp.close()
         # Ciò che è arrivato si RILEGGE prima di estrarlo: l'impronta calcolata sulla VPS
         # deve essere quella del pacchetto fatto qui (un trasferimento troncato si estraeva).
         atteso = hashlib.sha256(data).hexdigest()
-        arrivato = self._run_capture("sha256sum /tmp/vps1777.tar.gz 2>/dev/null | cut -d' ' -f1").strip()
+        arrivato = self._run_capture(f"sha256sum {pacchetto} 2>/dev/null | cut -d' ' -f1").strip()
         if arrivato != atteso:
             raise DeployError("il pacchetto arrivato sulla VPS non è quello partito dal PC "
                               f"(impronta attesa {atteso[:12]}…, trovata «{arrivato[:12] or 'nessuna'}»): "
@@ -758,9 +764,9 @@ docker compose version >/dev/null 2>&1 && echo "COMPOSE_OK" || echo "COMPOSE_MIS
         mv = f"""
 set -e
 install -d -o {OPERATOR_USER} -g {OPERATOR_USER} {REMOTE_DIR}
-tar -xzf /tmp/vps1777.tar.gz -C {REMOTE_DIR}
+tar -xzf {pacchetto} -C {REMOTE_DIR}
 chown -R {OPERATOR_USER}:{OPERATOR_USER} {REMOTE_DIR}
-rm -f /tmp/vps1777.tar.gz
+rm -rf {cartella}
 # Issue #283: la lista dei tre binari si stringe agli usi veri della CLI (vedi deploy.sh). Si
 # legge lo strumento in una copia di root prima di eseguirlo: la cartella è già dell'operatore.
 install -m 0700 -o root -g root {REMOTE_DIR}/tools/sudoers-operatore.sh /root/.sudoers-operatore.sh

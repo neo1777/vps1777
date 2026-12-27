@@ -34,7 +34,6 @@ if errorlevel 1 (
 
 echo.
 echo   vps1777 installer
-echo   Se il browser non si apre da solo, vai su:  http://127.0.0.1:8777
 echo.
 
 python installer.py

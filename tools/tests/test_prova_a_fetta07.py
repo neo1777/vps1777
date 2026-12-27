@@ -269,3 +269,12 @@ def test_prova_6_non_copia_il_volume_intero() -> None:
     testo = (PROVE / "prova-6-sandbox-strict-regge-sul-kernel.sh").read_text("utf-8")
     assert "head -c 1048576" in testo
     assert "tar cf /dst/dump.tar ." not in testo
+
+
+def test_la_prova_6_misura_solo_su_un_container_del_prodotto() -> None:
+    """I volumi delle prove di backup hanno il nome di quelli veri, e per qualche secondo stanno montati in un
+    container: la prova 6 ci misurava sopra e diceva verde senza il prodotto (27/12/2026)."""
+    testo = (Path(__file__).resolve().parents[2] / "tools" / "prove-empiriche"
+             / "prova-6-sandbox-strict-regge-sul-kernel.sh").read_text(encoding="utf-8")
+    righe = [r for r in testo.splitlines() if "docker ps -q" in r and not r.lstrip().startswith("#")]
+    assert righe and all("--filter label=com.docker.compose.service" in r for r in righe), righe

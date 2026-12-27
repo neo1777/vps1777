@@ -11,8 +11,8 @@
 #   curl -fsSLO "https://github.com/neo1777/vps1777/releases/download/v${VER}/vps1777-runtime-v${VER}.tar.gz"
 #   curl -fsSLO "https://github.com/neo1777/vps1777/releases/download/v${VER}/SHA256SUMS"
 #   sha256sum -c SHA256SUMS                       # verifica ESPLICITA — mai curl|bash
-#   mkdir -p /tmp/vps1777-bundle && tar xzf "vps1777-runtime-v${VER}.tar.gz" -C /tmp/vps1777-bundle
-#   bash /tmp/vps1777-bundle/tools/bootstrap.sh
+#   B="$(mktemp -d)" && tar xzf "vps1777-runtime-v${VER}.tar.gz" -C "$B"
+#   bash "$B/tools/bootstrap.sh"
 #
 # Questo wrapper è deliberatamente sottile: tutta la logica (backup, install
 # CLI+unit, sync file, pull+verifica digest, cutover, health-gate, ripristino

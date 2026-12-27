@@ -10,15 +10,17 @@ Avvio: launch.sh (Linux/Mac/WSL) o launch.bat (Windows) — installano paramiko
 se manca e aprono il browser. Oppure manuale:
     pip install paramiko
     python installer/installer.py
-poi apri http://127.0.0.1:8777
+poi apri l'indirizzo che stampa e scrivi nella pagina il codice che trovi nel terminale.
 
-La pagina ascolta solo su 127.0.0.1. Le credenziali NON restano tutte sul PC: vanno dove
+La pagina ascolta solo su 127.0.0.1, e lavora solo per chi ha scritto quel codice. Le credenziali NON restano tutte sul PC: vanno dove
 servono (la VPS, Tailscale, Telegram). Dove va ciascun dato è scritto in installer/README.md.
 """
 from __future__ import annotations
 
+import hmac
 import json
 import os
+import secrets
 import threading
 import time
 import webbrowser
@@ -44,6 +46,69 @@ DEPLOY: dict = {
     "started": None,    # time.monotonic() di inizio (per il timer della UI)
 }
 DEPLOY_LOCK = threading.Lock()
+
+
+# ── Chi può usare la pagina ────────────────────────────────────────────────
+# 127.0.0.1 è di TUTTI gli utenti di questo PC, non solo di chi ha lanciato l'installer: un altro
+# utente poteva leggere /api/stream, dove alla fine passano la password admin e il segreto del
+# gateway, o far partire un'installazione con le chiavi SSH di chi ha lanciato questo programma.
+# Ora /api/* vuole una chiave, che la pagina riceve in cambio del CODICE stampato nel terminale.
+# Il codice si scrive a mano, e non sta mai in un indirizzo: gli indirizzi passano dagli argomenti
+# del browser, che ogni utente del PC può leggere. La chiave viaggia in un'intestazione e non in un
+# cookie: un cookie di 127.0.0.1 il browser lo manda anche alle altre porte, dove può ascoltare
+# chiunque. (Disegno di chi ha riletto la prima versione, che aveva link e cookie: 27/12/2026.)
+_ALFABETO = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"      # 32 segni, senza I L O U: otto fanno 40 bit
+_SESSIONE = {"chiave": secrets.token_urlsafe(32)}   # la chiave della pagina entrata per ultima
+_CODICE = {"valido": ""}
+_ACCESSO_LOCK = threading.Lock()
+_CHIAVE_USCITA = secrets.token_urlsafe(32)          # per farsi chiudere dal prossimo installer dello stesso utente
+
+
+def _uguali(a: str, b: str) -> bool:
+    return bool(a) and bool(b) and hmac.compare_digest(a.encode("utf-8", "replace"), b.encode("utf-8", "replace"))
+
+
+def _pulito(codice: object) -> str:
+    """Come lo scrive una persona: minuscole, trattino, spazi; O per 0, I e L per 1."""
+    testo = "".join(c for c in str(codice).upper() if c.isalnum())
+    return testo.translate(str.maketrans("OIL", "011"))
+
+
+def _mostra_codice() -> None:
+    """Stampa un codice nuovo, se quello di prima è stato usato. Chi bussa senza chiave ottiene solo questo."""
+    with _ACCESSO_LOCK:
+        if _CODICE["valido"]:
+            return
+        _CODICE["valido"] = c = "".join(secrets.choice(_ALFABETO) for _ in range(8))
+    print(f"\n  Codice da scrivere nella pagina (vale una volta):  {c[:4]}-{c[4:]}\n", flush=True)
+
+
+def _chiave_per(codice: object) -> str:
+    """La chiave di sessione in cambio del codice giusto, se no «». Chi entra butta fuori chi c'era."""
+    with _ACCESSO_LOCK:
+        if not _uguali(_pulito(codice), _CODICE["valido"]):
+            return ""
+        _CODICE["valido"] = ""
+        _SESSIONE["chiave"] = secrets.token_urlsafe(32)
+        return _SESSIONE["chiave"]
+
+
+def _file_uscita() -> Path:
+    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(base) / "vps1777" / f"installer-{PORT}.uscita"
+
+
+def _scrivi_chiave_uscita() -> None:
+    """In un file 0600 di questo utente: il prossimo installer la legge e può chiudere questo."""
+    f = _file_uscita()
+    try:
+        f.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        f.unlink(missing_ok=True)
+        fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as h:
+            h.write(_CHIAVE_USCITA)
+    except OSError:
+        pass        # senza file il prossimo installer dice di chiudere questo a mano
 
 
 def _run_deploy(params: dict):
@@ -117,13 +182,17 @@ class Handler(BaseHTTPRequestHandler):
         browser scrive da sé e una pagina non può falsificare:
           · `Host` deve essere il nostro indirizzo locale (ferma il rebinding);
           · `Origin`, quando c'è, deve essere la nostra pagina (ferma le POST di altri siti).
-        Un client che non è un browser (il rilancio dell'installer, curl) non manda Origin.
+        Un client che non è un browser (il rilancio dell'installer, curl) non manda Origin: un
+        altro programma del PC lo ferma `_entrato`.
         """
         ammessi = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
         if (self.headers.get("Host") or "").strip().lower() not in ammessi:
             return False
         origine = (self.headers.get("Origin") or "").strip().lower()
         return not origine or origine in {f"http://{h}" for h in ammessi}
+
+    def _entrato(self) -> bool:
+        return _uguali(self.headers.get("X-Installer-Chiave") or "", _SESSIONE["chiave"])
 
     def _rifiuta(self):
         self._send(403, b"richiesta non ammessa: questa pagina risponde solo a se stessa\n",
@@ -140,6 +209,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self._da_qui():
             return self._rifiuta()
         path = urlparse(self.path).path
+        if path.startswith("/api/") and not self._entrato():
+            return self._rifiuta()
         if path in ("/", "/index.html"):
             self._send(200, (HERE / "ui.html").read_bytes(), "text/html; charset=utf-8")
         elif path == "/api/env":
@@ -178,12 +249,15 @@ class Handler(BaseHTTPRequestHandler):
             idx = int(q.get("from", ["0"])[0])
         except ValueError:
             idx = 0
+        chiave = _SESSIONE["chiave"]        # se intanto entra un'altra pagina, questo flusso finisce
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson")
         self.send_header("Cache-Control", "no-cache")
         self.end_headers()
         try:
             while True:
+                if _SESSIONE["chiave"] != chiave:
+                    break
                 with DEPLOY_LOCK:
                     n = len(DEPLOY["lines"])
                     batch = DEPLOY["lines"][idx:n]
@@ -214,17 +288,36 @@ class Handler(BaseHTTPRequestHandler):
             return {}
         return dati if isinstance(dati, dict) else {}
 
+    def _senza_chiave(self) -> bool:
+        """Le POST che non chiedono la chiave della pagina: entrare, e farsi chiudere. Vero se era una di queste."""
+        if self.path == "/codice":
+            _mostra_codice()
+            self._send(200, b"{}", "application/json")
+        elif self.path == "/entra":
+            chiave = _chiave_per(self._read_json().get("codice", ""))
+            self._send(200 if chiave else 403, json.dumps({"chiave": chiave}).encode(), "application/json")
+        elif self.path == "/__quit":
+            # Un nuovo installer chiede a questo di uscire (porta occupata da un
+            # run precedente mai chiuso — misurato 23/08: il browser non si apriva
+            # e il motivo era il predecessore ancora vivo). Lo può chiedere solo chi legge il file
+            # di questo utente. Shutdown in un thread: farlo nel handler bloccherebbe
+            # serve_forever su se stesso.
+            if not _uguali(self.headers.get("X-Chiave-Uscita") or "", _CHIAVE_USCITA):
+                self._rifiuta()
+                return True
+            self._send(200, json.dumps({"ok": True, "bye": os.getpid()}).encode(), "application/json")
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+        else:
+            return False
+        return True
+
     def do_POST(self):
         if not self._da_qui():
             return self._rifiuta()
-        if self.path == "/__quit":
-            # Un nuovo installer chiede a questo di uscire (porta occupata da un
-            # run precedente mai chiuso — misurato 23/08: il browser non si apriva
-            # e il motivo era il predecessore ancora vivo). Shutdown in un thread:
-            # farlo nel handler bloccherebbe serve_forever su se stesso.
-            self._send(200, json.dumps({"ok": True, "bye": os.getpid()}).encode(), "application/json")
-            threading.Thread(target=self.server.shutdown, daemon=True).start()
+        if self._senza_chiave():
             return
+        if not self._entrato():
+            return self._rifiuta()
         if not _PARAMIKO:
             errore = (f"il motore dell'installer non si è caricato ({_ERRORE_MOTORE})" if _ERRORE_MOTORE
                       else "paramiko non installato. Riavvia con launch.sh/launch.bat, oppure: pip install paramiko")
@@ -286,6 +379,31 @@ def _e_un_nostro_installer(cmdline: str, proc: Path) -> bool:
     return False
 
 
+def _chiudi_predecessore() -> bool:
+    """Chiede di uscire all'installer che risponde sulla porta. Vero se un nostro installer c'era."""
+    import urllib.request
+    base = f"http://{HOST}:{PORT}"
+    try:
+        with urllib.request.urlopen(base + "/__ping", timeout=2) as r:
+            firma = json.loads(r.read().decode())
+        if not firma.get("vps1777_installer"):
+            return False
+    except Exception:  # noqa: BLE001 — niente ping: o porta libera, o un predecessore vecchio
+        return False
+    print(f"  ↻ un installer precedente è vivo (pid {firma.get('pid')}): lo riavvio")
+    try:
+        chiave = _file_uscita().read_text(encoding="utf-8").strip()
+    except OSError:
+        chiave = ""
+    try:
+        urllib.request.urlopen(urllib.request.Request(
+            base + "/__quit", method="POST", headers={"X-Chiave-Uscita": chiave}), timeout=2).read()
+    except OSError:
+        print("    non si lascia chiudere: se è tuo, chiudilo dal suo terminale (Ctrl+C)")
+    time.sleep(1.0)
+    return True
+
+
 def _libera_porta() -> None:
     """Se sulla porta c'è un NOSTRO installer di un run precedente, lo fa uscire.
 
@@ -297,22 +415,8 @@ def _libera_porta() -> None:
          processo `installer.py` che non siamo noi e gli si manda SIGTERM;
       ③ se la porta resta occupata, main() stampa il rimedio invece del traceback.
     """
-    import urllib.request
-    base = f"http://{HOST}:{PORT}"
-    try:
-        with urllib.request.urlopen(base + "/__ping", timeout=2) as r:
-            firma = json.loads(r.read().decode())
-        if firma.get("vps1777_installer"):
-            print(f"  ↻ un installer precedente è vivo (pid {firma.get('pid')}): lo riavvio")
-            try:
-                urllib.request.urlopen(urllib.request.Request(
-                    base + "/__quit", method="POST"), timeout=2).read()
-            except OSError:
-                pass
-            time.sleep(1.0)
-            return
-    except Exception:
-        pass  # niente ping: o porta libera, o un predecessore vecchio → ②
+    if _chiudi_predecessore():
+        return
     proc = Path("/proc")
     if proc.is_dir():
         for p in proc.iterdir():
@@ -343,8 +447,10 @@ def main():
                   f"\n    installer. Rimedi: chiudi quel processo, oppure rilancia con"
                   f"\n    VPS1777_INSTALLER_PORT=8778 (o un'altra porta libera).\n")
             raise SystemExit(1) from None
-    url = f"http://{HOST}:{PORT}"
-    print(f"\n  vps1777 installer → {url}")
+    _scrivi_chiave_uscita()
+    url = f"http://{HOST}:{PORT}/"
+    print(f"\n  vps1777 installer → {url}\n  (se il browser non si apre da solo, apri quell'indirizzo)", flush=True)
+    _mostra_codice()
     if not _PARAMIKO:
         print("  ⚠ paramiko non trovato — installalo: pip install paramiko")
     if _ERRORE_MOTORE:

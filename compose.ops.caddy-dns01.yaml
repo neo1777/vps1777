@@ -52,6 +52,8 @@ services:
     #   già di root. NON è DAC_READ_SEARCH, che apre open_by_handle_at (l'evasione
     #   «shocker»). Vale solo con questo overlay: l'ingresso Caddy normale resta com'è.
     cap_add: [NET_BIND_SERVICE, DAC_OVERRIDE]
+    labels:             # l'impronta di QUESTO Caddyfile: vedi compose.ingress.caddy.yaml
+      vps1777.caddyfile: "188c2c1bf8e3"
     volumes:
       - ./ingress/Caddyfile.dns01:/etc/caddy/Caddyfile:ro
     secrets:

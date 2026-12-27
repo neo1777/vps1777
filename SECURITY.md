@@ -110,7 +110,7 @@ finestra 8080 dell'onboarding, l'eccezione nota di questa riga).
 > 🖐️ *Il pannello resta dietro autenticazione: `setup_view` chiama `_require_admin` come prima istruzione — non c'è una finestra in cui chiunque arrivi possa configurarlo.*
 
 Threat model dichiarato:
-- Backend (archive-mcp, nb1777-mcp, bot, ocr e il lavoro a profilo `ingest`) su reti Docker `internal: true`, **una per servizio** e condivisa col solo gateway (l'OCR anche con `ingest`, `H117`) — non raggiungibili dall'esterno, e un contenitore compromesso non vede gli altri; il job `indice-notturno` gira senza rete (`network_mode: none`) (nb1777-mcp e bot hanno anche un'uscita ciascuno, senza porte pubblicate: possono uscire, non essere raggiunti — [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)); nessun servizio pubblica `ports` in `compose.yaml` (`H48`)
+- Backend (archive-mcp, nb1777-mcp, bot, ocr e il lavoro a profilo `ingest`) su reti Docker `internal: true`, **una per servizio** e condivisa col solo gateway (l'OCR anche con `ingest`, `H117`) — non raggiungibili dall'esterno, e un contenitore compromesso non vede gli altri; il job `indice-notturno` gira senza rete (`network_mode: none`) (nb1777-mcp e bot hanno anche un'uscita ciascuno, senza porte pubblicate: possono uscire, e dalla rete non si raggiungono — [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)). **Chi può già eseguire comandi sull'host**, con qualunque utente, raggiunge invece ogni servizio su ogni rete Docker, anche `internal`: fra l'host e i contenitori non c'è un confine, e la seconda difesa (un segreto che il servizio verifica) è la parte di `H117` ancora da fare; nessun servizio pubblica `ports` in `compose.yaml` (`H48`)
 - OAuth 2.1 + DCR + PKCE per i client OAuth (claude.ai e gli altri client MCP). La Mini App di Telegram **non** passa da OAuth: verifica la firma dell'`initData` di Telegram, controlla che sia il proprietario e gli dà un suo gettone di un'ora
 - La DCR è aperta (claude.ai registra un client a ogni connettore), quindi il consenso è la difesa: accetta solo
   redirect_uri https, loopback o schemi privati (RFC 8252), dice a quale host va il permesso e, se non è
@@ -169,6 +169,17 @@ Threat model dichiarato:
   quindi quell'indirizzo passa dalla barra degli indirizzi e dalla cronologia di quel browser
 - Path namespacing via `GATEWAY_SECRET`: l'URL contiene un segreto rotabile (se compromesso, rota e cambi URL)
 - Bcrypt rounds=12 per password admin (file `secrets/admin_password_bcrypt.txt`)
+- **L'installatore grafico lavora solo per chi ha scritto il codice del terminale.** `127.0.0.1` è di tutti gli
+  utenti del PC. Il codice vale una volta e non sta mai in un indirizzo; la pagina riceve in cambio una chiave, che
+  viaggia in un'intestazione e non in un cookie. Cosa **non** copre: chi ha i tuoi stessi permessi sul PC, o root. Provato in `tools/tests/test_installer_altri_utenti.py`.
+- **Il login del pannello non dice l'email e non occupa il gateway**: dietro un rifiuto c'è lo stesso lavoro con
+  qualunque email; si guardano al più 10 accessi insieme, 2 per sorgente, e una sorgente bloccata riceve risposta
+  subito. Dove non si sa ancora chi è (login, OAuth, Mini App) il corpo può essere di 256 KB. Cosa **non** copre: chi
+  ha molte sorgenti può tenere pieni i dieci posti, e non è caro: in IPv6 una sorgente è una /64, e una sola /48 ne
+  contiene 65.536. Un browser che è già entrato una volta ha due posti suoi e un conto suo dei tentativi (un cookie
+  firmato, che da solo non apre niente); da un browser mai visto, finché dura, si resta fuori dal pannello. La Mini
+  App e il terminale del server non passano da lì. Provato in
+  `services/gateway/tests_runtime/test_login_blocco_per_rete.py`.
 - Pannello admin: token **CSRF** (synchronizer, verificato centralmente su ogni POST),
   **CSP** con nonce per-risposta, lockout per-IP sul login, `Cache-Control: no-store`
 - Pannello admin, a scelta: **conferma su Telegram** dopo la password (`/admin/accesso`). Decide la firma
@@ -282,6 +293,8 @@ tutti i default. Ogni voce cita la versione in cui è entrata.
   ogni apertura lascia una riga `link_scarica` nell'audit; ④ l'access-log di Caddy redige
   il gettone (`?t=***`, misurato con caddy:2.11). Chi riceve il link può scaricare quel
   file, e solo quello, finché scade: trattalo come un allegato, non come una pagina.
+  Un artefatto scaricato con lo stesso nome di uno che c'è già lo sostituisce: il nome lo sceglie chi chiama,
+  e il link dato per il primo smette di valere (`H134`).
 - **Caricamento monouso** (`v0.77.0`, P15). `source_upload_link` apre `/carica/<gettone>`:
   chi ha il link può aggiungere **un** file come fonte di **un** notebook, entro 15 minuti.
   Il gettone è casuale (192 bit) e il registro sta solo nella memoria di nb1777-mcp, legato
@@ -291,6 +304,8 @@ tutti i default. Ogni voce cita la versione in cui è entrata.
   aggiunto. La rotta è limitata a 20 richieste ogni 5 minuti per IP, la pagina ha una CSP
   `default-src 'none'` con nonce, ogni tentativo lascia `link_carica` nell'audit, e il
   gettone nel path è redatto dall'access-log di Caddy (ramo di H79).
+  Cosa **non** copre: i link aperti insieme sono al più 50, per tutti. Un connettore autorizzato che ne apre 50
+  impedisce di aprirne altri finché non scadono, un quarto d'ora.
 
 ### Rete — l'IP client non è più falsificabile
 
@@ -584,7 +599,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 
 ## Residui noti — cosa NON è ancora chiuso
 
-> **Questo conteggio è verificato dalla CI.** I 129 rilievi vivono in
+> **Questo conteggio è verificato dalla CI.** I 143 rilievi vivono in
 > [`security/findings.yml`](security/findings.yml): ognuno con il suo stato e, se
 > chiuso, con l'**evidenza puntuale** nel codice.
 > [`security/check_findings.py`](security/check_findings.py) gira a ogni PR e
@@ -604,7 +619,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 > aperto» quando i chiusi erano 8 su 43. Un claim senza coordinata è
 > infalsificabile: marcisce in silenzio. Ora non può più.
 
-Il registro conta **129 voci** (2 critiche, 19 alte, 70 medie, 38 basse): 43 dalla
+Il registro conta **143 voci** (2 critiche, 20 alte, 75 medie, 46 basse): 43 dalla
 campagna originaria (`v0.19.1 → v0.33.0`, affrontate tutte), 7 (`H44`-`H50`) dal
 ciclo di audit con misure sul sistema vivo culminato nella `v0.40.3`, 4 che non
 vengono da una review ma da quello che è successo dopo (`H51` da un guasto in
@@ -732,11 +747,16 @@ E cinque (`H125`-`H129`, 26/12) dalla seconda campagna alla cieca: la CLI che se
 condivisa col gateway, e da lì si usciva sulla macchina; il pulsante che si fidava della versione annotata dal pannello;
 la maschera dell'archivio che rileggeva il testo da ogni inizio; il token nei registri del bot d'esempio; e la pagina
 dell'installatore che eseguiva ciò che la macchina dichiarava di essere.
+Altre quattordici (`H130`-`H143`, 26/12) dalle stesse due campagne. La più seria: senza password si poteva tenere
+occupato il gateway. Le altre: il login che diceva l'email dai tempi, la registrazione di un connettore che si poteva
+sfrattare, il limitatore pieno che chiudeva fuori gli indirizzi nuovi, `internal/` scritto con le codifiche, il token dei
+moduli valido nella sessione dopo; la maschera dei nomi spenta da un errore di lettura; i tetti che mancavano a nb1777,
+all'archivio e all'OCR; la password SSH e il `.env` durante l'installazione; il registro delle migrazioni.
 Nessuna è aperta. Il conteggio, verificato contro il codice dal gate in CI:
 
 | | |
 |---|---|
-| **chiusi** | 113 |
+| **chiusi** | 127 |
 | **parziali** | 12 |
 | **accettati** | 4 |
 | **aperti** | 0 |

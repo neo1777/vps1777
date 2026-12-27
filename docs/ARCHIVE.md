@@ -100,6 +100,9 @@ restano redatti anche se li esenti.
 **La regola pratica** (finché l'archivio resta tuo e dei modelli a cui dai *tu* il
 connettore, questa è una scelta difendibile):
 
+- La redazione toglie il dato dalla **risposta**, non dalla **ricerca**: chi ha il connettore può cercare un
+  prefisso (`count("abc*")`) e, dai conteggi, ricostruire un valore mascherato un carattere alla volta. Protegge da
+  ciò che esce senza volerlo, non da un modello o da una persona che ha l'accesso e lo cerca apposta.
 - Non caricare nell'archivio materiale che non vuoi ritrovare cercabile in chiaro.
 - Se prepari un export **da condividere o pubblicare**, ripuliscilo *prima* di
   caricarlo — l'archivio non lo farà per te.

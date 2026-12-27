@@ -3,9 +3,8 @@
   "traduzioni": {
     "README.md": {
       "sorgente": "README.it.md",
-      "sorgente_sha256": "cea03942b6fe6c28444c9853ac33db49dfc6cc127369a86dae2c87ede33fd9cb",
-      "traduzione_sha256": "a461c2ba0a2a13dc6357bba7d7a4b29d6e8e6b6cccf19fc4ef4a0dc126cf5ba1",
-      "solo_sorgente": "solo una maiuscola in italiano"
+      "sorgente_sha256": "bec6be27d9dbb0a1d58df085cc30c73e66ce5c008b835f3e8cc2d9d9f34fdad2",
+      "traduzione_sha256": "cec354c19c104c853831ae7a69136bcfe0982f3eba654c4d3f6fe7bdf83b2517"
     },
     "CONTRIBUTING.md": {
       "sorgente": "CONTRIBUTING.it.md",
@@ -14,13 +13,13 @@
     },
     "docs/en/ARCHITECTURE.md": {
       "sorgente": "docs/ARCHITECTURE.md",
-      "sorgente_sha256": "db2081a85bc25f1d5af543ccc2ccf1c7c475d63cb77f187cd50214ce2270d8f0",
-      "traduzione_sha256": "d80878d2bc657253e5056e5eceb960b739398b75a0ab4f7df7f855ae22d363ec"
+      "sorgente_sha256": "8594eaf7c910438535a815db1e1d6c794ac4f4add8bb5da9120de0ea514b3dae",
+      "traduzione_sha256": "a3258160773412f021d3cf026a7e3785da67de30810ce195a0d70f1e7e395581"
     },
     "docs/en/ARCHIVE.md": {
       "sorgente": "docs/ARCHIVE.md",
-      "sorgente_sha256": "83aed08abec229576fe6d68549cb2b4cf9fcf5eb10c1e3502a7b582159ca1f82",
-      "traduzione_sha256": "4054167b93b0a949504edb05322a6d49ebc798b1c4f98a0c33d769e781a08852"
+      "sorgente_sha256": "1496bf5d22ecae1f04555558feade1d24da6ad091d58385e87fd288bb21b7ef7",
+      "traduzione_sha256": "ad0df1967b2fe05e8b1c432ab0fd906468d448c271552d7eefca11ecdfc09a71"
     },
     "docs/en/INSTALL.md": {
       "sorgente": "docs/INSTALL.md",
@@ -29,8 +28,8 @@
     },
     "docs/en/UPDATE.md": {
       "sorgente": "docs/UPDATE.md",
-      "sorgente_sha256": "a8915709c096da648b375e993875b8154572eca5480aac12738b4d67095f4f70",
-      "traduzione_sha256": "10d821ff932385cc30d74dedf6fe9763261c3c63509a8ac1c99feea6ae4bf547"
+      "sorgente_sha256": "b7184a6901f5226372da9f70c3f139fbee21f12684981175acadbd99add0b982",
+      "traduzione_sha256": "f5d6543794a19c5c9b98d324ed817913239c1cae207950089468df33094dd78e"
     },
     "docs/en/BACKUP-RESTORE.md": {
       "sorgente": "docs/BACKUP-RESTORE.md",
@@ -39,8 +38,8 @@
     },
     "docs/en/CLI.md": {
       "sorgente": "docs/CLI.md",
-      "sorgente_sha256": "c70b1ff3d3c1100e4c3c7aad5af1a214da3e6b623bbb6613694991121be4580a",
-      "traduzione_sha256": "05b4053eb72810c6442701d8995bcd7656271e542d15a79d716e48c5c0df8034"
+      "sorgente_sha256": "a68ea12db2b9299d6945e136d61b0b48e62f9572a2e474e1398a8fe5915e7263",
+      "traduzione_sha256": "d2ae0a22061c0b0113601a3ad1d34eff6d9a26c1eef3c15076d6be2a4f20c4a9"
     },
     "docs/en/MEMORIA-1777.md": {
       "sorgente": "docs/MEMORIA-1777.md",
@@ -49,8 +48,8 @@
     },
     "docs/en/RICERCA-IBRIDA.md": {
       "sorgente": "docs/RICERCA-IBRIDA.md",
-      "sorgente_sha256": "f477ae766cd139a2f5d06317eff3d29449451be641064e9e643305ab67cd818b",
-      "traduzione_sha256": "a67dc6c56ac35edd61798ce1b5ad272a2c4f88195592e1022405faca516013b2"
+      "sorgente_sha256": "70aabb8c8ecd1ccb943f83ec222ea46d3b9050602ec62cfa20762678cd69f7a2",
+      "traduzione_sha256": "99d09994cd6dc44aec40ceaf745ca58f87cf6827de72c81ce7fcac83b5eca116"
     },
     "docs/en/PRIMI-15-MINUTI.md": {
       "sorgente": "docs/PRIMI-15-MINUTI.md",
@@ -79,8 +78,8 @@
     },
     "docs/en/INGRESS.md": {
       "sorgente": "docs/INGRESS.md",
-      "sorgente_sha256": "64512db09e3593c309c695e5f48d8b371f3d8d636c86d0590def34b8c4c7468d",
-      "traduzione_sha256": "7529fbbbe4fe5508fc76db0ec535da227defe756d77555031894d1dbd3cd036f"
+      "sorgente_sha256": "83a5b169d76bbc4a10e5c550d6cc78474a2f28c07d72f6c5271b5b63c5532278",
+      "traduzione_sha256": "71b2f4b814112a29786a4fc1105ec9d0703da204600ecf2ba008886765615663"
     },
     "docs/en/OPS.md": {
       "sorgente": "docs/OPS.md",

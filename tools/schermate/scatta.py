@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -27,6 +28,9 @@ with sync_playwright() as p:
     # 1. installatore grafico, modulo compilato
     pg = b.new_page(viewport={"width": 1100, "height": 860}, device_scale_factor=1.5)
     pg.goto("http://127.0.0.1:18777/")
+    pg.wait_for_timeout(600)          # la pagina bussa, e nel terminale compare il codice se serve
+    pg.fill("#codice", re.findall(r"vale una volta\):\s+(\S+)", Path(f"{V}/installer.log").read_text())[-1])
+    pg.press("#codice", "Enter")
     pg.wait_for_timeout(600)
     for campo, valore in (("#ip", "203.0.113.10"), ("#password", "non-una-password-vera"),
                           ("#admin_email", "tu@example.invalid"), ("#ts_hostname", "la-mia-vps")):
