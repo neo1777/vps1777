@@ -163,6 +163,8 @@ def test_anche_verso_claude_ai_la_pagina_dice_di_guardare_chi_ha_avviato_il_coll
     testo = oauth._consent_page(PROPRIETARIO, params).body.decode("utf-8")
     assert "una destinazione nota. Autorizza solo se il collegamento l'hai appena avviato tu" in testo
     assert 'name="conferma_destinazione"' not in testo
+    # l'avviso su Telegram parte a connettore già autorizzato: lì «Autorizza solo se…» non avrebbe senso
+    assert "Autorizza" not in "".join(oauth._SPIEGA.values())
 
 
 def test_la_sonda_del_segreto_sa_dire_di_no():

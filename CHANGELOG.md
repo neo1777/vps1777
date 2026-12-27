@@ -13,6 +13,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 - **Gli aggiornamenti non copiano più gli indici della ricerca per senso.** Con molti archivi indicizzati ogni
   snapshot sarebbe cresciuto di gigabyte, fino a fermare gli aggiornamenti per mancanza di spazio. Un ritorno indietro
   coi dati tiene gli indici che ci sono, invece di rimettere quelli vecchi, e il giro notturno li riallinea.
+- **`vps1777 rollback` ferma i lavori sull'archivio**, come già l'aggiornamento: il costruttore degli indici cede il
+  posto, e non scrive nei dati mentre tornano indietro.
 
 ## [0.98.70] — 2026-12-27
 

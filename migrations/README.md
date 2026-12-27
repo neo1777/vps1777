@@ -56,7 +56,9 @@ migrations/
    (→ auto-rollback dell'update).
 5. **Gli indici della ricerca per senso non si migrano.** I `*.vec.db` non sono nello snapshot
    (dalla 0.98.71): un ritorno indietro tiene quelli che trova, e una migrazione che li
-   riscrive non si annullerebbe. Se cambia il loro formato, si ricostruiscono.
+   riscrive non si annullerebbe. Se cambia il loro formato si ricostruiscono; e se
+   una versione cambia il modello, dopo un ritorno indietro quelli tenuti sono di un altro spazio:
+   la ricerca per senso resta spenta per quei DB, e lo dice, finché non si rifanno.
 6. **Mai downgrade-script.** Il runner non "esegue al contrario": tornare
    indietro = restore da snapshot/backup, per definizione (vedi docs/UPDATE.md).
 

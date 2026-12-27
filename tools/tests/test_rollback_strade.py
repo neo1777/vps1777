@@ -189,6 +189,26 @@ def test_col_bundle_i_file_tornano_fra_il_down_e_versione_set(monkeypatch, tmp_p
             < passi.index("versione_set") < passi.index("compose -d")), passi
 
 
+def test_dal_down_all_up_nessun_altro_scrive_nell_archivio(monkeypatch, tmp_path):
+    """Il costruttore degli indici può girare tutto il giorno: il `down` gli toglie il contenitore, ma il giro
+    sull'host ne lancerebbe un altro, che scrive nel volume mentre lo si rimette."""
+    import fcntl
+    b = Banco(monkeypatch, tmp_path)
+    lancia, tenuto = v.run, {}
+
+    def guarda(cmd, **k):
+        with open(b.repo / "var" / v.ARCHIVIO_LOCK, "a") as f:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                tenuto[cmd[-1]] = False
+            except BlockingIOError:
+                tenuto[cmd[-1]] = True
+        return lancia(cmd, **k)
+    monkeypatch.setattr(v, "run", guarda)
+    assert b.corri() == 0
+    assert tenuto["down"] and tenuto["-d"]
+
+
 def test_senza_bundle_i_file_si_ricopiano_fra_il_down_e_versione_set(monkeypatch, tmp_path):
     b = Banco(monkeypatch, tmp_path)
     b.file_di_prima()

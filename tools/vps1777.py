@@ -126,7 +126,7 @@ SNAPSHOT_VOLUMES = [v for v in DATA_VOLUMES if v not in SNAPSHOT_EXCLUDED_VOLUME
 # ciò che non torna e il giro notturno lo riallinea. L'elenco è scritto per esteso: un modello più largo
 # (`*.vec.db*`) lascerebbe fuori anche un archivio dal nome somigliante, e il ripristino lo cancellerebbe.
 SNAPSHOT_SENZA = ["./db/*.vec.db", "./db/*.vec.db-journal", "./db/*.vec.db.parziale",
-                  "./db/*.vec.db.parziale-journal", "./db/*.vec.db.parziale.copia"]
+                  "./db/*.vec.db.parziale-journal", "./db/*.vec.db.parziale.copia", "./db/*.vec.db.caricamento"]
 SNAPSHOT_EXCLUDED_REASON = (
     "cookie di sessione Google (H6/H14): lo snapshot pre-update non è cifrato — "
     "il profilo NotebookLM si ricarica da /admin/nlm, ed è nel backup age"
@@ -2411,21 +2411,47 @@ def snapshot_rovinato(snap: Path) -> str:
     impronte = snapshot_meta(snap).get("sha256")
     if not isinstance(impronte, dict):
         return ""
-    attese = {f"{vol}.tar": impronte.get(vol) for vol in SNAPSHOT_VOLUMES}
-    if "restore.sh" in impronte:
-        attese["restore.sh"] = impronte["restore.sh"]
-    for nome, attesa in attese.items():
+    for vol in SNAPSHOT_VOLUMES:
         try:
-            if _impronta_file(snap / nome) != attesa:
-                return f"{nome} non è più quello che era stato scritto"
+            if _impronta_file(snap / f"{vol}.tar") != impronte.get(vol):
+                return f"{vol}.tar non è più quello che era stato scritto"
         except OSError as exc:
-            return f"{nome} non si legge ({exc.strerror or exc})"
+            return f"{vol}.tar non si legge ({exc.strerror or exc})"
     return ""
 
 
 def snapshot_completo(snap: Path) -> bool:
     """`meta.json` si scrive per ULTIMO: se manca, i tar non sono arrivati tutti in fondo."""
     return (snap / "meta.json").is_file()
+
+
+def _restore_dello_snapshot(repo: Path, snap: Path) -> Path | None:
+    """Il `restore.sh` che lo snapshot porta con sé, copiato in `tools/` (cerca il repo dalla propria posizione).
+    None se lo snapshot non ne ha, o se non ci si può fidare: si usa quello del repo, che i DATI li rimette comunque.
+
+    È uno script che parte sull'host. Perciò vale solo da `SNAPSHOT_DIR`, dove scrive solo chi gestisce la macchina: nel
+    posto di prima (`backups/`) scrive anche il contenitore dei backup, che saprebbe rifare pure l'impronta. E vale
+    solo se la sua impronta c'è e torna."""
+    if not snapshot_meta(snap).get("senza_indici"):
+        return None
+    perche = "sta nel posto di prima"
+    if snap.parent.resolve() == (repo / SNAPSHOT_DIR).resolve():
+        impronte = snapshot_meta(snap).get("sha256")
+        attesa = impronte.get("restore.sh") if isinstance(impronte, dict) else None
+        copia = repo / "tools" / ".restore-dello-snapshot.sh"
+        try:
+            copia.unlink(missing_ok=True)
+            shutil.copyfile(snap / "restore.sh", copia)
+            if attesa and _impronta_file(copia) == attesa:      # si guarda la copia: è quella che parte
+                return copia
+            perche = "la sua impronta manca o non torna"
+        except OSError as exc:
+            perche = str(exc.strerror or exc)
+        with contextlib.suppress(OSError):
+            copia.unlink(missing_ok=True)
+    warn(f"non uso il restore.sh dello snapshot ({perche}): uso quello del repo. I dati tornano; se è di una versione "
+         "prima della 0.98.71 gli indici della ricerca per senso si perdono, e vanno rifatti")
+    return None
 
 
 def snapshot_restore(repo: Path, snap: Path, *, gia_controllato: bool = False) -> None:
@@ -2438,18 +2464,13 @@ def snapshot_restore(repo: Path, snap: Path, *, gia_controllato: bool = False) -
         raise RuntimeError(f"lo snapshot {snap.name} è rovinato ({guasto}): non lo ripristino")
     # si chiede a restore.sh esattamente ciò che lo snapshot contiene: i volumi
     # esclusi non sono lì e non vanno toccati (il volume vivo resta com'è).
-    script = repo / "tools" / "restore.sh"
-    suo = snap / "restore.sh"
-    if suo.is_file():
-        # `restore.sh` cerca il repo dalla propria posizione: si lancia da `tools/`, con un nome suo
-        script = repo / "tools" / ".restore-dello-snapshot.sh"
-        shutil.copyfile(suo, script)
+    suo = _restore_dello_snapshot(repo, snap)
     try:
-        run(["bash", str(script), "--yes",
+        run(["bash", str(suo or repo / "tools" / "restore.sh"), "--yes",
              "--volumes-only", ",".join(SNAPSHOT_VOLUMES), str(snap)], check=True)
     finally:
-        if suo.is_file():
-            script.unlink(missing_ok=True)
+        if suo:
+            suo.unlink(missing_ok=True)
 
 
 def snapshot_latest(repo: Path) -> Path | None:
@@ -4858,15 +4879,15 @@ UPDATE_ATTESA_ARCHIVIO_S = 180.0
 
 
 @contextlib.contextmanager
-def _archivio_fermo(repo: Path):
+def _archivio_fermo(repo: Path, chi: str = "update"):
     """Dallo snapshot alla risalita, nessun altro lavora sull'archivio: il costruttore degli indici, che può andare
     avanti tutto il giorno, cede il posto e riparte dopo, con l'immagine nuova. Un caricamento lungo invece non lo
     si ferma: scaduta l'attesa l'aggiornamento va avanti com'è sempre andato, e lo dice."""
     with contextlib.ExitStack() as pila:
         try:
-            pila.enter_context(lucchetto_archivio(repo, "update", attesa_max=UPDATE_ATTESA_ARCHIVIO_S))
+            pila.enter_context(lucchetto_archivio(repo, chi, attesa_max=UPDATE_ATTESA_ARCHIVIO_S))
         except (ArchivioOccupato, OSError) as exc:      # anche un lucchetto che non si apre (nato di root)
-            warn(f"non ho il lucchetto dell'archivio ({exc}): l'aggiornamento prosegue lo stesso")
+            warn(f"non ho il lucchetto dell'archivio ({exc}): si prosegue lo stesso")
         yield
 
 
@@ -5805,10 +5826,11 @@ def cmd_rollback(repo: Path, args) -> int:
     # vecchia sotto il nome della nuova, con health-gate verde (giro di revisione del 21/11).
     cur_img = capture_current_images(repo, cur)
     env = versione_env(norm_ver(prev), prev_img)
-    run([*compose_cmd(repo), "down"], check=False, env=env)
-    guasti = _rollback_passi_fra_down_e_up(repo, cur, prev, prev_img, snap)
-    permessi_servizi(repo)
-    run([*compose_cmd(repo), "up", "-d"], check=False, env=env)
+    with _archivio_fermo(repo, "rollback"):       # il costruttore degli indici scriverebbe nel volume che si rimette
+        run([*compose_cmd(repo), "down"], check=False, env=env)
+        guasti = _rollback_passi_fra_down_e_up(repo, cur, prev, prev_img, snap)
+        permessi_servizi(repo)
+        run([*compose_cmd(repo), "up", "-d"], check=False, env=env)
     healthy, why = health_gate(repo, env=env)
     fatto = {"event": "manual_rollback", "from": cur, "to": prev,
              "at": now_iso(), "with_data": bool(args.with_data)}

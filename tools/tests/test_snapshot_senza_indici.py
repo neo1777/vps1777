@@ -8,6 +8,7 @@ c'è `docker`: li esegue sull'host coi percorsi tradotti. L'ultima prova li eseg
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import shutil
 import subprocess
@@ -58,7 +59,7 @@ class Banco:
         (self.vol / "vps1777_gateway-data").mkdir()
         (self.vol / "vps1777_gateway-data" / "audit").write_text("prima")
         for nome in ("uno.db", "due.db", "uno.vec.db", "due.vec.db.parziale", "due.vec.db.parziale-journal",
-                     "due.vec.db.parziale.copia", "nome.vec.db-2.db", ".nascosto"):
+                     "due.vec.db.parziale.copia", "uno.vec.db.caricamento", "nome.vec.db-2.db", ".nascosto"):
             (self.db / nome).write_text(f"{nome} prima")
 
     def nel_tar(self, snap: Path) -> set[str]:
@@ -133,14 +134,77 @@ def test_vale_il_restore_della_release_in_arrivo(banco: Banco, tmp_path: Path) -
     assert (snap / "restore.sh").read_bytes() == (ROOT / "tools" / "restore.sh").read_bytes()
 
 
-def test_il_restore_dello_snapshot_ha_la_sua_impronta(banco: Banco) -> None:
+# ── lo script che lo snapshot porta con sé parte sull'host: quando ci si fida, e che cosa succede se no.
+#    I casi sono di chi ha riletto la prima stesura (27/12/2026), che li ha provati e li ha visti rossi. ──
+
+def _pianta(snap: Path, segno: Path, *, impronta: bool) -> None:
+    (snap / "restore.sh").write_text(f"touch '{segno}'\n")
+    meta = json.loads((snap / "meta.json").read_text())
+    meta["sha256"].pop("restore.sh")
+    if impronta:
+        meta["sha256"]["restore.sh"] = v._impronta_file(snap / "restore.sh")
+    (snap / "meta.json").write_text(json.dumps(meta, indent=2))
+
+
+@pytest.mark.parametrize("dove", ["posto di prima", "senza impronta", "impronta sbagliata", "disco pieno"])
+def test_uno_script_di_cui_non_ci_si_fida_non_parte_e_i_dati_tornano(banco: Banco, tmp_path: Path, monkeypatch,
+                                                                     capsys, dove: str) -> None:
+    """In `backups/` scrive il contenitore dei backup, che sa rifare anche l'impronta. E un disco pieno è proprio un
+    caso da ritorno indietro: lo script che non si copia non deve fermare i dati."""
+    snap, segno = v.snapshot_create(banco.repo, "1.0.0", "1.1.0"), tmp_path / "ESEGUITO"
+    if dove == "posto di prima":
+        vecchio = banco.repo / v.SNAPSHOT_DIR_DI_PRIMA / snap.name
+        vecchio.parent.mkdir(parents=True)
+        shutil.move(snap, vecchio)
+        snap = vecchio
+    if dove == "disco pieno":
+        vera = shutil.copyfile
+
+        def pieno(a, b, **k):
+            if "restore-dello" in str(b):
+                raise OSError(28, "No space left on device")
+            return vera(a, b, **k)
+        monkeypatch.setattr(v.shutil, "copyfile", pieno)
+    else:
+        _pianta(snap, segno, impronta=dove != "senza impronta")
+    if dove == "impronta sbagliata":
+        with (snap / "restore.sh").open("a") as f:
+            f.write("# un bit in più\n")
+    (banco.db / "uno.db").write_text("rovinato")
+    v.snapshot_restore(banco.repo, snap)
+    assert not segno.exists()
+    assert (banco.db / "uno.db").read_text() == "uno.db prima" and (banco.db / "uno.vec.db").exists()
+    assert "non uso il restore.sh dello snapshot" in capsys.readouterr().out
+    assert sorted(p.name for p in (banco.repo / "tools").iterdir()) == ["restore.sh"]
+
+
+def test_se_qualcuno_scrive_durante_il_ripristino_i_dati_tornano_e_lo_si_dice(banco: Banco) -> None:
+    """Fermarsi dopo aver svuotato e prima di estrarre lascerebbe un volume senza dati."""
     snap = v.snapshot_create(banco.repo, "1.0.0", "1.1.0")
-    assert v.snapshot_rovinato(snap) == ""
-    with (snap / "restore.sh").open("a") as f:
-        f.write("# un bit in più\n")
-    assert "restore.sh non è più quello" in v.snapshot_rovinato(snap)
-    with pytest.raises(RuntimeError, match="rovinato"):
+    (banco.db / "uno.db").write_text("rovinato")
+    # chi scrive: un file che rinasce fra lo svuotamento e l'estrazione, senza dipendere dal momento
+    script = snap / "restore.sh"
+    script.write_text(script.read_text().replace("via -delete || true\n", "via -delete || true\nmkdir -p db; echo x > db/uno.vec.db.parziale.copia\n"))
+    meta = json.loads((snap / "meta.json").read_text())
+    meta["sha256"]["restore.sh"] = v._impronta_file(script)
+    (snap / "meta.json").write_text(json.dumps(meta, indent=2))
+    with pytest.raises(subprocess.CalledProcessError):
         v.snapshot_restore(banco.repo, snap)
+    assert (banco.db / "uno.db").read_text() == "uno.db prima" and (banco.db / "uno.vec.db").exists()
+
+
+def test_collegamenti_e_cartelle_col_nome_di_un_indice(banco: Banco, tmp_path: Path) -> None:
+    snap = v.snapshot_create(banco.repo, "1.0.0", "1.1.0")
+    fuori = tmp_path / "fuori"
+    fuori.write_text("intatto")
+    os.utime(fuori, (10**9, 10**9))
+    (banco.db / "uno.vec.db").unlink()
+    (banco.db / "uno.vec.db").symlink_to(fuori)
+    (banco.db / "due.vec.db").mkdir()
+    (banco.db / "due.vec.db" / "z").write_text("z")
+    v.snapshot_restore(banco.repo, snap)
+    assert fuori.read_text() == "intatto" and fuori.stat().st_mtime == 10**9
+    assert not (banco.db / "uno.vec.db").is_symlink() and not (banco.db / "due.vec.db").exists()
 
 
 def test_lo_stesso_nel_busybox_fissato(tmp_path: Path) -> None:
@@ -155,7 +219,7 @@ def test_lo_stesso_nel_busybox_fissato(tmp_path: Path) -> None:
     senza = "".join(f" --exclude '{m}'" for m in v.SNAPSHOT_SENZA)
     testo = (ROOT / "tools" / "restore.sh").read_text()
     svuota = testo[testo.index("SVUOTA='set -e") + len("SVUOTA='"):]
-    svuota = svuota[:svuota.index("done'\n") + len("done")]
+    svuota = svuota[:svuota.index("|| exit 3'\n") + len("|| exit 3")]
     prova = (f"set -e; cd /src; tar cf /fuori/x.tar{senza} .; cp /fuori/x.tar /src.tar; "
              "echo rovinato > /src/db/uno.db; echo x > /src/db/dopo.vec.db; ln -s /src /dst; " + svuota +
              "\ncat db/uno.db; echo; ls db; stat -c %Y db/uno.vec.db; rm -rf /src/db")
