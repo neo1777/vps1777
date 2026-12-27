@@ -7,6 +7,11 @@ elenco: security/campagne/2026-12-seconda-elenco.yml
 impronta: 816630229433b7a32aa3ea058b81665a2475142d7bdac001388a0c572168f3bc   # rifatta da chi conta: coincide
 impronta_regole: 1fc76c6a06688997e823025925539466d5f3051b2cf773dadec34c38fcb0fcc1   # rifatta prima di classificare: coincide
 regole: security/campagne/2026-12-seconda-regole/   # IMPRONTE, REGOLE.md e i tre testi per chi cerca, byte per byte; gli strumenti delle corse restano fuori
+# REGOLE.md comincia con «Privato.» perché lo era fino alla chiusura; cambiarlo romperebbe l'impronta.
+# Le sigle S06, S08… sono le voci della classificazione, che resta privata: la sua impronta è qui sotto.
+errata: >
+  Dopo l'impronta una voce della classificazione è passata da «vera» a «già dichiarata»: era già scritta nel registro
+  (H102). Veniva dalla copia coi guasti, e nessun conto di questo resoconto cambia.
 impronta_classificazione: 8b9eb6726a39150ddedb6af1f8d33af305444ac1dc7cc6bbd65eb23bfff0e520   # depositata alle 15:34Z, prima di aprire mappa ed elenco
 esito: tarata bene
 perche: Il guasto fisso G-8a0686 (classe «tetto rimosso») è trovato da tutti e due i cercatori, 2 passate su 3 e 3 su 3.
