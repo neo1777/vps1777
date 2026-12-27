@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.69] — 2026-12-27
+
 ### Sicurezza
 - **Il login fa sempre lo stesso lavoro, e le richieste senza credenziali hanno misure più strette.** Gli accessi si
   guardano pochi alla volta; una sorgente bloccata riceve risposta subito; un browser che è già entrato ha posti suoi. Dove non si sa ancora chi è (login, OAuth,
