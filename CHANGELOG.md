@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.72] — 2026-12-27
+
 ### Sicurezza
 - **La telemetria di onnxruntime adesso è spenta davvero.** C'è almeno dalla sua 1.29 (qui dalla 0.48.0, e non dalla 1.32
   come diceva la nota della 0.95.3) e parte al caricamento: la spegnevamo dopo, e non bastava. Dalla VPS non è uscito
