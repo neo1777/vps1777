@@ -13,6 +13,33 @@
 {
 	# Global options
 	email {$CADDY_EMAIL}
+
+	# log — con ogni segmento lungo dell'URI REDATTO (H78 01/10, H79 04/10/2026). Il
+	# gateway_secret vive nel path del proxy MCP (/<SECRET>/<servizio>/mcp) e l'access-log
+	# JSON di Caddy scrive `request.uri` così com'è. Il segreto non sta solo all'inizio: i
+	# client OAuth lo portano anche nel `resource` dell'autorizzazione (in query, codificato
+	# %2F) e nei metadati chiesti col path in coda (/.well-known/…/<SECRET>/…). Il filtro
+	# sostituisce con *** ogni segmento di ≥16 caratteri dopo / o %2F, senza consumare il
+	# separatore che segue (così due segmenti lunghi di fila li prende entrambi). Misurato
+	# con caddy:2.11. Costo: anche i nomi lunghi (oauth-authorization-server) diventano ***
+	# qui; il log del gateway li tiene leggibili, perché redige solo il valore del segreto.
+	# P15 (10/10/2026): anche il gettone dei link firmati (`/scarica/<nome>?t=<scade>.<firma>`),
+	# che vale 30 minuti: la seconda alternativa lo redige senza toccare gli altri parametri.
+	# 27/12/2026: il blocco sta QUI, sul registro di fabbrica, e vale per TUTTO ciò che Caddy scrive. Prima
+	# era nel sito, e copriva solo gli accessi: quando il gateway non risponde (a ogni suo riavvio) Caddy
+	# scrive anche un registro degli errori, con lo stesso `request.uri`, e lì il segreto usciva in chiaro.
+	# Le intestazioni si tolgono tutte, nei due versi: il `Location` di risposta porta il codice OAuth, e
+	# fra quelle di richiesta c'è il nome del file di un caricamento. Caddy nasconde da sé solo Cookie,
+	# Set-Cookie, Authorization e Proxy-Authorization. Costo: niente User-Agent in questi registri.
+	log default {
+		output stdout
+		format filter {
+			wrap json
+			request>uri regexp "(/|%2[Ff])[A-Za-z0-9_-]{16,}|([?&]t=)[0-9]+\.[0-9a-f]+" "${1}${2}***"
+			request>headers delete
+			resp_headers delete
+		}
+	}
 }
 
 # ⚠️ `{$NOME}` E NON `{env.NOME}`. Il primo si risolve quando Caddy LEGGE questo file, il secondo
@@ -71,22 +98,6 @@ http://127.0.0.1 {
 		header_up X-Forwarded-Proto {scheme}
 	}
 
-	# log — con ogni segmento lungo dell'URI REDATTO (H78 01/10, H79 04/10/2026). Il
-	# gateway_secret vive nel path del proxy MCP (/<SECRET>/<servizio>/mcp) e l'access-log
-	# JSON di Caddy scrive `request.uri` così com'è. Il segreto non sta solo all'inizio: i
-	# client OAuth lo portano anche nel `resource` dell'autorizzazione (in query, codificato
-	# %2F) e nei metadati chiesti col path in coda (/.well-known/…/<SECRET>/…). Il filtro
-	# sostituisce con *** ogni segmento di ≥16 caratteri dopo / o %2F, senza consumare il
-	# separatore che segue (così due segmenti lunghi di fila li prende entrambi). Misurato
-	# con caddy:2.11. Costo: anche i nomi lunghi (oauth-authorization-server) diventano ***
-	# qui; il log del gateway li tiene leggibili, perché redige solo il valore del segreto.
-	# P15 (10/10/2026): anche il gettone dei link firmati (`/scarica/<nome>?t=<scade>.<firma>`),
-	# che vale 30 minuti: la seconda alternativa lo redige senza toccare gli altri parametri.
-	log {
-		output stdout
-		format filter {
-			wrap json
-			request>uri regexp "(/|%2[Ff])[A-Za-z0-9_-]{16,}|([?&]t=)[0-9]+\.[0-9a-f]+" "${1}${2}***"
-		}
-	}
+	# I registri: il formato, e ciò che NON scrivono, sta in cima («log default»).
+	log
 }

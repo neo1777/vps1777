@@ -110,7 +110,7 @@ finestra 8080 dell'onboarding, l'eccezione nota di questa riga).
 > 🖐️ *Il pannello resta dietro autenticazione: `setup_view` chiama `_require_admin` come prima istruzione — non c'è una finestra in cui chiunque arrivi possa configurarlo.*
 
 Threat model dichiarato:
-- Backend (archive-mcp, nb1777-mcp, bot, ocr e il lavoro a profilo `ingest`) su reti Docker `internal: true`, **una per servizio** e condivisa col solo gateway (l'OCR anche con `ingest`, `H117`) — non raggiungibili dall'esterno, e un contenitore compromesso non vede gli altri; il job `indice-notturno` gira senza rete (`network_mode: none`) (nb1777-mcp e bot hanno anche un'uscita ciascuno, senza porte pubblicate: possono uscire, non essere raggiunti — [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)); nessun servizio pubblica `ports` in `compose.yaml` (`H48`)
+- Backend (archive-mcp, nb1777-mcp, bot, ocr e il lavoro a profilo `ingest`) su reti Docker `internal: true`, **una per servizio** e condivisa col solo gateway (l'OCR anche con `ingest`, `H117`) — non raggiungibili dall'esterno, e un contenitore compromesso non vede gli altri; il job `indice-notturno` gira senza rete (`network_mode: none`) (nb1777-mcp e bot hanno anche un'uscita ciascuno, senza porte pubblicate: possono uscire, e dalla rete non si raggiungono — [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)). **Chi può già eseguire comandi sull'host**, con qualunque utente, raggiunge invece ogni servizio su ogni rete Docker, anche `internal`: fra l'host e i contenitori non c'è un confine, e la seconda difesa (un segreto che il servizio verifica) è la parte di `H117` ancora da fare; nessun servizio pubblica `ports` in `compose.yaml` (`H48`)
 - OAuth 2.1 + DCR + PKCE per i client OAuth (claude.ai e gli altri client MCP). La Mini App di Telegram **non** passa da OAuth: verifica la firma dell'`initData` di Telegram, controlla che sia il proprietario e gli dà un suo gettone di un'ora
 - La DCR è aperta (claude.ai registra un client a ogni connettore), quindi il consenso è la difesa: accetta solo
   redirect_uri https, loopback o schemi privati (RFC 8252), dice a quale host va il permesso e, se non è
@@ -169,6 +169,9 @@ Threat model dichiarato:
   quindi quell'indirizzo passa dalla barra degli indirizzi e dalla cronologia di quel browser
 - Path namespacing via `GATEWAY_SECRET`: l'URL contiene un segreto rotabile (se compromesso, rota e cambi URL)
 - Bcrypt rounds=12 per password admin (file `secrets/admin_password_bcrypt.txt`)
+- **L'installatore grafico risponde solo al browser entrato col link del terminale.** `127.0.0.1` è di tutti gli
+  utenti del PC: il link vale una volta, il browser riceve un cookie, e chi entra dopo butta fuori chi c'era. Cosa
+  **non** copre: chi ha i tuoi stessi permessi sul PC, o root. Provato in `tools/tests/test_installer_altri_utenti.py`.
 - **Il login del pannello non dice l'email e non occupa il gateway**: dietro un rifiuto c'è lo stesso lavoro con
   qualunque email; si guardano al più 10 accessi insieme, 2 per sorgente, e una sorgente bloccata riceve risposta
   subito. Dove non si sa ancora chi è (login, OAuth, Mini App) il corpo può essere di 256 KB. Cosa **non** copre: chi

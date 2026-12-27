@@ -14,7 +14,7 @@ from pathlib import Path
 from . import (accesso, admin, archive_indexer, carica, miniapp, notifiche, oauth, onboarding, permessi,
                proxy, scarica)
 from .audit import audit
-from .asgi_security import ip_is_internal
+from .asgi_security import chiamante_interno
 from .settings import UPSTREAMS_SCARTATI, get_settings
 
 
@@ -27,8 +27,7 @@ async def health(request: Request) -> JSONResponse:
     # amplificazione) se aperto a chiunque → riservato ai chiamanti interni
     # (H33). L'updater lo chiama via `compose exec` dentro il gateway → loopback;
     # un esterno viene risolto al suo IP pubblico via XFF → 403.
-    client_host = request.client.host if request.client else None
-    if want_deep and not ip_is_internal(client_host):
+    if want_deep and not chiamante_interno(request):
         return JSONResponse({"ok": False, "error": "forbidden"}, status_code=403)
 
     # Body pubblico MINIMO (H33): solo `{"ok": true}`. Niente `oauth_required`
@@ -123,8 +122,8 @@ def _guardia_interna(request: Request, evento: str, *, header: str = "x-vps1777-
          perché Caddy fa `reverse_proxy gateway:8080` CATCH-ALL: queste rotte sono
          raggiungibili dall'esterno per costruzione, e il blocco `internal/` di
          proxy.py copre i path *proxati verso gli upstream*, non le rotte native
-         del gateway. Un chiamante che passa dall'ingress viene risolto al suo IP
-         pubblico → cade qui, **prima ancora del segreto**.
+         del gateway. Un chiamante che passa dall'ingress porta `X-Forwarded-For`
+         → cade qui, **prima ancora del segreto**, qualunque indirizzo mostri.
       2. segreto condiviso DEDICATO, confronto constant-time, fail-closed.
 
     ⚠️ ESTRATTA il 07/09/2026, quando la #278 ha aggiunto la SECONDA rotta interna
@@ -134,7 +133,7 @@ def _guardia_interna(request: Request, evento: str, *, header: str = "x-vps1777-
       pretende che OGNI rotta `internal_archive_*` la chiami come prima istruzione
       — non che la riscriva bene.
     """
-    if not ip_is_internal(request.client.host if request.client else None):
+    if not chiamante_interno(request):
         audit({"event": evento, "reason": "not_internal"})
         return JSONResponse({"error": "not_found"}, status_code=404)
 

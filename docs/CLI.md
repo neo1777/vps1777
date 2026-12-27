@@ -225,7 +225,7 @@ quando la CLI gira dal bundle estratto; altrimenti gli si indica con `--bundle`.
 
 ```bash
 vps1777 bootstrap --yes
-vps1777 bootstrap --bundle /tmp/vps1777-bundle --yes   # bundle estratto altrove
+vps1777 bootstrap --bundle ~/vps1777-bundle --yes   # bundle estratto altrove
 ```
 
 ## vps1777 archive-ingest

@@ -233,7 +233,7 @@ own when the CLI runs from the extracted bundle; otherwise you point it there wi
 
 ```bash
 vps1777 bootstrap --yes
-vps1777 bootstrap --bundle /tmp/vps1777-bundle --yes   # bundle estratto altrove
+vps1777 bootstrap --bundle ~/vps1777-bundle --yes   # bundle estratto altrove
 ```
 
 ## vps1777 archive-ingest

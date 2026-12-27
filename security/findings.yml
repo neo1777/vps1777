@@ -797,10 +797,10 @@ findings:
     since: v0.33.0
     evidence:
       - file: services/gateway/app/routes.py
-        contains: ["ip_is_internal(client_host)", '"error": "forbidden"']
+        contains: ["not chiamante_interno(request)", '"error": "forbidden"']
         not_contains: ['"upstreams": sorted']
       - file: services/gateway/app/asgi_security.py
-        contains: ["def ip_is_internal"]
+        contains: ["def ip_is_internal", "def chiamante_interno"]
     note: >
       `?deep` (port-probe dei backend) riservato ai chiamanti interni (loopback/RFC1918)
       → 403 dall'esterno. Body pubblico ridotto a {"ok": true}: tolti oauth_required,

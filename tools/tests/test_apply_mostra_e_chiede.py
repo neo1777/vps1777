@@ -121,7 +121,9 @@ def test_un_file_messo_li_per_ingannare_ferma_tutto(vps, che_cosa):
     metti = {"collegamento": f"ln -sf '{fuori}' '{p}'", "fifo": f"rm '{p}'; mkfifo '{p}'",
              "enorme": f"head -c 1100000 /dev/zero | tr '\\0' ' ' > '{p}'"}[che_cosa]
     esito, testo = _applica(vps, TUTTO, "s", prima_di_leggere=metti)
-    assert esito == 9 and "non riesco a leggere" in testo and "SCRIVO" not in testo and "99" not in testo
+    assert esito == 9 and "non riesco a leggere" in testo and "SCRIVO" not in testo
+    # il valore del file, non «99» da solo: la cartella di pytest può chiamarsi pytest-99 (27/12/2026)
+    assert "99" not in testo.replace(str(vps), "")
 
 
 def test_il_file_si_legge_una_volta_e_si_mostra_prima_di_scrivere():

@@ -24,7 +24,7 @@ RADICE = Path(__file__).resolve().parents[2]
 @pytest.mark.parametrize("nome", ["Caddyfile", "Caddyfile.dns01"])
 def test_il_log_di_caddy_redige_il_primo_segmento(nome: str) -> None:
     testo = (RADICE / "ingress" / nome).read_text(encoding="utf-8")
-    blocco = re.search(r"^\s*log \{.*?^\s*\}\s*$", testo, re.M | re.S)
+    blocco = re.search(r"^\s*log default \{.*?^\s*\}\s*$", testo, re.M | re.S)
     assert blocco, f"{nome}: blocco log non trovato"
     b = blocco.group(0)
     assert "format filter" in b and "wrap json" in b, f"{nome}: il log deve passare dal filtro"

@@ -11,7 +11,7 @@ identici; i file del repo nuovo arrivano; il token Telegram si scrive solo se fo
 
 FINTO, solo ai bordi: `ssh` (SSH e PIPE_IN eseguono in locale), `sudo` (toglie «-u utente»),
 `chown` (registra), `install` (toglie -o/-g, che un utente normale non può dare ad altri). Nei
-blocchi estratti si cambia il percorso /tmp/vps1777-xfer con uno in tmp e si toglie la riga di
+blocchi estratti la cartella di passaggio (XFER) è una in tmp e si toglie la riga di
 sudoers-operatore.sh (scriverebbe in /etc/sudoers.d se la prova girasse da root).
 """
 from __future__ import annotations
@@ -111,11 +111,9 @@ def test_un_secondo_deploy_non_tocca_cio_che_la_vps_ha_gia(tmp_path: Path) -> No
     tar_blocco = _blocco(r"^tar --exclude='\.git'.*?PIPE_IN \"[^\"]*\"\n")
     prep2 = _blocco(r"(?<=<<'PREP2'\n).*?(?=^PREP2\n)")
     prep2 = "\n".join(r for r in prep2.splitlines() if "sudoers-operatore.sh" not in r)
-    tar_blocco = tar_blocco.replace("/tmp/vps1777-xfer", str(xfer))
-    prep2 = prep2.replace("/tmp/vps1777-xfer", str(xfer))
     for t in (tar_blocco, prep2):
-        assert "/tmp/vps1777-xfer" not in t
-    env = {**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
+        assert "$XFER" in t and "/tmp/vps1777-xfer" not in t
+    env = {**os.environ, "XFER": str(xfer), "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
     r = subprocess.run(["bash", "-c", 'set -e\nPIPE_IN() { bash -c "$1"; }\n' + tar_blocco],
                        cwd=nuovo, env=env, capture_output=True, text=True, check=False)
     assert r.returncode == 0, r.stdout + r.stderr

@@ -12,8 +12,10 @@ installazione vedi tutti i dati per collegarti.
 | Linux / Mac | doppio-click su `launch.sh` (o `bash installer/launch.sh`) |
 | WSL | `bash installer/launch.sh` |
 
-Si apre il browser su `http://127.0.0.1:8777`. Se non si apre da solo,
-vai a quell'indirizzo a mano.
+Si apre il browser sulla pagina locale. Se non si apre da solo, apri il link stampato nel
+terminale: vale una volta, e senza non si entra (su un PC con più utenti `127.0.0.1` è di
+tutti). Serve un link nuovo? Apri `http://127.0.0.1:8777`: compare nel terminale. Chi entra
+col link nuovo chiude fuori chi c'era.
 
 ## Cosa serve sul PC
 
@@ -46,7 +48,7 @@ detto sotto, in «Sicurezza».
 > **Windows nativo**, dove non esistono bash/sshpass.
 
 > **Il deploy sopravvive al refresh**: l'installazione gira in un thread sul
-> mini-server locale; se aggiorni o chiudi la pagina e riapri `127.0.0.1:8777`,
+> mini-server locale; se aggiorni o chiudi la pagina e riapri `127.0.0.1:8777` nello stesso browser,
 > la console si riaggancia e l'install prosegue.
 
 ## Flusso UI

@@ -10,15 +10,17 @@ Avvio: launch.sh (Linux/Mac/WSL) o launch.bat (Windows) — installano paramiko
 se manca e aprono il browser. Oppure manuale:
     pip install paramiko
     python installer/installer.py
-poi apri http://127.0.0.1:8777
+poi apri l'indirizzo che stampa.
 
-La pagina ascolta solo su 127.0.0.1. Le credenziali NON restano tutte sul PC: vanno dove
+La pagina ascolta solo su 127.0.0.1, e risponde solo al browser entrato col link del terminale. Le credenziali NON restano tutte sul PC: vanno dove
 servono (la VPS, Tailscale, Telegram). Dove va ciascun dato è scritto in installer/README.md.
 """
 from __future__ import annotations
 
+import hmac
 import json
 import os
+import secrets
 import threading
 import time
 import webbrowser
@@ -44,6 +46,69 @@ DEPLOY: dict = {
     "started": None,    # time.monotonic() di inizio (per il timer della UI)
 }
 DEPLOY_LOCK = threading.Lock()
+
+
+# ── Chi può usare la pagina ────────────────────────────────────────────────
+# 127.0.0.1 è di TUTTI gli utenti di questo PC, non solo di chi ha lanciato l'installer: un altro
+# utente poteva leggere /api/stream, dove alla fine passano la password admin e il segreto del
+# gateway. Ora si entra con un link che vale UNA volta e si vede solo in questo terminale; il
+# browser che lo apre riceve un cookie, e senza cookie non risponde niente. Il link passa dalla
+# riga di comando del browser, che gli altri utenti possono leggere: se uno lo usa per primo il
+# nostro browser resta fuori e lo si vede subito, prima di aver scritto una sola password. Il link
+# nuovo sta solo nel terminale, e chi entra per ultimo butta fuori chi c'era: il cookie cambia.
+_SESSIONE = {"chiave": secrets.token_urlsafe(32)}   # il cookie del browser entrato per ultimo
+_CHIAVE_USCITA = secrets.token_urlsafe(32)   # per farsi chiudere dal prossimo installer dello stesso utente
+_COOKIE = f"vps1777_installer_{PORT}"
+_LINK: dict = {"valido": "", "stampato": 0.0}
+_LINK_LOCK = threading.Lock()
+_LINK_OGNI_S = 5.0                           # chi bussa senza cookie non riempie il terminale
+
+
+def _uguali(a: str, b: str) -> bool:
+    return bool(a) and bool(b) and hmac.compare_digest(a.encode("utf-8", "replace"), b.encode("utf-8", "replace"))
+
+
+def _link_nuovo() -> str:
+    """Un indirizzo che vale una volta. Quello di prima, se non è stato usato, resta lo stesso."""
+    with _LINK_LOCK:
+        if not _LINK["valido"]:
+            _LINK["valido"] = secrets.token_urlsafe(32)
+        _LINK["stampato"] = time.monotonic()
+        return f"http://{HOST}:{PORT}/entra?k={_LINK['valido']}"
+
+
+def _usa_link(k: str) -> bool:
+    with _LINK_LOCK:
+        if not _uguali(k, _LINK["valido"]):
+            return False
+        _LINK["valido"] = ""
+        _SESSIONE["chiave"] = secrets.token_urlsafe(32)
+        return True
+
+
+def _ristampa_link() -> None:
+    with _LINK_LOCK:
+        if time.monotonic() - _LINK["stampato"] < _LINK_OGNI_S:
+            return
+    print(f"  Qualcuno ha aperto la pagina senza il link. Se sei tu, apri questo:\n    {_link_nuovo()}", flush=True)
+
+
+def _file_uscita() -> Path:
+    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(base) / "vps1777" / f"installer-{PORT}.uscita"
+
+
+def _scrivi_chiave_uscita() -> None:
+    """In un file 0600 di questo utente: il prossimo installer la legge e può chiudere questo."""
+    f = _file_uscita()
+    try:
+        f.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        f.unlink(missing_ok=True)
+        fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as h:
+            h.write(_CHIAVE_USCITA)
+    except OSError:
+        pass        # senza file il prossimo installer dice di chiudere questo a mano
 
 
 def _run_deploy(params: dict):
@@ -102,6 +167,16 @@ except Exception:
 CORPO_MAX_BYTE = 1024 * 1024
 
 
+_PAGINA_FUORI = """<!doctype html><html lang="it"><meta charset="utf-8"><title>vps1777 installer</title>
+<body style="font-family:sans-serif;max-width:34em;margin:4em auto;line-height:1.5">
+<h1>Apri il link del terminale</h1>
+<p>Questa pagina si apre solo col link stampato nel terminale dove hai lanciato l'installer. Il link vale una
+volta: se è già stato usato, o se hai cambiato browser, nel terminale ne trovi uno nuovo.</p>
+<p>Se il browser si è aperto da solo su questa pagina e non avevi ancora usato il link, qualcun altro su questo PC
+lo ha aperto prima di te: chiudi l'installer (Ctrl+C) e rilancialo.</p>
+""".encode()
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_a):
         pass
@@ -117,13 +192,35 @@ class Handler(BaseHTTPRequestHandler):
         browser scrive da sé e una pagina non può falsificare:
           · `Host` deve essere il nostro indirizzo locale (ferma il rebinding);
           · `Origin`, quando c'è, deve essere la nostra pagina (ferma le POST di altri siti).
-        Un client che non è un browser (il rilancio dell'installer, curl) non manda Origin.
+        Un client che non è un browser (il rilancio dell'installer, curl) non manda Origin: un
+        altro programma del PC lo ferma `_entrato`.
         """
         ammessi = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
         if (self.headers.get("Host") or "").strip().lower() not in ammessi:
             return False
         origine = (self.headers.get("Origin") or "").strip().lower()
         return not origine or origine in {f"http://{h}" for h in ammessi}
+
+    def _entrato(self) -> bool:
+        """Il cookie che riceve solo il browser entrato col link del terminale."""
+        for pezzo in (self.headers.get("Cookie") or "").split(";"):
+            nome, _, valore = pezzo.strip().partition("=")
+            if nome == _COOKIE and _uguali(valore, _SESSIONE["chiave"]):
+                return True
+        return False
+
+    def _entra(self):
+        k = parse_qs(urlparse(self.path).query).get("k", [""])[0]
+        if not self._entrato() and not _usa_link(k):
+            _ristampa_link()
+            return self._send(403, _PAGINA_FUORI, "text/html; charset=utf-8")
+        self.send_response(303)
+        self.send_header("Location", "/")
+        self.send_header("Set-Cookie", f"{_COOKIE}={_SESSIONE['chiave']}; Path=/; HttpOnly; SameSite=Lax")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def _rifiuta(self):
         self._send(403, b"richiesta non ammessa: questa pagina risponde solo a se stessa\n",
@@ -140,6 +237,13 @@ class Handler(BaseHTTPRequestHandler):
         if not self._da_qui():
             return self._rifiuta()
         path = urlparse(self.path).path
+        if path == "/entra":
+            return self._entra()
+        if path != "/__ping" and not self._entrato():
+            if path in ("/", "/index.html"):
+                _ristampa_link()
+                return self._send(403, _PAGINA_FUORI, "text/html; charset=utf-8")
+            return self._rifiuta()
         if path in ("/", "/index.html"):
             self._send(200, (HERE / "ui.html").read_bytes(), "text/html; charset=utf-8")
         elif path == "/api/env":
@@ -178,12 +282,15 @@ class Handler(BaseHTTPRequestHandler):
             idx = int(q.get("from", ["0"])[0])
         except ValueError:
             idx = 0
+        chiave = _SESSIONE["chiave"]        # se intanto entra un altro browser, questo flusso finisce
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson")
         self.send_header("Cache-Control", "no-cache")
         self.end_headers()
         try:
             while True:
+                if _SESSIONE["chiave"] != chiave:
+                    break
                 with DEPLOY_LOCK:
                     n = len(DEPLOY["lines"])
                     batch = DEPLOY["lines"][idx:n]
@@ -216,6 +323,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if not self._da_qui():
+            return self._rifiuta()
+        if self.path == "/__quit" and not _uguali(self.headers.get("X-Chiave-Uscita") or "", _CHIAVE_USCITA):
+            return self._rifiuta()
+        if self.path != "/__quit" and not self._entrato():
             return self._rifiuta()
         if self.path == "/__quit":
             # Un nuovo installer chiede a questo di uscire (porta occupata da un
@@ -305,10 +416,14 @@ def _libera_porta() -> None:
         if firma.get("vps1777_installer"):
             print(f"  ↻ un installer precedente è vivo (pid {firma.get('pid')}): lo riavvio")
             try:
-                urllib.request.urlopen(urllib.request.Request(
-                    base + "/__quit", method="POST"), timeout=2).read()
+                chiave = _file_uscita().read_text(encoding="utf-8").strip()
             except OSError:
-                pass
+                chiave = ""
+            try:
+                urllib.request.urlopen(urllib.request.Request(
+                    base + "/__quit", method="POST", headers={"X-Chiave-Uscita": chiave}), timeout=2).read()
+            except OSError:
+                print("    non si lascia chiudere: se è tuo, chiudilo dal suo terminale (Ctrl+C)")
             time.sleep(1.0)
             return
     except Exception:
@@ -343,8 +458,10 @@ def main():
                   f"\n    installer. Rimedi: chiudi quel processo, oppure rilancia con"
                   f"\n    VPS1777_INSTALLER_PORT=8778 (o un'altra porta libera).\n")
             raise SystemExit(1) from None
-    url = f"http://{HOST}:{PORT}"
-    print(f"\n  vps1777 installer → {url}")
+    _scrivi_chiave_uscita()
+    url = _link_nuovo()
+    print(f"\n  vps1777 installer. Se il browser non si apre da solo, apri questo link (vale una volta):\n    {url}",
+          flush=True)
     if not _PARAMIKO:
         print("  ⚠ paramiko non trovato — installalo: pip install paramiko")
     if _ERRORE_MOTORE:

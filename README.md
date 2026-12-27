@@ -97,7 +97,7 @@ On **your PC**:
 | Windows | double-click `installer/launch.bat` |
 | Linux / Mac / WSL | double-click `installer/launch.sh` |
 
-A page opens in your browser (`127.0.0.1:8777`): fill the form, press **Verify
+A page opens in your browser (if it doesn't, open the link printed in the terminal: it works once): fill the form, press **Verify
 connection**, wait for green lights, click **Install**. Follow the live progress; at
 the end you see the **public URL, the admin password and the connectors** to paste
 into claude.ai. Details: [installer/README.md](installer/README.md) (Italian).

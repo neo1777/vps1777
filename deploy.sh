@@ -1127,7 +1127,11 @@ ok "Docker + Compose v2 pronti, utente $OPERATOR_USER creato"
 step "4/8 — Trasferisco il repo sulla VPS"
 
 log "tar over SSH → $REMOTE_DIR..."
-SSH "rm -rf /tmp/vps1777-xfer && mkdir -p /tmp/vps1777-xfer"
+# La cartella di passaggio ha un nome che nessuno può preparare prima, ed è di chi entra (0700): con un nome
+# fisso in /tmp un altro utente della macchina poteva farsela trovare già lì, e cambiare ciò che root esegue.
+# I file vanno in una sottocartella: il tar porta i permessi del PC (da WSL anche 0777), e quella di fuori resta 0700.
+XFER="$(SSH "mktemp -d /tmp/vps1777-xfer.XXXXXXXXXX" | tail -n 1)"
+[[ "$XFER" =~ ^/tmp/vps1777-xfer\.[A-Za-z0-9]{10}$ ]] || die "la VPS non ha creato la cartella di passaggio (risposta: «${XFER:-vuota}»)"
 # onboarding/var/releases = runtime della VPS (pending.json, state del canale
 # update, bundle staged): mai sovrascritti da un re-deploy.
 # `.env` idem: sulla VPS contiene i valori VIVI (TELEGRAM_OWNER_ID, TS_AUTHKEY,
@@ -1138,17 +1142,17 @@ tar --exclude='.git' --exclude='__pycache__' --exclude='*.pyc' \
     --exclude='.venv' --exclude='secrets/*.txt' --exclude='backups' \
     --exclude='onboarding' --exclude='var' --exclude='releases' \
     --exclude='.env' \
-    -cf - . | PIPE_IN "tar -xf - -C /tmp/vps1777-xfer"
-SSH "export OPERATOR_USER='$OPERATOR_USER' REMOTE_DIR='$REMOTE_DIR'; bash -s" <<'PREP2'
+    -cf - . | PIPE_IN "mkdir '$XFER/repo' && tar -xf - -C '$XFER/repo'"
+SSH "export OPERATOR_USER='$OPERATOR_USER' REMOTE_DIR='$REMOTE_DIR' XFER='$XFER'; bash -s" <<'PREP2'
 set -e
 install -d -o "$OPERATOR_USER" -g "$OPERATOR_USER" "$REMOTE_DIR"
-cp -a /tmp/vps1777-xfer/. "$REMOTE_DIR/"
+cp -a "$XFER/repo/." "$REMOTE_DIR/"
 chown -R "$OPERATOR_USER:$OPERATOR_USER" "$REMOTE_DIR"
 # Issue #283: la lista dei tre binari messa al passo 3 (qualunque argomento) si stringe agli usi
 # veri della CLI. Lo strumento si lancia dalla copia appena arrivata, che è ancora di root: non da
 # quella dell'operatore. Se sudo è troppo vecchio (esce 3) resta la lista di prima, e lo si dice.
-bash /tmp/vps1777-xfer/tools/sudoers-operatore.sh --installa "$OPERATOR_USER" "$REMOTE_DIR" || echo "SUDOERS_ARGOMENTI_NON_APPLICATE"
-rm -rf /tmp/vps1777-xfer
+bash "$XFER/repo/tools/sudoers-operatore.sh" --installa "$OPERATOR_USER" "$REMOTE_DIR" || echo "SUDOERS_ARGOMENTI_NON_APPLICATE"
+rm -rf "$XFER"
 PREP2
 ok "Repo in $REMOTE_DIR"
 if SSH "grep -q VPS1777_OPS /etc/sudoers.d/90-$OPERATOR_USER" 2>/dev/null; then
