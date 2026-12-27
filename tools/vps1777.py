@@ -6800,6 +6800,8 @@ def _un_tratto_di_coda(repo: Path, cc: list[str], nome: str, fine: float, voce: 
 
 def _gestisci_coda_indici(repo: Path, cc: list[str], args) -> int:
     """`--accoda`, `--togli`, `--coda`: scrivono e leggono la coda, non costruiscono niente."""
+    if args.senza_riuso and not args.accoda:
+        die("--senza-riuso vale solo insieme a --accoda")
     for nome in args.togli or []:
         if not INGEST_DB_RE.fullmatch(nome) or f"{nome}.json" not in scambio_elenca(repo, INDICE_CODA):
             die(f"{nome} non è in coda")
@@ -6869,12 +6871,10 @@ def cmd_indice_notturno(repo: Path, args) -> int:
     costruzione, poi lavora la coda delle prime costruzioni. Lo lancia il timer; a mano serve a
     provarlo (`--tutti`), ad accenderlo e spegnerlo (`--abilita`, `--disabilita`) e a gestire la
     coda (`--accoda`, `--togli`, `--coda`)."""
-    if args.senza_riuso and not args.accoda:
-        die("--senza-riuso vale solo insieme a --accoda")
     if _impostazioni_del_notturno(repo, args):
         return 0
     cc = compose_cmd(repo)
-    if args.accoda or args.togli or args.coda:
+    if args.accoda or args.togli or args.coda or args.senza_riuso:
         return _gestisci_coda_indici(repo, cc, args)
     elenco = run([*cc, "exec", "-T", "gateway", "sh", "-c",
                   "for v in /var/lib/archive/db/*.vec.db; do [ -f \"$v\" ] || continue; "
