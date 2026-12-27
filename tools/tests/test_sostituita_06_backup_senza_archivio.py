@@ -70,7 +70,7 @@ def _banco(tmp_path: Path, nome: str):
     home = base / "home"
     home.mkdir()
     env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "HOME": str(home),
-           "BACKUP_VOLUMES_DIR": str(volumi)}
+           "BACKUP_VOLUMES_DIR": str(volumi), "TMPDIR": str(volumi.parent)}
     for k in ("COMPOSE_PROJECT_NAME", "VOLUMI_ARCHIVIO", "BACKUP_DIR", "ARCHIVIO_OGNI_GIORNI"):
         env.pop(k, None)
     return repo, chiave, env

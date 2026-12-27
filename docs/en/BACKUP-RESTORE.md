@@ -28,6 +28,11 @@ separated by the nature of the data — because 99.99% of the weight is regenera
 > farci stare quel che serve»* ("n, n-1 is enough for paranoia… we have to fit what we
 > need"). Between one archive backup and the next the net is double: the sources off the
 > VPS + the pre-update snapshot (`var/snapshot/pre-update/`, unencrypted, n and n-1).
+>
+> **The semantic search indexes are not in it** (since 0.98.71): they are recomputed from the DBs, compress poorly and
+> would weigh gigabytes in every copy. A restore on a live machine keeps the ones it finds; on a new machine search is
+> by words until you rebuild them, one or more DBs at a time, with `vps1777 indice-notturno --accoda <DB>`. On the
+> author's machine, with millions of messages, that is days of computing.
 
 > **"All volumes" depends on WHERE `backup.sh` runs**, and the two contexts don't save
 > the same thing:

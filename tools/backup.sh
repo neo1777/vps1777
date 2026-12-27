@@ -35,7 +35,8 @@
 #   - `ruoli/<db>.txt` — il `ruolo` dei DB che ne hanno uno (dal 12/10/2026)
 #   - Cartella `secrets/` (file in chiaro, age cifra l'archivio intero)
 #   - `.env`, `compose.yaml`, `compose.*.yaml`, `ingress/`
-# Cosa include l'ARCHIVIO: i soli volumi $VOLUMI_ARCHIVIO (default: archive-data).
+# Cosa include l'ARCHIVIO: i soli volumi $VOLUMI_ARCHIVIO (default: archive-data), senza gli indici della ricerca
+# per senso, che si ricalcolano.
 #
 # Requisiti host: docker, age, tar; zstd (o gzip) per la compressione — se manca
 # lo dice e cifra senza comprimere, MAI in silenzio: il livello va nel log e nel
@@ -209,6 +210,14 @@ _e_volume_archivio() {  # <nome logico> → 0 se appartiene al livello archivio
   case " $VOLUMI_ARCHIVIO " in *" $1 "*) return 0 ;; esac
   return 1
 }
+# Gli indici della ricerca per senso stanno accanto ai DB e restano fuori dal livello archivio (scelta del
+# proprietario, 27/12/2026): si ricalcolano dai DB in qualche giorno, si comprimono poco, e peserebbero gigabyte su
+# ogni copia, qui e fuori. Il MANIFEST lo dice, e `restore.sh` tiene quelli che trova nel volume. È lo stesso elenco
+# di SNAPSHOT_SENZA in vps1777.py, per esteso: `*.vec.db*` prenderebbe anche un archivio dal nome somigliante.
+SENZA_INDICI=()
+for _f in vec.db vec.db-journal vec.db.parziale vec.db.parziale-journal vec.db.parziale.copia vec.db.caricamento; do
+  SENZA_INDICI+=("--exclude=./db/*.$_f")
+done
 archivio_dovuto() {
   local ultimo ymd eta
   # shellcheck disable=SC2012  # nomi generati da questo script: niente caratteri strani
@@ -286,7 +295,7 @@ if [ -n "${BACKUP_VOLUMES_DIR:-}" ] && [ -d "$BACKUP_VOLUMES_DIR" ]; then
     if _e_volume_archivio "$name"; then
       if [ "$FA_ARCHIVIO" -eq 1 ]; then
         log "  → $name (livello ARCHIVIO)"
-        tar -C "$src" -cf "$TMP_ARCHIVIO/volumes/vps1777_${name}.tar" . 2>"$TMP/.tar-err" || _dump_fallito "$name"
+        tar -C "$src" "${SENZA_INDICI[@]}" -cf "$TMP_ARCHIVIO/volumes/vps1777_${name}.tar" . 2>"$TMP/.tar-err" || _dump_fallito "$name"
       else
         log "  ⚪ $name: livello archivio, non dovuto stanotte"
       fi
@@ -371,12 +380,14 @@ else
   fi
   for vol in $VOLUMES; do
     dst="$TMP/volumes"
+    senza=""
     if _e_volume_archivio "${vol#"${PROJ}"_}"; then
       if [ "$FA_ARCHIVIO" -eq 0 ]; then
         log "  ⚪ $vol: livello archivio, non dovuto adesso"
         continue
       fi
       dst="$TMP_ARCHIVIO/volumes"
+      senza="$(printf " '%s'" "${SENZA_INDICI[@]}")"      # fra apici: il modello lo legge tar, non la shell del contenitore
       log "  → $vol (livello ARCHIVIO)"
     else
       log "  → $vol"
@@ -386,7 +397,7 @@ else
       -v "$dst:/dst" \
       --entrypoint sh \
       busybox:1.37.0@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e \
-      -c "cd /src && tar cf /dst/${vol}.tar ." 2>"$TMP/.tar-err" || _dump_fallito "$vol"
+      -c "cd /src && tar cf /dst/${vol}.tar$senza ." 2>"$TMP/.tar-err" || _dump_fallito "$vol"
   done
 fi
 rm -f "$TMP/.tar-err"
@@ -502,7 +513,8 @@ manifest() {  # <tier> <cosa contiene> → stdout
 }
 manifest core "volumi (tranne $VOLUMI_ARCHIVIO) + descrizioni e ruoli dei DB + config + secrets" > "$TMP/MANIFEST.txt"
 if [ "$FA_ARCHIVIO" -eq 1 ]; then
-  manifest archivio "volumi: $VOLUMI_ARCHIVIO" > "$TMP_ARCHIVIO/MANIFEST.txt"
+  { manifest archivio "volumi: $VOLUMI_ARCHIVIO, senza gli indici della ricerca per senso (si ricalcolano)"
+    echo "indici: fuori"; } > "$TMP_ARCHIVIO/MANIFEST.txt"
 fi
 
 # ───── 4. spazio, poi tar + age ─────
