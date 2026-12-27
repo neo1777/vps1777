@@ -176,7 +176,7 @@ def notturno(cli, tmp_path, monkeypatch):
 
 def _args_notturno(**kw):
     base = dict(abilita=False, disabilita=False, tutti=False, db=None, temi=False, temi_da_zero=False,
-                accoda=None, togli=None, coda=False, di_giorno=None)
+                accoda=None, togli=None, coda=False, di_giorno=None, senza_riuso=False)
     base.update(kw)
     return SimpleNamespace(**base)
 

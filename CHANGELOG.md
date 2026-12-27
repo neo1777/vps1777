@@ -4,6 +4,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Aggiunto
+- **`vps1777 indice-notturno --accoda <db> --senza-riuso`** rifà da zero un indice di cui non ti fidi, senza copiare
+  vettori dagli altri. Prima si poteva solo lanciando il costruttore a mano. Riparte da zero una volta sola, anche se il
+  lavoro dura più notti.
+
+### Cambiato
+- **A indice pronto il giro notturno dice quanti vettori ha copiato** da testi uguali: prima li contava tutti come nuovi.
+
 ## [0.98.72] — 2026-12-27
 
 ### Sicurezza

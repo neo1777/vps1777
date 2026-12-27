@@ -318,6 +318,7 @@ vps1777 indice-notturno --disabilita       # lo spegne
 vps1777 indice-notturno                    # un giro adesso
 vps1777 indice-notturno --db X --tutti     # one DB only, even if already aligned
 vps1777 indice-notturno --accoda X Y       # build (or rebuild) their index, in stretches, at night
+vps1777 indice-notturno --accoda X --senza-riuso   # rebuild it from scratch, computing everything: for an index you don't trust
 vps1777 indice-notturno --togli X          # out of the queue; the work done stays
 vps1777 indice-notturno --coda             # who is queued, and how far it is
 vps1777 indice-notturno --di-giorno si     # work through the queue by day too (no: only the 5 night hours)

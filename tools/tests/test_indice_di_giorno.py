@@ -169,6 +169,6 @@ def test_di_giorno_solo_se_lo_chiede_il_proprietario_e_c_e_una_coda(banco, env, 
 
 def test_l_opzione_scrive_il_env_e_non_lancia_niente(banco):
     (banco.repo / ".env").write_text("ALTRO=1\n")
-    args = SimpleNamespace(di_giorno="si", abilita=False, disabilita=False)
+    args = SimpleNamespace(di_giorno="si", abilita=False, disabilita=False, accoda=None, senza_riuso=False)
     assert banco.cli.cmd_indice_notturno(banco.repo, args) == 0 and banco.lanci == []
     assert banco.cli.env_read(banco.repo) == {"ALTRO": "1", "ARCHIVE_INDICE_DI_GIORNO": "true"}

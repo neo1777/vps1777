@@ -574,8 +574,10 @@ Since 0.57.0, after an ingest, the index can update itself, on the VPS, at night
 - **never computes the same text twice** (since 0.98.70): the vectors of a text that another index of the same
   model already has are copied, and a text repeated inside one archive is computed once. The resulting index is
   identical. Before trusting an index the builder recomputes eight of the texts it needs and compares: if one
-  does not match, it copies nothing from that index, and says so. `--senza-riuso` turns copying off, for those
-  who rebuild an index by hand because they don't trust it. It matters a lot for successive snapshots of the same source: an archive of 45,000 vectors, all
+  does not match, it copies nothing from that index, and says so. To rebuild an index you don't trust:
+  `vps1777 indice-notturno --accoda <db> --senza-riuso` starts from scratch once and computes everything, in
+  stretches too; until then the old one stays served. When the index is ready the command says how many vectors were
+  copied. It matters a lot for successive snapshots of the same source: an archive of 45,000 vectors, all
   already in another index, is ready in 8 seconds instead of almost 6 hours (measured on the PC on 27/12/2026);
 - **gives way** (since 0.98.70): if an upload or an update is waiting for the archive, the builder stops within
   a few seconds and resumes after it, from where it was. Since

@@ -34,6 +34,7 @@ class Banco:
         self.indici = ""                    # le righe `<mtime-db> <mtime-vec> <nome>`
         self.esiti: dict[str, list[int]] = {}
         self.lanci: list[tuple[str, list[str]]] = []
+        self.dati: dict = {}                # ciò che l'esito del costruttore dice in più
         self.docker: list[str] = []         # in ordine: «stop», «rm», «run»
 
     def run(self, cmd, **_kw):
@@ -56,13 +57,14 @@ class Banco:
         if codice == "eliminato":
             return SimpleNamespace(returncode=2, stdout="", stderr="🔴 grande.db è stato eliminato o "
                                    "sostituito durante la costruzione: non pubblico il suo indice.\n")
-        dati = {"messaggi": 5, "indicizzabili": 12, "vettori": 9, "vettori_aggiunti": 9}
+        dati = {"messaggi": 5, "indicizzabili": 12, "vettori": 9, "vettori_aggiunti": 9, **self.dati}
         return SimpleNamespace(returncode=codice, stdout=json.dumps(dati, indent=2) if codice in (0, 3) else "",
                                stderr="onnxruntime: avviso\n🔴 metro diverso\n" if codice in (2, 4) else "")
 
     def notturno(self, **kw) -> int:
         base = dict(abilita=False, disabilita=False, tutti=False, db=None, temi=False,
-                    temi_da_zero=False, accoda=None, togli=None, coda=False, di_giorno=None)
+                    temi_da_zero=False, accoda=None, togli=None, coda=False, di_giorno=None,
+                    senza_riuso=False)
         self.lanci.clear()
         return self.cli.cmd_indice_notturno(self.repo, SimpleNamespace(**{**base, **kw}))
 
@@ -114,6 +116,63 @@ def test_cio_che_non_si_riprende_ricomincia_da_zero_una_volta_e_poi_riprende(ban
     assert banco.lanci == [("grande", ["--tutto"]), ("grande", ["--tutto", "--ricostruisci"])]
     assert "metro diverso" in "".join(capsys.readouterr()), "buttare del lavoro si dice, col perché"
     assert banco.notturno() == 0 and banco.lanci == [("grande", ["--tutto"])]
+
+
+def _voce(banco, nome: str) -> dict:
+    return json.loads((banco.repo / "onboarding" / banco.cli.INDICE_CODA / f"{nome}.json").read_text())
+
+
+def test_senza_riuso_ripassa_la_stessa_richiesta_a_ogni_tratto(banco, capsys):
+    """Se è già ripartito da zero lo sa il file del costruttore, non la coda: a ogni tratto gli argomenti sono uguali."""
+    banco.notturno(accoda=["grande"], senza_riuso=True)
+    quando = _voce(banco, "grande")["quando"]
+    come = ["--tutto", "--senza-riuso", "--da-zero-per", quando]
+    assert "senza riuso" in "".join(capsys.readouterr())
+    banco.esiti["grande"] = [3, 137, 4, 3, 0]
+    attesi = [[come], [come], [come, [*come, "--ricostruisci"]], [come]]
+    for giro in attesi:
+        banco.notturno()
+        assert banco.lanci == [("grande", x) for x in giro]
+    assert banco.in_coda() == set()
+
+
+def test_senza_riuso_vale_piu_di_una_richiesta_semplice_e_non_il_contrario(banco, monkeypatch):
+    ore = iter(f"2026-12-27T10:00:0{i}Z" for i in range(9))
+    monkeypatch.setattr(banco.cli, "now_iso", lambda: next(ore))
+    banco.notturno(accoda=["grande"])
+    assert "senza_riuso" not in _voce(banco, "grande")
+    banco.notturno(accoda=["grande"], senza_riuso=True)
+    prima = _voce(banco, "grande")
+    assert prima["senza_riuso"] is True
+    banco.notturno(accoda=["grande"])
+    banco.notturno(accoda=["grande"], senza_riuso=True)
+    assert _voce(banco, "grande") == prima, "una data nuova butterebbe il lavoro già fatto"
+
+
+def test_senza_riuso_da_solo_e_un_errore(banco):
+    with pytest.raises(SystemExit):
+        banco.notturno(senza_riuso=True)
+    assert banco.lanci == []
+
+
+@pytest.mark.parametrize("quando", ["--ricostruisci", "", None, "2026-12-27T10:00:00Z\n--out"])
+def test_la_data_di_una_richiesta_senza_riuso_si_rivalida(banco, capsys, quando):
+    """Diventa un argomento del costruttore, e la cartella la scrive anche il gateway."""
+    cartella = banco.repo / "onboarding" / banco.cli.INDICE_CODA
+    cartella.mkdir()
+    (cartella / "grande.json").write_text(json.dumps({"db": "grande", "senza_riuso": True, "quando": quando}))
+    assert banco.notturno() == 0 and banco.lanci == []
+    assert "non è una voce valida" in "".join(capsys.readouterr())
+
+
+@pytest.mark.parametrize(("dati", "detto"), [({"vettori_riusati": 7}, "(9 nuovi, di cui 7 copiati da testi uguali)"),
+                                             ({"vettori_riusati": 0}, "(9 nuovi)"), ({}, "(9 nuovi)")])
+def test_a_indice_pronto_si_dice_quanti_vettori_sono_copiati(banco, capsys, dati, detto):
+    banco.notturno(accoda=["grande"])
+    banco.dati = dati
+    banco.notturno()
+    assert detto in "".join(capsys.readouterr())
+    assert banco.esito("grande")["riusati"] == dati.get("vettori_riusati")
 
 
 def test_un_rifiuto_qualunque_non_butta_il_lavoro(banco):
