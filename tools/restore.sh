@@ -484,8 +484,9 @@ if [ -n "$_sporchi" ]; then
   die "i dati sono stati rimessi, ma qualcuno scriveva nel volume durante il ripristino:$_sporchi. Ferma chi scrive (vps1777 indice-notturno, un caricamento) e rilancia il ripristino."
 fi
 ok "Restore completato."
-if [ "$INDICI_FUORI" = 1 ] && [ ! -d "$ARCHIVE" ]; then
-  log "Gli archivi senza indice si cercano per parole. Per rifarlo: vps1777 indice-notturno --accoda <archivio>"
+if [ "$INDICI_FUORI" = 1 ]; then
+  log "Gli indici tenuti li riallinea il giro notturno; se è spento, a stack riavviato: vps1777 indice-notturno"
+  log "Un archivio senza indice si cerca per parole. Per rifarlo: vps1777 indice-notturno --accoda <archivio>"
 fi
 log "Per riavviare lo stack:"
 comando_riavvio

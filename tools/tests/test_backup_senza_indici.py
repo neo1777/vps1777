@@ -85,7 +85,7 @@ def test_andata_e_ritorno_senza_indici(tmp_path: Path, contesto: str) -> None:
     r = subprocess.run(["bash", str(repo / "tools" / "restore.sh"), "--yes", str(archivio)], capture_output=True, text=True, env=env)
     assert r.returncode == 0, r.stdout + r.stderr
     assert {p.name: p.read_text() for p in db.iterdir()} == {n: f"{n} prima" for n in DATI | INDICI}
-    assert "indice-notturno --accoda" in r.stdout
+    assert "indice-notturno --accoda" in r.stdout and "li riallinea il giro notturno" in r.stdout
 
 
 def test_i_tre_elenchi_degli_indici_dicono_la_stessa_cosa() -> None:
