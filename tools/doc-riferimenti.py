@@ -50,7 +50,9 @@ RUNTIME = re.compile(
 )
 
 # I doc che parlano del passato: un file sparito è ciò che DEVONO poter nominare.
-STORICI = ("CHANGELOG", "SELF_UPDATE_PLAN", "BRIEF")
+# Le regole sigillate di una campagna si pubblicano byte per byte, con la loro impronta: nominano file rimasti privati, e
+# correggerle la romperebbe.
+STORICI = ("CHANGELOG", "SELF_UPDATE_PLAN", "BRIEF", "-regole/REGOLE.md")
 
 # 🖐️ Le eccezioni si dichiarano CON LA RAGIONE, non si nascondono: se una diventa un
 #    file vero, la riga qui resta a dire perché era esclusa — e si può togliere.
