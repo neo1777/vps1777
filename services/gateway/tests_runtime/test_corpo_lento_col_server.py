@@ -3,6 +3,7 @@ bastavano a dare 503 a tutti, `/health` compreso, finché chi le teneva aperte v
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import socket
 import time
 
@@ -34,6 +35,13 @@ async def _chiedi(porta, metodo, path, corpo=b"", promessi=None, ip="198.51.100.
     return r, w
 
 
+async def _fino_alla_chiusura(r) -> None:
+    """Il server chiude entro cinque secondi. Un byte mandato dopo la chiusura fa dire al sistema «connessione
+    azzerata» invece di «finita»: chiusa è chiusa (27/12/2026, un rosso su quattro giri a macchina carica)."""
+    with contextlib.suppress(ConnectionResetError):
+        await asyncio.wait_for(r.read(), 5)
+
+
 async def _stato(r):
     return (await asyncio.wait_for(r.readline(), 5)).split(b" ")[1]
 
@@ -59,7 +67,7 @@ def test_cento_richieste_lente_non_spengono_il_gateway(monkeypatch):
         r, w = await _chiedi(porta, "POST", "/token", b"grant")
         assert await _stato(r) == b"200"
         stati = [await _stato(r) for r, _ in lente]
-        await asyncio.gather(*(asyncio.wait_for(r.read(), 5) for r, _ in lente))     # tutte chiuse dal server
+        await asyncio.gather(*(_fino_alla_chiusura(r) for r, _ in lente))     # tutte chiuse dal server
         # Quante per tipo dipende da quanto corre la macchina: l'ultima può trovare le altre 99 ancora aperte e
         # ricevere il 503 di uvicorn. Conta che nessuna resti appesa e che ad aspettare siano poche.
         assert set(stati) <= {b"200", b"408", b"503"} and stati.count(b"200") > 0
@@ -103,7 +111,7 @@ def test_un_link_inventato_non_tiene_aperto_un_caricamento_a_gocce(monkeypatch):
         g = asyncio.create_task(gocce())
         da = time.monotonic()
         stato = await _stato(r)
-        await asyncio.wait_for(r.read(), 5)                 # e la connessione si chiude
+        await _fino_alla_chiusura(r)
         g.cancel()
         for u, c in ((davanti, c2), (dietro, c1)):
             u.should_exit = u.force_exit = True
