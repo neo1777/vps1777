@@ -475,7 +475,11 @@ fi
 
 # ───── 5. done ─────
 echo
-[ -z "$_sporchi" ] || die "i dati sono stati rimessi, ma qualcuno scriveva nel volume durante il ripristino:$_sporchi. Ferma chi scrive (vps1777 indice-notturno, un caricamento) e rilancia."
+if [ -n "$_sporchi" ]; then
+  warn "Lo stack è FERMO. Per riavviarlo com'è adesso:"
+  comando_riavvio
+  die "i dati sono stati rimessi, ma qualcuno scriveva nel volume durante il ripristino:$_sporchi. Ferma chi scrive (vps1777 indice-notturno, un caricamento) e rilancia il ripristino."
+fi
 ok "Restore completato."
 log "Per riavviare lo stack:"
 comando_riavvio

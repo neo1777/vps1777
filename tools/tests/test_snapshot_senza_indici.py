@@ -178,7 +178,7 @@ def test_uno_script_di_cui_non_ci_si_fida_non_parte_e_i_dati_tornano(banco: Banc
     assert sorted(p.name for p in (banco.repo / "tools").iterdir()) == ["restore.sh"]
 
 
-def test_se_qualcuno_scrive_durante_il_ripristino_i_dati_tornano_e_lo_si_dice(banco: Banco) -> None:
+def test_se_qualcuno_scrive_durante_il_ripristino_i_dati_tornano_e_lo_si_dice(banco: Banco, capfd) -> None:
     """Fermarsi dopo aver svuotato e prima di estrarre lascerebbe un volume senza dati."""
     snap = v.snapshot_create(banco.repo, "1.0.0", "1.1.0")
     (banco.db / "uno.db").write_text("rovinato")
@@ -190,6 +190,8 @@ def test_se_qualcuno_scrive_durante_il_ripristino_i_dati_tornano_e_lo_si_dice(ba
     (snap / "meta.json").write_text(json.dumps(meta, indent=2))
     with pytest.raises(subprocess.CalledProcessError):
         v.snapshot_restore(banco.repo, snap)
+    detto = capfd.readouterr()
+    assert "qualcuno scriveva" in detto.err and "Lo stack è FERMO" in detto.out and "Restore completato" not in detto.out
     assert (banco.db / "uno.db").read_text() == "uno.db prima" and (banco.db / "uno.vec.db").exists()
 
 
