@@ -182,8 +182,9 @@ too many attempts and the access log cannot tell them apart. Two remedies:
 
 - remove the `AAAA` record: clients come in over IPv4 and the address is the real one;
 - with **Docker 27 or newer** and IPv6 enabled on the host, set `CADDY_IPV6=true` in `.env` and recreate Caddy
-  with the basic setup command: Caddy's network has IPv6 and the address gets through. If Docker or the host
-  don't support it, the network is not created and Caddy doesn't start: remove the line and run it again.
+  with the basic setup command: Caddy's network has IPv6 and the address gets through. With IPv6 disabled
+  on the host Caddy starts all the same, over IPv4 (tested with Docker 29). With a Docker older than 27 it is not
+  tested: if the network is not created and Caddy doesn't start, remove the line and run it again.
 
 ## Quick comparison
 

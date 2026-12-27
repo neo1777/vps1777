@@ -10,9 +10,9 @@ Avvio: launch.sh (Linux/Mac/WSL) o launch.bat (Windows) — installano paramiko
 se manca e aprono il browser. Oppure manuale:
     pip install paramiko
     python installer/installer.py
-poi apri l'indirizzo che stampa.
+poi apri l'indirizzo che stampa e scrivi nella pagina il codice che trovi nel terminale.
 
-La pagina ascolta solo su 127.0.0.1, e risponde solo al browser entrato col link del terminale. Le credenziali NON restano tutte sul PC: vanno dove
+La pagina ascolta solo su 127.0.0.1, e lavora solo per chi ha scritto quel codice. Le credenziali NON restano tutte sul PC: vanno dove
 servono (la VPS, Tailscale, Telegram). Dove va ciascun dato è scritto in installer/README.md.
 """
 from __future__ import annotations
@@ -51,46 +51,46 @@ DEPLOY_LOCK = threading.Lock()
 # ── Chi può usare la pagina ────────────────────────────────────────────────
 # 127.0.0.1 è di TUTTI gli utenti di questo PC, non solo di chi ha lanciato l'installer: un altro
 # utente poteva leggere /api/stream, dove alla fine passano la password admin e il segreto del
-# gateway. Ora si entra con un link che vale UNA volta e si vede solo in questo terminale; il
-# browser che lo apre riceve un cookie, e senza cookie non risponde niente. Il link passa dalla
-# riga di comando del browser, che gli altri utenti possono leggere: se uno lo usa per primo il
-# nostro browser resta fuori e lo si vede subito, prima di aver scritto una sola password. Il link
-# nuovo sta solo nel terminale, e chi entra per ultimo butta fuori chi c'era: il cookie cambia.
-_SESSIONE = {"chiave": secrets.token_urlsafe(32)}   # il cookie del browser entrato per ultimo
-_CHIAVE_USCITA = secrets.token_urlsafe(32)   # per farsi chiudere dal prossimo installer dello stesso utente
-_COOKIE = f"vps1777_installer_{PORT}"
-_LINK: dict = {"valido": "", "stampato": 0.0}
-_LINK_LOCK = threading.Lock()
-_LINK_OGNI_S = 5.0                           # chi bussa senza cookie non riempie il terminale
+# gateway, o far partire un'installazione con le chiavi SSH di chi ha lanciato questo programma.
+# Ora /api/* vuole una chiave, che la pagina riceve in cambio del CODICE stampato nel terminale.
+# Il codice si scrive a mano, e non sta mai in un indirizzo: gli indirizzi passano dagli argomenti
+# del browser, che ogni utente del PC può leggere. La chiave viaggia in un'intestazione e non in un
+# cookie: un cookie di 127.0.0.1 il browser lo manda anche alle altre porte, dove può ascoltare
+# chiunque. (Disegno di chi ha riletto la prima versione, che aveva link e cookie: 27/12/2026.)
+_ALFABETO = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"      # 32 segni, senza I L O U: otto fanno 40 bit
+_SESSIONE = {"chiave": secrets.token_urlsafe(32)}   # la chiave della pagina entrata per ultima
+_CODICE = {"valido": ""}
+_ACCESSO_LOCK = threading.Lock()
+_CHIAVE_USCITA = secrets.token_urlsafe(32)          # per farsi chiudere dal prossimo installer dello stesso utente
 
 
 def _uguali(a: str, b: str) -> bool:
     return bool(a) and bool(b) and hmac.compare_digest(a.encode("utf-8", "replace"), b.encode("utf-8", "replace"))
 
 
-def _link_nuovo() -> str:
-    """Un indirizzo che vale una volta. Quello di prima, se non è stato usato, resta lo stesso."""
-    with _LINK_LOCK:
-        if not _LINK["valido"]:
-            _LINK["valido"] = secrets.token_urlsafe(32)
-        _LINK["stampato"] = time.monotonic()
-        return f"http://{HOST}:{PORT}/entra?k={_LINK['valido']}"
+def _pulito(codice: object) -> str:
+    """Come lo scrive una persona: minuscole, trattino, spazi; O per 0, I e L per 1."""
+    testo = "".join(c for c in str(codice).upper() if c.isalnum())
+    return testo.translate(str.maketrans("OIL", "011"))
 
 
-def _usa_link(k: str) -> bool:
-    with _LINK_LOCK:
-        if not _uguali(k, _LINK["valido"]):
-            return False
-        _LINK["valido"] = ""
-        _SESSIONE["chiave"] = secrets.token_urlsafe(32)
-        return True
-
-
-def _ristampa_link() -> None:
-    with _LINK_LOCK:
-        if time.monotonic() - _LINK["stampato"] < _LINK_OGNI_S:
+def _mostra_codice() -> None:
+    """Stampa un codice nuovo, se quello di prima è stato usato. Chi bussa senza chiave ottiene solo questo."""
+    with _ACCESSO_LOCK:
+        if _CODICE["valido"]:
             return
-    print(f"  Qualcuno ha aperto la pagina senza il link. Se sei tu, apri questo:\n    {_link_nuovo()}", flush=True)
+        _CODICE["valido"] = c = "".join(secrets.choice(_ALFABETO) for _ in range(8))
+    print(f"\n  Codice da scrivere nella pagina (vale una volta):  {c[:4]}-{c[4:]}\n", flush=True)
+
+
+def _chiave_per(codice: object) -> str:
+    """La chiave di sessione in cambio del codice giusto, se no «». Chi entra butta fuori chi c'era."""
+    with _ACCESSO_LOCK:
+        if not _uguali(_pulito(codice), _CODICE["valido"]):
+            return ""
+        _CODICE["valido"] = ""
+        _SESSIONE["chiave"] = secrets.token_urlsafe(32)
+        return _SESSIONE["chiave"]
 
 
 def _file_uscita() -> Path:
@@ -167,16 +167,6 @@ except Exception:
 CORPO_MAX_BYTE = 1024 * 1024
 
 
-_PAGINA_FUORI = """<!doctype html><html lang="it"><meta charset="utf-8"><title>vps1777 installer</title>
-<body style="font-family:sans-serif;max-width:34em;margin:4em auto;line-height:1.5">
-<h1>Apri il link del terminale</h1>
-<p>Questa pagina si apre solo col link stampato nel terminale dove hai lanciato l'installer. Il link vale una
-volta: se è già stato usato, o se hai cambiato browser, nel terminale ne trovi uno nuovo.</p>
-<p>Se il browser si è aperto da solo su questa pagina e non avevi ancora usato il link, qualcun altro su questo PC
-lo ha aperto prima di te: chiudi l'installer (Ctrl+C) e rilancialo.</p>
-""".encode()
-
-
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_a):
         pass
@@ -202,25 +192,7 @@ class Handler(BaseHTTPRequestHandler):
         return not origine or origine in {f"http://{h}" for h in ammessi}
 
     def _entrato(self) -> bool:
-        """Il cookie che riceve solo il browser entrato col link del terminale."""
-        for pezzo in (self.headers.get("Cookie") or "").split(";"):
-            nome, _, valore = pezzo.strip().partition("=")
-            if nome == _COOKIE and _uguali(valore, _SESSIONE["chiave"]):
-                return True
-        return False
-
-    def _entra(self):
-        k = parse_qs(urlparse(self.path).query).get("k", [""])[0]
-        if not self._entrato() and not _usa_link(k):
-            _ristampa_link()
-            return self._send(403, _PAGINA_FUORI, "text/html; charset=utf-8")
-        self.send_response(303)
-        self.send_header("Location", "/")
-        self.send_header("Set-Cookie", f"{_COOKIE}={_SESSIONE['chiave']}; Path=/; HttpOnly; SameSite=Lax")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Length", "0")
-        self.end_headers()
+        return _uguali(self.headers.get("X-Installer-Chiave") or "", _SESSIONE["chiave"])
 
     def _rifiuta(self):
         self._send(403, b"richiesta non ammessa: questa pagina risponde solo a se stessa\n",
@@ -237,12 +209,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._da_qui():
             return self._rifiuta()
         path = urlparse(self.path).path
-        if path == "/entra":
-            return self._entra()
-        if path != "/__ping" and not self._entrato():
-            if path in ("/", "/index.html"):
-                _ristampa_link()
-                return self._send(403, _PAGINA_FUORI, "text/html; charset=utf-8")
+        if path.startswith("/api/") and not self._entrato():
             return self._rifiuta()
         if path in ("/", "/index.html"):
             self._send(200, (HERE / "ui.html").read_bytes(), "text/html; charset=utf-8")
@@ -282,7 +249,7 @@ class Handler(BaseHTTPRequestHandler):
             idx = int(q.get("from", ["0"])[0])
         except ValueError:
             idx = 0
-        chiave = _SESSIONE["chiave"]        # se intanto entra un altro browser, questo flusso finisce
+        chiave = _SESSIONE["chiave"]        # se intanto entra un'altra pagina, questo flusso finisce
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson")
         self.send_header("Cache-Control", "no-cache")
@@ -321,21 +288,36 @@ class Handler(BaseHTTPRequestHandler):
             return {}
         return dati if isinstance(dati, dict) else {}
 
+    def _senza_chiave(self) -> bool:
+        """Le POST che non chiedono la chiave della pagina: entrare, e farsi chiudere. Vero se era una di queste."""
+        if self.path == "/codice":
+            _mostra_codice()
+            self._send(200, b"{}", "application/json")
+        elif self.path == "/entra":
+            chiave = _chiave_per(self._read_json().get("codice", ""))
+            self._send(200 if chiave else 403, json.dumps({"chiave": chiave}).encode(), "application/json")
+        elif self.path == "/__quit":
+            # Un nuovo installer chiede a questo di uscire (porta occupata da un
+            # run precedente mai chiuso — misurato 23/08: il browser non si apriva
+            # e il motivo era il predecessore ancora vivo). Lo può chiedere solo chi legge il file
+            # di questo utente. Shutdown in un thread: farlo nel handler bloccherebbe
+            # serve_forever su se stesso.
+            if not _uguali(self.headers.get("X-Chiave-Uscita") or "", _CHIAVE_USCITA):
+                self._rifiuta()
+                return True
+            self._send(200, json.dumps({"ok": True, "bye": os.getpid()}).encode(), "application/json")
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+        else:
+            return False
+        return True
+
     def do_POST(self):
         if not self._da_qui():
             return self._rifiuta()
-        if self.path == "/__quit" and not _uguali(self.headers.get("X-Chiave-Uscita") or "", _CHIAVE_USCITA):
-            return self._rifiuta()
-        if self.path != "/__quit" and not self._entrato():
-            return self._rifiuta()
-        if self.path == "/__quit":
-            # Un nuovo installer chiede a questo di uscire (porta occupata da un
-            # run precedente mai chiuso — misurato 23/08: il browser non si apriva
-            # e il motivo era il predecessore ancora vivo). Shutdown in un thread:
-            # farlo nel handler bloccherebbe serve_forever su se stesso.
-            self._send(200, json.dumps({"ok": True, "bye": os.getpid()}).encode(), "application/json")
-            threading.Thread(target=self.server.shutdown, daemon=True).start()
+        if self._senza_chiave():
             return
+        if not self._entrato():
+            return self._rifiuta()
         if not _PARAMIKO:
             errore = (f"il motore dell'installer non si è caricato ({_ERRORE_MOTORE})" if _ERRORE_MOTORE
                       else "paramiko non installato. Riavvia con launch.sh/launch.bat, oppure: pip install paramiko")
@@ -466,9 +448,9 @@ def main():
                   f"\n    VPS1777_INSTALLER_PORT=8778 (o un'altra porta libera).\n")
             raise SystemExit(1) from None
     _scrivi_chiave_uscita()
-    url = _link_nuovo()
-    print(f"\n  vps1777 installer. Se il browser non si apre da solo, apri questo link (vale una volta):\n    {url}",
-          flush=True)
+    url = f"http://{HOST}:{PORT}/"
+    print(f"\n  vps1777 installer → {url}\n  (se il browser non si apre da solo, apri quell'indirizzo)", flush=True)
+    _mostra_codice()
     if not _PARAMIKO:
         print("  ⚠ paramiko non trovato — installalo: pip install paramiko")
     if _ERRORE_MOTORE:

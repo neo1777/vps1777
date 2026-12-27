@@ -169,9 +169,9 @@ Threat model dichiarato:
   quindi quell'indirizzo passa dalla barra degli indirizzi e dalla cronologia di quel browser
 - Path namespacing via `GATEWAY_SECRET`: l'URL contiene un segreto rotabile (se compromesso, rota e cambi URL)
 - Bcrypt rounds=12 per password admin (file `secrets/admin_password_bcrypt.txt`)
-- **L'installatore grafico risponde solo al browser entrato col link del terminale.** `127.0.0.1` è di tutti gli
-  utenti del PC: il link vale una volta, il browser riceve un cookie, e chi entra dopo butta fuori chi c'era. Cosa
-  **non** copre: chi ha i tuoi stessi permessi sul PC, o root. Provato in `tools/tests/test_installer_altri_utenti.py`.
+- **L'installatore grafico lavora solo per chi ha scritto il codice del terminale.** `127.0.0.1` è di tutti gli
+  utenti del PC. Il codice vale una volta e non sta mai in un indirizzo; la pagina riceve in cambio una chiave, che
+  viaggia in un'intestazione e non in un cookie. Cosa **non** copre: chi ha i tuoi stessi permessi sul PC, o root. Provato in `tools/tests/test_installer_altri_utenti.py`.
 - **Il login del pannello non dice l'email e non occupa il gateway**: dietro un rifiuto c'è lo stesso lavoro con
   qualunque email; si guardano al più 10 accessi insieme, 2 per sorgente, e una sorgente bloccata riceve risposta
   subito. Dove non si sa ancora chi è (login, OAuth, Mini App) il corpo può essere di 256 KB. Cosa **non** copre: chi

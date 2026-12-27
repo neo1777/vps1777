@@ -3,8 +3,8 @@
   "traduzioni": {
     "README.md": {
       "sorgente": "README.it.md",
-      "sorgente_sha256": "4578b05df21782a04ad1253940892faec60f5012b53e5f73f0360c78a3e29213",
-      "traduzione_sha256": "8c90098f8526532f3cb64b199d29ebb08ca2db3dbab89eff0f296cb471326517"
+      "sorgente_sha256": "bec6be27d9dbb0a1d58df085cc30c73e66ce5c008b835f3e8cc2d9d9f34fdad2",
+      "traduzione_sha256": "cec354c19c104c853831ae7a69136bcfe0982f3eba654c4d3f6fe7bdf83b2517"
     },
     "CONTRIBUTING.md": {
       "sorgente": "CONTRIBUTING.it.md",
@@ -78,8 +78,8 @@
     },
     "docs/en/INGRESS.md": {
       "sorgente": "docs/INGRESS.md",
-      "sorgente_sha256": "eb5142189a4c961c8ee10bce25ef95e13621967dc2233c7042277bf18ea7bfa2",
-      "traduzione_sha256": "9ac5f0d5318ea3e7d26a361eecf9699d6daa166544cc36a588e09c2f870093a1"
+      "sorgente_sha256": "83a5b169d76bbc4a10e5c550d6cc78474a2f28c07d72f6c5271b5b63c5532278",
+      "traduzione_sha256": "71b2f4b814112a29786a4fc1105ec9d0703da204600ecf2ba008886765615663"
     },
     "docs/en/OPS.md": {
       "sorgente": "docs/OPS.md",

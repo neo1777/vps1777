@@ -27,8 +27,10 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path=CHROME, headless=True, args=["--no-sandbox"])
     # 1. installatore grafico, modulo compilato
     pg = b.new_page(viewport={"width": 1100, "height": 860}, device_scale_factor=1.5)
-    # la pagina si apre solo col link che l'installatore ha stampato (vale una volta: un secondo giro vuole un riavvio)
-    pg.goto(re.search(r"http://\S+/entra\?k=\S+", Path(f"{V}/installer.log").read_text()).group(0))
+    pg.goto("http://127.0.0.1:18777/")
+    pg.wait_for_timeout(600)          # la pagina bussa, e nel terminale compare il codice se serve
+    pg.fill("#codice", re.findall(r"vale una volta\):\s+(\S+)", Path(f"{V}/installer.log").read_text())[-1])
+    pg.press("#codice", "Enter")
     pg.wait_for_timeout(600)
     for campo, valore in (("#ip", "203.0.113.10"), ("#password", "non-una-password-vera"),
                           ("#admin_email", "tu@example.invalid"), ("#ts_hostname", "la-mia-vps")):

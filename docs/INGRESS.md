@@ -180,8 +180,9 @@ blocco dopo troppi tentativi e il registro degli accessi li confondono. Due rime
 
 - togliere il record `AAAA`: si entra in IPv4 e l'indirizzo è quello vero;
 - con **Docker 27 o più nuovo** e IPv6 acceso sull'host, mettere `CADDY_IPV6=true` nel `.env` e ricreare Caddy
-  col comando del setup base: la rete di Caddy ha IPv6 e l'indirizzo arriva. Se Docker o l'host non lo
-  reggono, la rete non si crea e Caddy non parte: togli la riga e rilancia.
+  col comando del setup base: la rete di Caddy ha IPv6 e l'indirizzo arriva. Con IPv6 spento
+  sull'host Caddy parte lo stesso, in IPv4 (provato con Docker 29). Con un Docker più vecchio della 27 non è
+  provato: se la rete non si crea e Caddy non parte, togli la riga e rilancia.
 
 ## Confronto rapido
 

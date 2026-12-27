@@ -68,8 +68,8 @@ networks:
   # Chi arriva in IPv6 su una rete Docker senza IPv6 passa dal processo `docker-proxy` e si presenta con
   # l'indirizzo della rete (172.x): per il gateway sono tutti la stessa persona, e un blocco per troppi
   # tentativi li ferma tutti. Con CADDY_IPV6=true nel .env l'indirizzo vero arriva (misurato il 27/12/2026
-  # con Docker 29). Nasce spento perché vuole Docker 27 o più nuovo e IPv6 acceso sull'host: dove mancano, la rete
-  # non si crea e l'ingresso non parte. Una rete sua, col solo Caddy: fra Caddy e il gateway resta IPv4,
+  # con Docker 29). Nasce spento perché con un Docker più vecchio della 27 non è provato, e una rete che
+  # non si crea terrebbe giù l'ingresso (con IPv6 spento sull'host, invece, Caddy parte: provato). Una rete sua, col solo Caddy: fra Caddy e il gateway resta IPv4,
   # che è ciò di cui il gateway si fida (GATEWAY_FORWARDED_ALLOW_IPS).
   porta-caddy:
     driver: bridge

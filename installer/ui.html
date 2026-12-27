@@ -22,6 +22,9 @@
 body{font-family:var(--sans);background:
   radial-gradient(1200px 600px at 80% -10%,rgba(217,119,87,.08),transparent 60%),var(--bg);
   color:var(--fg);line-height:1.6;min-height:100vh;-webkit-font-smoothing:antialiased}
+.accesso{display:none;position:fixed;inset:0;z-index:10;background:var(--bg);overflow:auto;padding:12vh 24px 24px}
+.accesso.show{display:block}
+.accesso form{max-width:420px;margin:0 auto;display:grid;gap:14px}
 .wrap{max-width:720px;margin:0 auto;padding:48px 24px 80px}
 header{margin-bottom:36px}
 h1{font-family:var(--display);font-weight:500;font-size:34px;letter-spacing:.01em}
@@ -104,6 +107,15 @@ input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(21
 </style>
 </head>
 <body>
+<div id="accesso" class="accesso"><form onsubmit="entra(event)">
+  <h1>Il codice del terminale</h1>
+  <p class="sub">Nel terminale da cui hai lanciato l'installatore c'è un codice di otto caratteri. Serve perché su questo
+  PC potrebbero lavorare anche altre persone: senza, la pagina non fa niente.</p>
+  <label for="codice">Codice</label>
+  <input type="text" id="codice" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="XXXX-XXXX">
+  <div class="hint" id="accesso-msg" role="alert"></div>
+  <button class="btn primary" type="submit">Entra</button>
+</form></div>
 <div class="wrap">
   <header>
     <h1>vps1777 <em>installer</em></h1>
@@ -254,11 +266,43 @@ function dillo(id, colore, testo){
 let vpsOk = false;
 let botOk = false;
 
+// ── L'accesso: il codice del terminale in cambio di una chiave ──
+// La chiave sta in sessionStorage, che è di questo indirizzo E di questa porta: aggiornare la pagina
+// non la perde, e un'altra porta di questo PC non la vede.
+const CHIAVE='vps1777-installer';
+async function chiedi(percorso, opzioni){
+  const o=opzioni||{}; o.headers=Object.assign({},o.headers,{'X-Installer-Chiave':sessionStorage.getItem(CHIAVE)||''});
+  const r=await fetch(percorso,o);
+  if(r.status===403){ mostraAccesso(); throw new Error('serve il codice del terminale'); }
+  return r;
+}
+function mostraAccesso(){
+  if($('accesso').classList.contains('show')) return;
+  sessionStorage.removeItem(CHIAVE);
+  $('accesso').classList.add('show'); $('codice').value=''; $('codice').focus();
+  fetch('/codice',{method:'POST'}).catch(()=>{});
+}
+async function entra(ev){
+  ev.preventDefault();
+  $('accesso-msg').textContent='';
+  try{
+    const r=await fetch('/entra',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codice:$('codice').value})});
+    if(!r.ok){ $('accesso-msg').textContent='Codice non valido. Quello buono è l\'ultimo stampato nel terminale, e vale una volta.'; fetch('/codice',{method:'POST'}).catch(()=>{}); return; }
+    sessionStorage.setItem(CHIAVE,(await r.json()).chiave);
+    $('accesso').classList.remove('show');      // ciò che era già scritto nella pagina resta
+    if(!pronta) init();
+  }catch(_){ $('accesso-msg').textContent='L\'installatore non risponde: il terminale è ancora aperto?'; }
+}
+
+let pronta=false;
 async function init(){
+  if(!sessionStorage.getItem(CHIAVE)){ mostraAccesso(); return; }
+  try{ await chiedi('/api/status'); }catch(_){ return; }     // una chiave vecchia: si chiede il codice
+  pronta=true;
   // l'indirizzo vero di questa pagina: la porta si può cambiare (VPS1777_INSTALLER_PORT)
   $('dove-riaprire').textContent = location.host;
   try{
-    const r = await fetch('/api/env'); const e = await r.json();
+    const r = await chiedi('/api/env'); const e = await r.json();
     if(e.errore){ $('env-warn').textContent = '⚠ il motore dell\'installer non si è caricato: ' + e.errore; }
     else if(!e.paramiko){ $('env-warn').innerHTML = '<div class="warnbox">⚠ paramiko non installato. Chiudi e rilancia launch.sh / launch.bat (lo installa da solo), oppure: sudo apt install python3-paramiko</div>'; }
   }catch(_){}
@@ -271,7 +315,7 @@ async function init(){
   // form — riattaccati al buffer sul server. Questo rende il refresh sicuro:
   // aggiornare la pagina non interrompe più l'installazione.
   try{
-    const st = await (await fetch('/api/status')).json();
+    const st = await (await chiedi('/api/status')).json();
     if(st.running || st.done){
       showConsole();
       if(st.running) startTimer(st.elapsed||0);
@@ -323,7 +367,7 @@ async function checkBot(){
   const btn=$('btn-bot'); btn.disabled=true; btn.textContent='Verifico…';
   botOk=false; setDot('dot-bot','');
   try{
-    const r=await fetch('/api/check-telegram',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tok})});
+    const r=await chiedi('/api/check-telegram',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tok})});
     const res=await r.json();
     if(res.ok){ botOk=true; setDot('dot-bot','ok'); dillo('bot-msg','ok','✓ @'+res.username+(res.name?' ('+res.name+')':'')); }
     else { setDot('dot-bot','err'); dillo('bot-msg','err','✗ '+(res.error||'token non valido')); }
@@ -336,7 +380,7 @@ async function checkVps(){
   $('vps-msg').textContent='';
   vpsOk=false; setDot('dot-vps','');
   try{
-    const r = await fetch('/api/check',{method:'POST',headers:{'Content-Type':'application/json'},
+    const r = await chiedi('/api/check',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({ip:$('ip').value.trim(),user:$('user').value.trim()||'root',password:$('password').value,nuova_chiave_host:$('nuova_chiave_host').checked})});
     const res = await r.json();
     if(res.ok){ vpsOk=true; setDot('dot-vps','ok'); dillo('vps-msg','ok','✓ '+(res.os||'connesso')); }
@@ -411,7 +455,7 @@ let streamIdx=0;
 async function attachStream(from){
   streamIdx = from||0;
   let r;
-  try{ r = await fetch('/api/stream?from='+streamIdx); }
+  try{ r = await chiedi('/api/stream?from='+streamIdx); }
   catch(e){ if(!deployFinished) setTimeout(()=>attachStream(streamIdx),1000); return; }
   const reader=r.body.getReader(); const dec=new TextDecoder(); let buf='';
   try{
@@ -430,7 +474,7 @@ async function attachStream(from){
   if(deployFinished) return;
   // lo stream si è chiuso ma il deploy potrebbe essere ancora vivo: ricontrolla
   try{
-    const st = await (await fetch('/api/status')).json();
+    const st = await (await chiedi('/api/status')).json();
     if(st.running) setTimeout(()=>attachStream(streamIdx),800);
     else if(st.done && !deployFinished){ /* finito senza __EXIT__ visto */ attachStream(streamIdx); }
   }catch(_){ setTimeout(()=>attachStream(streamIdx),1000); }
@@ -441,7 +485,7 @@ async function startDeploy(){
   deployFinished=false;
   startTimer(0);
   try{
-    await fetch('/api/deploy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(params())});
+    await chiedi('/api/deploy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(params())});
   }catch(e){ $('cur-step').textContent='Errore di connessione al server locale'; stopTimer(); return; }
   attachStream(0);
 }
