@@ -113,6 +113,24 @@ def test_l_aggiornamento_prende_il_posto_e_poi_lo_lascia(banco, capsys, monkeypa
     assert entrato and "prosegue lo stesso" in "".join(capsys.readouterr())
 
 
+def test_un_lucchetto_che_non_si_apre_non_ferma_l_aggiornamento(banco, capsys, monkeypatch):
+    """Un comando dell'archivio lanciato una volta con sudo lascia il file del lucchetto di root."""
+    def negato(*_a, **_k):
+        raise PermissionError(13, "Permission denied", "archivio.lock")
+    monkeypatch.setattr(banco.cli, "lucchetto_archivio", negato)
+    with banco.cli._archivio_fermo(banco.repo):
+        entrato = True
+    assert entrato and "prosegue lo stesso" in "".join(capsys.readouterr())
+
+
+def test_cio_che_il_costruttore_ha_da_dire_arriva_anche_se_finisce_bene(banco, capsys):
+    esito = banco.cli._segna_esito_indice(banco.repo, "grande", 0, {"messaggi": 1, "vettori": 1, "vettori_aggiunti": 1,
+                                                                 "note": ["altro.vec.db ha vettori sbagliati"]}, "")
+    assert esito["esito"] == "pronto" and esito["avvisi"] == ["altro.vec.db ha vettori sbagliati"]
+    assert banco.cli._racconta_indice("grande", 0, esito) == 0
+    assert "altro.vec.db ha vettori sbagliati" in "".join(capsys.readouterr())
+
+
 def test_dallo_snapshot_alla_risalita_l_archivio_e_dell_aggiornamento(banco):
     import inspect
     corpo = inspect.getsource(banco.cli.cmd_update)

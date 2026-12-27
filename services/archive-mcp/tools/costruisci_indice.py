@@ -68,6 +68,7 @@ ESITO  0 = indice scritto (o, con --controlla, in pari col DB)
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import math
 import os
@@ -619,22 +620,37 @@ def _vettori_di(donatore: sqlite3.Connection, primo: int, n: int) -> list[bytes]
     return blobs if n and abs(_norma(blobs[0]) - 1.0) <= 1e-3 else None
 
 
-def _in_comune(donatore: sqlite3.Connection, mancano: dict[str, list[tuple[int, str]]]) -> list[tuple[str, int, int]]:
-    """(impronta, primo vettore, quanti) dei testi che servono e che il donatore ha."""
-    return [(i, p, n) for i, p, n in donatore.execute("SELECT impronta, primo_chunk, n_chunk FROM indice_righe")
-            if i in mancano]
+def _in_comune(donatore: sqlite3.Connection, mancano: dict[str, list[tuple[int, str]]]) -> Iterator[tuple[str, int, int]]:
+    """(impronta, primo vettore, quanti) dei testi che servono e che il donatore ha. Uno alla volta: su un archivio
+    grande sono centinaia di migliaia, e il modello è già in memoria."""
+    for i, p, n in donatore.execute("SELECT impronta, primo_chunk, n_chunk FROM indice_righe"):
+        if i in mancano:
+            yield i, p, n
+
+
+def _campione(trovati: Iterable[tuple[str, int, int]]) -> list[tuple[str, int, int]]:
+    """`CAMPIONE` testi a caso fra tutti, con la stessa probabilità, senza tenerli in memoria."""
+    presi: list[tuple[str, int, int]] = []
+    for visti, t in enumerate(trovati):
+        if visti < CAMPIONE:
+            presi.append(t)
+        elif (k := random.randrange(visti + 1)) < CAMPIONE:
+            presi[k] = t
+    return presi
 
 
 CAMPIONE = 8                 # quanti testi di un donatore si ricalcolano prima di fidarsi
-COSENO_MINIMO = 0.995        # due export equivalenti arrivano a 0,9986 (`semantica.IMPRONTE_EQUIVALENTI`)
+# Un testo ricalcolato da solo contro lo stesso nato in un lotto: 0,999999 il più basso su 183 testi di tre indici veri
+# (27/12/2026). Due export equivalenti scendono a 0,9986 (`semantica.IMPRONTE_EQUIVALENTI`).
+COSENO_MINIMO = 0.995
 
 
-def _torna(donatore: sqlite3.Connection, trovati: list[tuple[str, int, int]], src: sqlite3.Connection,
+def _torna(donatore: sqlite3.Connection, campione: list[tuple[str, int, int]], src: sqlite3.Connection,
            mancano: dict[str, list[tuple[int, str]]], embed: Embedder) -> bool:
     """I vettori del donatore sono proprio quelli dei suoi testi? Se ne ricalcolano alcuni a caso e si confrontano.
     La norma non basta: vale 1 anche per il vettore di un altro testo. Senza questo, un indice sbagliato passerebbe
     il suo errore a tutti quelli che copiano da lui, e rifarlo lo riprenderebbe indietro."""
-    for impronta, primo, n in random.sample(trovati, min(CAMPIONE, len(trovati))):
+    for impronta, primo, n in campione:
         blobs = _vettori_di(donatore, primo, n)
         testo = next((x for _, _, x in testi_per_rowid(src, [mancano[impronta][0][0]])), "")
         ps = pezzi(testo)
@@ -648,17 +664,16 @@ def _torna(donatore: sqlite3.Connection, trovati: list[tuple[str, int, int]], sr
     return True
 
 
-def _copia_da(conn: sqlite3.Connection, donatore: sqlite3.Connection, trovati: list[tuple[str, int, int]],
+def _copia_da(conn: sqlite3.Connection, donatore: sqlite3.Connection, trovati: Iterable[tuple[str, int, int]],
               mancano: dict[str, list[tuple[int, str]]], fine: float | None) -> int:
     """Copia i vettori dei testi che il donatore ha già; li toglie da `mancano` (impronta → le righe che la
     aspettano). Come `_aggiungi`, registro e vettori di un messaggio entrano insieme."""
     prossimo = conn.execute(f"SELECT coalesce(max(rowid), 0) FROM {semantica.TABELLA}").fetchone()[0] + 1
     copiati = 0
-    for da in range(0, len(trovati), _PAGINA_SQL):
-        if da and _scaduta(fine):
-            break
+    righe = iter(trovati)
+    while pagina := list(itertools.islice(righe, _PAGINA_SQL)):
         with conn:
-            for impronta, primo, n in trovati[da:da + _PAGINA_SQL]:
+            for impronta, primo, n in pagina:
                 if impronta not in mancano or (blobs := _vettori_di(donatore, primo, n)) is None:
                     continue
                 for rid, uuid in mancano.pop(impronta):
@@ -668,35 +683,40 @@ def _copia_da(conn: sqlite3.Connection, donatore: sqlite3.Connection, trovati: l
                                  "VALUES (?, ?, ?, ?, ?)", (rid, uuid, impronta, prossimo, n))
                     prossimo += n
                     copiati += n
+        if _scaduta(fine):
+            break
     return copiati
 
 
 def _riusa(conn: sqlite3.Connection, src: sqlite3.Connection, f: Path, donatore: sqlite3.Connection,
-           mancano: dict[str, list[tuple[int, str]]], embed: Embedder, fine: float | None) -> int:
+           mancano: dict[str, list[tuple[int, str]]], embed: Embedder, fine: float | None, note: list[str]) -> int:
     """Ciò che si può prendere da un altro indice, dopo averlo provato."""
-    trovati = _in_comune(donatore, mancano)
-    if not trovati:
+    campione = _campione(_in_comune(donatore, mancano))
+    if not campione:
         return 0
-    if not _torna(donatore, trovati, src, mancano, embed):
-        print(f"⚠️  {f.name}: i suoi vettori non sono quelli dei suoi testi: non ne copio. Va rifatto con "
-              "--ricostruisci --senza-riuso", file=sys.stderr, flush=True)
+    if not _torna(donatore, campione, src, mancano, embed):
+        # quell'indice intanto serve le ricerche, e chi se n'è accorto è solo questo lavoro: si dice a chi lo lancia
+        note.append(f"{f.name} ha vettori che non sono quelli dei suoi testi: non ne ho copiati, e le ricerche per "
+                    "senso su quel DB non sono affidabili. Va rifatto: costruisci_indice.py --db "
+                    f"{f.name.removesuffix('.vec.db')}.db --modello <cartella> --tutto --ricostruisci --senza-riuso")
         return 0
     # PRIMA di copiare: un tratto fermato a metà ha già scritto i vettori, e alla ripresa quei testi non mancano più
     meta = leggi_meta(donatore)
     for chi in json.loads(meta.get("impronte") or "[]") or [meta["modello_impronta"]]:
         _segna_chi_scrive(conn, chi)
-    copiati = _copia_da(conn, donatore, trovati, mancano, fine)
+    copiati = _copia_da(conn, donatore, _in_comune(donatore, mancano), mancano, fine)
     print(f"  {copiati} vettori riusati da {f.name}", file=sys.stderr, flush=True)
     return copiati
 
 
 def _da_se(conn: sqlite3.Connection, mancano: dict[str, list[tuple[int, str]]], fine: float | None) -> int:
-    return _copia_da(conn, conn, _in_comune(conn, mancano), mancano, fine) if mancano else 0
+    # in una lista: si legge e si scrive sullo stesso file
+    return _copia_da(conn, conn, list(_in_comune(conn, mancano)), mancano, fine) if mancano else 0
 
 
 def _riempi(conn: sqlite3.Connection, src: sqlite3.Connection, da_fare: list[int], bers: Bersaglio, embed: Embedder,
             out: Path, metro: dict[str, str], *, lotto: int, progresso: Callable[[int, int, int], None] | None,
-            fine: float | None, riuso: bool = True) -> tuple[int, int, bool]:
+            fine: float | None, note: list[str], riuso: bool = True) -> tuple[int, int, bool]:
     """Prima si copia, poi si calcola un rappresentante per ogni testo diverso, poi si copia da quello ai suoi gemelli.
     Il modello si apre solo se resta qualcosa da calcolare. Rende (aggiunti, di cui riusati, ha finito)."""
     mancano: dict[str, list[tuple[int, str]]] = {}
@@ -710,7 +730,7 @@ def _riempi(conn: sqlite3.Connection, src: sqlite3.Connection, da_fare: list[int
     for f, donatore in _donatori(out, metro) if riuso else ():
         if not mancano or _scaduta(fine):
             break
-        riusati += _riusa(conn, src, f, donatore, mancano, embed, fine)
+        riusati += _riusa(conn, src, f, donatore, mancano, embed, fine, note)
     primi = sorted(righe[0][0] for righe in mancano.values())
     gemelli = {i: righe[1:] for i, righe in mancano.items() if len(righe) > 1}
     calcolati, completo = _aggiungi(conn, src, primi, embed, lotto=lotto, progresso=progresso, fine=fine)
@@ -1020,11 +1040,14 @@ def costruisci(db: Path, embed: Embedder, perimetro: Perimetro | None = None, *,
             registro.clear()
             with conn:
                 tolti = _togli(conn, d.da_togliere)
+            note: list[str] = []
             aggiunti, riusati, completo = _riempi(conn, src, d.da_indicizzare(bers), bers, embed, out, metro,
-                                                  lotto=lotto, progresso=progresso, fine=fine, riuso=riuso)
+                                                  lotto=lotto, progresso=progresso, fine=fine, note=note,
+                                                  riuso=riuso)
             esito = _chiudi_il_conto(conn, db, out, modo, perim, bers, prima, d, tolti, aggiunti,
                                      metro, completo)
             esito.vettori_riusati = riusati
+            esito.note += note
         finally:
             conn.close()
         # ③ Solo ora, a lavoro quadrato, l'indice nuovo prende il posto del vecchio. E solo se il DB

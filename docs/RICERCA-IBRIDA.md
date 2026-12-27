@@ -553,7 +553,8 @@ lancia `vps1777 indice-notturno`, che:
   rifà un indice a mano perché non si fida. Conta molto per le fotografie successive della stessa fonte: un archivio da 45.000 vettori,
   già tutti in un altro indice, è pronto in 8 secondi invece che in quasi 6 ore (misurato sul PC il 27/12/2026);
 - **cede il posto** (dalla 0.98.70): se un caricamento o un aggiornamento aspetta l'archivio, il costruttore si
-  ferma entro pochi secondi e riprende dopo di lui, da dov'era;
+  ferma entro pochi secondi e riprende dopo di lui, da dov'era. `vps1777 rollback` non
+  chiede il posto: se un indice è in costruzione, conviene aspettare o fermare la unit;
 - **anche di giorno, se lo chiedi** (dalla 0.98.70): `vps1777 indice-notturno --di-giorno si` scrive
   `ARCHIVE_INDICE_DI_GIORNO=true` nel `.env`. Finché c'è una coda il giro dura fino a 21 ore invece di 5, sempre
   a una CPU su quelle della macchina. Finita la coda torna da sé alle 5 ore;

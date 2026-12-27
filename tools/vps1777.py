@@ -4827,8 +4827,8 @@ def _archivio_fermo(repo: Path):
     with contextlib.ExitStack() as pila:
         try:
             pila.enter_context(lucchetto_archivio(repo, "update", attesa_max=UPDATE_ATTESA_ARCHIVIO_S))
-        except ArchivioOccupato as exc:
-            warn(f"l'archivio è ancora occupato ({exc}): l'aggiornamento prosegue lo stesso")
+        except (ArchivioOccupato, OSError) as exc:      # anche un lucchetto che non si apre (nato di root)
+            warn(f"non ho il lucchetto dell'archivio ({exc}): l'aggiornamento prosegue lo stesso")
         yield
 
 
@@ -6570,7 +6570,9 @@ def _segna_esito_indice(repo: Path, nome: str, codice: int, dati: dict, motivo: 
     esito = {"db": nome, "quando": now_iso(), "esito": _COSTRUTTORE_ESITI.get(codice, "fallito"),
              "messaggi": dati.get("messaggi"), "su": dati.get("indicizzabili"),
              "vettori": dati.get("vettori"), "aggiunti": dati.get("vettori_aggiunti"),
-             "fallite_di_fila": fallite, "motivo": "" if bene else motivo[:300]}
+             "fallite_di_fila": fallite, "motivo": "" if bene else motivo[:300],
+             # ciò che il costruttore ha da dire anche quando finisce bene: un altro indice che non torna, per esempio
+             "avvisi": [str(n)[:400] for n in dati.get("note") or []][:10]}
     if "eliminato o sostituito durante la costruzione" in motivo:
         return esito            # parla di un DB che non c'è più: lo erediterebbe quello nuovo
     try:
@@ -6675,7 +6677,9 @@ def _un_tratto(repo: Path, cc: list[str], nome: str, fine: float, *altro: str) -
 
 
 def _racconta_indice(nome: str, codice: int, esito: dict) -> int:
-    """Una riga per il registro. Rende 1 se è un guasto del job."""
+    """Una riga per il registro, più gli avvisi. Rende 1 se è un guasto del job."""
+    for avviso in esito.get("avvisi") or []:
+        warn(f"{nome}: {avviso}")
     if codice == 0:
         ok(f"{nome}: indice pronto, {esito['messaggi']} messaggi e {esito['vettori']} vettori "
            f"({esito['aggiunti']} nuovi)")

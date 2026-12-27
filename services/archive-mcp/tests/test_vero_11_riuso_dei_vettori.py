@@ -113,6 +113,8 @@ def test_un_donatore_che_non_va_bene_si_salta(tmp_path, come):
     e = tci.Finto()
     esito = ci.costruisci(_db(tmp_path / "v", "b", VECCHI), e, TUTTO)
     assert esito.completo and esito.vettori_riusati == 0 and e.visti
+    # un donatore che si apre ma mente si dice: intanto serve le ricerche
+    assert any("a.vec.db" in n for n in esito.note) == (come in ("senza vettori", "vettori scambiati"))
     assert _vettori(tmp_path / "v" / "b.vec.db") == _da_solo(tmp_path, VECCHI)
 
 
