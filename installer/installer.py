@@ -397,6 +397,31 @@ def _e_un_nostro_installer(cmdline: str, proc: Path) -> bool:
     return False
 
 
+def _chiudi_predecessore() -> bool:
+    """Chiede di uscire all'installer che risponde sulla porta. Vero se un nostro installer c'era."""
+    import urllib.request
+    base = f"http://{HOST}:{PORT}"
+    try:
+        with urllib.request.urlopen(base + "/__ping", timeout=2) as r:
+            firma = json.loads(r.read().decode())
+        if not firma.get("vps1777_installer"):
+            return False
+    except Exception:  # noqa: BLE001 — niente ping: o porta libera, o un predecessore vecchio
+        return False
+    print(f"  ↻ un installer precedente è vivo (pid {firma.get('pid')}): lo riavvio")
+    try:
+        chiave = _file_uscita().read_text(encoding="utf-8").strip()
+    except OSError:
+        chiave = ""
+    try:
+        urllib.request.urlopen(urllib.request.Request(
+            base + "/__quit", method="POST", headers={"X-Chiave-Uscita": chiave}), timeout=2).read()
+    except OSError:
+        print("    non si lascia chiudere: se è tuo, chiudilo dal suo terminale (Ctrl+C)")
+    time.sleep(1.0)
+    return True
+
+
 def _libera_porta() -> None:
     """Se sulla porta c'è un NOSTRO installer di un run precedente, lo fa uscire.
 
@@ -408,26 +433,8 @@ def _libera_porta() -> None:
          processo `installer.py` che non siamo noi e gli si manda SIGTERM;
       ③ se la porta resta occupata, main() stampa il rimedio invece del traceback.
     """
-    import urllib.request
-    base = f"http://{HOST}:{PORT}"
-    try:
-        with urllib.request.urlopen(base + "/__ping", timeout=2) as r:
-            firma = json.loads(r.read().decode())
-        if firma.get("vps1777_installer"):
-            print(f"  ↻ un installer precedente è vivo (pid {firma.get('pid')}): lo riavvio")
-            try:
-                chiave = _file_uscita().read_text(encoding="utf-8").strip()
-            except OSError:
-                chiave = ""
-            try:
-                urllib.request.urlopen(urllib.request.Request(
-                    base + "/__quit", method="POST", headers={"X-Chiave-Uscita": chiave}), timeout=2).read()
-            except OSError:
-                print("    non si lascia chiudere: se è tuo, chiudilo dal suo terminale (Ctrl+C)")
-            time.sleep(1.0)
-            return
-    except Exception:
-        pass  # niente ping: o porta libera, o un predecessore vecchio → ②
+    if _chiudi_predecessore():
+        return
     proc = Path("/proc")
     if proc.is_dir():
         for p in proc.iterdir():
