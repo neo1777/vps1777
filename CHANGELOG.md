@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.73] — 2026-12-27
+
 ### Sicurezza
 - **Né un connettore né un anonimo possono più spingere fuori dal registro consensi, revoche e accessi.** Oltre i 20 MB
   il registro teneva le righe più nuove, qualunque fossero. Ora chiamate dei connettori, richieste anonime e tutto il
