@@ -302,9 +302,10 @@ def test_se_i_gruppi_sono_tutti_grandi_di_ognuno_resta_la_coda(monkeypatch, tmp_
 
 def test_gruppo_e_tipo_scelgono_le_righe(monkeypatch, tmp_path) -> None:
     log = _wire(monkeypatch, tmp_path)
-    log.write_text(_r("oauth_client_revoked", 0) + _r("admin_login_fail", 1) + _r("proxy_tool", 2) + _r("mai_visto", 3))
-    for scelta, attesi in (({"gruppo": "storia"}, [0, 3]), ({"gruppo": "anonimi"}, [1]), ({"gruppo": "traffico"}, [2]),
-                           ({"tipo": "proxy_tool"}, [2]), ({"tipo": "proxy"}, []), ({}, [0, 1, 2, 3])):
+    log.write_text(_r("oauth_client_revoked", 0) + _r("admin_login_fail", 1) + _r("proxy_tool", 2) + _r("mai_visto", 3)
+                   + '{"i": 4}\n')
+    for scelta, attesi in (({"gruppo": "storia"}, [0, 3, 4]), ({"gruppo": "anonimi"}, [1]), ({"gruppo": "traffico"}, [2]),
+                           ({"tipo": "proxy_tool"}, [2]), ({"tipo": "proxy"}, []), ({"tipo": "?"}, [4]), ({}, [0, 1, 2, 3, 4])):
         assert [e["i"] for e in audit.leggi_recenti(9, **scelta)[0]] == attesi
 
 

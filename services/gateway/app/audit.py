@@ -698,7 +698,7 @@ def _tail_lines(path: Path, limit: int, tieni: Callable[[bytes], bool] | None = 
 
 def _filtro(gruppo: str, tipo: str) -> Callable[[bytes], bool] | None:
     if tipo:
-        return lambda r: _evento(r) == tipo
+        return lambda r: (_evento(r) or "?") == tipo         # «?» è il nome che la pagina dà a chi non ne ha
     if gruppo:
         return lambda r: _gruppo(r) == gruppo
     return None
