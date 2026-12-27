@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.70] — 2026-12-27
+
 ### Sicurezza
 - **Ingresso Caddy: i registri portano meno.** Il filtro vale per tutto ciò che Caddy scrive, errori compresi, e le
   intestazioni non ci sono più. L'aggiornamento ricrea Caddy da sé. Se i suoi registri sono usciti dalla macchina
