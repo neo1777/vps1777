@@ -356,10 +356,14 @@ def _carica_vec(conn: sqlite3.Connection) -> None:
 
 
 def leggi_meta(conn: sqlite3.Connection) -> dict[str, str]:
+    """Ciò che l'indice dichiara di sé. Vuoto solo se la tabella non c'è: un errore di lettura passeggero preso per
+    «non dichiara niente» faceva sembrare estraneo un lavoro buono, e il lavoro si buttava (27/12/2026)."""
     try:
         return {k: v for k, v in conn.execute("SELECT chiave, valore FROM indice_meta")}
-    except sqlite3.OperationalError:
-        return {}
+    except sqlite3.OperationalError as exc:
+        if "no such table" in str(exc):
+            return {}
+        raise ErroreCostruttore(f"ciò che l'indice dichiara di sé non si legge adesso ({exc}): si riprova.") from exc
 
 
 def ha_registro(conn: sqlite3.Connection) -> bool:
@@ -603,7 +607,7 @@ def _donatori(out: Path, metro: dict[str, str]) -> Iterator[tuple[Path, sqlite3.
             if ha_registro(conn) and meta.get("stato") == "completo":
                 _controlla_metro(meta, metro, f)
                 yield f, conn
-        except (NonRiprendibile, sqlite3.Error):
+        except (ErroreCostruttore, sqlite3.Error):
             pass
         finally:
             conn.close()
@@ -697,8 +701,9 @@ def _riusa(conn: sqlite3.Connection, src: sqlite3.Connection, f: Path, donatore:
     if not _torna(donatore, campione, src, mancano, embed):
         # quell'indice intanto serve le ricerche, e chi se n'è accorto è solo questo lavoro: si dice a chi lo lancia
         note.append(f"{f.name} ha vettori che non sono quelli dei suoi testi: non ne ho copiati, e le ricerche per "
-                    "senso su quel DB non sono affidabili. Va rifatto: costruisci_indice.py --db "
-                    f"{f.name.removesuffix('.vec.db')}.db --modello <cartella> --tutto --ricostruisci --senza-riuso")
+                    "senso su quel DB non sono affidabili. Va rifatto, sulla VPS con vps1777 indice-notturno --accoda "
+                    f"{f.name.removesuffix('.vec.db')} --senza-riuso (altrove: costruisci_indice.py --db … --modello … "
+                    "--tutto --ricostruisci --senza-riuso)")
         return 0
     # PRIMA di copiare: un tratto fermato a metà ha già scritto i vettori, e alla ripresa quei testi non mancano più
     meta = leggi_meta(donatore)
@@ -857,6 +862,28 @@ def _modo_e_base(out: Path, parz: Path, ricostruisci: bool) -> tuple[str, Path |
     return modo, base
 
 
+def _nato_da(out: Path, parz: Path, richiesta: str) -> bool:
+    """Ciò da cui si ripartirebbe è già il lavoro di questa richiesta? Lo dice il file stesso, non chi lancia: un tratto
+    ucciso in un momento qualunque o l'ha scritto, e si riprende, o non l'ha scritto, e si ricomincia da zero."""
+    if parz.exists():
+        _rianima(parz)
+    base = parz if parz.exists() else out
+    if not base.exists():
+        return False
+    conn = sqlite3.connect(f"file:{base}?mode=ro", uri=True)
+    try:
+        return leggi_meta(conn).get("richiesta") == richiesta
+    except sqlite3.DatabaseError:           # non è un indice: si rifà
+        return False
+    finally:
+        conn.close()
+
+
+def _segna_richiesta(conn: sqlite3.Connection, richiesta: str) -> None:
+    with conn:
+        conn.execute("INSERT OR REPLACE INTO indice_meta(chiave, valore) VALUES ('richiesta', ?)", (richiesta,))
+
+
 def _meta_di_partenza(modo: str, base: Path | None, out: Path, parz: Path,
                       perimetro: Perimetro | None, metro: dict[str, str]) -> dict[str, str]:
     """Ciò che l'indice di partenza dichiara di sé, dopo aver controllato che ci si possa lavorare sopra."""
@@ -954,7 +981,7 @@ def _segna_chi_scrive(conn: sqlite3.Connection, impronta: str) -> None:
 
 
 def _chiudi_il_conto(conn: sqlite3.Connection, db: Path, out: Path, modo: str, perim: Perimetro,
-                     bers: Bersaglio, prima: int, d: Differenza, tolti: int, aggiunti: int,
+                     bers: Bersaglio, prima: int, d: Differenza, tolti: int, aggiunti: int, riusati: int,
                      metro: dict[str, str], completo: bool) -> Esito:
     """Quadra l'indice, scrive ciò che dichiara di sé (`indice_meta`) e rende l'esito.
 
@@ -965,7 +992,7 @@ def _chiudi_il_conto(conn: sqlite3.Connection, db: Path, out: Path, modo: str, p
                   nel_perimetro=bers.nel_perimetro, indicizzabili=bers.indicizzabili,
                   corti=bers.corti, senza_ts=bers.senza_ts, registro_prima=prima,
                   differenza=d.numeri(), vettori_tolti=tolti, vettori_aggiunti=aggiunti,
-                  messaggi=messaggi, vettori=vettori, completo=completo)
+                  vettori_riusati=riusati, messaggi=messaggi, vettori=vettori, completo=completo)
     if not completo:
         return esito
     if messaggi != bers.indicizzabili:
@@ -988,7 +1015,7 @@ def _chiudi_il_conto(conn: sqlite3.Connection, db: Path, out: Path, modo: str, p
         "costruttore": f"costruisci_indice {VERSIONE}",
         "ultimo_passaggio": json.dumps(
             {"modo": modo, **esito.differenza, "vettori_tolti": tolti,
-             "vettori_aggiunti": aggiunti}, sort_keys=True),
+             "vettori_aggiunti": aggiunti, "vettori_riusati": riusati}, sort_keys=True),
         "stato": "completo",
     }
     with conn:
@@ -1009,14 +1036,16 @@ def _chi_e(db: Path) -> tuple[int, int] | None:
 def costruisci(db: Path, embed: Embedder, perimetro: Perimetro | None = None, *,
                out: Path | None = None, ricostruisci: bool = False, lotto: int = LOTTO,
                progresso: Callable[[int, int, int], None] | None = None,
-               fine: float | None = None, riuso: bool = True) -> Esito:
+               fine: float | None = None, riuso: bool = True, richiesta: str = "") -> Esito:
     """Costruisce o aggiorna `<db>.vec.db`. Lavora SEMPRE su `<indice>.parziale`
     e lo rinomina sull'indice solo a lavoro finito e quadrato: l'indice servito
     non è mai un file a metà.
 
     Con `fine` (time.monotonic) si ferma alla scadenza, `completo=False`, e il prossimo tratto
     riprende. Ogni tratto rifà l'analisi del DB da capo: le righe arrivate fra un tratto e l'altro
-    entrano, e chi pubblica ha guardato il DB com'è adesso."""
+    entrano, e chi pubblica ha guardato il DB com'è adesso.
+
+    `richiesta` è il nome di un rifacimento da zero: la prima volta vale `ricostruisci`, poi si riprende."""
     db = Path(db)
     out = _indice_di_destinazione(db, out)
     parz = out.with_name(out.name + ".parziale")
@@ -1026,6 +1055,7 @@ def costruisci(db: Path, embed: Embedder, perimetro: Perimetro | None = None, *,
     try:
         # ① Prima si decide e si misura, POI si scrive: un rifiuto (metro
         #    diverso, perimetro vuoto) non deve lasciare dietro un `.parziale`.
+        ricostruisci = ricostruisci or bool(richiesta and not _nato_da(out, parz, richiesta))
         modo, base = _modo_e_base(out, parz, ricostruisci)
         meta = _meta_di_partenza(modo, base, out, parz, perimetro, metro)
         perim = _perimetro_effettivo(perimetro, meta, out)
@@ -1033,6 +1063,8 @@ def costruisci(db: Path, embed: Embedder, perimetro: Perimetro | None = None, *,
 
         conn = _apri_il_lavoro(modo, out, parz, metro, perim)
         try:
+            if richiesta:
+                _segna_richiesta(conn, richiesta)
             _segna_chi_scrive(conn, embed.impronta)
             registro = _registro(conn)
             d = differenza(registro, bers, src)
@@ -1045,8 +1077,7 @@ def costruisci(db: Path, embed: Embedder, perimetro: Perimetro | None = None, *,
                                                   lotto=lotto, progresso=progresso, fine=fine, note=note,
                                                   riuso=riuso)
             esito = _chiudi_il_conto(conn, db, out, modo, perim, bers, prima, d, tolti, aggiunti,
-                                     metro, completo)
-            esito.vettori_riusati = riusati
+                                     riusati, metro, completo)
             esito.note += note
         finally:
             conn.close()
@@ -1184,6 +1215,9 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--senza-riuso", action="store_true",
                    help="calcola tutto, senza copiare i vettori degli altri indici della cartella (con "
                         "--ricostruisci, per rifare un indice di cui non ci si fida)")
+    p.add_argument("--da-zero-per", default="", metavar="RICHIESTA",
+                   help="come --ricostruisci, ma una volta sola per ogni RICHIESTA (un testo qualunque, scritto "
+                        "nell'indice): ripassato con la stessa, riprende. Per chi rilancia a tratti")
     p.add_argument("--json", action="store_true", help="esito in JSON su stdout")
     return p
 
@@ -1219,7 +1253,8 @@ def main(argv: list[str] | None = None,
             except semantica.SemanticaNonPronta as exc:
                 raise ErroreCostruttore(str(exc)) from exc
             esito = costruisci(a.db, embed, perim, out=a.out, ricostruisci=a.ricostruisci,
-                               lotto=a.lotto, progresso=progresso, fine=fine, riuso=not a.senza_riuso)
+                               lotto=a.lotto, progresso=progresso, fine=fine, riuso=not a.senza_riuso,
+                               richiesta=a.da_zero_per)
     except ErroreCostruttore as exc:
         print(f"🔴 {exc}", file=sys.stderr)
         return 4 if isinstance(exc, NonRiprendibile) else 2

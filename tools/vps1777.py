@@ -6585,6 +6585,10 @@ for p in sorted(Path("/var/lib/archive/db").glob("*.db")):
 """
 
 
+# La data di una richiesta `--senza-riuso` diventa un argomento del costruttore, e la coda la scrive anche il gateway.
+_DATA_RICHIESTA_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+
+
 def _scrivi_voce(repo: Path, sotto: str, nome: str, dati: dict) -> None:
     """Una voce di una coda o un esito. 0640: ci sono nomi di DB del proprietario, non per ogni utente dell'host."""
     scambio_scrivi(repo, f"{nome}.json", json.dumps(dati, ensure_ascii=False, indent=2) + "\n", sotto, modo=0o640)
@@ -6603,7 +6607,7 @@ def _coda_indici(repo: Path) -> dict[str, dict]:
         nome, d = f.removesuffix(".json"), {}
         if f.endswith(".json") and INGEST_DB_RE.fullmatch(nome):
             d = scambio_json(repo, f, INDICE_CODA)
-        if d.get("db") == nome:
+        if d.get("db") == nome and (d.get("senza_riuso") is not True or _DATA_RICHIESTA_RE.fullmatch(str(d.get("quando")))):
             voci[nome] = d
         else:
             warn(f"coda degli indici: {_una_riga(f)} non è una voce valida, la salto")
@@ -6630,6 +6634,7 @@ def _segna_esito_indice(repo: Path, nome: str, codice: int, dati: dict, motivo: 
     esito = {"db": nome, "quando": now_iso(), "esito": _COSTRUTTORE_ESITI.get(codice, "fallito"),
              "messaggi": dati.get("messaggi"), "su": dati.get("indicizzabili"),
              "vettori": dati.get("vettori"), "aggiunti": dati.get("vettori_aggiunti"),
+             "riusati": dati.get("vettori_riusati"),
              "fallite_di_fila": fallite, "motivo": "" if bene else motivo[:300],
              # ciò che il costruttore ha da dire anche quando finisce bene: un altro indice che non torna, per esempio
              "avvisi": [str(n)[:400] for n in dati.get("note") or []][:10]}
@@ -6741,8 +6746,9 @@ def _racconta_indice(nome: str, codice: int, esito: dict) -> int:
     for avviso in esito.get("avvisi") or []:
         warn(f"{nome}: {avviso}")
     if codice == 0:
+        copiati = f", di cui {esito['riusati']} copiati da testi uguali" if esito.get("riusati") else ""
         ok(f"{nome}: indice pronto, {esito['messaggi']} messaggi e {esito['vettori']} vettori "
-           f"({esito['aggiunti']} nuovi)")
+           f"({esito['aggiunti']} nuovi{copiati})")
         return 0
     if codice == COSTRUTTORE_A_META:
         log(f"{nome}: a metà, {esito['messaggi']} messaggi su {esito['su']}. Il prossimo giro riprende "
@@ -6764,25 +6770,38 @@ def _racconta_indice(nome: str, codice: int, esito: dict) -> int:
     return 1
 
 
-def _un_tratto_di_coda(repo: Path, cc: list[str], nome: str, fine: float) -> int:
+def _un_tratto_di_coda(repo: Path, cc: list[str], nome: str, fine: float, voce: dict) -> int:
     """Un tratto di costruzione per un DB in coda. La voce esce dalla coda solo a indice pronto.
 
     Si prova sempre a riprendere. `--ricostruisci` butta il lavoro fatto: si passa solo quando il
     costruttore dice che non si può riprendere (un altro metro, senza registro, rovinato), e nello
     stesso giro. Passato ogni notte, la costruzione non finirebbe mai; passato dopo un rifiuto
     qualunque (il modello guasto, per esempio) butterebbe lavoro buono.
+
+    Una voce `--senza-riuso` riparte da zero una volta sola anche lei, ma se l'ha già fatto lo legge il
+    costruttore nel suo file, dalla data della richiesta: ricordarlo qui vorrebbe dire poter sbagliare, e
+    riprendere proprio i vettori di cui il proprietario non si fida.
     """
-    codice, esito = _un_tratto(repo, cc, nome, fine, "--tutto")
+    come = ["--tutto"]
+    if voce.get("senza_riuso") is True:
+        come += ["--senza-riuso", "--da-zero-per", voce["quando"]]
+    codice, esito = _un_tratto(repo, cc, nome, fine, *come)
     if codice == COSTRUTTORE_DA_RIFARE and fine - time.monotonic() >= TRATTO_MINIMO_S:
         log(f"{nome}: ciò che c'è non si può riprendere ({esito['motivo'][:160]}): ricomincio da zero")
-        codice, esito = _un_tratto(repo, cc, nome, fine, "--tutto", "--ricostruisci")
+        codice, esito = _un_tratto(repo, cc, nome, fine, *come, "--ricostruisci")
     if codice == 0:
-        scambio_togli(repo, f"{nome}.json", INDICE_CODA)
+        # un giro dura fino a 21 ore: la voce di adesso può essere una richiesta nuova, arrivata mentre si lavorava
+        if _coda_indici(repo).get(nome, voce) == voce:
+            scambio_togli(repo, f"{nome}.json", INDICE_CODA)
+        else:
+            log(f"{nome}: intanto è arrivata una richiesta nuova, resta in coda per il prossimo giro")
     return _racconta_indice(nome, codice, esito)
 
 
 def _gestisci_coda_indici(repo: Path, cc: list[str], args) -> int:
     """`--accoda`, `--togli`, `--coda`: scrivono e leggono la coda, non costruiscono niente."""
+    if args.senza_riuso and not args.accoda:
+        die("--senza-riuso vale solo insieme a --accoda")
     for nome in args.togli or []:
         if not INGEST_DB_RE.fullmatch(nome) or f"{nome}.json" not in scambio_elenca(repo, INDICE_CODA):
             die(f"{nome} non è in coda")
@@ -6792,15 +6811,18 @@ def _gestisci_coda_indici(repo: Path, cc: list[str], args) -> int:
     for nome in args.accoda or []:
         if nome not in volume or not INGEST_DB_RE.fullmatch(nome):
             die(f"{nome}: non c'è un DB con questo nome nell'archivio")
-        if nome not in _coda_indici(repo):
-            _scrivi_voce(repo, INDICE_CODA, nome, {"db": nome, "chi": "cli", "quando": now_iso()})
-        ok(f"{nome}: in coda")
+        c_e = _coda_indici(repo).get(nome)
+        # chi è già in coda resta com'è; ma una richiesta di rifare da zero vale più di una di costruire
+        if c_e is None or (args.senza_riuso and c_e.get("senza_riuso") is not True):
+            _scrivi_voce(repo, INDICE_CODA, nome, {"db": nome, "chi": "cli", "quando": now_iso(),
+                                                   **({"senza_riuso": True} if args.senza_riuso else {})})
+        ok(f"{nome}: in coda" + (", da zero e senza copiare vettori dagli altri indici" if args.senza_riuso else ""))
     voci = {n: v for n, v in _coda_indici(repo).items() if n in volume}
     for nome in _in_ordine(voci, volume):
         e = scambio_json(repo, f"{nome}.json", INDICE_ESITI)
         come = f"{e['esito']} il {e['quando']}" if e.get("esito") and e.get("quando") else "mai lavorato"
         quanto = f", {e['messaggi']} messaggi su {e['su']}" if e.get("su") else ""
-        print(f"  {nome}: {come}{quanto}")
+        print(f"  {nome}: {come}{quanto}{' (da zero, senza riuso)' if voci[nome].get('senza_riuso') is True else ''}")
     log(f"{len(voci)} DB in coda: li costruisce, a tratti, il giro notturno (`--abilita` accende il timer)"
         if voci else "la coda degli indici è vuota")
     return 0
@@ -6852,7 +6874,7 @@ def cmd_indice_notturno(repo: Path, args) -> int:
     if _impostazioni_del_notturno(repo, args):
         return 0
     cc = compose_cmd(repo)
-    if args.accoda or args.togli or args.coda:
+    if args.accoda or args.togli or args.coda or args.senza_riuso:
         return _gestisci_coda_indici(repo, cc, args)
     elenco = run([*cc, "exec", "-T", "gateway", "sh", "-c",
                   "for v in /var/lib/archive/db/*.vec.db; do [ -f \"$v\" ] || continue; "
@@ -6882,7 +6904,7 @@ def cmd_indice_notturno(repo: Path, args) -> int:
         try:
             if nome in coda:
                 log(f"{nome}: in coda → costruzione, a tratti")
-                uscita = _un_tratto_di_coda(repo, cc, nome, fine) or uscita
+                uscita = _un_tratto_di_coda(repo, cc, nome, fine, coda[nome]) or uscita
             else:
                 log(f"{nome}: {perche} → aggiornamento incrementale")
                 uscita = _racconta_indice(nome, *_un_tratto(repo, cc, nome, fine)) or uscita
@@ -8294,6 +8316,9 @@ def build_parser() -> "argparse.ArgumentParser":
                    help="ricalcola la mappa da zero: i temi cambiano, e i marchi vanno riguardati")
     p.add_argument("--accoda", nargs="+", metavar="DB",
                    help="mette in coda la prima costruzione dell'indice (o il suo rifacimento): la fa il giro, a tratti")
+    p.add_argument("--senza-riuso", action="store_true",
+                   help="con --accoda: rifà l'indice da zero e calcola tutto, senza copiare vettori dagli altri indici "
+                        "(per un indice di cui non ti fidi)")
     p.add_argument("--togli", nargs="+", metavar="DB", help="toglie dalla coda")
     p.add_argument("--coda", action="store_true", help="mostra la coda, e com'è andato l'ultimo tratto")
     p.add_argument("--di-giorno", choices=("si", "no"),

@@ -310,6 +310,7 @@ vps1777 indice-notturno --disabilita       # lo spegne
 vps1777 indice-notturno                    # un giro adesso
 vps1777 indice-notturno --db X --tutti     # un DB solo, anche se già allineato
 vps1777 indice-notturno --accoda X Y       # costruisce (o rifà) il loro indice, a tratti, di notte
+vps1777 indice-notturno --accoda X --senza-riuso   # lo rifà da zero e calcola tutto: per un indice di cui non ti fidi
 vps1777 indice-notturno --togli X          # fuori dalla coda; il lavoro fatto resta
 vps1777 indice-notturno --coda             # chi è in coda, e a che punto è
 vps1777 indice-notturno --di-giorno si     # la coda si lavora anche di giorno (no: solo le 5 ore della notte)
