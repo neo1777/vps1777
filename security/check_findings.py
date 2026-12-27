@@ -201,8 +201,8 @@ VALID_SEVERITY = {"critical", "high", "medium", "low"}
 # + 2 (H111 e H112 low, 04/12/2026) = 112: da un revisore esterno che ha confrontato README e
 # SECURITY col codice; due scadenze dichiarate (24 ore per le registrazioni mai autorizzate, 90
 # giorni per l'audit) che il codice applicava solo quando succedeva qualcos'altro.
-EXPECTED_TOTAL = 148
-EXPECTED_BY_SEVERITY = {"critical": 2, "high": 20, "medium": 77, "low": 49}
+EXPECTED_TOTAL = 154
+EXPECTED_BY_SEVERITY = {"critical": 2, "high": 20, "medium": 78, "low": 54}
 
 RED, GRN, YEL, DIM, OFF = "\033[31m", "\033[32m", "\033[33m", "\033[2m", "\033[0m"
 if not sys.stdout.isatty():
@@ -776,6 +776,17 @@ def fermano_il_rilascio(findings: list[dict], oggi: datetime.date) -> list[str]:
     """Le voci che oggi fermano un rilascio, ognuna col suo perché. Vuota = si può uscire."""
     fermi = []
     for f in findings:
+        # Una data scritta vale per ogni gravità: un rischio accettato «fino a» che nessuno rivede è un rischio
+        # dimenticato (scelta del proprietario, 27/12/2026). Una data che non si legge ferma anche lei: taciuta,
+        # sarebbe proprio il modo di dimenticarsene.
+        if f.get("status") == "accepted" and f.get("severity") in GRAVITA_CHE_LASCIANO_USCIRE and "rivedere_entro" in f:
+            chi, scritta = f"{f.get('id')} ({f.get('severity')}, accepted)", f["rivedere_entro"]
+            entro = _data(scritta)
+            if entro is None:
+                fermi.append(f"{chi}: `rivedere_entro` non è una data AAAA-MM-GG («{scritta}»)")
+            elif entro < oggi:
+                fermi.append(f"{chi}: andava rivista entro il {entro.isoformat()}, ed è passato")
+            continue
         if (f.get("severity") in GRAVITA_CHE_LASCIANO_USCIRE
                 or f.get("status") in STATI_CHE_LASCIANO_USCIRE):
             continue

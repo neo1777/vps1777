@@ -13,8 +13,8 @@
     },
     "docs/en/ARCHITECTURE.md": {
       "sorgente": "docs/ARCHITECTURE.md",
-      "sorgente_sha256": "a9d72860c8d1eafe2527f5c78c9b54841ebbf8c59b86f26093eb7593744f7705",
-      "traduzione_sha256": "b90a2889e5091a21c8e7d58025d4b99e5b9a5c5454e117c0fc9b51d288e2ddc4"
+      "sorgente_sha256": "04a25b1115dc873403d60dd359bc78ffe3dd7b9d615742ff4b15b1991ed1c906",
+      "traduzione_sha256": "25ff4a3ccebc17c61a4ae78b30f0378635b42afe3f0c3c5d3d4021981c83c285"
     },
     "docs/en/ARCHIVE.md": {
       "sorgente": "docs/ARCHIVE.md",
@@ -48,8 +48,8 @@
     },
     "docs/en/RICERCA-IBRIDA.md": {
       "sorgente": "docs/RICERCA-IBRIDA.md",
-      "sorgente_sha256": "70aabb8c8ecd1ccb943f83ec222ea46d3b9050602ec62cfa20762678cd69f7a2",
-      "traduzione_sha256": "99d09994cd6dc44aec40ceaf745ca58f87cf6827de72c81ce7fcac83b5eca116"
+      "sorgente_sha256": "3a1e1fb8fc2a9bdfef5cee9b3f8b37f73df447bb8603b9afb15db4fe38d4eec4",
+      "traduzione_sha256": "2c76e79560907c2b2189b2943ca97ebba3abf62030d6d590541270007e5819bb"
     },
     "docs/en/PRIMI-15-MINUTI.md": {
       "sorgente": "docs/PRIMI-15-MINUTI.md",

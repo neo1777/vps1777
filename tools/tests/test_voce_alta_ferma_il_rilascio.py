@@ -78,6 +78,17 @@ def test_una_voce_alta_accettata_vuole_una_data_non_passata(cf, campi, dice):
     assert len(fermi) == 1 and dice in fermi[0]
 
 
+@pytest.mark.parametrize("gravita", ["medium", "low"])
+def test_una_data_passata_ferma_anche_una_voce_media_o_bassa(cf, gravita):
+    """Chi accetta «fino a» un giorno vuole che quel giorno qualcuno se ne ricordi."""
+    def fermi(entro):
+        return cf.fermano_il_rilascio([_voce(severity=gravita, status="accepted", rivedere_entro=entro)], OGGI)
+    assert len(fermi("2030-06-14")) == 1 and "andava rivista entro il 2030-06-14" in fermi("2030-06-14")[0]
+    assert fermi("2030-06-15") == []
+    for scritta_male in ("31/01/2027", "2027-02-30", "2027-1-31", "", 0, None):      # None: il campo lasciato vuoto in YAML
+        assert len(fermi(scritta_male)) == 1 and "non è una data" in fermi(scritta_male)[0], scritta_male
+
+
 @pytest.mark.parametrize("manca", ["accettata_da", "accettata_dove"])
 @pytest.mark.parametrize("valore", [None, "  "])
 def test_una_voce_alta_accettata_senza_firma_resta_ferma(cf, manca, valore):

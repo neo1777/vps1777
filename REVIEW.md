@@ -26,7 +26,7 @@ Riserva la severità alta per ciò che in questo repo fa danni veri:
 ## ⚠️ Cosa sappiamo GIÀ — non serve ridircelo
 
 Questo repo tiene un registro dei rilievi di sicurezza in **`security/findings.yml`**:
-148 voci, **131 chiuse**, e le **17 qui sotto non chiuse** (13 parziali, 4 accettate, 0 aperte), ognuna con data, motivo e
+154 voci, **134 chiuse**, e le **20 qui sotto non chiuse** (13 parziali, 7 accettate, 0 aperte), ognuna con data, motivo e
 stato. Sono già state trovate, discusse e classificate: segnalarle di nuovo consuma il
 giro senza aggiungere niente.
 
@@ -49,6 +49,9 @@ giro senza aggiungere niente.
 | H117 | partial | i servizi interni hanno ognuno una rete sua col gateway (fatto); manca il segreto per destinazione, la seconda difesa |
 | H124 | partial | un backup non ha una firma: l'impronta annotata al prelievo dice che non è cambiato da allora, non chi l'ha fatto |
 | H145 | partial | con l'ingresso Caddy i clienti IPv6 sono una sorgente sola, finché non si mette `CADDY_IPV6=true`; che non passino per interni è fatto |
+| H152 | **accepted** | gli script d'installazione prendono `paramiko` e `bcrypt` da PyPI senza versione né impronta (fino al 31/01/2027) |
+| H153 | **accepted** | il passaggio di un'installazione vecchia al canale degli aggiornamenti controlla l'impronta, non la firma (fino al 31/01/2027) |
+| H154 | **accepted** | i modelli di plugin non fissano immagini né dipendenze (fino al 31/01/2027) |
 
 `partial` = curata a metà, e il file dice quale metà. `open` = nota e non ancora curata, con scritto che cosa manca. `accepted` = rischio **accettato
 consapevolmente**, con la ragione scritta accanto: non è una svista.

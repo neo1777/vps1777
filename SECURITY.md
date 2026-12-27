@@ -599,7 +599,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 
 ## Residui noti — cosa NON è ancora chiuso
 
-> **Questo conteggio è verificato dalla CI.** I 148 rilievi vivono in
+> **Questo conteggio è verificato dalla CI.** I 154 rilievi vivono in
 > [`security/findings.yml`](security/findings.yml): ognuno con il suo stato e, se
 > chiuso, con l'**evidenza puntuale** nel codice.
 > [`security/check_findings.py`](security/check_findings.py) gira a ogni PR e
@@ -612,14 +612,14 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 >
 > **Una voce aperta alta o critica ferma il rilascio**, finché non è chiusa, parziale (con
 > scritto che cosa resta) o accettata: da chi, dove l'ha deciso, e con una data entro cui rivederla;
-> passata la data, torna a fermarlo. Le alte e critiche che escono non chiuse, il controllo le nomina. Una voce aperta media o bassa lo lascia uscire. Lo stesso controllo
+> passata la data, torna a fermarlo (dal 27/12/2026 vale per ogni voce accettata con una data, di qualunque gravità). Le alte e critiche che escono non chiuse, il controllo le nomina. Una voce aperta media o bassa lo lascia uscire. Lo stesso controllo
 > lo chiede due volte: sulla pull request che cambia `VERSION` e sul tag, prima di costruire.
 >
 > Esiste perché questa sezione, una volta, ha dichiarato «nessun rilievo è rimasto
 > aperto» quando i chiusi erano 8 su 43. Un claim senza coordinata è
 > infalsificabile: marcisce in silenzio. Ora non può più.
 
-Il registro conta **148 voci** (2 critiche, 20 alte, 77 medie, 49 basse): 43 dalla
+Il registro conta **154 voci** (2 critiche, 20 alte, 78 medie, 54 basse): 43 dalla
 campagna originaria (`v0.19.1 → v0.33.0`, affrontate tutte), 7 (`H44`-`H50`) dal
 ciclo di audit con misure sul sistema vivo culminato nella `v0.40.3`, 4 che non
 vengono da una review ma da quello che è successo dopo (`H51` da un guasto in
@@ -756,13 +756,20 @@ E cinque (`H144`-`H148`, 27/12), le ultime di quella campagna che si potevano cu
 nei registri di Caddy; i clienti IPv6 che dietro Caddy sembravano interni (`H145`, **parziale**: il conto per indirizzo vuole
 un'impostazione); l'installatore grafico aperto a ogni utente del PC; il pacchetto di root da un nome fisso in `/tmp`; il
 promemoria sulle credenziali che si zittiva per sempre.
+E sei (`H149`-`H154`, 27/12), dalle stesse due campagne. Tre curate: Portainer sulla rete del gateway e dei plugin; un
+ripristino che riporta in vita i connettori revocati dopo la copia, e ora lo dice; la pagina di consenso verso una
+destinazione nota. Tre **accettate fino al 31/01/2027**, perché dipendono da una regola ancora da decidere su tutto ciò che si
+scarica quando si installa. `H152`: le librerie Python prese da PyPI senza versione né impronta. `H153`: il passaggio di
+un'installazione vecchia al canale degli aggiornamenti, che controlla l'impronta e non la firma. `H154`: i modelli di plugin,
+che non fissano immagini né dipendenze. Una segnalazione della prima campagna, di impatto basso, manca ancora: entra nel
+registro con la sua cura.
 Nessuna è aperta. Il conteggio, verificato contro il codice dal gate in CI:
 
 | | |
 |---|---|
-| **chiusi** | 131 |
+| **chiusi** | 134 |
 | **parziali** | 13 |
-| **accettati** | 4 |
+| **accettati** | 7 |
 | **aperti** | 0 |
 
 I due **critici** — owner-gating fail-closed (`H1`) e verifica cosign obbligatoria

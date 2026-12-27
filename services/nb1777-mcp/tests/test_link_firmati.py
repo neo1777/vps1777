@@ -31,6 +31,15 @@ def test_il_gettone_vale_per_il_suo_nome_e_scade():
         "allungare la scadenza senza la chiave non deve funzionare"
 
 
+@pytest.mark.parametrize("quanti", [0, 1, 16, 31])
+def test_un_pezzo_di_firma_non_e_una_firma(quanti):
+    """G-4dc80b della prima campagna alla cieca (verifica di firma aggirabile): si confronta la firma intera. Se bastassero i
+    caratteri che arrivano, una firma vuota varrebbe per qualunque file."""
+    scade, firma = link_firmati.gettone("audio.m4a", ora=1000).split(".")[:2]
+    assert len(firma) == 32 and link_firmati.verifica(f"{scade}.{firma}", "audio.m4a", ora=1000) is None
+    assert "non vale" in link_firmati.verifica(f"{scade}.{firma[:quanti]}", "audio.m4a", ora=1000)
+
+
 def test_la_durata_e_trenta_minuti():
     assert link_firmati.DURATA_S == 30 * 60
 

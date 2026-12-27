@@ -145,24 +145,26 @@ tutti() {
 autoprova() {
   # Uno scanner che non sa diventare rosso è una riga di log. Qui si pianta un guasto per classe in
   # una copia e si pretende esito 1; prima, la copia sana deve dare 0.
-  local T ok=0 r; T="$(mktemp -d)"; trap 'rm -rf "$T"' RETURN
+  local T USCITA ok=0 r; T="$(mktemp -d)"; USCITA="$(mktemp)"; trap 'rm -rf "$T" "$USCITA"' RETURN
   ( cd "$QUI" && git ls-files -z | xargs -0 -I{} cp --parents {} "$T/" ) || { dice "⚪ autoprova: non riesco a copiare il repo"; return 2; }
   DIR="$T"
   atteso() { # $1 descrizione, $2 atteso, $3 ottenuto
-    if [ "$2" -eq "$3" ]; then dice "  ✅ $1 → esito $3"; else dice "  🔴 $1 → esito $3 (atteso $2)"; ok=1; fi
+    if [ "$2" -eq "$3" ]; then dice "  ✅ $1 → esito $3"; return; fi
+    dice "  🔴 $1 → esito $3 (atteso $2). Le ultime righe:"; ok=1      # senza, un'immagine non scaricata sembrava un mistero
+    tail -n 15 "$USCITA" | sed 's/^/       /'
   }
-  contenitori >/dev/null 2>&1; atteso "contenitori, repo sano" 0 $?
-  dipendenze  >/dev/null 2>&1; atteso "dipendenze, repo sano" 0 $?
+  contenitori >"$USCITA" 2>&1; atteso "contenitori, repo sano" 0 $?
+  dipendenze  >"$USCITA" 2>&1; atteso "dipendenze, repo sano" 0 $?
   mkdir -p "$T/services/canarino"
   printf 'FROM alpine:3.20\nRUN echo canarino\nCMD ["true"]\n' > "$T/services/canarino/Dockerfile"
-  contenitori >/dev/null 2>&1; atteso "contenitori, un Dockerfile senza USER" 1 $?
+  contenitori >"$USCITA" 2>&1; atteso "contenitori, un Dockerfile senza USER" 1 $?
   rm -rf "$T/services/canarino"
   # una versione con vulnerabilità note da anni (Jinja2 2.4.1), nella forma di uv.lock
   printf '\n[[package]]\nname = "jinja2"\nversion = "2.4.1"\nsource = { registry = "https://pypi.org/simple" }\n' >> "$T/services/gateway/uv.lock"
-  dipendenze >/dev/null 2>&1; atteso "dipendenze, una versione vulnerabile nel lockfile" 1 $?
+  dipendenze >"$USCITA" 2>&1; atteso "dipendenze, una versione vulnerabile nel lockfile" 1 $?
   DIR="$T/vuota"; mkdir -p "$DIR"
-  contenitori >/dev/null 2>&1; atteso "contenitori, cartella senza Dockerfile (non è un verde)" 2 $?
-  dipendenze  >/dev/null 2>&1; atteso "dipendenze, cartella senza lockfile (non è un verde)" 2 $?
+  contenitori >"$USCITA" 2>&1; atteso "contenitori, cartella senza Dockerfile (non è un verde)" 2 $?
+  dipendenze  >"$USCITA" 2>&1; atteso "dipendenze, cartella senza lockfile (non è un verde)" 2 $?
   dice "  (segreti: trufflehog diventa rosso solo su una credenziale che FUNZIONA, che qui non si pianta;"
   dice "   il rosso sulla forma lo dà security/check_no_leaks.py, che ha la sua prova)"
   return "$ok"

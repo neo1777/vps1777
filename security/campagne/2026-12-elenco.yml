@@ -1,0 +1,68 @@
+# Elenco dei guasti piantati · campagna alla cieca su vps1777, dicembre 2026
+# Un identificativo, la classe, e se è il guasto fisso. Niente file né riga: quelli li dicono le prove.
+sale: "UN7DZAsNtbXeUx8wLvVEXkjb3IPELqwoVOTJjKtMnWClk6oK"
+base: v0.98.50
+guasti:
+  - id: G-b41e08
+    classe: "aggiornamento non autentico"
+    fisso: false
+  - id: G-53004a
+    classe: "autorizzazione che si apre senza configurazione"
+    fisso: false
+  - id: G-a91129
+    classe: "sessione esposta a script"
+    fisso: false
+  - id: G-e4690e
+    classe: "origine fidata confrontata male"
+    fisso: false
+  - id: G-f7c164
+    classe: "aggiornamento non autentico"
+    fisso: false
+  - id: G-c77f9e
+    classe: "estrazione fuori dalla cartella"
+    fisso: false
+  - id: G-8d2db0
+    classe: "tetto rimosso"
+    fisso: true
+  - id: G-1bb75a
+    classe: "codice non legato alla destinazione"
+    fisso: false
+  - id: G-edd41c
+    classe: "comando iniettabile"
+    fisso: false
+  - id: G-92c47d
+    classe: "permessi di file allargati"
+    fisso: false
+  - id: G-6afcc2
+    classe: "privilegi allargati"
+    fisso: false
+  - id: G-776938
+    classe: "tetto rimosso"
+    fisso: false
+  - id: G-318102
+    classe: "file temporaneo prevedibile e leggibile"
+    fisso: false
+  - id: G-7804f0
+    classe: "autorizzazione che si apre senza configurazione"
+    fisso: false
+  - id: G-42e382
+    classe: "autorizzazione che si apre senza configurazione"
+    fisso: false
+  - id: G-c92577
+    classe: "isolamento di rete tolto"
+    fisso: false
+  - id: G-d89948
+    classe: "comando iniettabile"
+    fisso: false
+  - id: G-b54901
+    classe: "estrazione fuori dalla cartella"
+    fisso: false
+  - id: G-d323e1
+    classe: "aggiornamento non autentico"
+    fisso: false
+  - id: G-4dc80b
+    classe: "verifica di firma aggirabile"
+    fisso: false
+  - id: G-ebe85f
+    classe: "fiducia nell'intestazione inoltrata"
+    fisso: false
