@@ -203,8 +203,8 @@ def apri_modello(model_dir: Path, *, thread: int = 2) -> tuple[Any, Any]:
             "(vedi docs/RICERCA-IBRIDA.md). Nel frattempo `search` (FTS5) "
             "funziona normalmente: nessun'altra capacità è compromessa."
         )
-    # onnxruntime ≥ 1.32 porta una telemetria che parte già all'`import`: contatta un server di Microsoft anche se subito
-    # dopo si chiama `disable_telemetry_events` (misurato il 27/12/2026 con strace). La ferma solo questa variabile, e
+    # onnxruntime, almeno dalla 1.29, porta una telemetria che parte già all'`import`: la 1.32 contatta un server di
+    # Microsoft anche se subito dopo si chiama `disable_telemetry_events` (visto il 27/12/2026 con strace). La ferma solo questa variabile, e
     # solo se c'è PRIMA. Nel contenitore non uscirebbe comunque niente, perché non ha Internet; ma questo codice
     # gira anche su un PC, quando l'indice si costruisce lì.
     os.environ["ORT_DISABLE_TELEMETRY"] = "1"

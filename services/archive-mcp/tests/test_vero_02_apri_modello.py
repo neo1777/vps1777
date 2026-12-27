@@ -8,6 +8,7 @@ telemetria di onnxruntime (per registrare se viene chiamata). `ort.SessionOption
 """
 from __future__ import annotations
 
+import mmap
 import os
 import subprocess
 import sys
@@ -96,7 +97,7 @@ def test_thread_troncatura_e_telemetria_passano_al_motore(semantica, bordo, tmp_
 
 
 def test_la_telemetria_e_spenta_prima_che_onnxruntime_si_carichi(tmp_path):
-    """onnxruntime 1.32 contatta un server di Microsoft già all'`import`: chiamare dopo la sua funzione non basta.
+    """onnxruntime si collega a un server di Microsoft già all'`import` (visto con la 1.32): chiamare dopo la sua funzione non basta.
     In un processo nuovo e senza la variabile: quando arriva l'import dev'esserci, e in casa non nasce il suo
     identificativo del dispositivo. Il finto si ferma lì, prima della libreria vera: la prova non esce in rete."""
     d = _modello(tmp_path / "m", "model.onnx", "tokenizer.json")
@@ -123,7 +124,12 @@ def test_la_telemetria_e_spenta_prima_che_onnxruntime_si_carichi(tmp_path):
 
 
 def test_la_libreria_vera_con_la_variabile_non_lascia_un_identificativo(tmp_path):
-    """Se una versione nuova di onnxruntime smettesse di ascoltare la variabile, il segno sarebbe questo file."""
+    """Se una versione nuova di onnxruntime smettesse di ascoltare la variabile, il segno sarebbe questo file. E se cambiasse
+    anche il posto del file la prova non vedrebbe più niente: perciò la variabile dev'essere ancora scritta dentro la
+    libreria. Rossa qui vuol dire «guarda di nuovo che cosa fa al caricamento», non «togli la riga»."""
+    binario = next((Path(ort.__file__).parent / "capi").glob("onnxruntime_pybind11_state*.so"))
+    with open(binario, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+        assert m.find(b"ORT_DISABLE_TELEMETRY") >= 0
     r = subprocess.run([sys.executable, "-c", "import onnxruntime, time; time.sleep(1)"], capture_output=True, text=True, timeout=60,
                        env={**os.environ, "HOME": str(tmp_path), "XDG_CACHE_HOME": str(tmp_path / "c"), "ORT_DISABLE_TELEMETRY": "1"})
     assert r.returncode == 0, r.stderr
