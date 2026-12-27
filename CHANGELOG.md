@@ -4,6 +4,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Cambiato
+- **Gli aggiornamenti non copiano più gli indici della ricerca per senso.** Con molti archivi indicizzati ogni
+  snapshot sarebbe cresciuto di gigabyte, fino a fermare gli aggiornamenti per mancanza di spazio. Un ritorno indietro
+  coi dati tiene gli indici che ci sono, invece di rimettere quelli vecchi, e il giro notturno li riallinea.
+
 ## [0.98.70] — 2026-12-27
 
 ### Sicurezza

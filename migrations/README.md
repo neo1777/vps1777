@@ -54,7 +54,10 @@ migrations/
 4. **Ordine lessicografico** degli id `NNNN-slug`. Il runner applica in ordine
    stretto, registra dopo ogni successo, e al primo fallimento abortisce
    (→ auto-rollback dell'update).
-5. **Mai downgrade-script.** Il runner non "esegue al contrario": tornare
+5. **Gli indici della ricerca per senso non si migrano.** I `*.vec.db` non sono nello snapshot
+   (dalla 0.98.71): un ritorno indietro tiene quelli che trova, e una migrazione che li
+   riscrive non si annullerebbe. Se cambia il loro formato, si ricostruiscono.
+6. **Mai downgrade-script.** Il runner non "esegue al contrario": tornare
    indietro = restore da snapshot/backup, per definizione (vedi docs/UPDATE.md).
 
 ## Registro

@@ -1197,7 +1197,7 @@ Onestà su cosa **non** è cifrato a riposo, perché è facile darlo per scontat
   settimanale compresso, entrambi cifrati allo stesso modo
   ([docs/BACKUP-RESTORE.md](docs/BACKUP-RESTORE.md)). **Lo snapshot pre-update no**, ed è una scelta: contiene
   `archive-data.tar` (~2,6 GB, l'archivio **in chiaro**) e `gateway-data.tar`, e
-  **non** contiene più i cookie Google (`H14`, `H56`). *Dire solo cosa non contiene
+  **non** contiene più i cookie Google (`H14`, `H56`), né, dalla 0.98.71, gli indici della ricerca per senso. *Dire solo cosa non contiene
   sarebbe la metà comoda della verità: lo stesso contenuto viaggia cifrato per una
   strada e in chiaro per l'altra.*
   - 🔒 **Perché non è cifrato, e perché cifrarlo sarebbe un peggioramento**: quello

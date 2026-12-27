@@ -120,6 +120,13 @@ VOLUME_MOUNTS = {
 #     elencati (restore.sh:148-153) → un nlm-auth.tar assente non è un errore.
 SNAPSHOT_EXCLUDED_VOLUMES = [NLM_AUTH_VOLUME]
 SNAPSHOT_VOLUMES = [v for v in DATA_VOLUMES if v not in SNAPSHOT_EXCLUDED_VOLUMES]
+# Gli indici della ricerca per senso stanno accanto ai DB e non entrano nello snapshot: si ricalcolano, e coi grandi
+# archivi pesano gigabyte per ogni copia. Un ritorno indietro tiene quelli che trova nel volume (`tools/restore.sh`):
+# ogni riga dell'indice ha l'uuid e l'impronta del suo testo, perciò accanto a un DB più vecchio la ricerca scarta
+# ciò che non torna e il giro notturno lo riallinea. L'elenco è scritto per esteso: un modello più largo
+# (`*.vec.db*`) lascerebbe fuori anche un archivio dal nome somigliante, e il ripristino lo cancellerebbe.
+SNAPSHOT_SENZA = ["./db/*.vec.db", "./db/*.vec.db-journal", "./db/*.vec.db.parziale",
+                  "./db/*.vec.db.parziale-journal", "./db/*.vec.db.parziale.copia"]
 SNAPSHOT_EXCLUDED_REASON = (
     "cookie di sessione Google (H6/H14): lo snapshot pre-update non è cifrato — "
     "il profilo NotebookLM si ricarica da /admin/nlm, ed è nel backup age"
@@ -2324,9 +2331,21 @@ def snapshot_purge_excluded(repo: Path) -> int:
     return removed
 
 
-def snapshot_create(repo: Path, from_version: str, to_version: str) -> Path:
+def _ripristino_che_tiene_gli_indici(repo: Path, bundle: Path | None) -> Path | None:
+    """Il `restore.sh` che sa rimettere uno snapshot senza indici: della release in arrivo, o del repo. None se
+    nessuno dei due lo sa fare: allora gli indici restano nello snapshot, come prima."""
+    for base in (bundle, repo):
+        f = base / "tools" / "restore.sh" if base is not None else None
+        if f is not None and f.is_file() and '"senza_indici"' in f.read_text(encoding="utf-8", errors="replace"):
+            return f
+    return None
+
+
+def snapshot_create(repo: Path, from_version: str, to_version: str, bundle: Path | None = None) -> Path:
     # prima di crearne uno nuovo, ripulisci il chiaro lasciato dalle CLI vecchie
     snapshot_purge_excluded(repo)
+    ripristino = _ripristino_che_tiene_gli_indici(repo, bundle)
+    senza = "".join(f" --exclude '{m}'" for m in SNAPSHOT_SENZA) if ripristino else ""
     ts = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     snap = repo / SNAPSHOT_DIR / f"{norm_ver(to_version)}-{ts}"
     snap.mkdir(parents=True, exist_ok=True)
@@ -2340,8 +2359,13 @@ def snapshot_create(repo: Path, from_version: str, to_version: str) -> Path:
             run(["docker", "run", "--rm",
                  "-v", f"vps1777_{vol}:/src:ro", "-v", f"{snap}:/dst",
                  "--entrypoint", "sh", BUSYBOX,
-                 "-c", f"cd /src && tar cf /dst/{vol}.tar ."], check=True)
+                 "-c", f"cd /src && tar cf /dst/{vol}.tar{senza} ."], check=True)
         impronte = {vol: _impronta_file(snap / f"{vol}.tar") for vol in SNAPSHOT_VOLUMES}
+        if ripristino:
+            # Lo snapshot porta con sé chi lo sa rimettere: un ritorno indietro rimette PRIMA gli strumenti della
+            # versione vecchia, e il suo `restore.sh` svuoterebbe il volume, indici compresi.
+            shutil.copyfile(ripristino, snap / "restore.sh")
+            impronte["restore.sh"] = _impronta_file(snap / "restore.sh")
     except BaseException:
         # Uno snapshot a metà (disco pieno, processo fermato) NON deve restare lì: era la
         # cartella più recente, e un rollback coi dati avrebbe ripristinato da un tar troncato.
@@ -2354,6 +2378,7 @@ def snapshot_create(repo: Path, from_version: str, to_version: str) -> Path:
         "created_at": now_iso(), "volumes": SNAPSHOT_VOLUMES,
         "excluded_volumes": SNAPSHOT_EXCLUDED_VOLUMES,
         "excluded_reason": SNAPSHOT_EXCLUDED_REASON,
+        "senza_indici": ripristino is not None,
         "sha256": impronte}, indent=2) + "\n")
     ok(f"snapshot locale: {snap}")
     return snap
@@ -2386,12 +2411,15 @@ def snapshot_rovinato(snap: Path) -> str:
     impronte = snapshot_meta(snap).get("sha256")
     if not isinstance(impronte, dict):
         return ""
-    for vol in SNAPSHOT_VOLUMES:
+    attese = {f"{vol}.tar": impronte.get(vol) for vol in SNAPSHOT_VOLUMES}
+    if "restore.sh" in impronte:
+        attese["restore.sh"] = impronte["restore.sh"]
+    for nome, attesa in attese.items():
         try:
-            if _impronta_file(snap / f"{vol}.tar") != impronte.get(vol):
-                return f"{vol}.tar non è più quello che era stato scritto"
+            if _impronta_file(snap / nome) != attesa:
+                return f"{nome} non è più quello che era stato scritto"
         except OSError as exc:
-            return f"{vol}.tar non si legge ({exc.strerror or exc})"
+            return f"{nome} non si legge ({exc.strerror or exc})"
     return ""
 
 
@@ -2410,8 +2438,18 @@ def snapshot_restore(repo: Path, snap: Path, *, gia_controllato: bool = False) -
         raise RuntimeError(f"lo snapshot {snap.name} è rovinato ({guasto}): non lo ripristino")
     # si chiede a restore.sh esattamente ciò che lo snapshot contiene: i volumi
     # esclusi non sono lì e non vanno toccati (il volume vivo resta com'è).
-    run(["bash", str(repo / "tools" / "restore.sh"), "--yes",
-         "--volumes-only", ",".join(SNAPSHOT_VOLUMES), str(snap)], check=True)
+    script = repo / "tools" / "restore.sh"
+    suo = snap / "restore.sh"
+    if suo.is_file():
+        # `restore.sh` cerca il repo dalla propria posizione: si lancia da `tools/`, con un nome suo
+        script = repo / "tools" / ".restore-dello-snapshot.sh"
+        shutil.copyfile(suo, script)
+    try:
+        run(["bash", str(script), "--yes",
+             "--volumes-only", ",".join(SNAPSHOT_VOLUMES), str(snap)], check=True)
+    finally:
+        if suo.is_file():
+            script.unlink(missing_ok=True)
 
 
 def snapshot_latest(repo: Path) -> Path | None:
@@ -5409,7 +5447,7 @@ def _update_backup(repo: Path, bundle: Path, cur: str, target: str, step) -> Pat
         # anche il livello cifrato dell'archivio qui allungherebbe ogni update di
         # minuti per una copia che il cron notturno fa al suo passo.
         run(["bash", str(backup_sh_della_release(repo, bundle)), "--senza-archivio"], cwd=repo)
-        snap = snapshot_create(repo, cur, target)
+        snap = snapshot_create(repo, cur, target, bundle)
     except (subprocess.CalledProcessError, OSError) as exc:
         step(7, "backup", "failed", str(exc))
         die(f"backup fallito — stack intatto, update annullato: {exc}")
