@@ -662,7 +662,7 @@ def ripulisci_dai_segreti() -> int:
                     "scritte restano com'erano", type(exc).__name__)
         try:
             tmp.unlink()                       # type: ignore[possibly-undefined]
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 — il provvisorio può non essere mai nato, e il perché è già nel registro
             pass
         return 0
 
