@@ -92,7 +92,7 @@ Un follow-up dev'essere una **condizione**, non prosa — o la CI non sa quando 
    riserva, `follow_up.rivedi_dopo` (condizione O data): senza, la CI è rossa; passata la data, il
    verificatore la rimette davanti con `[RIVEDI]`.
 2. **A giudizio umano** — es. *«quando il ritmo dei rilasci sarà regolare»* (H24 fino al 27/09;
-   oggi è un rischio accettato con una data, `rivedi_dopo: 2026-12-27`). La CI **non può
+   oggi è un rischio accettato con una data, `rivedi_dopo: 2027-03-27`). La CI **non può
    deciderlo**, quindi non lo chiude — ma **lo sorveglia**: passata la sua `rivedi_dopo` lo rimette
    davanti con una riga `[RIVEDI] <id>: rinvio-a-giudizio scaduto il <data>`. Non grida (non è un
    bug), ma **non sparisce**. Per questo la data è obbligatoria: un `follow_up.manuale` senza

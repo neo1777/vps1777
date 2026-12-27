@@ -191,8 +191,9 @@ in [SECURITY.md](../SECURITY.md), nelle sezioni indicate.
   pannello esposto su tutte le interfacce, il firewall e la configurazione di SSH, che gli
   installatori non toccano («Security model», «Out of scope»).
 - **La crittografia del futuro.** I backup usano una cifratura che un computer quantistico potrebbe
-  aprire, e le firme del canale non sono post-quantum: sono scelte datate, con una data di
-  revisione («Limiti crittografici dichiarati»).
+  aprire, e le firme del canale non sono post-quantum: sono scelte dichiarate. Quella sui backup ha
+  una data di revisione; le firme si cambieranno quando ce ne sarà una post-quantum da usare
+  («Limiti crittografici dichiarati»).
 - **Ciò che il registro dice ancora aperto o parziale**: le voci non chiuse, ognuna col suo
   motivo («Residui noti»).
 
