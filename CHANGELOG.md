@@ -4,6 +4,28 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **Ingresso Caddy: i registri portano meno.** Il filtro vale per tutto ciò che Caddy scrive, errori compresi, e le
+  intestazioni non ci sono più. L'aggiornamento ricrea Caddy da sé. Se i suoi registri sono usciti dalla macchina
+  (una segnalazione, un servizio esterno), rota il segreto del gateway (`docs/SECRETS.md`).
+- **L'installatore grafico chiede il codice stampato nel terminale**, otto caratteri, una volta. Su un PC con più
+  utenti la pagina locale la poteva aprire chiunque.
+- **Il pacchetto per la VPS passa da una cartella che nessun altro può preparare o cambiare**, in `deploy.sh` e
+  nell'installatore grafico.
+- **Chi arriva da un ingresso non è mai trattato come un servizio interno**, qualunque indirizzo mostri.
+- **Il promemoria sulle credenziali si posticipa al più di 31 giorni**, anche se il file dice altro.
+
+### Aggiunto
+- **Gli indici della ricerca per senso si costruiscono molto più in fretta.** Un testo che un altro indice ha già non
+  si ricalcola: si copiano i suoi vettori. E con `vps1777 indice-notturno --di-giorno si` la coda va avanti anche di
+  giorno, a una CPU. Se arriva un caricamento, la costruzione gli cede il posto e riprende dopo.
+- **`CADDY_IPV6=true`** nel `.env`: con l'ingresso Caddy arriva l'indirizzo vero di chi si collega in IPv6
+  (Docker 27 o più nuovo). Perché e quando serve: `docs/INGRESS.md`.
+
+### Documentazione
+- Due limiti detti per intero: la maschera dell'archivio toglie un dato dalle risposte, non dalle ricerche
+  (`docs/ARCHIVE.md`); chi ha già un utente sull'host raggiunge ogni servizio, anche sulle reti interne (`SECURITY.md`).
+
 ## [0.98.69] — 2026-12-27
 
 ### Sicurezza
