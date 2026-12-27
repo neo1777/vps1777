@@ -4,15 +4,23 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **Né un connettore né un anonimo possono più spingere fuori dal registro consensi, revoche e accessi.** Oltre i 20 MB
+  il registro teneva le righe più nuove, qualunque fossero. Ora chiamate dei connettori, richieste anonime e tutto il
+  resto hanno ognuno la sua parte dello spazio, e chi scrive tanto toglie posto solo alla sua.
+
 ### Aggiunto
 - **`vps1777 indice-notturno --accoda <db> --senza-riuso`** rifà da zero un indice di cui non ti fidi, senza copiare
   vettori dagli altri. Prima si poteva solo lanciando il costruttore a mano. Riparte da zero una volta sola, anche se il
   lavoro dura più notti.
 
 ### Cambiato
+- **La pagina audit del pannello e quella della Mini App mostrano consensi, revoche e accessi anche dopo una raffica**:
+  prima li cercavano solo fra le ultime righe. Le chiamate dei connettori restano nascoste, e si vedono con «tutti».
 - **A indice pronto il giro notturno dice quanti vettori ha copiato** da testi uguali: prima li contava tutti come nuovi.
 
 ### Corretto
+- Un evento con un carattere che non si può scrivere non si perde più: al suo posto c'è un punto interrogativo.
 - Un errore di lettura passeggero non fa più ripartire da zero la costruzione di un indice: si riprova al giro dopo.
 
 ## [0.98.72] — 2026-12-27

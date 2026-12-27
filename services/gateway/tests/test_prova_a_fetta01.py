@@ -93,7 +93,10 @@ def test_i_dinieghi_delle_rotte_interne_hanno_il_freno(monkeypatch, tmp_path):
 # registrazione aperta e dei link firmati erano rimasti fuori. Ora ogni evento di audit del gateway
 # deve stare O in `audit._ANONIMI` (frenato) O qui sotto (vuole credenziali, o lo scrive il gateway
 # da sé): un evento nuovo non classificato fa diventare rossa la prova, e chi lo scrive deve scegliere.
-NON_ANONIMI = {
+# D24 (27/12/2026): «vuole credenziali» non bastava. Un connettore autorizzato le ha, e può ripetere certe righe quante
+# volte vuole fino a spingere fuori le altre. Quindi la domanda è CHI PUÒ RIPETERLO: un anonimo (`audit._ANONIMI`), un
+# connettore col suo gettone (`audit.TRAFFICO`), o solo chi sta in uno degli elenchi qui sotto, che sono la «storia».
+DEL_PROPRIETARIO = {
     # dopo la password giusta (la richiesta, il codice) o dopo il gettone della Mini App (la risposta)
     "conferma_chiesta", "conferma_troppe", "conferma_codice_no", "conferma_firma_no", "conferma_risposta",
     "conferma_senza_telegram",
@@ -108,22 +111,18 @@ NON_ANONIMI = {
     "onboarding_pending_saved", "onboarding_pending_rifiutato", "onboarding_pending_scartati",
     "onboarding_pending_write_err", "temi_marchio", "temi_marchio_err", "oauth_authorize_richiesta",
     "oauth_client_revoked", "oauth_code_issued", "oauth_consent_csrf_fail", "oauth_consent_denied",
-    "oauth_consent_servizio", "oauth_consent_unconfirmed", "oauth_token_altro_servizio",
-    # dopo il segreto interno
-    "archive_desc_set", "archive_ruolo_set", "notifiche_persist_error", "notifiche_unreadable",
+    "oauth_consent_servizio", "oauth_consent_unconfirmed",
     # dopo un gettone della Mini App, o l'initData del proprietario
     "miniapp_archive_delete", "miniapp_archive_delete_err", "miniapp_ask", "miniapp_auth_ok",
-    "miniapp_bearer_not_owner", "miniapp_secret_revealed", "miniapp_update_requested",
-    "secrets_posticipa",
-    # dopo un codice con PKCE, o un gettone di rinnovo valido
-    "oauth_access_issued", "oauth_client_legato", "oauth_refresh_rotated",
-    "oauth_refresh_senza_servizio", "oauth_revoked_persist_error",
-    # dopo segreto, bearer e servizio concesso (`proxy_*_negato` hanno il loro freno)
-    "proxy_request", "proxy_tool", "proxy_permesso_negato", "proxy_servizio_negato",
-    # li scrive il gateway da sé (avvio, potatura, il freno stesso)
+    "miniapp_secret_revealed", "miniapp_update_requested", "secrets_posticipa",
+}
+UNA_VOLTA_PER_CONSENSO = {"oauth_client_legato"}
+DEL_GATEWAY = {      # avvio, potatura, il freno stesso, un file di stato che non si legge o non si scrive
     "audit_segreto_tolto", "audit_suppressed", "audit_trimmed", "audit_write_recovered",
     "oauth_legami_dalla_storia", "oauth_legami_storia_illeggibile", "oauth_state_unreadable",
+    "oauth_revoked_persist_error", "notifiche_persist_error", "notifiche_unreadable",
 }
+ELENCHI = (audit._ANONIMI, audit.TRAFFICO, DEL_PROPRIETARIO, UNA_VOLTA_PER_CONSENSO, DEL_GATEWAY)
 # eventi il cui nome passa in una variabile: il grep qui sotto non li vede, li si nomina
 # (quelli della guardia interna no: li trova `_eventi_nel_codice`, e una rotta nuova non le sfugge)
 INDIRETTI = {"oauth_clients_persist_error", "oauth_revoked_persist_error",
@@ -143,18 +142,19 @@ def _eventi_nel_codice() -> tuple[set[str], str]:
 
 
 def test_ogni_evento_di_audit_del_gateway_e_classificato():
-    """Ogni evento sta in esattamente uno dei due elenchi. Un evento nuovo: se lo può provocare chi
-    non ha ancora superato un controllo di credenziali, va in `audit._ANONIMI`; altrimenti qui."""
+    """Ogni evento sta in esattamente un elenco. Per uno nuovo la domanda è: chi lo può far scrivere quante volte vuole?"""
     trovati, testo = _eventi_nel_codice()
     assert len(trovati) >= 70, "il grep non trova più gli eventi: è cambiata la forma di audit(...)"
     for nome in INDIRETTI:
         assert f'"{nome}"' in testo, f"{nome} non c'è più nel codice: toglilo dagli elenchi"
     tutti = trovati | INDIRETTI
-    senza_casa = sorted(tutti - audit._ANONIMI - NON_ANONIMI)
-    assert not senza_casa, ("eventi di audit non classificati: mettili in audit._ANONIMI se li "
-                            "provoca un anonimo, altrimenti in NON_ANONIMI: " + ", ".join(senza_casa))
-    assert not (audit._ANONIMI & NON_ANONIMI), audit._ANONIMI & NON_ANONIMI
-    morti = sorted((audit._ANONIMI | NON_ANONIMI) - tutti)
+    senza_casa = sorted(tutti - set().union(*ELENCHI))
+    assert not senza_casa, ("eventi di audit non classificati: chi li può ripetere a volontà? Un anonimo -> "
+                            "audit._ANONIMI, un connettore col suo gettone -> audit.TRAFFICO, altrimenti un elenco "
+                            "della storia qui sopra: " + ", ".join(senza_casa))
+    doppi = sorted(e for e in tutti if sum(e in elenco for elenco in ELENCHI) > 1)
+    assert not doppi, f"eventi in due elenchi: {doppi}"
+    morti = sorted(set().union(*ELENCHI) - tutti)
     assert not morti, f"eventi negli elenchi che il codice non scrive più: {morti}"
 
 

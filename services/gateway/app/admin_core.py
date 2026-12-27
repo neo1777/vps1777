@@ -27,6 +27,7 @@ import re
 import tempfile
 import time
 from pathlib import Path
+from typing import Callable
 
 
 def prune(entries: dict[str, float], now: float) -> dict[str, float]:
@@ -392,33 +393,35 @@ def testo_verdetto_update(classe: str, ore: int | None, current: str,
     return "Nessun check ancora eseguito (il timer gira una volta al giorno)."
 
 
-# ─────────────────────────────────────────── /admin/audit — il filtro
-# 20/09/2026: la pagina mostrava gli ultimi 200 eventi e 198 su 200 erano
-# `proxy_request` (uno per chiamata MCP). Login, errori, mismatch: sepolti.
-# La selezione sta qui (stdlib-only, testata); admin.py la veste.
-AUDIT_LETTURA = 1000          # quanti eventi si leggono dal log (≤ audit.MAX_READ_LIMIT)
-AUDIT_MOSTRA = 200            # quanti se ne mostrano dopo il filtro
-AUDIT_RUMORE = "proxy_request"
+# ─────────────────────────────────────────── /admin/audit — che cosa si mostra
+# 20/09/2026: la pagina mostrava gli ultimi 200 eventi e 198 su 200 erano `proxy_request` (uno per chiamata MCP). Login,
+# errori, mismatch: sepolti. 27/12/2026: li cercava ancora solo fra le ultime 1000 righe, e una raffica qualunque li
+# nascondeva. La selezione sta qui (stdlib-only, testata); admin.py la veste, e la Mini App la usa com'è.
+AUDIT_LETTURA = 1000          # quanti eventi si contano per i bottoni (≤ audit.MAX_READ_LIMIT)
+AUDIT_MOSTRA = 200            # quanti se ne mostrano
 
 
-def filtra_audit(eventi: list[dict], tipo: str = "",
-                 mostra: int = AUDIT_MOSTRA) -> tuple[list[dict], dict[str, int], int]:
-    """(selezionati in ordine cronologico, conteggi per tipo, quanti `proxy_request`
-    sono nascosti). `tipo` vuoto = tutto tranne il rumore; «tutti» = tutto;
-    altrimenti solo quel tipo. Un evento senza `event` conta come «?»."""
-    def _t(e: dict) -> str:
-        return str(e.get("event") or "?")
+def audit_da_mostrare(leggi: Callable[..., tuple[list[dict], dict]], tipo: str = "",
+                      mostra: int = AUDIT_MOSTRA) -> tuple[list[dict], dict]:
+    """(gli eventi in ordine cronologico, lo stato della lettura). `leggi` è `audit.leggi_recenti`. `tipo` vuoto = la
+    storia e ciò che fanno gli anonimi, metà per uno: nessuno dei due nasconde l'altro, e il traffico dei connettori
+    resta fuori; «tutti» = le ultime righe, qualunque siano; altrimenti solo quel tipo."""
+    if tipo == "tutti":
+        return leggi(mostra)
+    if tipo:
+        return leggi(mostra, tipo=tipo)
+    anonimi, _ = leggi(mostra // 2, gruppo="anonimi")
+    storia, stato = leggi(mostra - len(anonimi), gruppo="storia")
+    return sorted([*storia, *anonimi], key=lambda e: str(e.get("ts") or "")), stato
+
+
+def conta_audit(eventi: list[dict]) -> dict[str, int]:
+    """Quanti per tipo. Un evento senza `event` conta come «?»."""
     conteggi: dict[str, int] = {}
     for e in eventi:
-        conteggi[_t(e)] = conteggi.get(_t(e), 0) + 1
-    if tipo == "tutti":
-        sel, nascosti = list(eventi), 0
-    elif tipo:
-        sel, nascosti = [e for e in eventi if _t(e) == tipo], 0
-    else:
-        sel = [e for e in eventi if _t(e) != AUDIT_RUMORE]
-        nascosti = conteggi.get(AUDIT_RUMORE, 0)
-    return sel[-max(0, mostra):], conteggi, nascosti
+        t = str(e.get("event") or "?")
+        conteggi[t] = conteggi.get(t, 0) + 1
+    return conteggi
 
 
 # ─────────────────────────────────────────── /admin/update — il changelog

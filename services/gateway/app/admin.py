@@ -42,7 +42,7 @@ import httpx
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from .audit import audit, audit_health, leggi_recenti
+from .audit import TRAFFICO, audit, audit_health, leggi_recenti
 from .jwt_helpers import JWTError, issue, verify
 from .risposte import RispostaChiusa
 from .security import verify_admin_password
@@ -1798,13 +1798,15 @@ async def audit_view(request: Request) -> Response:
     email, redirect = await _require_admin(request)
     if redirect:
         return redirect
-    # 20/09/2026: 198 dei 200 eventi mostrati erano `proxy_request` (uno per
-    # chiamata MCP) — login, errori e mismatch sparivano nel rumore. La selezione
-    # sta in admin_core (stdlib-only, testata); qui il vestito: le chips per tipo
-    # con il conto, il rumore nascosto di default e dichiarato.
+    # La selezione sta in admin_core (stdlib-only, testata); qui il vestito: i bottoni per tipo col conto, il traffico
+    # nascosto e dichiarato. In un thread: cercare in tutto il registro può costare qualche decimo di secondo.
     tipo = request.query_params.get("tipo", "").strip()[:64]
-    tutti, lettura = leggi_recenti(admin_core.AUDIT_LETTURA)
-    events, conteggi, nascosti = admin_core.filtra_audit(tutti, tipo)
+    tutti, lettura = await asyncio.to_thread(leggi_recenti, admin_core.AUDIT_LETTURA)
+    events, _ = await asyncio.to_thread(admin_core.audit_da_mostrare, leggi_recenti, tipo)
+    conteggi = admin_core.conta_audit(tutti)
+    nascosti = 0 if tipo else sum(n for ev, n in conteggi.items() if ev in TRAFFICO)
+    # un tipo che si vede qui sotto ma non sta fra le ultime righe ha il suo bottone lo stesso, senza un conto
+    bottoni = {**{ev: "" for ev in admin_core.conta_audit(events)}, **{ev: f" ({n})" for ev, n in conteggi.items()}}
     rows: list[str] = []
     for e in reversed(events):
         ts = html.escape(e.get("ts", "?"))
@@ -1812,13 +1814,13 @@ async def audit_view(request: Request) -> Response:
         extra = {k: v for k, v in e.items() if k not in ("ts", "event")}
         ex = html.escape(json.dumps(extra, ensure_ascii=False))
         rows.append(f'<div class="audit-event"><span class="ts">{ts}</span><span class="ev">{ev}</span><span>{ex}</span></div>')
-    chips = [f'<a href="/admin/audit" class="{"on" if not tipo else ""}">senza {admin_core.AUDIT_RUMORE}</a>',
+    chips = [f'<a href="/admin/audit" class="{"on" if not tipo else ""}">senza traffico</a>',
              f'<a href="/admin/audit?tipo=tutti" class="{"on" if tipo == "tutti" else ""}">tutti ({len(tutti)})</a>']
-    for ev, n in sorted(conteggi.items(), key=lambda kv: (-kv[1], kv[0])):
+    for ev, quanti in sorted(bottoni.items(), key=lambda kv: (-conteggi.get(kv[0], 0), kv[0])):
         q = quote_plus(ev)
-        chips.append(f'<a href="/admin/audit?tipo={q}" class="{"on" if tipo == ev else ""}">{html.escape(ev)} ({n})</a>')
-    nascosti_html = (f'<p class="hint">{nascosti} eventi <code>{admin_core.AUDIT_RUMORE}</code> nascosti '
-                     f'(uno per chiamata MCP): <a href="/admin/audit?tipo={admin_core.AUDIT_RUMORE}">mostrali</a>.</p>'
+        chips.append(f'<a href="/admin/audit?tipo={q}" class="{"on" if tipo == ev else ""}">{html.escape(ev)}{quanti}</a>')
+    nascosti_html = (f'<p class="hint">{nascosti} delle ultime {len(tutti)} righe sono traffico dei connettori, qui nascosto: '
+                     '<a href="/admin/audit?tipo=tutti">mostra tutto</a>.</p>'
                      if nascosti else "")
     # Salute dell'audit (H17): se la scrittura ha fallito, un elenco che sembra
     # solo "vuoto" è una bugia per omissione. Va detto a schermo.
@@ -1845,7 +1847,7 @@ async def audit_view(request: Request) -> Response:
 </header>
 <section>
   {health_html}
-  <div class="kicker">{len(events)} eventi mostrati · letti gli ultimi {len(tutti)} del log</div>
+  <div class="kicker">{len(events)} eventi mostrati · i numeri contano le ultime {len(tutti)} righe del registro</div>
   <div class="chips">{''.join(chips)}</div>
   {nascosti_html}
   {''.join(rows) if rows else '<p style="color:var(--muted)">Nessun evento di questo tipo.</p>'}
