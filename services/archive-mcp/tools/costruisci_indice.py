@@ -356,10 +356,14 @@ def _carica_vec(conn: sqlite3.Connection) -> None:
 
 
 def leggi_meta(conn: sqlite3.Connection) -> dict[str, str]:
+    """Ciò che l'indice dichiara di sé. Vuoto solo se la tabella non c'è: un errore di lettura passeggero preso per
+    «non dichiara niente» faceva sembrare estraneo un lavoro buono, e il lavoro si buttava (27/12/2026)."""
     try:
         return {k: v for k, v in conn.execute("SELECT chiave, valore FROM indice_meta")}
-    except sqlite3.OperationalError:
-        return {}
+    except sqlite3.OperationalError as exc:
+        if "no such table" in str(exc):
+            return {}
+        raise ErroreCostruttore(f"ciò che l'indice dichiara di sé non si legge adesso ({exc}): si riprova.") from exc
 
 
 def ha_registro(conn: sqlite3.Connection) -> bool:
@@ -603,7 +607,7 @@ def _donatori(out: Path, metro: dict[str, str]) -> Iterator[tuple[Path, sqlite3.
             if ha_registro(conn) and meta.get("stato") == "completo":
                 _controlla_metro(meta, metro, f)
                 yield f, conn
-        except (NonRiprendibile, sqlite3.Error):
+        except (ErroreCostruttore, sqlite3.Error):
             pass
         finally:
             conn.close()

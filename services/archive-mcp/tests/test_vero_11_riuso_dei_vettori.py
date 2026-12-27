@@ -241,3 +241,42 @@ def test_l_indice_dichiara_quanti_vettori_ha_copiato(tmp_path):
     ultimo = json.loads(c.execute("SELECT valore FROM indice_meta WHERE chiave='ultimo_passaggio'").fetchone()[0])
     c.close()
     assert ultimo["vettori_riusati"] == esito.vettori_riusati > 0
+
+
+class _LetturaCheCade(sqlite3.Connection):
+    """Una connessione vera a cui, la prima volta, non riesce la lettura di `indice_meta`."""
+    volte = 0
+
+    def execute(self, sql, *a):
+        if "FROM indice_meta" in sql and type(self).volte == 0:
+            type(self).volte += 1
+            raise sqlite3.OperationalError("disk I/O error")
+        return super().execute(sql, *a)
+
+
+@pytest.mark.parametrize("richiesta", ["", "r"])
+def test_un_errore_di_lettura_passeggero_non_butta_il_lavoro(tmp_path, monkeypatch, richiesta):
+    a = _db(tmp_path / "v", "a", VECCHI)
+    ci.costruisci(a, tci.Finto(), TUTTO, lotto=1, fine=0.0, richiesta=richiesta)
+    parz = tmp_path / "v" / "a.vec.db.parziale"
+    prima, vera = parz.read_bytes(), sqlite3.connect
+    monkeypatch.setattr(_LetturaCheCade, "volte", 0)
+    monkeypatch.setattr(ci.sqlite3, "connect", lambda *x, **k: vera(*x, **{**k, "factory": _LetturaCheCade}))
+    with pytest.raises(ci.ErroreCostruttore, match="si riprova") as e:
+        ci.costruisci(a, tci.Finto(), TUTTO, richiesta=richiesta)
+    assert not isinstance(e.value, ci.NonRiprendibile), "con quello il giro ripartirebbe da zero"
+    assert parz.read_bytes() == prima
+    assert ci.costruisci(a, tci.Finto(), TUTTO, richiesta=richiesta).modo == "ripresa"
+
+
+def test_un_donatore_che_non_si_legge_adesso_si_salta(tmp_path, monkeypatch):
+    ci.costruisci(_db(tmp_path / "v", "a", VECCHI), tci.Finto(), TUTTO)
+    vera = ci.leggi_meta
+
+    def cade(conn):
+        if "a.vec.db" in conn.execute("PRAGMA database_list").fetchone()[2]:
+            raise ci.ErroreCostruttore("disk I/O error: si riprova")
+        return vera(conn)
+    monkeypatch.setattr(ci, "leggi_meta", cade)
+    esito = ci.costruisci(_db(tmp_path / "v", "b", VECCHI), tci.Finto(), TUTTO)
+    assert esito.completo and esito.vettori_riusati == 0
