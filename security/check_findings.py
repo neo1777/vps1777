@@ -779,7 +779,7 @@ def fermano_il_rilascio(findings: list[dict], oggi: datetime.date) -> list[str]:
         # Una data scritta vale per ogni gravità: un rischio accettato «fino a» che nessuno rivede è un rischio
         # dimenticato (scelta del proprietario, 27/12/2026). Una data che non si legge ferma anche lei: taciuta,
         # sarebbe proprio il modo di dimenticarsene.
-        if f.get("status") == "accepted" and f.get("severity") in GRAVITA_CHE_LASCIANO_USCIRE and f.get("rivedere_entro") is not None:
+        if f.get("status") == "accepted" and f.get("severity") in GRAVITA_CHE_LASCIANO_USCIRE and "rivedere_entro" in f:
             chi, scritta = f"{f.get('id')} ({f.get('severity')}, accepted)", f["rivedere_entro"]
             entro = _data(scritta)
             if entro is None:

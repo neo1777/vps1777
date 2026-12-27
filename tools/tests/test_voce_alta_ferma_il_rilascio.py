@@ -84,8 +84,8 @@ def test_una_data_passata_ferma_anche_una_voce_media_o_bassa(cf, gravita):
     def fermi(entro):
         return cf.fermano_il_rilascio([_voce(severity=gravita, status="accepted", rivedere_entro=entro)], OGGI)
     assert len(fermi("2030-06-14")) == 1 and "andava rivista entro il 2030-06-14" in fermi("2030-06-14")[0]
-    assert fermi("2030-06-15") == [] and fermi(None) == []
-    for scritta_male in ("31/01/2027", "2027-02-30", "2027-1-31", "", 0):
+    assert fermi("2030-06-15") == []
+    for scritta_male in ("31/01/2027", "2027-02-30", "2027-1-31", "", 0, None):      # None: il campo lasciato vuoto in YAML
         assert len(fermi(scritta_male)) == 1 and "non è una data" in fermi(scritta_male)[0], scritta_male
 
 
