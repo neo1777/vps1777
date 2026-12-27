@@ -2,7 +2,7 @@
   "_nota": "Quando sono state fatte le schermate del README e su che cosa. tools/tests/test_schermate_del_readme.py le fa rifare (o confermare) se l'installatore cambia o la versione sale di un gradino. Come si rifanno: tools/schermate/LEGGIMI.md.",
   "versione": "0.98.13",
   "scattate_il": "2026-11-24",
-  "installer_ui_sha256": "98cfefba55aa61973ee148ebcc0079f7315bf21a235852f25ea73e992323d3df",
+  "installer_ui_sha256": "7d10549a134b1845dd2e971d3768b87fc1a9a52385e1b2242ad2670395ce3b5a",
   "immagini": [
     "installatore.png",
     "pannello-aggiornamenti.png",

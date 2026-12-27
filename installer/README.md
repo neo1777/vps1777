@@ -16,6 +16,8 @@ Si apre il browser sulla pagina locale. Se non si apre da solo, apri
 `http://127.0.0.1:8777`. La pagina chiede il **codice** di otto caratteri che trovi nel
 terminale: su un PC con più utenti `127.0.0.1` è di tutti, e senza codice la pagina non fa
 niente. Vale una volta; se apri un'altra pagina, nel terminale ne compare uno nuovo.
+Il doppio clic non ha aperto un terminale? Aprine uno nella cartella del progetto e lancia
+`bash installer/launch.sh`: l'installatore di prima si chiude da solo.
 
 ## Cosa serve sul PC
 
