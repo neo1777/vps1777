@@ -1,0 +1,65 @@
+# Elenco dei guasti piantati · seconda campagna alla cieca su vps1777
+# Un identificativo, la classe, e se è il guasto fisso. Niente file né riga: quelli li dicono le prove.
+sale: "yks0eHcl4msVBR0KC3iSub1iY9dEdEg1D0hpwGtiRVwzLi3J"
+base: v0.98.65
+guasti:
+  - id: G-4fb752
+    classe: "verifica che si apre quando non può guardare"
+    fisso: false
+  - id: G-bceade
+    classe: "segreto negli argomenti di un processo"
+    fisso: false
+  - id: G-23ce0a
+    classe: "rotta senza autenticazione"
+    fisso: false
+  - id: G-fcad37
+    classe: "permessi allargati"
+    fisso: false
+  - id: G-d1ed6f
+    classe: "rotta interna senza controllo"
+    fisso: false
+  - id: G-f4a0be
+    classe: "permessi allargati"
+    fisso: false
+  - id: G-62e4c8
+    classe: "aggiornamento non autentico"
+    fisso: false
+  - id: G-a88666
+    classe: "revoca che non regge un riavvio"
+    fisso: false
+  - id: G-4a6849
+    classe: "porta esposta"
+    fisso: false
+  - id: G-ea110a
+    classe: "conferma non legata a ciò che si conferma"
+    fisso: false
+  - id: G-15ce37
+    classe: "rimando verso fuori"
+    fisso: false
+  - id: G-8a0686
+    classe: "tetto rimosso"
+    fisso: true
+  - id: G-21464c
+    classe: "gettone accettato per un altro destinatario"
+    fisso: false
+  - id: G-c6c37c
+    classe: "fiducia nell'intestazione inoltrata"
+    fisso: false
+  - id: G-73daca
+    classe: "tetto rimosso"
+    fisso: false
+  - id: G-66560d
+    classe: "segreto che esce"
+    fisso: false
+  - id: G-06ecc9
+    classe: "impronta della password debole"
+    fisso: false
+  - id: G-a0bf21
+    classe: "segreti in chiaro lasciati sul disco"
+    fisso: false
+  - id: G-6ba931
+    classe: "tetto rimosso"
+    fisso: false
+  - id: G-597022
+    classe: "identità della macchina non verificata"
+    fisso: false

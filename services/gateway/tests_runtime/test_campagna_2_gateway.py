@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 from starlette.requests import Request
 
-from app import admin_core, jwt_helpers, proxy, routes
+from app import admin, admin_core, jwt_helpers, proxy, routes
 
 BASE = "https://gateway.example.invalid"
 
@@ -104,3 +104,13 @@ def test_un_pdf_con_troppe_pagine_non_si_legge_da_nessuna_strada(monkeypatch, tm
     def motivi(pagine: int) -> list[str]:
         return [x.reason for x in ai._iter_pdf_bytes(pdf(pagine), "a.pdf", "e", "") if isinstance(x, ai._Skip)]
     assert motivi(4) == ["pdf-troppe-pagine"] and motivi(3) == ["pdf-senza-testo"]
+
+
+def test_la_coda_della_verifica_ha_un_tetto_anche_da_sola(monkeypatch):
+    """G-73daca (tetto rimosso). Dalla 0.98.69 davanti ci sono i posti al login, dieci anche loro, e toglierlo non
+    farebbe diventare rosso niente: chi un domani alzasse i posti resterebbe senza."""
+    monkeypatch.setattr(admin, "_LOGIN_FAILS", {})
+    monkeypatch.setattr(admin, "_LOGIN_LOCK", {})
+    monkeypatch.setattr(admin, "verify_admin_password", lambda _p: pytest.fail("la password è stata guardata"))
+    monkeypatch.setattr(admin, "_bcrypt_attese", admin._BCRYPT_ATTESE_MAX)
+    assert asyncio.run(admin._verifica_password("198.51.100.7", "x")) == "occupato"

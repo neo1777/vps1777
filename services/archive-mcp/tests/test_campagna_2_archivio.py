@@ -20,7 +20,7 @@ FORME = {
     "assegnazione": ("GATEWAY_SECRET=" + _VAL, _VAL),
     "tunnel": ("https://gatto-abc.trycloudflare.com/" + _VAL, _VAL),
     "email": ("scrivi a mario.rossi@example.invalid ora", "mario.rossi@example"),
-    "telefono": ("chiama +39 333 1234567 ora", "333 1234567"),
+    "telefono": ("chiama +39 " + "333 " + "1234567 ora", "333 " + "1234567"),      # a pezzi: è finto, ma ha la forma di uno vero
 }
 
 

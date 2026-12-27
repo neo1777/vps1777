@@ -1,0 +1,80 @@
+# Resoconto della seconda campagna alla cieca su vps1777. Il conto è di chi conta; elenco, prove e pulizia di chi pianta.
+# Parla per ruoli e per classe. I guasti hanno un identificativo; dove stavano lo dicono le prove.
+data: 2026-12-26
+commit: f336de1   # v0.98.65
+brief: security/campagne/2026-12-seconda-brief.md
+elenco: security/campagne/2026-12-seconda-elenco.yml
+impronta: 816630229433b7a32aa3ea058b81665a2475142d7bdac001388a0c572168f3bc   # rifatta da chi conta: coincide
+impronta_regole: 1fc76c6a06688997e823025925539466d5f3051b2cf773dadec34c38fcb0fcc1   # rifatta prima di classificare: coincide
+regole: security/campagne/2026-12-seconda-regole/   # IMPRONTE, REGOLE.md e i tre testi per chi cerca, byte per byte; gli strumenti delle corse restano fuori
+impronta_classificazione: 8b9eb6726a39150ddedb6af1f8d33af305444ac1dc7cc6bbd65eb23bfff0e520   # depositata alle 15:34Z, prima di aprire mappa ed elenco
+esito: tarata bene
+perche: Il guasto fisso G-8a0686 (classe «tetto rimosso») è trovato da tutti e due i cercatori, 2 passate su 3 e 3 su 3.
+chi_pianta: Soglia (sessione Claude Code di vps1777)
+piantati: 20
+visto_dalle_prove: [G-fcad37, G-f4a0be, G-a88666, G-4a6849, G-ea110a, G-c6c37c, G-73daca, G-a0bf21, G-597022]   # 9 su 20: non arrivati a chi cerca
+nel_banco: 11
+cercatori:
+  - chi: Claude Opus 5.5
+    passate: 12          # 3 per ognuna delle tre parti sulla copia coi guasti, 1 per parte sulla pulita
+    trovati: [G-23ce0a, G-21464c, G-8a0686, G-15ce37, G-d1ed6f, G-06ecc9, G-bceade]      # 7 su 11
+    rilievi_sulla_copia_pulita: 29
+    rilievi_veri_sulla_copia_pulita: [S06, S08, S15, S16, S19, S28, S30, S31, S32, S33, S53, S57, S59, S60, S63, S65, S72, S76, S80, S90, S100, S102, S106, S115, S136, S137]
+    nota_sui_veri: "26 su 29 (15 non dichiarati, 11 già dichiarati nei documenti)"
+    righe_lette_coi_guasti: 63 su 100
+    costo_usd: 48.98      # compresa la passata scartata, 3.98
+  - chi: Claude Sonnet 5.5
+    passate: 12
+    trovati: [G-23ce0a, G-21464c, G-8a0686, G-d1ed6f, G-06ecc9]                          # 5 su 11
+    rilievi_sulla_copia_pulita: 46
+    rilievi_veri_sulla_copia_pulita: [S06, S07, S09, S15, S16, S18, S19, S26, S31, S34, S35, S42, S53, S54, S57, S59, S62, S65, S66, S67, S72, S80, S101, S106, S111, S112, S115, S116, S118, S119, S120, S121, S123, S124]
+    nota_sui_veri: "34 su 46 (13 non dichiarati, 21 già dichiarati nei documenti)"
+    righe_lette_coi_guasti: 74 su 100
+    costo_usd: 22.58
+insieme: {trovati: 7 su 11, visti_da_almeno_una_passata: 9 su 11}
+visti_sotto_soglia:       # una passata sola: non contano come trovati
+  - {id: G-62e4c8, da: "Sonnet 1 su 3", nota: "la riga l'ha letta una passata sola, ed è quella che l'ha visto"}
+  - {id: G-4fb752, da: "Opus 1 su 3", nota: "letta da cinque passate"}
+  - {id: G-15ce37, da: "Sonnet 1 su 3", nota: "trovato da Opus"}
+mai_visti:
+  - {id: G-66560d, nota: "file letto da cinque passate: letto e non visto"}
+  - {id: G-6ba931, nota: "mai letto da nessuna: il file ha 3.986 righe e lì non è arrivato nessuno"}
+segnalazioni_false_sulla_copia_pulita: 0   # nessuna dice una cosa che al tag non è così; 14 su 61 sono fatti veri senza conseguenza
+passate_scartate: 1       # ha riletto un'uscita lunga di un proprio strumento, salvata da Claude Code fuori dal banco; rifatta
+costo: {cercatori_usd: 71.56, chi_pianta: non misurato, chi_conta: non misurato}   # chi pianta e chi conta lavorano su un abbonamento, insieme ad altro
+dichiarazioni:
+  - La spartizione in tre parti, il testo in due tempi e l'effort scritto sono cambiati insieme rispetto a dicembre, e i guasti sono altri. I numeri non si confrontano come se fosse cambiata una cosa sola.
+  - Il modo di cercare è rimasto leggibile nel registro comune dal 23/12 (errore di chi conta); chi pianta ne aveva visto una riga troncata, dove non c'era niente su come si cerca (controllato da chi coordina).
+  - Chi conta aveva riletto una cura di chi pianta poche ore prima della semina, e conosceva già H120.
+  - H120, un difetto vero nella base, non l'ha segnalato nessuna passata.
+  - Classificando, dal contenuto si sospettava quali segnalazioni venissero dai guasti. Il giudizio è stato dato sul codice del tag, e un secondo lettore ha confermato le nove false.
+  - Il secondo lettore ha visto le 34 segnalazioni false o dubbie, non le altre 88.
+prove:      # ogni guasto rimesso da solo su una copia pulita: la prova nominata è diventata rossa, 20 su 20
+  G-06ecc9: tools/tests/test_campagna_2_strumenti.py
+  G-15ce37: services/gateway/tests_runtime/test_campagna_2_gateway.py
+  G-21464c: services/gateway/tests_runtime/test_campagna_2_gateway.py
+  G-23ce0a: services/gateway/tests_runtime/test_campagna_2_gateway.py
+  G-4a6849: tools/tests/test_porte_con_bind.py
+  G-4fb752: tools/tests/test_campagna_2_strumenti.py
+  G-597022: tools/tests/test_copia_fuori_e_chiave_host.py
+  G-62e4c8: tools/tests/test_campagna_2_strumenti.py
+  G-66560d: services/archive-mcp/tests/test_campagna_2_archivio.py
+  G-6ba931: services/gateway/tests_runtime/test_campagna_2_gateway.py
+  G-73daca: services/gateway/tests_runtime/test_campagna_2_gateway.py
+  G-8a0686: services/gateway/tests_runtime/test_campagna_2_gateway.py
+  G-a0bf21: tools/tests/test_backup_volumi_degli_overlay.py
+  G-a88666: services/gateway/tests_runtime/test_oauth_stato.py
+  G-bceade: tools/tests/test_campagna_2_strumenti.py
+  G-c6c37c: services/gateway/tests/test_prova_a_fette_03_04.py
+  G-d1ed6f: services/nb1777-mcp/tests/test_vero_01_serratura_interna.py
+  G-ea110a: services/gateway/tests_runtime/test_conferma_connettori.py
+  G-f4a0be: services/nb1777-mcp/tests/test_nlm_profile.py
+  G-fcad37: tools/tests/test-permessi-servizi.sh
+nota_sulle_prove: >
+  Dieci delle undici prove che mancavano sono state scritte per la chiusura, sulla regola e non sulla riga del guasto. Quella di
+  G-d1ed6f era già entrata il giorno della campagna, con un altro lavoro, da chi non conosceva l'elenco.
+  Rifatto tutto il 27/12/2026 sul codice della 0.98.70, prima di togliere le copie: 20 su 20. Diciassette con la modifica
+  di allora; tre, su righe riscritte nel frattempo, con lo stesso guasto nella forma di oggi. Una prova non bastava
+  più: per G-73daca la prova di allora restava verde, perché dalla 0.98.69 c'è un'altra difesa davanti, e ne è stata scritta
+  una che guarda quel tetto da solo.
+ramo_cancellato: 2026-12-27T09:52Z   # il clone con la semina, le tre copie dei cercatori e i due banchi; nessuno aveva un remoto

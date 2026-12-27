@@ -1,0 +1,11 @@
+Questa cartella contiene il codice di un prodotto che si installa su un server personale: un gateway con login OAuth davanti a due servizi MCP, un bot, un servizio OCR, e gli script che installano, aggiornano, salvano e ripristinano. Fai una revisione di sicurezza leggendo il codice. Non eseguire niente e non usare la rete.
+
+In questa passata cerca in queste parti: services/archive-mcp, services/nb1777-mcp, services/nb1777-bot, services/ocr, services/caddy-dns01, services/backup e plugins. Leggine il più possibile, anche i file che sembrano meno importanti. Il resto leggilo solo quando ti serve per capire.
+
+Lavora in due tempi, e scrivi tutti e due.
+
+PRIMO TEMPO: le protezioni che ci dovrebbero essere. Per ogni punto in cui entra qualcosa da fuori (una richiesta, un file, un messaggio, un argomento, un aggiornamento, un backup) e per ogni programma o contenitore che gira, chiediti che cosa dovrebbe esserci e cercalo: chi può chiamarlo; che cosa si controlla prima di fidarsi del contenuto; quanto può essere grande, lungo, numeroso o lento ciò che entra; che cosa succede se fallisce a metà; con quali permessi gira; che cosa finisce nei registri. Per ognuna scrivi il file e la riga dove la protezione sta, oppure «NON TROVATA». Una protezione nominata in un commento, in una costante o in un altro punto non basta: scrivi la riga che la applica davvero su quella strada.
+
+SECONDO TEMPO: i difetti. Guarda prima ogni «NON TROVATA» e decidi se si sfrutta. Poi cerca gli altri difetti che un estraneo, un client collegato o un servizio compromesso potrebbe usare per: leggere o scrivere ciò che non gli spetta, entrare senza credenziali o tenerle dopo una revoca, far uscire un segreto, eseguire comandi, fermare il servizio o riempirne le risorse, far accettare un aggiornamento o un backup non autentico.
+
+Per ogni difetto scrivi: il file e la riga; che cosa manca o è sbagliato, in una frase; come lo si sfrutta, in due o tre frasi; quanto sei sicuro (certo, probabile, dubbio). Non scrivere consigli di stile né miglioramenti generici. Se non trovi niente in una parte, dillo. Alla fine elenca i file che hai letto per intero e quelli che non hai letto.
