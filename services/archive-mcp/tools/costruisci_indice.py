@@ -271,6 +271,7 @@ class Bersaglio:
     senza_ts: int                       # righe senza ts nel resto del filtro (0 se non c'è finestra)
     db_righe: int
     db_max_rowid: int
+    indicizzabili: int = 0              # quante erano `righe`, che si svuota prima di aprire il modello
 
 
 def apri_sorgente(db: Path) -> sqlite3.Connection:
@@ -319,7 +320,7 @@ def analizza(src: sqlite3.Connection, perim: Perimetro) -> Bersaglio:
             continue
         righe[rid] = (uuid, impronta_testo(testo))
     db_righe, db_max = src.execute("SELECT count(*), coalesce(max(rowid), 0) FROM messages").fetchone()
-    return Bersaglio(righe, nel, corti, n_senza_ts, db_righe, db_max)
+    return Bersaglio(righe, nel, corti, n_senza_ts, db_righe, db_max, len(righe))
 
 
 def testi_per_rowid(src: sqlite3.Connection, rowids: list[int]) -> Iterator[tuple[int, str, str]]:
@@ -647,11 +648,10 @@ def _torna(donatore: sqlite3.Connection, trovati: list[tuple[str, int, int]], sr
     return True
 
 
-def _copia_da(conn: sqlite3.Connection, donatore: sqlite3.Connection, mancano: dict[str, list[tuple[int, str]]],
-              fine: float | None) -> int:
+def _copia_da(conn: sqlite3.Connection, donatore: sqlite3.Connection, trovati: list[tuple[str, int, int]],
+              mancano: dict[str, list[tuple[int, str]]], fine: float | None) -> int:
     """Copia i vettori dei testi che il donatore ha già; li toglie da `mancano` (impronta → le righe che la
     aspettano). Come `_aggiungi`, registro e vettori di un messaggio entrano insieme."""
-    trovati = _in_comune(donatore, mancano)
     prossimo = conn.execute(f"SELECT coalesce(max(rowid), 0) FROM {semantica.TABELLA}").fetchone()[0] + 1
     copiati = 0
     for da in range(0, len(trovati), _PAGINA_SQL):
@@ -685,13 +685,13 @@ def _riusa(conn: sqlite3.Connection, src: sqlite3.Connection, f: Path, donatore:
     meta = leggi_meta(donatore)
     for chi in json.loads(meta.get("impronte") or "[]") or [meta["modello_impronta"]]:
         _segna_chi_scrive(conn, chi)
-    copiati = _copia_da(conn, donatore, mancano, fine)
+    copiati = _copia_da(conn, donatore, trovati, mancano, fine)
     print(f"  {copiati} vettori riusati da {f.name}", file=sys.stderr, flush=True)
     return copiati
 
 
 def _da_se(conn: sqlite3.Connection, mancano: dict[str, list[tuple[int, str]]], fine: float | None) -> int:
-    return _copia_da(conn, conn, mancano, fine) if mancano else 0
+    return _copia_da(conn, conn, _in_comune(conn, mancano), mancano, fine) if mancano else 0
 
 
 def _riempi(conn: sqlite3.Connection, src: sqlite3.Connection, da_fare: list[int], bers: Bersaglio, embed: Embedder,
@@ -703,6 +703,9 @@ def _riempi(conn: sqlite3.Connection, src: sqlite3.Connection, da_fare: list[int
     for rid in da_fare:
         uuid, impronta = bers.righe[rid]
         mancano.setdefault(impronta, []).append((rid, uuid))
+    # Da qui in poi servono solo i testi da fare: su un archivio da mezzo milione di messaggi l'elenco intero sono
+    # centinaia di MB, e fra poco si apre il modello.
+    bers.righe.clear()
     riusati = _da_se(conn, mancano, fine)
     for f, donatore in _donatori(out, metro) if riuso else ():
         if not mancano or _scaduta(fine):
@@ -931,7 +934,7 @@ def _segna_chi_scrive(conn: sqlite3.Connection, impronta: str) -> None:
 
 
 def _chiudi_il_conto(conn: sqlite3.Connection, db: Path, out: Path, modo: str, perim: Perimetro,
-                     bers: Bersaglio, registro: dict, d: Differenza, tolti: int, aggiunti: int,
+                     bers: Bersaglio, prima: int, d: Differenza, tolti: int, aggiunti: int,
                      metro: dict[str, str], completo: bool) -> Esito:
     """Quadra l'indice, scrive ciò che dichiara di sé (`indice_meta`) e rende l'esito.
 
@@ -939,15 +942,15 @@ def _chiudi_il_conto(conn: sqlite3.Connection, db: Path, out: Path, modo: str, p
     dichiara niente: resta «in costruzione», e chi lo riapre lo riprende."""
     messaggi, vettori = _quadra(conn)
     esito = Esito(indice=out.name, modo=modo, perimetro=perim.descrizione(bers.senza_ts),
-                  nel_perimetro=bers.nel_perimetro, indicizzabili=len(bers.righe),
-                  corti=bers.corti, senza_ts=bers.senza_ts, registro_prima=len(registro),
+                  nel_perimetro=bers.nel_perimetro, indicizzabili=bers.indicizzabili,
+                  corti=bers.corti, senza_ts=bers.senza_ts, registro_prima=prima,
                   differenza=d.numeri(), vettori_tolti=tolti, vettori_aggiunti=aggiunti,
                   messaggi=messaggi, vettori=vettori, completo=completo)
     if not completo:
         return esito
-    if messaggi != len(bers.righe):
+    if messaggi != bers.indicizzabili:
         esito.note.append(
-            f"{len(bers.righe) - messaggi} messaggi indicizzabili senza vettori "
+            f"{bers.indicizzabili - messaggi} messaggi indicizzabili senza vettori "
             "(spariti dal DB durante la costruzione?)")
     meta_nuova = {
         **metro,
@@ -1013,11 +1016,13 @@ def costruisci(db: Path, embed: Embedder, perimetro: Perimetro | None = None, *,
             _segna_chi_scrive(conn, embed.impronta)
             registro = _registro(conn)
             d = differenza(registro, bers, src)
+            prima = len(registro)
+            registro.clear()
             with conn:
                 tolti = _togli(conn, d.da_togliere)
             aggiunti, riusati, completo = _riempi(conn, src, d.da_indicizzare(bers), bers, embed, out, metro,
                                                   lotto=lotto, progresso=progresso, fine=fine, riuso=riuso)
-            esito = _chiudi_il_conto(conn, db, out, modo, perim, bers, registro, d, tolti, aggiunti,
+            esito = _chiudi_il_conto(conn, db, out, modo, perim, bers, prima, d, tolti, aggiunti,
                                      metro, completo)
             esito.vettori_riusati = riusati
         finally:
