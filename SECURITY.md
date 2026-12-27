@@ -599,7 +599,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 
 ## Residui noti — cosa NON è ancora chiuso
 
-> **Questo conteggio è verificato dalla CI.** I 143 rilievi vivono in
+> **Questo conteggio è verificato dalla CI.** I 148 rilievi vivono in
 > [`security/findings.yml`](security/findings.yml): ognuno con il suo stato e, se
 > chiuso, con l'**evidenza puntuale** nel codice.
 > [`security/check_findings.py`](security/check_findings.py) gira a ogni PR e
@@ -619,7 +619,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 > aperto» quando i chiusi erano 8 su 43. Un claim senza coordinata è
 > infalsificabile: marcisce in silenzio. Ora non può più.
 
-Il registro conta **143 voci** (2 critiche, 20 alte, 75 medie, 46 basse): 43 dalla
+Il registro conta **148 voci** (2 critiche, 20 alte, 77 medie, 49 basse): 43 dalla
 campagna originaria (`v0.19.1 → v0.33.0`, affrontate tutte), 7 (`H44`-`H50`) dal
 ciclo di audit con misure sul sistema vivo culminato nella `v0.40.3`, 4 che non
 vengono da una review ma da quello che è successo dopo (`H51` da un guasto in
@@ -752,12 +752,16 @@ occupato il gateway. Le altre: il login che diceva l'email dai tempi, la registr
 sfrattare, il limitatore pieno che chiudeva fuori gli indirizzi nuovi, `internal/` scritto con le codifiche, il token dei
 moduli valido nella sessione dopo; la maschera dei nomi spenta da un errore di lettura; i tetti che mancavano a nb1777,
 all'archivio e all'OCR; la password SSH e il `.env` durante l'installazione; il registro delle migrazioni.
+E cinque (`H144`-`H148`, 27/12), le ultime di quella campagna che si potevano curare subito: il segreto e il codice OAuth
+nei registri di Caddy; i clienti IPv6 che dietro Caddy sembravano interni (`H145`, **parziale**: il conto per indirizzo vuole
+un'impostazione); l'installatore grafico aperto a ogni utente del PC; il pacchetto di root da un nome fisso in `/tmp`; il
+promemoria sulle credenziali che si zittiva per sempre.
 Nessuna è aperta. Il conteggio, verificato contro il codice dal gate in CI:
 
 | | |
 |---|---|
-| **chiusi** | 127 |
-| **parziali** | 12 |
+| **chiusi** | 131 |
+| **parziali** | 13 |
 | **accettati** | 4 |
 | **aperti** | 0 |
 
@@ -1101,7 +1105,7 @@ difetto non è nel lettore.*
 
 Ora ogni voce parziale porta **una riga sola** che dice cosa resta aperto oggi, separata dal
 racconto — con un tetto di lunghezza, *perché se serve un paragrafo quello che hai scritto è
-un altro racconto e il problema torna identico*. Tutte e quattordici (quante erano quel giorno; oggi i parziali sono 12) sono state compilate
+un altro racconto e il problema torna identico*. Tutte e quattordici (quante erano quel giorno; oggi i parziali sono 13) sono state compilate
 rileggendo la loro storia, non a memoria. ⚠️ *Limite dichiarato: questo cura le voci
 parziali. Una voce chiusa il cui titolo nomina una cosa sola di un insieme che ne ha due
 resta illeggibile allo stesso modo — ed è una forma che abbiamo già incontrato due volte.*
