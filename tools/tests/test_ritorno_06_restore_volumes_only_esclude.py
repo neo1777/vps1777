@@ -85,7 +85,7 @@ def test_volumes_only_ripristina_solo_il_nominato_e_non_tocca_env_e_secrets(tmp_
     pubblica = next(r.split(": ", 1)[1].strip() for r in chiave.read_text().splitlines() if "public key" in r)
     (b.repo / "tools" / "age-recipients.txt").write_text(pubblica + "\n")
     r = subprocess.run(["bash", str(b.repo / "tools" / "backup.sh")], capture_output=True, text=True,
-                       env={**b.env, "BACKUP_VOLUMES_DIR": str(volumi)}, check=False)
+                       env={**b.env, "BACKUP_VOLUMES_DIR": str(volumi), "TMPDIR": str(volumi.parent)}, check=False)
     assert r.returncode == 0, r.stdout + r.stderr
     archivio = next((b.repo / "backups").glob("vps1777-*.tar.age"))
 

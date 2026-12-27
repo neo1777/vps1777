@@ -23,6 +23,11 @@ separati per natura del dato — perché il 99,99% del peso è rigenerabile e lo
 > di default della ricerca. Dalla 0.94.0 anche i marchi della mappa dei temi, in `temi/`. Decisione dell'owner: *«basta n, n-1 per paranoia… dobbiamo farci stare quel che
 > serve»*. Fra un backup archivio e l'altro la rete è doppia: le fonti fuori dalla VPS +
 > lo snapshot pre-update (`var/snapshot/pre-update/`, in chiaro, n e n-1).
+>
+> **Gli indici della ricerca per senso non ci sono** (dalla 0.98.71): si ricalcolano dai DB, si comprimono poco e
+> peserebbero gigabyte su ogni copia. Un ripristino su una macchina viva tiene quelli che trova; su una macchina nuova
+> si cerca per parole finché non li rifai, un DB o più alla volta, con `vps1777 indice-notturno --accoda <DB>`. Sulla
+> macchina dell'autore, con milioni di messaggi, sono giorni di calcolo.
 
 > **«Tutti i volumi» dipende da DOVE gira `backup.sh`**, e i due contesti non salvano
 > la stessa cosa:

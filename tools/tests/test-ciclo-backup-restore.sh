@@ -99,7 +99,8 @@ if command -v sqlite3 >/dev/null; then
   printf '{"7":"riservato"}' > "$TMP/volumi/${VOL_ARCHIVIO}/temi/marchi.json"
   printf '{"ids":[7]}' > "$TMP/volumi/${VOL_ARCHIVIO}/temi/stato.json"
 fi
-ATTESO="$(cd "$TMP/volumi" && find . -type f -print0 | sort -z \
+# dalla 0.98.71 l'indice della ricerca per senso resta fuori dal backup (si ricalcola): ciò che deve tornare è il resto
+ATTESO="$(cd "$TMP/volumi" && find . -type f ! -name '*.vec.db' -print0 | sort -z \
           | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
 info "impronta dei dati di partenza: ${ATTESO:0:16}…  ($(cd "$TMP/volumi" && find . -type f | wc -l) file su 3 volumi, 1 di archivio)"
 
@@ -317,7 +318,13 @@ else
   ko "i dati ripristinati DIFFERISCONO"
   info "atteso  ${ATTESO:0:16}…"
   info "riletto ${RILETTO:0:16}…"
-  info "file di partenza: $(cd "$TMP/volumi" && find . -type f | wc -l) · riletti: $(cd "$TMP/riletto" && find . -type f | wc -l)"
+  info "file di partenza, senza l'indice: $(cd "$TMP/volumi" && find . -type f ! -name '*.vec.db' | wc -l) · riletti: $(cd "$TMP/riletto" && find . -type f | wc -l)"
+fi
+
+if [ -z "$(find "$TMP/riletto" -name '*.vec.db')" ] && grep -q "li riallinea il giro notturno" "$TMP"/*.log; then
+  ok "l'indice prova.vec.db non è nel backup, e il ripristino dice come rifarlo"
+else
+  ko "l'indice prova.vec.db è tornato dal backup, o il ripristino non dice come rifarlo"
 fi
 
 # ⑤ la controprova che il confronto sappia dire di NO: se cambio un byte, deve differire.

@@ -70,8 +70,8 @@ class Banco:
         """Gli strumenti della versione vecchia: il suo `restore.sh` svuota tutto e non sa degli indici."""
         f = self.repo / "tools" / "restore.sh"
         t = f.read_text()
-        a, b = t.index("# Uno snapshot dalla 0.98.71"), t.index('log "Ripristino volumi Docker..."')
-        f.write_text(t[:a] + f"SVUOTA='{VECCHIO}'\n" + t[b:])
+        a, b = t.index("# Dalla 0.98.71 né uno snapshot"), t.index('log "Ripristino volumi Docker..."')
+        f.write_text(t[:a] + f"SVUOTA='{VECCHIO}'\nINDICI_FUORI=0\n" + t[b:])
         assert '"senza_indici"' not in f.read_text()
 
 

@@ -412,14 +412,17 @@ _want_volume() {
   esac
 }
 
-# Uno snapshot dalla 0.98.71 non porta gli indici della ricerca per senso (`"senza_indici": true` in meta.json): si
-# tengono quelli del volume, che altrimenti costerebbero giorni di calcolo. Tutto il resto si svuota come sempre. Se
-# qualcuno sta scrivendo e qualcosa resta, si estrae LO STESSO (un volume vuoto è peggio) e si esce 3. Poi via gli
-# indici rimasti senza il loro DB (hanno i vettori di messaggi che non ci sono più), e gli altri si segnano vecchi,
-# così il giro notturno li riallinea col DB tornato.
+# Dalla 0.98.71 né uno snapshot (`"senza_indici": true` in meta.json) né un backup dell'archivio (`indici: fuori` nel
+# MANIFEST) portano gli indici della ricerca per senso: si tengono quelli del volume, che altrimenti costerebbero
+# giorni di calcolo. Tutto il resto si svuota come sempre. Se qualcuno sta scrivendo e qualcosa resta, si estrae LO
+# STESSO (un volume vuoto è peggio) e si esce 3. Poi via gli indici rimasti senza il loro DB (hanno i vettori di
+# messaggi che non ci sono più), e gli altri si segnano vecchi, così il giro notturno li riallinea col DB tornato.
 SVUOTA='rm -rf /dst/* /dst/..?* /dst/.[!.]* 2>/dev/null; tar -C /dst -xf /src.tar'
-if [ -d "$ARCHIVE" ] && grep -q '"senza_indici": true' "$ARCHIVE/meta.json" 2>/dev/null; then
-  log "Lo snapshot non porta gli indici della ricerca per senso: tengo quelli che ci sono"
+INDICI_FUORI=0
+if [ -d "$ARCHIVE" ] && grep -q '"senza_indici": true' "$ARCHIVE/meta.json" 2>/dev/null; then INDICI_FUORI=1; fi
+if [ -f "$TMP/MANIFEST.txt" ] && grep -qx 'indici: fuori' "$TMP/MANIFEST.txt"; then INDICI_FUORI=1; fi
+if [ "$INDICI_FUORI" = 1 ]; then
+  log "La copia non porta gli indici della ricerca per senso: tengo quelli che ci sono"
   # shellcheck disable=SC2016  # si espande nel contenitore
   SVUOTA='set -e; cd /dst
 via() { find . -mindepth 1 ! -type d ! \( -type f \( -path "./db/*.vec.db" -o -path "./db/*.vec.db-journal" \
@@ -481,5 +484,9 @@ if [ -n "$_sporchi" ]; then
   die "i dati sono stati rimessi, ma qualcuno scriveva nel volume durante il ripristino:$_sporchi. Ferma chi scrive (vps1777 indice-notturno, un caricamento) e rilancia il ripristino."
 fi
 ok "Restore completato."
+if [ "$INDICI_FUORI" = 1 ]; then
+  log "Gli indici tenuti li riallinea il giro notturno; se è spento, a stack riavviato: vps1777 indice-notturno"
+  log "Un archivio senza indice si cerca per parole. Per rifarlo: vps1777 indice-notturno --accoda <archivio>"
+fi
 log "Per riavviare lo stack:"
 comando_riavvio

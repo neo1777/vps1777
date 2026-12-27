@@ -90,7 +90,7 @@ def test_il_restore_riporta_env_compose_ingress_e_secrets_identici(tmp_path: Pat
     env.pop("AGE_KEY", None)
 
     b = subprocess.run(["bash", str(repo / "tools" / "backup.sh")], capture_output=True, text=True,
-                       env={**env, "BACKUP_VOLUMES_DIR": str(volumi)}, check=False)
+                       env={**env, "BACKUP_VOLUMES_DIR": str(volumi), "TMPDIR": str(volumi.parent)}, check=False)
     assert b.returncode == 0, b.stdout + b.stderr
     archivi = sorted((repo / "backups").glob("vps1777-*.tar.age"))
     assert len(archivi) == 1, archivi
