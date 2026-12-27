@@ -7883,10 +7883,15 @@ def cmd_memoria(repo: Path, args) -> int:
 # scrittura, il bot no. Finché `fino_a` è nel futuro, secrets-status non manda il messaggio
 # (lo stato si scrive lo stesso, e la pagina /admin/secrets resta vera).
 POSTICIPO_SECRETS = "secrets_posticipa.json"
+# Il file lo scrive il gateway, che è esposto: il massimo lo decide anche chi legge. La Mini App offre fino a
+# 30 giorni; una data più lontana (il 2099) avrebbe zittito il promemoria per sempre. Un giorno di margine
+# per gli orologi.
+POSTICIPO_MAX_GIORNI = 31
 
 
 def posticipo_secrets(repo: Path, *, ora: "datetime.datetime | None" = None) -> str | None:
-    """`fino_a` del posticipo se vale ancora, altrimenti None (file assente, rotto o scaduto)."""
+    """`fino_a` del posticipo se vale ancora, altrimenti None (file assente, rotto, scaduto o
+    oltre il massimo: in quest'ultimo caso si dice, e il promemoria parte)."""
     import datetime as _dt
     try:
         dati = scambio_leggi_json(repo, POSTICIPO_SECRETS)
@@ -7896,6 +7901,9 @@ def posticipo_secrets(repo: Path, *, ora: "datetime.datetime | None" = None) -> 
     adesso = ora or _dt.datetime.now(_dt.timezone.utc)
     if fino.tzinfo is None:
         fino = fino.replace(tzinfo=_dt.timezone.utc)
+    if fino - adesso > _dt.timedelta(days=POSTICIPO_MAX_GIORNI):
+        warn(f"il posticipo del promemoria va oltre {POSTICIPO_MAX_GIORNI} giorni: non vale, il promemoria parte")
+        return None
     return dati["fino_a"] if fino > adesso else None
 
 
