@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.71] — 2026-12-27
+
 ### Sicurezza
 - **Portainer, se acceso, sta su una rete tutta sua**: prima la sua pagina la raggiungevano anche il gateway e i plugin.
 - **Dopo un ripristino lo script ricorda che connettori e revoche sono quelli del giorno della copia**, e che cosa fare.
