@@ -12,6 +12,8 @@ import sys
 import types
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import audit  # noqa: E402
 
@@ -245,6 +247,92 @@ def test_oltre_il_tetto_resta_la_coda_e_si_dice_quante_righe_sono_andate(monkeyp
     assert lette[0]["event"] == "audit_trimmed" and lette[0]["dropped"] > 0
     assert lette[-1]["i"] == 199                       # la più nuova c'è
     assert lette[0]["dropped"] + len(lette) - 1 == 200  # nessuna riga persa senza dirlo
+
+
+def _r(evento: str, i: int, **altro) -> str:
+    return json.dumps({"ts": "2999-01-01T00:00:00+00:00", "event": evento, "i": i, **altro}) + "\n"
+
+
+def _dopo_il_taglio(monkeypatch, tmp_path, righe: list[str], tetto: int) -> list[dict]:
+    log = _wire(monkeypatch, tmp_path)
+    monkeypatch.setattr(audit, "_MAX_BYTES", tetto)
+    log.write_text("".join(righe), encoding="utf-8")
+    audit._prune(log, retention_days=30)
+    assert log.stat().st_size <= tetto
+    lette = [json.loads(r) for r in log.read_text().splitlines()]
+    assert lette[0]["event"] == "audit_trimmed" and lette[0]["dropped"] == len(righe) - len(lette) + 1
+    return lette[1:]
+
+
+@pytest.mark.parametrize("traffico", sorted(audit.TRAFFICO))
+def test_il_traffico_di_un_connettore_non_spinge_fuori_consensi_e_revoche(monkeypatch, tmp_path, traffico) -> None:
+    """Il registro teneva la coda qualunque cosa fosse: un connettore che chiama a lungo cancellava la storia."""
+    storia = [_r("oauth_code_issued", 0), _r("oauth_client_revoked", 1), _r("admin_login_ok", 2)]
+    # un nome scelto dal client non può far passare per traffico una riga che non lo è
+    storia.append(_r("admin_login_fail", 3, path=f'"event": "{traffico}"'))
+    lette = _dopo_il_taglio(monkeypatch, tmp_path, storia + [_r(traffico, i) for i in range(400)], 8000)
+    assert [e["i"] for e in lette[:4]] == [0, 1, 2, 3], "la storia resta, e nel suo ordine"
+    chiamate = [e["i"] for e in lette[4:]]
+    assert chiamate == list(range(400 - len(chiamate), 400)) and len(chiamate) > 20, "del traffico resta la coda"
+
+
+def test_un_anonimo_paziente_non_spinge_fuori_ne_la_storia_ne_le_chiamate(monkeypatch, tmp_path) -> None:
+    """60 righe al minuto per tipo sono poche per il disco e tante per il registro: circa 15 MB al giorno."""
+    prima = [_r("oauth_code_issued", 0), _r("proxy_tool", 1), _r("proxy_request", 2)]
+    lette = _dopo_il_taglio(monkeypatch, tmp_path, prima + [_r("proxy_secret_mismatch", i) for i in range(400)]
+                            + [_r("audit_suppressed", 400)], 8000)
+    assert [e["i"] for e in lette[:3]] == [0, 1, 2] and lette[-1]["i"] == 400
+
+
+@pytest.mark.parametrize(("pesi", "quote"), [
+    ((10, 20, 900), (10, 20, 270)), ((900, 900, 900), (100, 100, 100)), ((0, 900, 900), (0, 150, 150)),
+    ((900, 50, 0), (250, 50, 0)), ((10, 20, 30), (10, 20, 30))])
+def test_ogni_gruppo_ha_un_terzo_e_cio_che_non_usa_va_agli_altri(pesi, quote) -> None:
+    nomi = ("storia", "anonimi", "traffico")
+    assert audit._spartisci(dict(zip(nomi, pesi, strict=True)), 300) == dict(zip(nomi, quote, strict=True))
+
+
+def test_se_i_gruppi_sono_tutti_grandi_di_ognuno_resta_la_coda(monkeypatch, tmp_path) -> None:
+    righe = [x for i in range(300) for x in (_r("oauth_client_revoked", i), _r("proxy_request", i))]
+    lette = _dopo_il_taglio(monkeypatch, tmp_path, righe, 8000)
+    for evento, almeno in (("oauth_client_revoked", 20), ("proxy_request", 20)):
+        suoi = [e["i"] for e in lette if e["event"] == evento]
+        assert suoi == list(range(300 - len(suoi), 300)) and len(suoi) >= almeno
+
+
+def test_gruppo_e_tipo_scelgono_le_righe(monkeypatch, tmp_path) -> None:
+    log = _wire(monkeypatch, tmp_path)
+    log.write_text(_r("oauth_client_revoked", 0) + _r("admin_login_fail", 1) + _r("proxy_tool", 2) + _r("mai_visto", 3)
+                   + '{"i": 4}\n')
+    for scelta, attesi in (({"gruppo": "storia"}, [0, 3, 4]), ({"gruppo": "anonimi"}, [1]), ({"gruppo": "traffico"}, [2]),
+                           ({"tipo": "proxy_tool"}, [2]), ({"tipo": "proxy"}, []), ({"tipo": "?"}, [4]), ({}, [0, 1, 2, 3, 4])):
+        assert [e["i"] for e in audit.leggi_recenti(9, **scelta)[0]] == attesi
+
+
+def test_un_surrogato_spaiato_non_fa_perdere_l_evento(monkeypatch, tmp_path) -> None:
+    """JSON lo ammette (`\\ud800`), UTF-8 no: la scrittura falliva e la riga si perdeva."""
+    log = _wire(monkeypatch, tmp_path)
+    audit.audit({"event": "oauth_client_revoked", "client_id": "a\ud800b"})
+    [riga] = audit.leggi_recenti(5)[0]
+    assert riga["client_id"] == "a?b" and audit._write_failures == 0
+    json.dumps(riga, ensure_ascii=False).encode()       # chi lo mostra lo deve poter scrivere
+    log.write_text(json.dumps({"ts": "2999-01-01T00:00:00+00:00", "event": "x", "path": "\ud800"}) + "\n")
+    audit._prune(log, 90)
+    assert len(log.read_text().splitlines()) == 1
+
+
+def test_si_leggono_gli_ultimi_eventi_saltando_il_traffico(monkeypatch, tmp_path) -> None:
+    log = _wire(monkeypatch, tmp_path)
+    monkeypatch.setattr(audit, "_TAIL_BLOCK", 256)
+    log.write_text("".join([_r("oauth_client_revoked", i) for i in range(5)]
+                           + [_r("proxy_tool" if i % 2 else "proxy_request", i) for i in range(1500)]))
+    assert {e["event"] for e in audit.leggi_recenti(1000)[0]} == {"proxy_tool", "proxy_request"}
+    assert [e["i"] for e in audit.leggi_recenti(3, gruppo="storia")[0]] == [2, 3, 4]
+    monkeypatch.setattr(audit, "_TAIL_MAX_BYTES", 2000)     # dopo una raffica la storia sta in testa, oltre questo tetto
+    assert len(audit.leggi_recenti(1000)[0]) < 40
+    assert [e["i"] for e in audit.leggi_recenti(3, gruppo="storia")[0]] == [2, 3, 4]
+    monkeypatch.setattr(audit, "_MAX_BYTES", 2000)          # ma non si legge più di un registro intero
+    assert audit.leggi_recenti(3, gruppo="storia")[0] == []
 
 
 def test_gli_eventi_anonimi_hanno_un_tetto_al_minuto_e_i_soppressi_si_contano(monkeypatch, tmp_path) -> None:

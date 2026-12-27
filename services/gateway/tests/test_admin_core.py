@@ -426,31 +426,44 @@ def test_ogni_classe_produce_un_testo_non_vuoto():
 # trovare un login o un errore. La selezione è qui perché admin.py non è
 # testabile stdlib-only.
 
+def _leggi(eventi):
+    """`audit.leggi_recenti` in miniatura: i gruppi qui sono la prima parola del nome."""
+    def leggi(limit, *, gruppo="", tipo=""):
+        sel = [e for e in eventi if (not gruppo or e.get("event", "").startswith(gruppo))
+               and (not tipo or e.get("event") == tipo)]
+        return (sel[-limit:] if limit else []), {"scartate": 0, "illeggibile": ""}
+    return leggi
+
+
 def _ev(*tipi):
-    return [{"ts": f"t{i}", "event": t} for i, t in enumerate(tipi)]
+    return [{"ts": f"2026-12-27T10:{i // 60:02}:{i % 60:02}", "event": t} for i, t in enumerate(tipi)]
 
 
-def test_filtra_audit_nasconde_il_rumore_di_default_e_lo_conta():
-    ev = _ev("proxy_request", "admin_login_ok", "proxy_request", "proxy_auth_fail")
-    sel, conteggi, nascosti = admin_core.filtra_audit(ev)
-    assert [e["event"] for e in sel] == ["admin_login_ok", "proxy_auth_fail"]
-    assert conteggi == {"proxy_request": 2, "admin_login_ok": 1, "proxy_auth_fail": 1}
-    assert nascosti == 2
+def test_la_pagina_base_mostra_storia_e_anonimi_in_ordine_e_non_il_traffico():
+    ev = _ev("storia_a", "traffico", "anonimi_b", "storia_c", "traffico")
+    sel, stato = admin_core.audit_da_mostrare(_leggi(ev))
+    assert [e["event"] for e in sel] == ["storia_a", "anonimi_b", "storia_c"] and stato["scartate"] == 0
 
 
-def test_filtra_audit_tutti_e_per_tipo():
-    ev = _ev("proxy_request", "admin_login_ok", "proxy_request")
-    assert len(admin_core.filtra_audit(ev, "tutti")[0]) == 3
-    sel, _, nascosti = admin_core.filtra_audit(ev, "proxy_request")
-    assert len(sel) == 2 and nascosti == 0  # chiesto esplicitamente: niente è nascosto
-    assert admin_core.filtra_audit(ev, "inesistente")[0] == []
+def test_nessuno_dei_due_nasconde_l_altro():
+    ev = _ev("storia_prima", *["anonimi"] * 900, *["traffico"] * 900)
+    sel, _ = admin_core.audit_da_mostrare(_leggi(ev), mostra=10)
+    assert [e["event"] for e in sel] == ["storia_prima", *["anonimi"] * 5]
+    ev = _ev("anonimi_prima", *["storia"] * 900)
+    sel, _ = admin_core.audit_da_mostrare(_leggi(ev), mostra=10)
+    assert sel[0]["event"] == "anonimi_prima" and len(sel) == 10, "lo spazio che uno non usa va all'altro"
+    assert len(admin_core.audit_da_mostrare(_leggi(ev), mostra=1)[0]) == 1
 
 
-def test_filtra_audit_tiene_gli_ULTIMI_e_tollera_eventi_senza_tipo():
-    ev = _ev(*(["x"] * 5)) + [{"ts": "z"}]
-    sel, conteggi, _ = admin_core.filtra_audit(ev, "tutti", mostra=3)
-    assert [e["ts"] for e in sel] == ["t3", "t4", "z"]
-    assert conteggi["?"] == 1
+def test_audit_tutti_e_per_tipo():
+    ev = _ev("storia", *["traffico"] * 5)
+    assert len(admin_core.audit_da_mostrare(_leggi(ev), "tutti", mostra=3)[0]) == 3
+    assert [e["event"] for e in admin_core.audit_da_mostrare(_leggi(ev), "storia", mostra=3)[0]] == ["storia"]
+    assert admin_core.audit_da_mostrare(_leggi(ev), "inesistente")[0] == []
+
+
+def test_conta_audit_tollera_eventi_senza_tipo():
+    assert admin_core.conta_audit([*_ev("x", "x"), {"ts": "z"}]) == {"x": 2, "?": 1}
 
 
 # ── /admin/update: il changelog a fine paragrafo, reso ───────────────────────
