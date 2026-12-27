@@ -156,8 +156,12 @@ autoprova() {
   contenitori >"$USCITA" 2>&1; atteso "contenitori, repo sano" 0 $?
   dipendenze  >"$USCITA" 2>&1; atteso "dipendenze, repo sano" 0 $?
   mkdir -p "$T/services/canarino"
-  printf 'FROM alpine:3.20\nRUN echo canarino\nCMD ["true"]\n' > "$T/services/canarino/Dockerfile"
-  contenitori >"$USCITA" 2>&1; atteso "contenitori, un Dockerfile senza USER" 1 $?
+  # Due guasti, uno per scanner: l'esito 1 lo dà anche uno solo dei due, quindi si guarda chi ha parlato.
+  # Fino al 27/12/2026 c'era solo quello di trivy, e un hadolint spento restava verde.
+  printf 'FROM alpine:3.20\nRUN echo canarino\nCMD echo canarino\n' > "$T/services/canarino/Dockerfile"
+  contenitori >"$USCITA" 2>&1; atteso "contenitori, un Dockerfile guasto" 1 $?
+  grep -q 'canarino.*DL3025' "$USCITA"; atteso "  hadolint vede il CMD senza la forma JSON" 0 $?
+  grep -qE 'DS-?0002' "$USCITA"; atteso "  trivy vede che manca USER" 0 $?
   rm -rf "$T/services/canarino"
   # una versione con vulnerabilità note da anni (Jinja2 2.4.1), nella forma di uv.lock
   printf '\n[[package]]\nname = "jinja2"\nversion = "2.4.1"\nsource = { registry = "https://pypi.org/simple" }\n' >> "$T/services/gateway/uv.lock"

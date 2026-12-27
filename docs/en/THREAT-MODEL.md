@@ -196,8 +196,9 @@ This is the section to read before installing. Each item has its detail in
   on all interfaces, the firewall and the SSH configuration, which the installers do not touch
   ("Security model", "Out of scope").
 - **Future cryptography.** Backups use an encryption a quantum computer could open, and the channel
-  signatures are not post-quantum: these are dated choices, with a review date ("Limiti
-  crittografici dichiarati").
+  signatures are not post-quantum: these are declared choices. The one on
+  backups has a review date; the signatures will change once there is a post-quantum one to use
+  ("Limiti crittografici dichiarati").
 - **What the register still lists as open or partial**: the items not closed, each with its reason
   ("Residui noti").
 

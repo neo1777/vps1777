@@ -228,11 +228,12 @@ features:
                 a nuova data […] rivalutiamo se è davvero sicura così». Rivalutato: il rischio
                 vero era l'auto-update che installava un tag appena uscito → quarantena 48h
                 (scelta di Neo, stessa data). Prima: rimandato «quando il ritmo dei rilasci
-                sarà regolare» (rivedi 2026-08-10). [SECURITY.md, «Postilla»]"
+                sarà regolare» (rivedi 2026-08-10). Rinnovato il 22/12/2026 fino al
+                27/03/2027. [SECURITY.md, «Postilla»]"
     follow_up:
       manuale: {cosa: "rivedere il rischio accettato: resta vero che c'è un solo account con
                        scrittura e nessun secret che permetta a un workflow di creare tag?",
-                rivedi_dopo: "2026-12-27"}
+                rivedi_dopo: "2027-03-27"}
     verify:
       manual: "verifica umana: esiste un environment con reviewer richiesto sulla release?"
 
