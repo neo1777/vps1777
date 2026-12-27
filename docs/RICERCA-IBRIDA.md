@@ -549,8 +549,13 @@ lancia `vps1777 indice-notturno`, che:
 - **non calcola due volte lo stesso testo** (dalla 0.98.70): i vettori di un testo che un altro indice dello
   stesso modello ha già si copiano, e un testo ripetuto nello stesso archivio si calcola una volta. L'indice che
   esce è identico. Prima di fidarsi di un indice il costruttore ricalcola otto dei testi che gli servono e
-  confronta: se uno non torna, da quell'indice non copia, e lo dice. `--senza-riuso` spegne la copia, per chi
-  rifà un indice a mano perché non si fida. Conta molto per le fotografie successive della stessa fonte: un archivio da 45.000 vettori,
+  confronta: se uno non torna, da quell'indice non copia, e lo dice. Per rifare un indice di cui non ti fidi:
+  `vps1777 indice-notturno --accoda <db> --senza-riuso` riparte da zero una volta sola e calcola tutto, anche a
+  tratti; fino ad allora resta servito quello vecchio. A indice pronto il comando dice quanti vettori sono copiati.
+  Finché non è rifatto, gli altri indici possono ancora copiare da lui: se gli errori sono pochi, il confronto su otto
+  testi può non vederli, e chi ha copiato va rifatto allo stesso modo. E se torni a una versione precedente alla
+  0.98.73 con la richiesta ancora in coda, quella versione non la capisce: dopo, riaccodalo.
+  Conta molto per le fotografie successive della stessa fonte: un archivio da 45.000 vettori,
   già tutti in un altro indice, è pronto in 8 secondi invece che in quasi 6 ore (misurato sul PC il 27/12/2026);
 - **cede il posto** (dalla 0.98.70): se un caricamento o un aggiornamento aspetta l'archivio, il costruttore si
   ferma entro pochi secondi e riprende dopo di lui, da dov'era. Dalla

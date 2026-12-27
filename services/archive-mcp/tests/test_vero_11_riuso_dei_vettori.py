@@ -6,6 +6,7 @@ quello calcolato per intero, e un donatore strano non può né fermarlo né spor
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 import sys
 from pathlib import Path
@@ -186,3 +187,96 @@ def test_rifare_senza_riuso_calcola_tutto(tmp_path):
     esito = ci.costruisci(a, e, TUTTO, ricostruisci=True, riuso=False)
     assert esito.vettori_riusati == 0 and len(e.visti) == esito.vettori
     assert ci._parser().parse_args(["--db", "x", "--senza-riuso"]).senza_riuso is True
+
+
+def _a_tratti(db: Path, e, richiesta: str, tratti: int = 60) -> list[ci.Esito]:
+    esiti = []
+    for _ in range(tratti):
+        esiti.append(ci.costruisci(db, e, TUTTO, lotto=1, fine=0.0, riuso=False, richiesta=richiesta))
+        if esiti[-1].completo:
+            break
+    return esiti
+
+
+def test_una_richiesta_da_zero_riparte_una_volta_e_poi_riprende(tmp_path, monkeypatch):
+    """Il caso per cui esiste: un indice coi vettori sbagliati, rifatto a tratti accanto a un donatore. Nessun vettore
+    vecchio resta, nessuno si copia, e i tratti non ricominciano ogni volta."""
+    monkeypatch.setattr(ci, "_PAGINA_SQL", 2)
+    a = _db(tmp_path / "v", "a", VECCHI)
+    ci.costruisci(a, tci.Finto(), TUTTO)
+    ci.costruisci(_db(tmp_path / "v", "b", VECCHI), tci.Finto(), TUTTO)
+    _rovina(tmp_path / "v" / "a.vec.db", "vettori scambiati")
+    e = tci.Finto()
+    esiti = _a_tratti(a, e, "prima")
+    assert [x.modo for x in esiti] == ["ricostruzione"] + ["ripresa"] * (len(esiti) - 1) and len(esiti) > 2
+    assert esiti[-1].completo and len(e.visti) == len(set(e.visti)) == esiti[-1].vettori
+    assert _vettori(tmp_path / "v" / "a.vec.db") == {
+        k.replace("b", "a", 1) if isinstance(k, str) else k: v for k, v in _da_solo(tmp_path, VECCHI).items()}
+    # finito ma con la voce ancora in coda (un'interruzione proprio lì): non si rifà
+    e = tci.Finto()
+    assert _a_tratti(a, e, "prima")[0].modo == "incrementale" and not e.visti
+    # un'altra richiesta è un altro rifacimento
+    assert _a_tratti(a, tci.Finto(), "seconda")[0].modo == "ricostruzione"
+
+
+def test_una_richiesta_da_zero_non_riprende_il_lavoro_di_un_altro(tmp_path):
+    """Un `.parziale` lasciato da una costruzione normale può avere vettori copiati: si butta."""
+    a = _db(tmp_path / "v", "a", VECCHI)
+    ci.costruisci(a, tci.Finto(), TUTTO, lotto=1, fine=0.0)
+    assert (tmp_path / "v" / "a.vec.db.parziale").exists()
+    assert ci.costruisci(a, tci.Finto(), TUTTO, riuso=False, richiesta="r").modo == "ricostruzione"
+
+
+def test_una_richiesta_da_zero_su_un_indice_illeggibile_lo_rifa(tmp_path):
+    a = _db(tmp_path / "v", "a", VECCHI)
+    (tmp_path / "v" / "a.vec.db").write_bytes(b"x" * 5000)
+    esito = ci.costruisci(a, tci.Finto(), TUTTO, richiesta="r")
+    assert esito.modo == "ricostruzione" and esito.completo
+
+
+def test_l_indice_dichiara_quanti_vettori_ha_copiato(tmp_path):
+    ci.costruisci(_db(tmp_path / "v", "a", VECCHI), tci.Finto(), TUTTO)
+    esito = ci.costruisci(_db(tmp_path / "v", "b", VECCHI), tci.Finto(), TUTTO)
+    c = sqlite3.connect(tmp_path / "v" / "b.vec.db")
+    ultimo = json.loads(c.execute("SELECT valore FROM indice_meta WHERE chiave='ultimo_passaggio'").fetchone()[0])
+    c.close()
+    assert ultimo["vettori_riusati"] == esito.vettori_riusati > 0
+
+
+class _LetturaCheCade(sqlite3.Connection):
+    """Una connessione vera a cui, la prima volta, non riesce la lettura di `indice_meta`."""
+    volte = 0
+
+    def execute(self, sql, *a):
+        if "FROM indice_meta" in sql and type(self).volte == 0:
+            type(self).volte += 1
+            raise sqlite3.OperationalError("disk I/O error")
+        return super().execute(sql, *a)
+
+
+@pytest.mark.parametrize("richiesta", ["", "r"])
+def test_un_errore_di_lettura_passeggero_non_butta_il_lavoro(tmp_path, monkeypatch, richiesta):
+    a = _db(tmp_path / "v", "a", VECCHI)
+    ci.costruisci(a, tci.Finto(), TUTTO, lotto=1, fine=0.0, richiesta=richiesta)
+    parz = tmp_path / "v" / "a.vec.db.parziale"
+    prima, vera = parz.read_bytes(), sqlite3.connect
+    monkeypatch.setattr(_LetturaCheCade, "volte", 0)
+    monkeypatch.setattr(ci.sqlite3, "connect", lambda *x, **k: vera(*x, **{**k, "factory": _LetturaCheCade}))
+    with pytest.raises(ci.ErroreCostruttore, match="si riprova") as e:
+        ci.costruisci(a, tci.Finto(), TUTTO, richiesta=richiesta)
+    assert not isinstance(e.value, ci.NonRiprendibile), "con quello il giro ripartirebbe da zero"
+    assert parz.read_bytes() == prima
+    assert ci.costruisci(a, tci.Finto(), TUTTO, richiesta=richiesta).modo == "ripresa"
+
+
+def test_un_donatore_che_non_si_legge_adesso_si_salta(tmp_path, monkeypatch):
+    ci.costruisci(_db(tmp_path / "v", "a", VECCHI), tci.Finto(), TUTTO)
+    vera = ci.leggi_meta
+
+    def cade(conn):
+        if "a.vec.db" in conn.execute("PRAGMA database_list").fetchone()[2]:
+            raise ci.ErroreCostruttore("disk I/O error: si riprova")
+        return vera(conn)
+    monkeypatch.setattr(ci, "leggi_meta", cade)
+    esito = ci.costruisci(_db(tmp_path / "v", "b", VECCHI), tci.Finto(), TUTTO)
+    assert esito.completo and esito.vettori_riusati == 0
