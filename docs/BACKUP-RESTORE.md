@@ -91,7 +91,8 @@ finché non esiste nessun backup archivio, quell'avviso non parte. Avvisa anche 
 core ha più di 2 giorni: un backup che si ferma non pota più le copie vecchie, quindi la
 copertura resta piena e da sola non lo direbbe. E avvisa al primo check giornaliero dopo un giro **fallito** (entro un giorno): il
 cron scrive l'esito di `backup.sh` in `backups/ultimo-esito` (`0` = riuscito), e il check lo legge
-(una notifica per giro fallito, una quando torna a riuscire). Il log del notturno sta in
+(una notifica per giro fallito, una quando torna a riuscire). Dalla 0.98.74 avvisa anche se il giro dell'ultima notte
+non è **partito**, cioè se quel file ha più di 30 ore. Il log del notturno sta in
 `backups/backup.log` (le ultime 5000 righe), e sopravvive agli update che ricreano il container.
 
 > **Perché "dichiarato" e non "ricordato" — ed è il cuore del non-perdere-funzioni.**

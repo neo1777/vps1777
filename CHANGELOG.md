@@ -4,6 +4,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Aggiunto
+- **Se il backup di stanotte non è partito, il controllo giornaliero lo dice il giorno dopo.** Prima, col contenitore in
+  piedi ma il lavoro mai lanciato, se ne accorgeva dopo due notti saltate: l'ultimo esito restava «riuscito».
+
 ### Corretto
 - **Un giro degli indici avviato di giorno non fa più saltare quello della notte.** Durava ventuno ore da quando partiva,
   quindi alle 3:30 era ancora vivo, e poi la coda restava ferma fino alla notte dopo. Ora si ferma alle 01:00.

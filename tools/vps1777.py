@@ -3870,6 +3870,34 @@ def _sorveglia_esito_backup(repo: Path, st: dict, notifica: bool) -> None:
             f"Le copie vecchie restano dove sono. Il perché è in backups/backup.log.")
 
 
+BACKUP_ESITO_VECCHIO_ORE = 30       # il giro è ogni 24 ore: oltre, l'ultima notte non ha lasciato un esito
+
+
+def _sorveglia_backup_non_partito(repo: Path, st: dict, notifica: bool) -> None:
+    """Il giro che non è nemmeno PARTITO, il giorno dopo e non dopo due notti (28/12/2026).
+
+    `crond` può restare in piedi e non riuscire a lanciare il lavoro: l'healthcheck guarda solo che `crond` ci sia, e
+    `ultimo-esito` resta fermo allo «0» della notte prima, cioè «riuscito». Qui se ne guarda l'età. Senza il file (un
+    backup mai partito dall'installazione) o con la feature spenta non si dice niente."""
+    try:
+        ore = (time.time() - _leggi_da_backups(repo, "ultimo-esito")[1].st_mtime) / 3600
+    except (OSError, UnicodeDecodeError):
+        return
+    if "backup" not in enabled_features(repo) or ore <= BACKUP_ESITO_VECCHIO_ORE:
+        if st.pop("notturno_saltato_dal", None):
+            ok("backup notturno: è ripartito")
+            if notifica and "backup" in enabled_features(repo):
+                telegram_notify(repo, "🟢 vps1777: il backup notturno è ripartito.")
+        return
+    warn(f"backup notturno: l'ultimo giro è di {ore:.0f} ore fa (ne è dovuto uno ogni notte)")
+    if not st.get("notturno_saltato_dal"):
+        st["notturno_saltato_dal"] = now_iso()
+        if notifica:
+            telegram_notify(repo, f"🔴 vps1777: il backup di stanotte non è partito (l'ultimo giro è di {ore:.0f} ore fa).\n"
+                                  "Se la macchina era spenta alle 03:00 UTC è per questo. Altrimenti guarda "
+                                  "docker logs vps1777-backup.")
+
+
 def _sorveglia_portainer(repo: Path, st: dict, notifica: bool) -> None:
     """Portainer, se la feature è dichiarata, risponde? L'immagine a monte non ha con che farsi un
     healthcheck (solo il binario): lo si interroga dall'host con `tools/portainer-vivo.sh`, che è
@@ -4091,6 +4119,7 @@ def cmd_check(repo: Path, args) -> int:
     # W5: il notturno fermo (la copertura non lo vede) e lo spazio su disco.
     _sorveglia_backup_notturno(repo, st, bool(getattr(args, "notify", False)))
     _sorveglia_esito_backup(repo, st, bool(getattr(args, "notify", False)))
+    _sorveglia_backup_non_partito(repo, st, bool(getattr(args, "notify", False)))
     _sorveglia_portainer(repo, st, bool(getattr(args, "notify", False)))
     _sorveglia_disco(repo, st, bool(getattr(args, "notify", False)))
     # P11: la pagina Salute. Dopo le sorveglianze (legge ciò che hanno scritto) e prima
