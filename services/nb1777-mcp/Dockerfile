@@ -10,7 +10,7 @@
 # cookie. Chromium pesava 376 MB su 902 MB. Presidio: tools/tests/test_nb1777_senza_browser.py.
 
 # ─────────────────────────────────────── builder
-FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS builder
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.5.18@sha256:e2101b9e627153b8fe4e8a1249cc4194f1b38ece7f28a5a9b8f958e3b560e69c /uv /uvx /usr/local/bin/
 # UV_PROJECT_ENVIRONMENT=/opt/venv: costruisce il venv direttamente nel path
 # finale, così gli shebang dei console-script (es. `nlm`) puntano a
@@ -35,7 +35,7 @@ COPY app ./app
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
 
 # ─────────────────────────────────────── runtime
-FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 
 # `apt-get upgrade` (21/11/2026): la base è fissata per digest, e fra la sua costruzione e la
 # nostra Debian pubblica correzioni (zlib1g, nella scansione del 21/11). Senza upgrade restavano
