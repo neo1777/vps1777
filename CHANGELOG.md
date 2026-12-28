@@ -4,6 +4,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Aggiunto
+- **Se il backup di stanotte non è partito, il controllo giornaliero lo dice il giorno dopo.** Prima, col contenitore in
+  piedi ma il lavoro mai lanciato, se ne accorgeva dopo due notti saltate: l'ultimo esito restava «riuscito».
+
 ## [0.98.73] — 2026-12-27
 
 ### Sicurezza

@@ -96,7 +96,8 @@ fire. It also warns if the latest core is more than 2 days old: a backup that st
 longer prunes the old copies, so coverage stays full and on its own wouldn't say so. And it
 warns at the first daily check after a **failed** run (within a day): the cron writes the exit code of `backup.sh` to
 `backups/ultimo-esito` (`0` = success), and the check reads it (one notification per failed
-run, one when it succeeds again). The nightly log lives in `backups/backup.log` (the last 5000
+run, one when it succeeds again). Since 0.98.74 it also warns when last night's run did not **start**, that is when
+that file is more than 30 hours old. The nightly log lives in `backups/backup.log` (the last 5000
 lines), and survives the updates that recreate the container.
 
 > **Why "declared" and not "remembered" — and it's the heart of never-losing-features.**
