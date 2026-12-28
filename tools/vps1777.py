@@ -6544,6 +6544,11 @@ GIRO_INDICE_S = 5 * 3600
 # più tardi alle 04:00, con l'ora della mappa e la mezz'ora di margine del costruttore finisce per le 02:30, un'ora
 # prima del timer dopo. Un timer che scatta su una unit ancora viva salta quella notte.
 GIRO_INDICE_DI_GIORNO_S = 21 * 3600
+# Un giro avviato a un'altra ora (a mano, o dopo un riavvio) si ferma alla stessa ora degli altri. Prima durava
+# comunque ventuno ore: il 28/12/2026, partito alle 11:45, era vivo quando è scattato il timer, è finito alle 8:46, e
+# la coda sarebbe rimasta ferma fino alla notte dopo.
+FINE_GIRO_DI_GIORNO_ORA = 1         # le 01:00 di casa della macchina: ventuno ore dopo le 04:00
+GIRO_INDICE_MINIMO_S = 3600         # partito poco prima: un'ora ci sta, e finisce ancora prima del timer
 INDICE_DI_GIORNO = "ARCHIVE_INDICE_DI_GIORNO"
 CEDE_DOPO_S = 5.0              # ogni quanto il costruttore guarda se qualcuno aspetta l'archivio
 TRATTO_MINIMO_S = 300          # sotto, il costruttore passerebbe il tempo ad aprire e a contare
@@ -6861,9 +6866,16 @@ def _impostazioni_del_notturno(repo: Path, args) -> bool:
 
 
 def _quanto_dura_il_giro(repo: Path, coda: dict) -> int:
-    """Cinque ore; ventuno se c'è una coda e il proprietario ha detto «anche di giorno»."""
+    """Cinque ore. Se c'è una coda e il proprietario ha detto «anche di giorno», fino alle 01:00 (ventuno ore, partendo
+    dal timer), così il prossimo timer trova la unit libera."""
     di_giorno = env_read(repo).get(INDICE_DI_GIORNO, "").strip().lower() in ("1", "true", "yes", "on")
-    return GIRO_INDICE_DI_GIORNO_S if coda and di_giorno else GIRO_INDICE_S
+    if not (coda and di_giorno):
+        return GIRO_INDICE_S
+    adesso = datetime.now().astimezone()        # l'ora della macchina, come il timer
+    fine = adesso.replace(hour=FINE_GIRO_DI_GIORNO_ORA, minute=0, second=0, microsecond=0)
+    if fine <= adesso:
+        fine += timedelta(days=1)
+    return max(GIRO_INDICE_MINIMO_S, min(GIRO_INDICE_DI_GIORNO_S, int((fine - adesso).total_seconds())))
 
 
 def cmd_indice_notturno(repo: Path, args) -> int:
