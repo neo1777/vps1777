@@ -2,12 +2,12 @@
 
 ## MANIFEST
 - generato da `strumenti/soa.py` dello standard 1777-0.7.3 (commit e5aca67), per la dichiarazione che dice «1777-0.7», mai scritto a mano
-- repo: vps1777 @ f6aa22b · eseguito il 2026-12-28T13:06Z (data dei controlli: 2026-12-28)
+- repo: vps1777 @ b0e255f · eseguito il 2026-12-28T13:12Z (data dei controlli: 2026-12-28)
 - livello: 1777-L2, deciso da neo1777 (2026-11-21-vps1777-livello-L2)
 - righe: 128 · NON MISURATO 5 · coperto 16 · n.a. per superficie 3 · proposto 104
 - rossi: 0 · segnali: 4
 - coperte con firma mancante: 0
-- da dove riprendere: SIC-17 · il bollino sul ramo 1777-bollino dice ciò che dice il suo SoA (0.7 · L2 · coperte 16 su 128 · scoperte 0 · non misurate 5 · 27/12/2026); il controllo non c'è ancora sui repo: proposto fino al 2027-01-31
+- da dove riprendere: SIC-17 · il bollino sul ramo 1777-bollino dice ciò che dice il suo SoA (0.7 · L2 · coperte 16 su 128 · scoperte 0 · non misurate 5 · 28/12/2026); il controllo non c'è ancora sui repo: proposto fino al 2027-01-31
 
 | requisito | stato | marca | perché |
 |---|---|---|---|
@@ -107,9 +107,9 @@
 | SIC-11 | proposto | rilevato | il controllo non c'è ancora sui repo: proposto fino al 2027-01-31 |
 | SIC-12 | proposto | rilevato | il controllo non c'è ancora sui repo: proposto fino al 2027-01-31 |
 | SIC-13 | proposto | rilevato | il controllo non c'è ancora sui repo: proposto fino al 2027-01-31 |
-| SIC-14 | coperto | rilevato | verde misurato da strumenti/controlli_repo.py · SIC-14: due build (cartelle, date e permessi dei file, umask e fuso diversi), stesso file b38cf4e83781 |
+| SIC-14 | coperto | rilevato | verde misurato da strumenti/controlli_repo.py · SIC-14: due build (cartelle, date e permessi dei file, umask e fuso diversi), stesso file a1178036edb7 |
 | SIC-15 | coperto | rilevato | verde misurato da strumenti/controlli_repo.py · SIC-15: il client accetta i metadati freschi e rifiuta gli scaduti, quelli senza scadenza e quelli con la scadenza allungata senza firma |
-| SIC-17 | proposto | rilevato | il bollino sul ramo 1777-bollino dice ciò che dice il suo SoA (0.7 · L2 · coperte 16 su 128 · scoperte 0 · non misurate 5 · 27/12/2026); il controllo non c'è ancora sui repo: proposto fino al 2027-01-31 |
+| SIC-17 | proposto | rilevato | il bollino sul ramo 1777-bollino dice ciò che dice il suo SoA (0.7 · L2 · coperte 16 su 128 · scoperte 0 · non misurate 5 · 28/12/2026); il controllo non c'è ancora sui repo: proposto fino al 2027-01-31 |
 | SIC-18 | proposto | rilevato | verde misurato da strumenti/controlli_repo.py; ma un guasto della riga è ancora «proposto» |
 | SIC-19 | coperto | rilevato | verde misurato da strumenti/controlli_repo.py |
 | STA-01 | proposto | rilevato | il controllo non c'è ancora sui repo: proposto fino al 2027-01-31 |
