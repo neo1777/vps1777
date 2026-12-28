@@ -16,6 +16,8 @@ from collections import namedtuple
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
+
 _ROOT = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location("vps1777_cli_w5", _ROOT / "tools" / "vps1777.py")
 v = importlib.util.module_from_spec(_spec)
@@ -138,8 +140,39 @@ def test_un_esito_illeggibile_conta_come_fallito(tmp_path):
     assert st.get("backup_fallito_il")
 
 
+def test_un_giro_mai_partito_si_dice_il_giorno_dopo(tmp_path, monkeypatch):
+    """`crond` in piedi che non riesce a lanciare il lavoro lascia lo «0» della notte prima: sembrava riuscito."""
+    mandati: list[str] = []
+    monkeypatch.setattr(v, "telegram_notify", lambda _repo, testo: mandati.append(testo))
+    st: dict = {}
+
+    def guarda():
+        v._sorveglia_backup_non_partito(tmp_path, st, notifica=True)
+    guarda()                                    # nessun file: silenzio
+    _esito(tmp_path, "0", 24)                   # il check gira prima delle 03:00: 24 ore sono la notte scorsa
+    guarda()
+    assert mandati == [] and st == {}
+    _esito(tmp_path, "0", 46)                   # una notte saltata
+    guarda()
+    guarda()
+    assert len(mandati) == 1 and "non è partito" in mandati[0] and "46 ore" in mandati[0]
+    _esito(tmp_path, "1", 2)                    # è ripartito, anche se è fallito: quello lo dice l'altra sorveglianza
+    guarda()
+    assert len(mandati) == 2 and "ripartito" in mandati[1] and st == {}
+
+
+def test_col_backup_spento_un_esito_vecchio_non_e_un_guasto(tmp_path, monkeypatch):
+    monkeypatch.setattr(v, "telegram_notify", lambda *_a: pytest.fail("nessuna notifica"))
+    (tmp_path / ".env").write_text("VPS1777_FEATURES=autoupdate\n", encoding="utf-8")
+    _esito(tmp_path, "0", 900)
+    st: dict = {}
+    v._sorveglia_backup_non_partito(tmp_path, st, notifica=True)
+    assert st == {}
+
+
 def test_il_check_giornaliero_chiama_la_sorveglianza_dell_esito():
     sorgente = (_ROOT / "tools" / "vps1777.py").read_text(encoding="utf-8")
     corpo = sorgente[sorgente.index("def cmd_check("):]
     corpo = corpo[:corpo.index("\ndef ")]
     assert "_sorveglia_esito_backup(repo, st," in corpo
+    assert "_sorveglia_backup_non_partito(repo, st," in corpo
