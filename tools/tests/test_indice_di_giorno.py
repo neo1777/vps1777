@@ -7,10 +7,12 @@ appena qualcuno si mette in fila, e riprende dopo di lui senza perdere ciò che 
 from __future__ import annotations
 
 import importlib.util
+import re
 import subprocess
 import sys
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -160,10 +162,38 @@ def test_un_guasto_vero_mentre_qualcuno_aspetta_si_dice(banco, monkeypatch):
     assert codice == 2 and esito["esito"] == "rifiutato"
 
 
+def _sono_le(banco, monkeypatch, ora: int, minuto: int) -> None:
+    class Orologio(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 28, ora, minuto, tzinfo=tz)
+    monkeypatch.setattr(banco.cli, "datetime", Orologio)
+
+
+def test_un_giro_avviato_a_un_altra_ora_finisce_prima_del_timer(banco, monkeypatch):
+    """Partito alle 11:45 e lungo 21 ore era vivo alle 03:30: il timer saltava, e la coda restava ferma un giorno."""
+    (banco.repo / ".env").write_text("ARCHIVE_INDICE_DI_GIORNO=true\n")
+    timer = (RADICE / "systemd/vps1777-indice-notturno.timer").read_text(encoding="utf-8")
+    ore, minuti = re.search(r"OnCalendar=\*-\*-\* (\d+):(\d+)", timer).groups()
+    scatta = int(ore) * 60 + int(minuti)
+    for ora in range(24):
+        for minuto in (0, 1, 30, 59):
+            _sono_le(banco, monkeypatch, ora, minuto)
+            dura = banco.cli._quanto_dura_il_giro(banco.repo, {"x": {}}) / 60
+            parte = ora * 60 + minuto
+            assert 60 <= dura <= 21 * 60
+            # con l'ora della mappa dei temi e la mezz'ora di margine del costruttore
+            if parte < scatta - 150 or parte > scatta + 30:
+                assert parte + dura + 90 <= scatta + (24 * 60 if parte > scatta else 0), (ora, minuto)
+    _sono_le(banco, monkeypatch, 11, 45)
+    assert banco.cli._quanto_dura_il_giro(banco.repo, {"x": {}}) == 13.25 * 3600
+
+
 @pytest.mark.parametrize("env, coda, ore", [("true", {"x": {}}, 21), ("true", {}, 5), ("false", {"x": {}}, 5),
                                             ("", {"x": {}}, 5), (" ON ", {"x": {}}, 21)])
-def test_di_giorno_solo_se_lo_chiede_il_proprietario_e_c_e_una_coda(banco, env, coda, ore):
+def test_di_giorno_solo_se_lo_chiede_il_proprietario_e_c_e_una_coda(banco, monkeypatch, env, coda, ore):
     (banco.repo / ".env").write_text(f"ARCHIVE_INDICE_DI_GIORNO={env}\n")
+    _sono_le(banco, monkeypatch, 3, 45)
     assert banco.cli._quanto_dura_il_giro(banco.repo, coda) == ore * 3600
 
 

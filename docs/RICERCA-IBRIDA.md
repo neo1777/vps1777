@@ -561,7 +561,7 @@ lancia `vps1777 indice-notturno`, che:
   ferma entro pochi secondi e riprende dopo di lui, da dov'era. Dalla
   0.98.71 vale anche per `vps1777 rollback`;
 - **anche di giorno, se lo chiedi** (dalla 0.98.70): `vps1777 indice-notturno --di-giorno si` scrive
-  `ARCHIVE_INDICE_DI_GIORNO=true` nel `.env`. Finché c'è una coda il giro dura fino a 21 ore invece di 5, sempre
+  `ARCHIVE_INDICE_DI_GIORNO=true` nel `.env`. Finché c'è una coda il giro dura fino a 21 ore invece di 5 (dalla 0.98.74 si ferma alle 01:00, a qualunque ora sia partito), sempre
   a una CPU su quelle della macchina. Finita la coda torna da sé alle 5 ore;
 - **una prima costruzione la fa solo se gliela chiedi** (dalla 0.98.60): `--accoda <db>`, o dalla
   0.98.63 «Costruisci di notte» in `/admin/archive`, mette il DB in coda, e il giro lo costruisce a tratti, una notte dopo l'altra, dopo gli aggiornamenti.

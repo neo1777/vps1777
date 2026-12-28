@@ -585,7 +585,7 @@ Since 0.57.0, after an ingest, the index can update itself, on the VPS, at night
   a few seconds and resumes after it, from where it was. Since
   0.98.71 this holds for `vps1777 rollback` too;
 - **by day too, if you ask** (since 0.98.70): `vps1777 indice-notturno --di-giorno si` writes
-  `ARCHIVE_INDICE_DI_GIORNO=true` in `.env`. While there is a queue the round lasts up to 21 hours instead of 5,
+  `ARCHIVE_INDICE_DI_GIORNO=true` in `.env`. While there is a queue the round lasts up to 21 hours instead of 5 (since 0.98.74 it stops at 01:00, whenever it started),
   always on one of the machine's CPUs. Once the queue is empty it goes back to 5 hours by itself;
 - **does a first build only if you ask for it** (since 0.98.60): `--accoda <db>`, or since 0.98.63
   «Costruisci di notte» (build at night) in `/admin/archive`, queues the DB,
