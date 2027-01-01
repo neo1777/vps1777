@@ -36,11 +36,18 @@ case "$1" in
         *" --remove-orphans "*) : > "$STATO/container" ;;
         *) grep -v '^ingress' "$STATO/container" > "$STATO/c.tmp"; mv "$STATO/c.tmp" "$STATO/container" ;;
       esac
-      case "$tutti" in *" -v "*) : > "$STATO/volumi" ;; esac
+      # `down` senza `-f` conosce solo i volumi di compose.yaml: quelli degli overlay restano (misurato l'1/1/2027)
+      case "$tutti" in *" -v "*) grep 'overlay' "$STATO/volumi" > "$STATO/v.tmp"; mv "$STATO/v.tmp" "$STATO/volumi" ;; esac
     fi
     exit 0 ;;
   ps) cat "$STATO/container"; exit 0 ;;
-  volume) [ "$2" = ls ] && cat "$STATO/volumi"; exit 0 ;;
+  volume)
+    case "$2" in
+      ls) cat "$STATO/volumi" ;;
+      rm) shift 2
+          for n in "$@"; do grep -vx "$n" "$STATO/volumi" > "$STATO/v.tmp"; mv "$STATO/v.tmp" "$STATO/volumi"; done ;;
+    esac
+    exit 0 ;;
   network)
     case "$2" in
       ls) cat "$STATO/reti" ;;
@@ -88,7 +95,7 @@ def test_i_comandi_della_guida_tolgono_tutto_cio_che_collaudo_resti_cerca(tmp_pa
     (config / "age-key.txt").write_text("AGE-SECRET-KEY-FINTA\n")       # NON è un resto
     (repo / "secrets" / "gateway_secret.txt").write_text("z\n")
     (repo / "compose.yaml").write_text("name: vps1777\n")
-    for nome, righe in {"container": "gateway-1\ningress-tailscale-1\n", "volumi": "vps1777_gateway-data\n",
+    for nome, righe in {"container": "gateway-1\ningress-tailscale-1\n", "volumi": "vps1777_gateway-data\nvps1777_overlay-data\n",
                         "reti": "rete-funnel\nrete-default\n",
                         "immagini": "ghcr.example.invalid/vps1777-gateway\n"}.items():
         (stato / nome).write_text(righe)

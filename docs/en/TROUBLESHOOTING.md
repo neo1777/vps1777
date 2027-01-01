@@ -645,6 +645,8 @@ docker exec vps1777-nb1777-mcp-1 sh -c 'test -s /run/secrets/gateway_secret && e
 docker compose down -v --remove-orphans   # -v cancella i volumi; --remove-orphans
                                           # prende anche l'ingress, che sta in un
                                           # overlay e senza resterebbe acceso
+# the volumes of the overlays, which `down` does not know
+docker volume ls -q --filter label=com.docker.compose.project=vps1777 | xargs -r docker volume rm
 rm -f secrets/*.txt .env && rm -rf backups/   # secrets/README.md è del repo: resta
 ./setup.sh                   # ricominci da capo
 ```
