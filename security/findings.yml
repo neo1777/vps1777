@@ -7030,3 +7030,40 @@ findings:
       - file: plugins/example-bot/Dockerfile
         contains:
           - 'FROM python:3.12-slim AS builder'
+
+  - id: H155
+    severity: low
+    title: "onnxruntime si collegava a Microsoft al caricamento: la telemetria della libreria si spegneva dopo, e non bastava"
+    status: closed
+    natura: comportamento
+    scoperta:
+      quando: "2026-12-27"
+      come: misura
+      nota: >
+        Da una riga di registro notata durante la costruzione di un indice, poi guardata con `strace`: la 1.32 si collega anche se subito dopo si chiama la sua funzione che spegne la telemetria. Dalla 0.95.3 facevamo proprio quello, e la prova
+        controllava che la funzione fosse chiamata, non che servisse. `low`: dalla VPS non è uscito niente, perché lì la libreria sta in contenitori senza Internet; da un PC su cui si sono costruiti gli indici fra la 0.48.0 e la 0.98.71 possono
+        essere usciti dati tecnici sul computer. Che cosa c'era in un evento rimasto in coda lo dice SECURITY.md; nessun messaggio dell'archivio, in quello. Il collegamento l'abbiamo visto solo con la 1.32; la telemetria c'è almeno dalla 1.29.
+    since: v0.98.72
+    why: >
+      Il progetto promette di non mandare telemetria, e una libreria che si porta dentro ne aveva una sua.
+    evidence:
+      - file: services/archive-mcp/app/semantica.py
+        contains:
+          - 'os.environ["ORT_DISABLE_TELEMETRY"] = "1"'
+      - file: services/archive-mcp/Dockerfile
+        contains:
+          - 'ORT_DISABLE_TELEMETRY=1'
+      - file: services/archive-mcp/tests/test_vero_02_apri_modello.py
+        contains:
+          - 'def test_la_telemetria_e_spenta_prima_che_onnxruntime_si_carichi(tmp_path):'
+          - 'def test_la_libreria_vera_con_la_variabile_non_lascia_un_identificativo(tmp_path):'
+    fix: >
+      La variabile che la spegne c'è prima che la libreria si carichi, nel codice e nell'immagine. Una prova guarda che la variabile ci sia al momento del caricamento, un'altra che la libreria vera la ascolti ancora.
+    residuo: >
+      Un PC fermo a una versione fino alla 0.98.71 continua finché non si aggiorna, e ciò che è partito non si richiama. I file che la libreria ha lasciato lì stanno in `~/.cache/Microsoft/DeveloperTools/.onnxruntime/` e si cancellano a mano. Le altre librerie non sono state guardate con `strace` una per una.
+    prova:
+      - comando: "uv run --locked --with pytest==9.2.0 pytest -q tests/test_vero_02_apri_modello.py  (da services/archive-mcp)"
+        dove: "PC"
+        output: "8 passed; con la riga tolta da semantica.py, su una copia: 1 failed, 7 passed"
+        exit: 0
+        quando: "2027-01-01"

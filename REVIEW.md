@@ -26,7 +26,7 @@ Riserva la severità alta per ciò che in questo repo fa danni veri:
 ## ⚠️ Cosa sappiamo GIÀ — non serve ridircelo
 
 Questo repo tiene un registro dei rilievi di sicurezza in **`security/findings.yml`**:
-154 voci, **134 chiuse**, e le **20 qui sotto non chiuse** (13 parziali, 7 accettate, 0 aperte), ognuna con data, motivo e
+155 voci, **135 chiuse**, e le **20 qui sotto non chiuse** (13 parziali, 7 accettate, 0 aperte), ognuna con data, motivo e
 stato. Sono già state trovate, discusse e classificate: segnalarle di nuovo consuma il
 giro senza aggiungere niente.
 
