@@ -4,6 +4,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **Il registro tiene meglio la sua storia quando la conferma su Telegram è accesa.** Anche i tentativi d'accesso ripetuti
+  che si fermano alla conferma hanno ora un tetto.
+
 ### Corretto
 - **La disinstallazione toglie anche i volumi degli overlay.** Con i comandi della guida restavano sulla macchina le chiavi
   dei certificati di Caddy, gli utenti di Portainer e i file temporanei del backup. Se hai già disinstallato:
