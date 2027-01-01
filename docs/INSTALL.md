@@ -194,11 +194,14 @@ conta è che timer e path siano spenti (`systemctl list-timers 'vps1777-*'` non 
 # è nel modello che `down` costruisce da solo, e senza RESTA ACCESO. Si usa questo e non
 # gli `-f` perché qui non sappiamo quale ingress hai scelto — e una riga che deve
 # indovinarlo è sbagliata per chi ha scelto l'altro.
-docker compose down -v --remove-orphans               # -v cancella i volumi
+docker compose down -v --remove-orphans               # -v cancella i volumi di compose.yaml
+# e questa quelli degli overlay, che `down` non conosce: con Caddy le chiavi dei certificati, con
+# Portainer i suoi utenti, col backup i suoi file temporanei
+docker volume ls -q --filter label=com.docker.compose.project=vps1777 | xargs -r docker volume rm
 rm -rf secrets/                                       # cancella i secret
 ```
 
-Quei due comandi non tolgono tutto. Restano quattro cose (contate il 06/12/2026 dopo una
+Quei comandi non tolgono tutto. Restano quattro cose (contate il 06/12/2026 dopo una
 disinstallazione su una Debian 13 vuota, ingresso Tailscale):
 
 ```bash

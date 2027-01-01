@@ -199,11 +199,14 @@ matters is that timers and paths are off (`systemctl list-timers 'vps1777-*'` li
 # not in the model `down` builds on its own, and without it IT STAYS UP. We use this and
 # not the `-f` flags because here we don't know which ingress you chose — and a line that
 # has to guess is wrong for whoever picked the other one.
-docker compose down -v --remove-orphans               # -v deletes the volumes
+docker compose down -v --remove-orphans               # -v deletes the volumes of compose.yaml
+# and this one those of the overlays, which `down` does not know: with Caddy the certificate keys,
+# with Portainer its users, with the backup its temporary files
+docker volume ls -q --filter label=com.docker.compose.project=vps1777 | xargs -r docker volume rm
 rm -rf secrets/                                       # deletes the secrets
 ```
 
-Those two commands do not remove everything. Four things stay (counted on 06/12/2026 after
+Those commands do not remove everything. Four things stay (counted on 06/12/2026 after
 an uninstall on an empty Debian 13, Tailscale ingress):
 
 ```bash

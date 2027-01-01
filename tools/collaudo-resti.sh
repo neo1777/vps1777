@@ -62,7 +62,7 @@ etichetta="label=com.docker.compose.project=$PROGETTO"
 resta "container del progetto" "$(docker ps -aq --filter "$etichetta" | conta)" \
   "docker compose down -v --remove-orphans   (dalla cartella del repo)"
 resta "volumi del progetto" "$(docker volume ls -q --filter "$etichetta" | conta)" \
-  "docker compose down -v --remove-orphans   (dalla cartella del repo)"
+  "docker volume ls -q --filter $etichetta | xargs -r docker volume rm   (\`down -v\` non conosce quelli degli overlay)"
 resta "reti del progetto" "$(docker network ls -q --filter "$etichetta" | conta)" \
   "docker network ls -q --filter $etichetta | xargs -r docker network rm"
 resta "immagini di vps1777" "$(docker images --format '{{.Repository}}' | grep -c -- "$IMMAGINI" || true)" \

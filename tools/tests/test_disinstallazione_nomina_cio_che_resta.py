@@ -104,6 +104,22 @@ def test_ogni_file_col_segreto_in_chiaro_e_nominato_e_la_chiave_dei_backup_no(pe
         f"{percorso}: cancellare tutta ~/.config/vps1777 porta via la chiave dei backup")
 
 
+def _volumi_degli_overlay() -> set[str]:
+    return {v for f in RADICE.glob("compose.*.yaml")
+            for v in ((yaml.safe_load(f.read_text(encoding="utf-8")) or {}).get("volumes") or {})}
+
+
+@pytest.mark.parametrize("percorso", [*sorted(SEZIONI), "docs/TROUBLESHOOTING.md", "docs/en/TROUBLESHOOTING.md"])
+def test_i_volumi_degli_overlay_si_tolgono_per_etichetta(percorso):
+    """`down -v` toglie solo i volumi di compose.yaml. Restavano le chiavi dei certificati di Caddy, gli utenti di
+    Portainer e, dal 22/12/2026, il temporaneo dei backup: l'ha visto la prova di rollback in CI, dieci giorni dopo."""
+    assert {"caddy-data", "portainer-data", "backup-tmp"} <= _volumi_degli_overlay()
+    testo = _sezione(percorso) if percorso in SEZIONI else (RADICE / percorso).read_text(encoding="utf-8")
+    dopo = testo.split("docker compose down -v --remove-orphans", 1)[1]
+    riga = f"docker volume ls -q --filter label=com.docker.compose.project={_progetto()} | xargs -r docker volume rm"
+    assert riga in dopo.split("```", 1)[0], percorso
+
+
 @pytest.mark.parametrize("percorso", sorted(SEZIONI))
 def test_le_immagini_e_la_cartella_del_repo_sono_nominate(percorso):
     sezione = _sezione(percorso)

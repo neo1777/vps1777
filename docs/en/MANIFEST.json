@@ -23,8 +23,8 @@
     },
     "docs/en/INSTALL.md": {
       "sorgente": "docs/INSTALL.md",
-      "sorgente_sha256": "6f69cc3a8e9becaf03b7c17016137e6c277933900273f593ee6c13e19f2b9675",
-      "traduzione_sha256": "6c25f5638841ebdb88cbc74d21a2e9aa5e3554172b64345d8fcb98b17948342f"
+      "sorgente_sha256": "4f09835329b4e9e82ee29994ca11c6e75fa7aca6d0c89d37090b82fd485bc2aa",
+      "traduzione_sha256": "2ef1a7c944abab9958aac2c16d77f499fcf4cb73854a1bbee8c276552f158803"
     },
     "docs/en/UPDATE.md": {
       "sorgente": "docs/UPDATE.md",
@@ -98,8 +98,8 @@
     },
     "docs/en/TROUBLESHOOTING.md": {
       "sorgente": "docs/TROUBLESHOOTING.md",
-      "sorgente_sha256": "d2cf6fd68351c5cf257c6267191cf28b4f3aa2d22792dce658e9f35ac035146c",
-      "traduzione_sha256": "e6a453b0c625828bdaf2beadf8543aa1bc129420342a88e31ce56c3a87a57859"
+      "sorgente_sha256": "95d648fddae3ebc62191edb302797972b3b57b5ba61195b3cf744ef4b0bf404a",
+      "traduzione_sha256": "40e9f69581471e94fbfc73150b14cf188b908db1933d2ace8e2a408a4c7df664"
     }
   },
   "solo_italiano": {
