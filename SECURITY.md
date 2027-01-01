@@ -606,7 +606,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 
 ## Residui noti — cosa NON è ancora chiuso
 
-> **Questo conteggio è verificato dalla CI.** I 154 rilievi vivono in
+> **Questo conteggio è verificato dalla CI.** I 155 rilievi vivono in
 > [`security/findings.yml`](security/findings.yml): ognuno con il suo stato e, se
 > chiuso, con l'**evidenza puntuale** nel codice.
 > [`security/check_findings.py`](security/check_findings.py) gira a ogni PR e
@@ -626,7 +626,7 @@ transito: le risposte passano in chiaro dal bordo di Cloudflare (la riga in tabe
 > aperto» quando i chiusi erano 8 su 43. Un claim senza coordinata è
 > infalsificabile: marcisce in silenzio. Ora non può più.
 
-Il registro conta **154 voci** (2 critiche, 20 alte, 78 medie, 54 basse): 43 dalla
+Il registro conta **155 voci** (2 critiche, 20 alte, 78 medie, 55 basse): 43 dalla
 campagna originaria (`v0.19.1 → v0.33.0`, affrontate tutte), 7 (`H44`-`H50`) dal
 ciclo di audit con misure sul sistema vivo culminato nella `v0.40.3`, 4 che non
 vengono da una review ma da quello che è successo dopo (`H51` da un guasto in
@@ -770,11 +770,14 @@ scarica quando si installa. `H152`: le librerie Python prese da PyPI senza versi
 un'installazione vecchia al canale degli aggiornamenti, che controlla l'impronta e non la firma. `H154`: i modelli di plugin,
 che non fissano immagini né dipendenze. Una segnalazione della prima campagna, di impatto basso, manca ancora: entra nel
 registro con la sua cura.
+E una (`H155`, 27/12) dall'aver guardato con `strace` una riga di registro: onnxruntime si collega a Microsoft quando si
+carica, e noi la spegnevamo dopo. Dalla VPS non è uscito niente; da un PC che ha costruito gli indici può essere uscito
+qualche dato tecnico sul computer (che cosa, lo dice la voce «Zero telemetria» più sopra).
 Nessuna è aperta. Il conteggio, verificato contro il codice dal gate in CI:
 
 | | |
 |---|---|
-| **chiusi** | 134 |
+| **chiusi** | 135 |
 | **parziali** | 13 |
 | **accettati** | 7 |
 | **aperti** | 0 |
