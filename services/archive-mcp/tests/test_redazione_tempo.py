@@ -100,10 +100,17 @@ def test_molti_segreti_diversi_non_costano_il_loro_numero_per_il_testo():
     def testo(n):
         valori = [f"a1B2c3D4e5F6{i:06d}" for i in range(n)]
         return "".join(f"secret={v}\n" for v in valori) + "\n".join(v + "x" for v in valori)
-    assert len(r.segreti_visti(testo(4_000))) == 4_000
+    assert len(r.segreti_visti(testo(4_000)).valori) == 4_000
     assert _tempo(testo(4_000), 2.5) < 2.5
 
 
 def test_corse_lunghe_di_bordi_e_di_uguali():
     for seme in ("=", "./=", "a1b2c3d4e5f6g7h8=", "/a1b2c3d4e5f6g7h8"):
         assert _tempo("secret=a1b2c3d4e5f6g7h8i9\n" + (seme * 160_000)[:160_000], 2.5) < 2.5, seme
+
+
+def test_molti_segreti_con_lo_stesso_inizio_e_uno_lunghissimo():
+    uguali = "".join(f"secret=a/b1B2c3D4e5F6{i:06d}\n" for i in range(3_000)) + "a/x " * 20_000
+    a_pezzi = "secret=" + "a1b2c3d4e5f6/" * 6_000 + "\n" + "a1b2c3d4e5f6/" * 6_000
+    for testo in (uguali, a_pezzi):
+        assert _tempo(testo, 2.5) < 2.5

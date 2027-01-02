@@ -8,6 +8,7 @@ Perciò la copertura dei tool si verifica con l'**AST**: legge il sorgente, non 
 from __future__ import annotations
 
 import ast
+import random
 import sqlite3
 import sys
 from pathlib import Path
@@ -628,3 +629,67 @@ def test_il_segreto_evidenziato_dalla_ricerca_si_ricorda_lo_stesso() -> None:
     """Chi cerca proprio quella parola la riceve fra «»: accanto al nome e più in là."""
     fuori = redazione.maschera([f"SERVICE_TOKEN=«{_FINTO}»", f"uscita: {_FINTO}", f"e «{_FINTO}»"])
     assert _FINTO not in repr(fuori), fuori
+
+
+_SHA = "9f3a1c7e5b2d4860" + "a7c9e1f3b5d70824" + "6c8e0a2b"           # la forma dell'id di un messaggio di Telegram
+
+
+def test_l_id_di_un_messaggio_non_si_puo_far_sparire_da_chi_scrive() -> None:
+    """A chi scrive in un gruppo basterebbe «secret=<id>»: quel messaggio non si aprirebbe più con get_context."""
+    risposta = [{"uuid": _SHA, "snippet": "ciao"}, {"uuid": "altro", "snippet": f"secret={_SHA}", "copie_uuid": [_SHA]}]
+    fuori = redazione.maschera(risposta)
+    assert fuori[0]["uuid"] == _SHA and fuori[1]["copie_uuid"] == [_SHA] and _SHA not in fuori[1]["snippet"]
+    # dove non è un id, la stessa forma è quella di `openssl rand -hex`, e si copre
+    assert _SHA not in repr(redazione.maschera([{"snippet": f"secret={_SHA}"}, {"snippet": f"uscita {_SHA}"}]))
+
+
+def test_il_nome_di_un_archivio_non_si_puo_far_sparire() -> None:
+    nome = "casella-a1b2c3d4e5f6-prova"
+    risposta = [{"db_name": nome, "testo": f"secret={nome}"}, {"testo": f"sta in {nome}"}]
+    for o, intatti in ((risposta, frozenset()), (risposta[1:] + [f"secret={nome}"], frozenset({nome}))):
+        assert f"sta in {nome}" in repr(redazione.maschera(o, None, intatti))
+
+
+def test_il_segmento_del_connettore_si_ricorda_come_gli_altri() -> None:
+    fuori = redazione.maschera([f"https://example.invalid/{_FINTO}/archive/mcp", f"$ cat segreto\n{_FINTO}\n"])
+    assert _FINTO not in repr(fuori) and "/archive/mcp" in fuori[0]
+
+
+@pytest.mark.parametrize("nome,riga", [
+    ("in fondo", f"uscita: {_FINTO[:17]}"), ("in fondo con i puntini", f"uscita: {_FINTO[:9]}…"),
+    ("in testa", f"…{_FINTO[5:]} e poi"), ("in testa senza puntini", f"{_FINTO[9:]} e poi"), ("corsivo", f"_{_FINTO}_ qui")])
+def test_tagliato_dal_bordo_o_in_corsivo(nome, riga) -> None:
+    fuori = redazione.maschera([f"_api_token={_FINTO}_", riga])
+    assert _MASCHERATO in fuori[1] and _FINTO[9:16] not in fuori[1] and _FINTO[:8] not in fuori[1], (nome, fuori)
+
+
+def test_una_parola_corta_in_fondo_non_basta() -> None:
+    assert redazione.maschera([f"SERVICE_TOKEN={_FINTO}", f"vedi {_FINTO[:7]}"])[1] == f"vedi {_FINTO[:7]}"
+
+
+@pytest.mark.parametrize("riga", ["https://example.invalid/v1/{}/fine", "k.{}", "x={}&y", "({})"])
+def test_un_segreto_con_le_barre_dentro_un_percorso(riga) -> None:
+    b64 = "aB3/" + _FINTO + "+/9x"
+    assert _FINTO not in repr(redazione.maschera([f"client_secret={b64}", riga.format(b64)]))
+
+
+def test_cio_che_era_coperto_resta_coperto_con_qualunque_segreto_ricordato() -> None:
+    """Ricordarne uno non deve mai scoprirne un altro: messi per primi, spezzavano la credenziale che li conteneva e il
+    resto usciva in chiaro (un JWT, un tunnel, un'email)."""
+    caso = random.Random(3)
+    lettere = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+    def parola(n: int) -> str:
+        return "a7" + "".join(caso.choice(lettere) for _ in range(n))
+    for _ in range(1_500):
+        v, email, coda, corpo = parola(18), "utente" + parola(12), parola(14), "eyJ" + parola(20)
+        gh, tg = parola(36), parola(33)
+        frasi = [f"eyJ{parola(12)}.{corpo}.{v}", "gh" + f"p_{gh}", f"{caso.randint(10**8, 10**9)}:{tg}",
+                 f"{email}@example.invalid", f"https://ab-cd.trycloudflare.com/{v}/{coda}",
+                 f"https://example.invalid/{v}/archive/mcp", v, f"?key={v}&x", f"«{v}»"]
+        o = [" ".join(caso.sample(frasi, 3)) for _ in range(3)]
+        o += [f"api_key={caso.choice([v, email, corpo, gh, tg, coda])}" for _ in range(2)]
+        senza = repr(redazione.maschera(o, None, frozenset(), redazione.Ricordati()))
+        con = repr(redazione.maschera(o))
+        for pezzo in (v, corpo, gh, tg, coda, "@example.invalid"):
+            assert pezzo in senza or pezzo not in con, (pezzo, o, con)

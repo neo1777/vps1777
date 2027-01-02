@@ -51,9 +51,11 @@ step that covers:
   connector URL (`https://<host>/<secret>/<service>/mcp`; since 0.64.3 also without the
   scheme, `<host>/<secret>/<service>/mcp`, as long as the segment has at least 20 characters
   with upper case, lower case and digits; host and service stay).
-  A value recognised because it sits next to its name is then removed **from the whole response**, even where it stands
-  alone: that is the output of `echo $NAME`, which is often a separate message. Paths, file names and uuids stay
-  readable elsewhere. If the response contains only the value and never its name, it is not covered.
+  A value recognised in one of these two ways is then removed **from the whole response**, even where it stands alone
+  (the output of `echo $NAME`, which is often a separate message) and even if the edge of the text cuts it, as long as at
+  least 8 characters are left. Paths, file names, uuids, message ids and archive names stay readable elsewhere: otherwise
+  writing `secret=<id>` would be enough to make a message unreachable. If the response contains only the value and never
+  its name, it is not covered.
 
 All of this also holds inside **snippets**, which are the delicate spot. The FTS5 snippet
 highlights the searched term with `«»` (since 0.62.2 the redaction reads the text as if the

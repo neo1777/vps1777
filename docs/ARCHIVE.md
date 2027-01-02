@@ -49,9 +49,11 @@ copre:
   e il segmento segreto nell'URL del connettore (`https://<host>/<segreto>/<servizio>/mcp`;
   dalla 0.64.3 anche senza schema, `<host>/<segreto>/<servizio>/mcp`, purché il segmento
   abbia almeno 20 caratteri con maiuscole, minuscole e cifre; host e servizio restano).
-  Un valore riconosciuto perché sta accanto al suo nome si toglie poi **in tutta la risposta**, anche dove è solo: è il
-  caso dell'uscita di `echo $NOME`, che spesso è un altro messaggio. Percorsi, nomi di file e uuid restano leggibili
-  altrove. Se nella risposta c'è soltanto il valore, senza mai il suo nome, resta scoperto.
+  Un valore riconosciuto in uno di questi due modi si toglie poi **in tutta la risposta**, anche dove è solo (l'uscita di
+  `echo $NOME`, che spesso è un altro messaggio) e anche se il bordo del testo lo taglia, purché ne restino almeno 8
+  caratteri. Percorsi, nomi di file, uuid, gli id dei messaggi e i nomi degli archivi restano leggibili altrove: se no
+  basterebbe scrivere `secret=<id>` per rendere irraggiungibile un messaggio. Se nella risposta c'è soltanto il valore,
+  senza mai il suo nome, resta scoperto.
 
 Tutto questo vale anche dentro gli **snippet**, che sono il punto delicato. Lo snippet di
 FTS5 evidenzia il termine cercato con `«»` (dalla 0.62.2 la redazione guarda il testo come
