@@ -155,6 +155,18 @@ _SORTS = {
 _JOIN_MSG = " JOIN messages m ON m.rowid = f.rowid"
 
 
+def _solo_chi(conn: sqlite3.Connection, w_voce: str) -> tuple[str, str]:
+    """(join, where) per tenere solo le righe di una voce. Con `idx_voce` (lo crea l'indexer) le righe giuste si leggono
+    dall'indice; senza, resta la JOIN, che apre ogni messaggio trovato: a cache fredda 13,6 s contro 1 (02/01/2027).
+
+    Il `+` serve: senza, SQLite passa l'elenco a FTS5, che ripete la ricerca una volta per riga (7,4 s contro 0,1)."""
+    if not w_voce:
+        return "", ""
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_voce'").fetchone():
+        return "", f" AND +f.rowid IN (SELECT m.rowid FROM messages m WHERE 1{w_voce})"
+    return _JOIN_MSG, w_voce
+
+
 SPEAKER_VALIDI = ("human", "assistant", "tool", "system", "other", "unknown")
 VOICE_VALIDE = ("own", "pasted_transcript", "pasted_ai", "character", "mixed", "unknown",
                 "direct", "quoted", "none")
@@ -279,9 +291,9 @@ def search_conn(conn: sqlite3.Connection, query: str, *, limit: int = 20,
         where += " AND f.project = ?"
         extra.append(project)
     w_voce, e_voce = _filtri_voce(speaker, voice)
+    join, w_voce = _solo_chi(conn, w_voce)
     where += w_voce
     extra += e_voce
-    join = _JOIN_MSG if w_voce else ""
 
     con_campi(query, campi)          # un valore sbagliato si dice PRIMA di cercare
     candidates = [query] if raw else [sanitize_query(query), query]
@@ -326,9 +338,9 @@ def count_conn(conn: sqlite3.Connection, query: str, *, raw: bool = False,
         where += " AND f.project = ?"
         extra.append(project)
     w_voce, e_voce = _filtri_voce(speaker, voice)
+    join, w_voce = _solo_chi(conn, w_voce)
     where += w_voce
     extra += e_voce
-    join = _JOIN_MSG if w_voce else ""
     sql = (f"SELECT count(*) FROM messages_fts f{join} "
            f"WHERE messages_fts MATCH ?{where}")
     con_campi(query, campi)

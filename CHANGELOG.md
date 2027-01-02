@@ -4,6 +4,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Cambiato
+- **Cercare solo le parole di una persona è molto più veloce sugli archivi grandi**: su uno da 330.000 messaggi, a memoria
+  vuota, da 13,6 secondi a 1, con gli stessi risultati. Così `search_ibrida` e `precedenti` saltano meno archivi per
+  mancanza di tempo. I DB nuovi, e quelli in cui si carica ancora, lo prendono da soli. Per gli altri basta una volta
+  `vps1777 archive-migra --scrivi`.
+
 ### Corretto
 - **Un messaggio enorme non blocca più l'indice per senso del suo archivio.** Un file intero finito in un messaggio, per
   esempio un registro da cento milioni di caratteri, faceva superare al lavoro il suo tetto di memoria, ogni notte allo

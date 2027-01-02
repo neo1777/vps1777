@@ -920,6 +920,7 @@ messages_fts USING fts5(uuid, project, ts, content, tools, attachments,
                         tokenize="unicode61 tokenchars '+#'")  -- C++/C# don't collapse
 CREATE INDEX idx_parent ON messages(parent_uuid);   -- get_conversation's thread walking
 CREATE INDEX idx_project ON messages(project);      -- filters and browsing by label
+CREATE INDEX idx_voce ON messages(speaker, voice, quoted_share);  -- the filters on who is speaking
 CREATE INDEX idx_rev_uuid ON revisions(uuid);       -- the history of a uuid
 revisions(uuid, ts, content, sender, project, ts_source, content_sha, superseded_date,
           PRIMARY KEY(uuid, content_sha))           -- the outgoing versions of a rewritten row

@@ -905,6 +905,7 @@ messages_fts USING fts5(uuid, project, ts, content, tools, attachments,
                         tokenize="unicode61 tokenchars '+#'")  -- C++/C# non collassano
 CREATE INDEX idx_parent ON messages(parent_uuid);   -- il thread-walking di get_conversation
 CREATE INDEX idx_project ON messages(project);      -- filtri e navigazione per etichetta
+CREATE INDEX idx_voce ON messages(speaker, voice, quoted_share);  -- i filtri su chi parla
 CREATE INDEX idx_rev_uuid ON revisions(uuid);       -- la storia di un uuid
 revisions(uuid, ts, content, sender, project, ts_source, content_sha, superseded_date,
           PRIMARY KEY(uuid, content_sha))           -- le versioni uscenti di una riga riscritta
