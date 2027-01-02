@@ -357,8 +357,9 @@ def _trova_assegnazioni(s: str) -> "Iterator[re.Match[str]]":
 _PEZZO = re.compile(r"[A-Za-z0-9_+-]+")
 _MESCOLATA = re.compile(r"[A-Za-z0-9]{10,}")
 _TRATTO = re.compile(r".+", re.S)
+_COLORE = re.compile(r"[0-9]{1,3}m")
 _BORDI = "./=_"
-_CAMPI_ID = re.compile(r"(?i)uuid|^(?:id|ids|db|db_name|name|project|source|sessione|session_?id)$")
+_CAMPI_ID = re.compile(r"(?i)uuid|^(?:id|ids|db|db_name|name|project|source|sessione|session_?id|stirpe|stirpi_dichiarate|mancanti)$")
 _STESSO_INIZIO = 8          # quanti valori con lo stesso primo pezzo si provano: è ciò che tiene lineare il tempo
 _LUNGO = 1_000              # oltre, un valore fatto di più pezzi non si ricorda: nessun segreto è così
 _TAGLIATO = 8               # quanti caratteri di un valore ricordato bastano, al bordo del testo, per dire che è lui
@@ -390,28 +391,47 @@ class Ricordati:
         fine = 0
         lungo = len(s) - s.endswith("…")
         for m in _PEZZO.finditer(s):
-            i, f = m.span()
-            if i < fine:
+            if m.start() < fine:
                 continue
-            while i < f and s[i] == "_":
-                i += 1
-            while f > i and s[f - 1] == "_":
-                f -= 1
-            pezzo = s[i:f]
-            fino = f if pezzo in self.valori else 0
-            for v in self.per_pezzo.get(pezzo, ()):
-                e = i + len(v)
-                if e > fino and s.startswith(v, i) and not (s[e:e + 1].isascii() and s[e:e + 1].isalnum()):
-                    fino = e
+            for i, f in self._tagli(s, *m.span()):
+                fino = self._fin_dove(s, i, f)
+                # al bordo del testo il valore può essere tagliato: la finestra comincia e finisce dove capita
+                if not fino and (m.end() == lungo and self._comincia(self.dritti, s[i:f])
+                                 or m.start() == s.startswith("…") and self._comincia(self.rovesci, s[i:f][::-1])):
+                    fino = f
+                if fino:
+                    fine = fino
+                    yield _TRATTO.match(s, i, fino)         # type: ignore[misc]
                     break
-            # al bordo del testo il valore può essere tagliato: la finestra comincia e finisce dove capita
-            if not fino and m.end() == lungo and self._comincia(self.dritti, pezzo):
-                fino = f
-            if not fino and m.start() == s.startswith("…") and self._comincia(self.rovesci, pezzo[::-1]):
-                fino = f
-            if fino:
-                fine = fino
-                yield _TRATTO.match(s, i, fino)         # type: ignore[misc]
+
+    @staticmethod
+    def _tagli(s: str, i: int, f: int) -> "Iterator[tuple[int, int]]":
+        """Le letture di un pezzo: com'è, senza i segni ai bordi (una riga di diff), e senza ciò che un terminale o un JSON
+        gli attaccano davanti (un a capo scritto, un colore)."""
+        inizi = [i]
+        if s[i - 1:i] == "\\" and s[i] in "ntr":
+            inizi.append(i + 1)
+        elif s[i - 1:i] in ("[", ";") and (colore := _COLORE.match(s, i, f)):
+            inizi.append(colore.end())
+        for a in inizi:
+            for bordi in ("_", "_+-"):
+                b = a
+                while b < f and s[b] in bordi:
+                    b += 1
+                c = f
+                while c > b and s[c - 1] in bordi:
+                    c -= 1
+                if b < c and (bordi == "_" or s[a] in "+-_" or s[f - 1] in "+-_"):
+                    yield b, c
+
+    def _fin_dove(self, s: str, i: int, f: int) -> int:
+        """Dove finisce il segreto ricordato che comincia in `i`; 0 se non ce n'è uno."""
+        pezzo = s[i:f]
+        for v in self.per_pezzo.get(pezzo, ()):
+            e = i + len(v)
+            if s.startswith(v, i) and not (s[e:e + 1].isascii() and s[e:e + 1].isalnum()):
+                return e
+        return f if pezzo in self.valori else 0
 
 
 def _da_ricordare(valore: str) -> bool:

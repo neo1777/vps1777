@@ -54,8 +54,9 @@ step that covers:
   A value recognised in one of these two ways is then removed **from the whole response**, even where it stands alone
   (the output of `echo $NAME`, which is often a separate message) and even if the edge of the text cuts it, as long as at
   least 8 characters are left. Paths, file names, uuids, message ids and archive names stay readable elsewhere: otherwise
-  writing `secret=<id>` would be enough to make a message unreachable. If the response contains only the value and never
-  its name, it is not covered.
+  writing `secret=<id>` would be enough to make a message unreachable. Not covered: a value whose name never appears in
+  the response; the same value written in another form (URL-encoded, upper-cased, split over two lines, glued to other
+  letters); a value with `/`, `=` or dots cut by the edge of the text.
 
 All of this also holds inside **snippets**, which are the delicate spot. The FTS5 snippet
 highlights the searched term with `«»` (since 0.62.2 the redaction reads the text as if the

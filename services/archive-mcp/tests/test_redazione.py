@@ -693,3 +693,26 @@ def test_cio_che_era_coperto_resta_coperto_con_qualunque_segreto_ricordato() -> 
         con = repr(redazione.maschera(o))
         for pezzo in (v, corpo, gh, tg, coda, "@example.invalid"):
             assert pezzo in senza or pezzo not in con, (pezzo, o, con)
+
+
+@pytest.mark.parametrize("prima", ["+", "-", "\\n", "\\t", "\\r\\n", "\x1b[32m", "\x1b[1;32m", "[0m", "\\n+"])
+def test_il_segreto_dopo_un_segno_un_a_capo_scritto_o_un_colore(prima) -> None:
+    """È così che l'uscita di un comando sta in un archivio di sessioni: dentro un JSON, in un diff, colorata."""
+    fuori = redazione.maschera([f"SERVICE_TOKEN={_FINTO}", f"uscita: {prima}{_FINTO}{prima} fine"])
+    assert fuori[1] == f"uscita: {prima}{_MASCHERATO}{prima} fine"
+
+
+def test_un_segreto_che_comincia_con_un_segno_si_riconosce_intero() -> None:
+    b64 = "+" + _FINTO + "+"
+    assert redazione.maschera([f"client_secret: {b64}", f"ecco {b64} qui"])[1] == f"ecco {_MASCHERATO} qui"
+
+
+def test_una_parola_dopo_un_a_capo_scritto_non_cambia() -> None:
+    testo = "riga\\nuova [32mverde +aggiunta -tolta"
+    assert redazione.maschera([f"SERVICE_TOKEN={_FINTO}", testo])[1] == testo
+
+
+@pytest.mark.parametrize("campo", ["uuid", "last_uuid", "sessionId", "session_id", "db", "stirpe", "stirpi_dichiarate", "mancanti"])
+def test_i_campi_che_servono_a_richiamare_restano(campo) -> None:
+    fuori = redazione.maschera([{campo: [_SHA]}, {"snippet": f"secret={_SHA}"}])
+    assert fuori[0][campo] == [_SHA]

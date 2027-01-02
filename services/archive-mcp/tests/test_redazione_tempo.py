@@ -114,3 +114,9 @@ def test_molti_segreti_con_lo_stesso_inizio_e_uno_lunghissimo():
     a_pezzi = "secret=" + "a1b2c3d4e5f6/" * 6_000 + "\n" + "a1b2c3d4e5f6/" * 6_000
     for testo in (uguali, a_pezzi):
         assert _tempo(testo, 2.5) < 2.5
+
+
+def test_un_valore_lunghissimo_fatto_di_pezzi_non_si_ricorda():
+    """Confrontarlo da ogni suo pezzo costerebbe pezzi per lunghezza. Uno lungo ma intero si confronta una volta, e resta."""
+    assert not r._da_ricordare("a1b2c3d4e5f6/" * 100) and r._da_ricordare("a1b2c3d4e5f6/" * 3 + "x")
+    assert r._da_ricordare("a1b2c3d4e5f6" * 100)
