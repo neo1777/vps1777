@@ -605,7 +605,7 @@ The `ruolo` (role) field makes it readable.
 
 > **The time budget (since 0.81.0, P3).** The gateway's proxy closes the read at 60 s, and
 > on 10/10 `count` took 41 s with a cold cache (0.7 s with a warm cache on the same DBs).
-> `count` and `check_term` stop at **40 s**, `search_ibrida` at **30 s**: an SQLite
+> `count` and `check_term` stop at **40 s**, `search_ibrida` at **45 s** (30 up to 0.98.77): an SQLite
 > `progress_handler` interrupts even a single full-text query, the DBs not looked at go into
 > `saltati` with
 > `ramo: "budget"` and the `db_name` to retry with, and the result carries
@@ -616,9 +616,8 @@ The `ruolo` (role) field makes it readable.
 > unreadable, being written right now, or a role that could not be read. `search` has no budget: measured at 3.6 s at
 > most, and its list would have nowhere to say "partial". The sqlite-vec nearest-neighbour
 > search, instead, can **not** be interrupted halfway (it is C code in a virtual table: 8 s
-> for one search over 452,000 vectors, measured on 11/10), which is why `search_ibrida` has a
-> shorter budget and checks the clock before every search, not only between DBs (since
-> 0.81.1). An unreadable `.db` file in the
+> for one search over 452,000 vectors, measured on 11/10), which is why `search_ibrida` reads
+> the index itself, in blocks, and checks the clock at every block. An unreadable `.db` file in the
 > folder (SQLite: "file is not a database") no longer breaks the search for everyone:
 > the others answer. `count`, `check_term` and `search_ibrida` report it in `saltati`;
 > `search` skips it and writes it only to the server log.

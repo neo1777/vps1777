@@ -245,7 +245,7 @@ def test_un_indice_che_non_si_usa_vale_parole_non_ibrida(tmp_path, apri, monkeyp
     else:
         def rotto(*_a, **_k):
             raise sqlite3.OperationalError("no such table: vec.vettori")
-        monkeypatch.setattr(db.semantica, "knn_pezzi", rotto)
+        monkeypatch.setattr(db.semantica, "knn_insieme", rotto)
     r = db.search_ibrida("messaggio sintetico")
     assert r["modo"] == "parole" and r["righe"] and "saltati" in r["modi"][0]["perche"]
     r = db.search_ibrida("e come")

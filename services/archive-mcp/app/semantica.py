@@ -50,6 +50,7 @@ import sqlite3
 import struct
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -537,7 +538,8 @@ def knn_pezzi(conn: Any, blob: bytes, *, topn: int, k_chunk: int = 400,
     return ordine
 
 
-def _distanze_dai_blocchi(conn: Any, domande: list[Any], alias: str, tabella: str) -> tuple[Any, list[Any]] | None:
+def _distanze_dai_blocchi(conn: Any, domande: list[Any], alias: str, tabella: str,
+                          basta: Callable[[], bool]) -> tuple[Any, list[Any]] | None:
     """(rowid di ogni pezzo, per ogni domanda le sue distanze) leggendo i blocchi della vec0 una volta; None se non sono
     fatti come li conosciamo: per ogni blocco i posti occupati (un bit l'uno), i rowid, e i vettori in fila."""
     import numpy as np
@@ -548,6 +550,8 @@ def _distanze_dai_blocchi(conn: Any, domande: list[Any], alias: str, tabella: st
     for validi, ids, vettori in conn.execute(
             f"SELECT c.validity, c.rowids, v.vectors FROM {alias}.{tabella}_chunks c "
             f"CROSS JOIN {alias}.{tabella}_vector_chunks00 v ON v.rowid = c.chunk_id"):
+        if basta():             # come se l'avesse fermata SQLite: chi chiama sa già che cosa vuol dire
+            raise sqlite3.OperationalError("interrupted")
         posti = len(ids) // 8
         if not posti or len(validi) * 8 != posti or len(vettori) != posti * DIM * 4:
             return None
@@ -569,15 +573,22 @@ def _messaggi_dei_pezzi(conn: Any, pezzi_: list[int], alias: str, tabella: str) 
 
 
 def knn_insieme(conn: Any, blobs: list[bytes], *, topn: int, k_chunk: int = 400,
-                alias: str = "vec", tabella: str = TABELLA) -> list[list[tuple[int, float, int]]] | None:
-    """`knn_pezzi` per più domande con UNA lettura dell'indice; None se i blocchi della vec0 non sono come li conosciamo.
+                alias: str = "vec", tabella: str = TABELLA,
+                basta: Callable[[], bool] = lambda: False) -> list[list[tuple[int, float, int]]] | None:
+    """`knn_pezzi` per una o più domande con UNA lettura dell'indice; None se i blocchi della vec0 non sono come li conosciamo.
 
     La vec0 risponde a una domanda per volta, e per ognuna rilegge tutti i vettori. Su un indice che non sta nella memoria
     della macchina vuol dire dal disco: con tre formulazioni, sui due archivi più grandi, 33 secondi; così 17, con gli
-    stessi pezzi (02/01/2027)."""
-    import numpy as np
+    stessi pezzi (02/01/2027).
+
+    E si può fermare: `basta` si guarda a ogni blocco (1,5 MB). La ricerca della vec0 è codice C che non ascolta nessuno, e una
+    sola su un indice grande vale 8 secondi oltre il limite."""
     try:
-        letti = _distanze_dai_blocchi(conn, [np.frombuffer(b, dtype="<f4") for b in blobs], alias, tabella)
+        import numpy as np
+    except ImportError:                                 # senza, resta la vec0, che non lo vuole
+        return None
+    try:
+        letti = _distanze_dai_blocchi(conn, [np.frombuffer(b, dtype="<f4") for b in blobs], alias, tabella, basta)
     except sqlite3.OperationalError as exc:
         if "no such" not in str(exc):
             raise

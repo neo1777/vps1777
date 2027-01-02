@@ -288,7 +288,7 @@ def search_ibrida(
     - `parametri`: k_rrf, peso_fts, modello, quante formulazioni;
     - `fuori_perimetro`: {ruolo: [db]} lasciati fuori dal filtro `ruoli`.
     - `senza_indice`: i DB del perimetro che non hanno un indice per senso;
-    - `parziale: true` se il budget di 30 s è finito: i DB non guardati sono in `saltati`
+    - `parziale: true` se il budget di 45 s è finito: i DB non guardati sono in `saltati`
       col ramo «budget».
 
     ⚠️ Se un indice c'è e il modello di embedding no, è un guasto: solleva un errore che dice

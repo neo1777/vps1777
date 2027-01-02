@@ -673,11 +673,12 @@ def _limite(limit: int, massimo: int = LIMITE_MASSIMO) -> int:
 # `parziale: true`. `search` resta senza: misurata al massimo a 3,6 s, e la sua lista non
 # avrebbe dove dirlo.
 BUDGET_S = 40.0
-# search_ibrida ne ha uno più corto: la ricerca dei vicini di sqlite-vec è codice C in una
-# tabella virtuale, e il progress handler non la ferma a metà (dal vivo, 11/10: 8 s per
-# una ricerca sui 452.000 vettori di un indice, e una search_ibrida da 69 s). Il margine
-# serve a una ricerca che non si interrompe e al lavoro dopo la fusione (snippet, voci).
-BUDGET_IBRIDA_S = 30.0
+# search_ibrida. Fino alla 0.98.77 erano 30 s: la ricerca dei vicini di sqlite-vec è codice C in una
+# tabella virtuale, il progress handler non la ferma a metà (dal vivo, 11/10: 8 s per una ricerca sui
+# 452.000 vettori di un indice, e una search_ibrida da 69 s), e serviva il margine. Ora l'indice si legge
+# a blocchi e a tempo finito ci si ferma lì (`knn_insieme`, 02/01/2027). I 15 s che restano fino ai 60 del
+# gateway sono per il lavoro dopo la fusione (snippet, voci) a memoria fredda.
+BUDGET_IBRIDA_S = 45.0
 _PASSI_HANDLER = 20000          # istruzioni della VM di SQLite fra due controlli dell'ora
 
 
@@ -1087,8 +1088,8 @@ def _ibrida_ramo_vettori(r: _Ibrida, d: _IbridaDb, i: int, blob: bytes) -> None:
         # senza l'elenco, o con una finestra di date, molti vicini si scartano dopo: se ne chiedono di più
         tanti = (r.speaker and not suoi) or r.since or r.until
         quanti = r.quota * (10 if tanti else 3)
-        if i == 0 and len(r.blobs) > 1 and not suoi:
-            d.insieme = semantica.knn_insieme(d.conn, r.blobs, topn=quanti)
+        if i == 0 and not suoi:
+            d.insieme = semantica.knn_insieme(d.conn, r.blobs, topn=quanti, basta=r.budget.finito)
         if d.insieme is not None:
             vicini = d.insieme[i]
         else:
@@ -1215,7 +1216,7 @@ def _ibrida_leggi_liste(r: _Ibrida, d: _IbridaDb) -> None:
         if not d.vettori_ok:
             continue
         if r.budget.finito() and d.insieme is None:
-            # la ricerca dei vicini non si ferma a metà: a budget finito non parte
+            # a budget finito la ricerca dei vicini non parte nemmeno
             r.budget_finito_su(name, a_meta=True)
             break
         _ibrida_ramo_vettori(r, d, i, r.blobs[i])

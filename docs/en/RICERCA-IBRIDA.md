@@ -49,9 +49,9 @@ message in several DBs appears once, with the others in `anche_in`. If something
 along the way, a DB gone, a full-text branch that can't be used or an index that doesn't
 answer, the response has a `saltati` field (`db`, `ramo`, `motivo`). With no losses the
 field isn't there. An index that doesn't answer no longer removes the DB: its full-text
-half stays. The search also has a time budget (since 0.81.0; since 0.81.1 it is 30 s,
-because sqlite-vec's neighbour search can't be interrupted halfway and the proxy closes at
-60): the DBs not looked at in time end up in `saltati` with the `budget` branch and the
+half stays. The search also has a time budget (since 0.81.0) of 45 s, because the proxy closes at 60. Up to 0.98.77 it was 30:
+sqlite-vec's neighbour search can't be interrupted halfway; now the index is read in blocks
+and, when the time is up, it stops there: the DBs not looked at in time end up in `saltati` with the `budget` branch and the
 response carries `parziale: true`. Run those DBs again with `db_name`. A `saltati` entry of
 branch `decorazione` (since 0.98.43) says something else: the rows are there, but for that DB
 the speaker (`speaker`, `voice`) or the text window could not be read, usually because it was
