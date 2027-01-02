@@ -917,12 +917,6 @@ class _Ibrida:
         self.fts_per_testo = [[] for _ in self.testi]
         self.vec_per_testo = [[] for _ in self.testi]
 
-    @property
-    def filtrato(self) -> bool:
-        """Con un filtro (speaker, finestra temporale) il ramo vettoriale ne scarta molti:
-        si chiedono più vicini, perché la fusione abbia ancora una lista vera."""
-        return bool(self.speaker or self.since or self.until)
-
     def gia_detto(self, name: str, ramo: str) -> bool:
         return any(x["db"] == name and x["ramo"] == ramo for x in self.saltati)
 
@@ -1061,7 +1055,14 @@ def _ibrida_accogli_vicini(r: _Ibrida, d: _IbridaDb, i: int,
 def _ibrida_ramo_vettori(r: _Ibrida, d: _IbridaDb, i: int, blob: bytes) -> None:
     """② La lista vettoriale del testo `i` su questo DB."""
     try:
-        vicini = semantica.knn_pezzi(d.conn, blob, topn=r.quota * (10 if r.filtrato else 3))
+        solo = semantica.pezzi_di_chi(d.conn, r.speaker) if r.speaker else None
+        # senza l'elenco, o con una finestra di date, molti vicini si scartano dopo: se ne chiedono di più
+        tanti = (r.speaker and not solo) or r.since or r.until
+        quanti, firma = r.quota * (10 if tanti else 3), getattr(d.conn, "_firma", None)
+        vettori = (semantica.vettori_di_chi(d.conn, solo, (str(_DBS[d.name]), firma, r.speaker))
+                   if solo and firma and d.name in _DBS else None)
+        vicini = (semantica.knn_in_memoria(vettori, blob, topn=quanti) if vettori is not None
+                  else semantica.knn_pezzi(d.conn, blob, topn=quanti, solo=solo))
         rowids = [rid for rid, _, _ in vicini]
         registro = semantica.uuid_registrati(d.conn, rowids)
         d.registro_ok = d.registro_ok and registro is not None
@@ -1288,6 +1289,10 @@ def _ibrida_scegli(r: _Ibrida, fusi: list[_Chiave], limit: int) -> _Scelta:
         if len(blocco) >= limit:
             scelta.smaltisci(blocco, r.connessioni)
             blocco = []
+            if len(scelta.righe) >= limit and r.budget.finito():
+                # le righe ci sono: contare anche le ultime copie vorrebbe dire rileggere dal disco centinaia di testi
+                # (13,7 s dopo la fine del tempo, 02/01/2027), e il proxy chiude a 60
+                break
     if blocco:
         scelta.smaltisci(blocco, r.connessioni)
     for name, motivo in scelta.guasti.items():

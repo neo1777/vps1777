@@ -17,6 +17,7 @@ nello step «deps del lock», dove il file è elencato). Dati sintetici.
 from __future__ import annotations
 
 import sqlite3
+import struct
 import sys
 import types
 from pathlib import Path
@@ -323,6 +324,148 @@ def test_speaker_filtra_anche_il_ramo_vettoriale(archivio, monkeypatch):
     umani = modulo.search_ibrida("x", db="arch", limit=3, speaker="human")
     assert umani["righe"] and "u2" not in [r["uuid"] for r in umani["righe"]]
     assert modulo.search_ibrida("x", db="arch", limit=3, speaker="assistant")["righe"][0]["uuid"] == "u2"
+
+
+def _pochi_umani(archivio, monkeypatch, indice_voce=True):
+    """500 messaggi: cinque di chi scrive, tutti PIÙ LONTANI dalla domanda di ogni altro. Un pezzo a messaggio."""
+    modulo, db, tci = archivio
+    import costruisci_indice as ci
+    c = sqlite3.connect(db)
+    col = {r[1] for r in c.execute("PRAGMA table_info(messages)")}
+    for nome, tipo in (("speaker", "TEXT DEFAULT ''"), ("voice", "TEXT DEFAULT ''"), ("quoted_share", "REAL DEFAULT 0")):
+        if nome not in col:
+            c.execute(f"ALTER TABLE messages ADD COLUMN {nome} {tipo}")
+    c.execute("DELETE FROM messages")
+    c.executemany("INSERT INTO messages(uuid, project, ts, content, tools, attachments, speaker) VALUES (?,?,?,?,?,?,?)",
+                  [(f"m{i}", "p", "2026-05-12", f"{FRASE} messaggio {i}", "", "", "human" if i % 100 == 0 else "assistant") for i in range(500)])
+    if indice_voce:
+        c.execute("CREATE INDEX idx_voce ON messages(speaker, voice, quoted_share)")
+    c.commit()
+    umani = {r for r, in c.execute("SELECT rowid FROM messages WHERE speaker='human'")}
+    c.close()
+
+    def vicino(quanto):
+        v = [quanto, (1 - quanto * quanto) ** 0.5] + [0.0] * (semantica.DIM - 2)
+        return struct.pack(f"{semantica.DIM}f", *v)
+
+    class Messo(tci.Finto):
+        def __call__(self, testi):
+            n = [int(t.rsplit(" ", 1)[1]) for t in testi]
+            return [vicino(0.1 + i / 10000 if i % 100 == 0 else 0.5 + i / 10000) for i in n]
+    ci.costruisci(db, Messo(), ci.Perimetro(tutto=True))
+    monkeypatch.setattr(modulo.semantica, "embed_query", lambda q, d: vicino(1.0))
+    monkeypatch.setattr(modulo.semantica, "impronta_in_uso", lambda: "finto-1")
+    modulo._maybe_reload()
+    return modulo, db, umani
+
+
+@vec
+def test_i_vicini_si_cercano_solo_fra_i_pezzi_di_chi_parla(archivio, monkeypatch):
+    """Prima i 400 pezzi più vicini si prendevano fra quelli di tutti: con chi scrive in minoranza non ne restava nessuno, e
+    «che cosa ne ha detto il proprietario» aveva solo la metà per parole."""
+    modulo, db, umani = _pochi_umani(archivio, monkeypatch)
+    trovate = modulo.search_ibrida("zzz", db="arch", limit=10, speaker="human")
+    assert [r["uuid"] for r in trovate["righe"]] == ["m400", "m300", "m200", "m100", "m0"], "tutti, e dal più vicino"
+    assert trovate["indici"][0]["verifica"]["candidati"] == 5, "gli altri messaggi non si aprono nemmeno"
+    assert modulo.search_ibrida("zzz", db="arch", limit=3, speaker="assistant")["righe"][0]["uuid"] == "m499"
+    assert modulo.search_ibrida("zzz", db="arch", limit=3)["righe"][0]["uuid"] == "m499"
+    assert modulo.search_ibrida("zzz", db="arch", limit=3, speaker="tool")["righe"] == []
+    assert len(modulo.search_ibrida("zzz", db="arch", limit=10, speaker="human", until="2026-05-12")["righe"]) == 5
+
+
+@vec
+def test_l_elenco_si_prepara_una_volta_e_segue_l_archivio(archivio, monkeypatch):
+    modulo, db, umani = _pochi_umani(archivio, monkeypatch)
+    modulo.search_ibrida("zzz", db="arch", limit=3, speaker="human")
+    conn = modulo._open("arch")
+    assert not conn.in_transaction, "una transazione aperta terrebbe il DB in lettura"
+    fatte = []
+    conn.set_trace_callback(lambda q: fatte.append(q) if "INSERT" in q else None)
+    modulo.search_ibrida("zzz", db="arch", limit=3, speaker="human")
+    assert modulo._open("arch") is conn and not fatte
+    _rw(db, ("UPDATE messages SET speaker='human' WHERE uuid='m499'",))
+    modulo._maybe_reload()
+    assert modulo.search_ibrida("zzz", db="arch", limit=3, speaker="human")["righe"][0]["uuid"] == "m499"
+
+
+@vec
+@pytest.mark.parametrize("chi", ["human", "assistant"])
+def test_in_memoria_o_sulla_vec0_i_vicini_sono_gli_stessi(archivio, monkeypatch, chi):
+    """Anche con messaggi di più pezzi, dove conta il pezzo migliore; e oltre la misura massima si resta sulla vec0."""
+    import random
+    modulo, db, tci = archivio
+    import costruisci_indice as ci
+    caso = random.Random(7)
+    c = sqlite3.connect(db)
+    for nome, tipo in (("speaker", "TEXT DEFAULT ''"), ("voice", "TEXT DEFAULT ''"), ("quoted_share", "REAL DEFAULT 0")):
+        c.execute(f"ALTER TABLE messages ADD COLUMN {nome} {tipo}")
+    c.execute("DELETE FROM messages")
+    c.executemany("INSERT INTO messages(uuid, project, ts, content, tools, attachments, speaker) VALUES (?,?,?,?,?,?,?)",
+                  [(f"m{i}", "p", "2026-05-12", " ".join(f"{FRASE} {i} {caso.random()}" for _ in range(1 + i % 60)), "", "",
+                    "human" if i % 7 == 0 else "assistant") for i in range(200)])
+    c.execute("CREATE INDEX idx_voce ON messages(speaker, voice, quoted_share)")
+    c.commit()
+    suoi = {r for r, in c.execute("SELECT rowid FROM messages WHERE speaker=?", (chi,))}
+    c.close()
+    ci.costruisci(db, tci.Finto(), ci.Perimetro(tutto=True))
+    modulo._maybe_reload()
+    conn = modulo._open_con_indice("arch", semantica.percorso_indice(db))
+    solo = semantica.pezzi_di_chi(conn, chi)
+    attesi = {(p, m) for m, primo, n in conn.execute("SELECT msg_rowid, primo_chunk, n_chunk FROM vec.indice_righe") if m in suoi
+              for p in range(primo, primo + n)}
+    v = semantica.vettori_di_chi(conn, solo, ("x", (1,), chi))
+    assert {(int(p), int(m)) for p, m in zip(v[0], v[1])} == attesi and len(attesi) > len(suoi), "tutti i pezzi, non solo il primo"
+    for giro in range(5):
+        blob = tci.vettore(f"domanda {giro}")
+        a = semantica.knn_in_memoria(v, blob, topn=40)
+        b = semantica.knn_pezzi(conn, blob, topn=40, solo=solo)
+        assert [(m, p) for m, _, p in a] == [(m, p) for m, _, p in b] and len(a) == min(40, len(suoi))
+        assert all(abs(x - y) < 1e-5 for (_, x, _), (_, y, _) in zip(a, b))
+    monkeypatch.setattr(semantica, "PEZZI_IN_MEMORIA", 3)
+    assert semantica.vettori_di_chi(conn, solo, ("y", (1,), chi)) is None
+
+
+@vec
+def test_i_vettori_in_memoria_seguono_il_file_e_hanno_un_tetto(archivio, monkeypatch):
+    modulo, db, umani = _pochi_umani(archivio, monkeypatch)
+    sem = modulo.semantica
+    monkeypatch.setattr(sem, "_VETTORI", {})
+    modulo.search_ibrida("zzz", db="arch", limit=3, speaker="human")
+    (prima,) = sem._VETTORI
+    conn = modulo._open("arch")
+    letti = []
+    conn.set_trace_callback(lambda q: letti.append(q) if "SELECT rowid, msg_rowid, embedding" in q else None)
+    modulo.search_ibrida("zzz", db="arch", limit=3, speaker="human")
+    assert not letti and list(sem._VETTORI) == [prima]
+    _rw(db, ("UPDATE messages SET speaker='assistant' WHERE uuid='m400'",))
+    modulo._maybe_reload()
+    assert modulo.search_ibrida("zzz", db="arch", limit=3, speaker="human")["righe"][0]["uuid"] == "m300"
+    (dopo,) = sem._VETTORI
+    assert dopo != prima, "i vettori del file di prima non restano in memoria"
+    monkeypatch.setattr(sem, "MEMORIA_MAX", 1)
+    modulo.search_ibrida("zzz", db="arch", limit=3, speaker="assistant")
+    assert [k[2] for k in sem._VETTORI] == ["assistant"], "oltre il tetto esce il meno usato"
+
+
+@vec
+def test_senza_idx_voce_si_cerca_come_prima(archivio, monkeypatch):
+    modulo, db, umani = _pochi_umani(archivio, monkeypatch, indice_voce=False)
+    conn = modulo._open("arch")
+    modulo.search_ibrida("zzz", db="arch", limit=3, speaker="assistant")
+    assert semantica.pezzi_di_chi(conn, "human") is None
+    assert modulo.search_ibrida("zzz", db="arch", limit=3, speaker="assistant")["righe"][0]["uuid"] == "m499"
+
+
+@vec
+def test_a_tempo_finito_le_copie_non_si_contano_fino_in_fondo(archivio, monkeypatch):
+    modulo, db, umani = _pochi_umani(archivio, monkeypatch)
+    vera, blocchi = modulo._testi_per_copie, []
+    monkeypatch.setattr(modulo, "_testi_per_copie", lambda *a: blocchi.append(1) or vera(*a))
+    modulo.search_ibrida("messaggio", db="arch", limit=2)
+    tutti = len(blocchi)
+    monkeypatch.setattr(modulo._Budget, "finito", lambda self: bool(blocchi) and len(blocchi) > tutti)
+    assert len(modulo.search_ibrida("messaggio", db="arch", limit=2)["righe"]) == 2
+    assert tutti > 10 and len(blocchi) - tutti == 1
 
 
 @vec

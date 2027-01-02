@@ -4,6 +4,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Cambiato
+- **Cercare per senso le parole di una persona ora le trova davvero.** `search_ibrida` con `speaker` prendeva i pezzi più
+  vicini fra quelli di tutti, e solo dopo scartava gli altri: in un archivio dove una persona ha scritto l'1% dei pezzi, dei
+  suoi 20 messaggi più vicini se ne vedevano da 0 a 5. Ora si cerca solo fra i suoi. Vale anche per `precedenti`.
+- **E impiega molto meno**: i vettori di chi parla si leggono una volta e restano in memoria (128 MB al massimo). Su 14
+  archivi e tre formulazioni, da 62 secondi a 26 la prima volta e a 5 le successive. Serve l'indice `idx_voce`: sui DB fermi
+  lo crea `vps1777 archive-migra --scrivi`.
+
 ### Corretto
 - **Una ricerca non cade più se l'archivio cambia mentre cerca.** Bastava che il lavoro notturno pubblicasse un indice, o che un
   caricamento finisse, durante una `search_ibrida` su più archivi: falliva intera con «Cannot operate on a closed database».
