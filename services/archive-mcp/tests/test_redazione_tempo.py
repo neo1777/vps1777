@@ -35,12 +35,13 @@ SEMI = ["a.", "a@", "@", "a@b.", "a@b-", "9-", "+9", "_", "_secret", "secret", "
 
 
 def _tempo(testo: str, basta: float) -> float:
-    """Il migliore di tre, ma se il primo sta già sotto il tetto non serve rifarlo."""
+    """Il migliore di tre, ma se il primo sta già sotto il tetto non serve rifarlo. Tempo di PROCESSORE: con l'orologio,
+    su un PC con carico 50 un testo da 0,3 secondi ne chiedeva più di 2,5, e la prova era rossa senza un difetto."""
     migliore = 9e9
     for _ in range(3):
-        a = time.perf_counter()
+        a = time.process_time()
         r.maschera_testo(testo)
-        migliore = min(migliore, time.perf_counter() - a)
+        migliore = min(migliore, time.process_time() - a)
         if migliore < basta or migliore > 4 * basta:
             break
     return migliore
