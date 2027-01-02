@@ -16,6 +16,10 @@ OnFailure=vps1777-avvisa-fallimento@%n.service
 
 [Service]
 Type=oneshot
+# Fermarlo a mano (`systemctl stop`) non è un guasto: il lavoro fatto resta e il giro dopo riprende da lì. Senza questa riga
+# ogni fermata mandava un falso «è fallita» su Telegram (quattro il 02/01/2027). Il tempo scaduto resta un guasto: systemd lo
+# dice `timeout` anche se il segnale è lo stesso.
+SuccessExitStatus=SIGTERM
 User=@OPERATOR_USER@
 Group=@OPERATOR_USER@
 Environment=VPS1777_HOME=@REPO@

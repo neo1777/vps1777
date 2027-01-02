@@ -13,6 +13,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   grandi, tre formulazioni insieme costano 17 secondi invece di 33, con gli stessi risultati. Vale per le ricerche senza
   `speaker`; con `speaker` i vettori di chi parla stavano già in memoria.
 
+### Corretto
+- **Fermare a mano il lavoro degli indici non manda più un falso avviso di guasto su Telegram.** Se il tempo scade o il lavoro
+  finisce con un errore, l'avviso arriva come prima.
+
 ## [0.98.76] — 2027-01-02
 
 ### Cambiato
