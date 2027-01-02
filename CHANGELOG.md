@@ -4,6 +4,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **Il registro tiene meglio la sua storia quando la conferma su Telegram è accesa.** Anche i tentativi d'accesso ripetuti
+  che si fermano alla conferma hanno ora un tetto.
+
 ### Cambiato
 - **Cercare solo le parole di una persona è molto più veloce sugli archivi grandi**: su uno da 330.000 messaggi, a memoria
   vuota, da 13,6 secondi a 1, con gli stessi risultati. Così `search_ibrida` e `precedenti` saltano meno archivi per

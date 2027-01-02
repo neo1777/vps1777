@@ -97,9 +97,10 @@ def test_i_dinieghi_delle_rotte_interne_hanno_il_freno(monkeypatch, tmp_path):
 # volte vuole fino a spingere fuori le altre. Quindi la domanda è CHI PUÒ RIPETERLO: un anonimo (`audit._ANONIMI`), un
 # connettore col suo gettone (`audit.TRAFFICO`), o solo chi sta in uno degli elenchi qui sotto, che sono la «storia».
 DEL_PROPRIETARIO = {
-    # dopo la password giusta (la richiesta, il codice) o dopo il gettone della Mini App (la risposta)
-    "conferma_chiesta", "conferma_troppe", "conferma_codice_no", "conferma_firma_no", "conferma_risposta",
-    "conferma_senza_telegram",
+    # dopo la password giusta, e al più dieci all'ora (tests_runtime/test_sola_password_e_registro.py)
+    "conferma_chiesta",
+    # dopo il gettone della Mini App
+    "conferma_firma_no", "conferma_risposta",
     # dopo il cookie del pannello (e il CSRF)
     "admin_archive_accodato", "admin_archive_delete", "admin_archive_delete_err",
     "admin_archive_ingest", "admin_archive_ingest_err", "admin_archive_upload_rifiutato_dichiarato",
@@ -142,7 +143,8 @@ def _eventi_nel_codice() -> tuple[set[str], str]:
 
 
 def test_ogni_evento_di_audit_del_gateway_e_classificato():
-    """Ogni evento sta in esattamente un elenco. Per uno nuovo la domanda è: chi lo può far scrivere quante volte vuole?"""
+    """Ogni evento sta in esattamente un elenco. Per uno nuovo la domanda è: chi lo può far scrivere quante volte vuole?
+    Chi ha solo la password, con la conferma su Telegram accesa, conta come un anonimo."""
     trovati, testo = _eventi_nel_codice()
     assert len(trovati) >= 70, "il grep non trova più gli eventi: è cambiata la forma di audit(...)"
     for nome in INDIRETTI:
@@ -167,7 +169,8 @@ def test_gli_eventi_che_provoca_un_anonimo_sono_frenati():
               "miniapp_auth_denied", "miniapp_auth_no_owner", "oauth_register",
               "oauth_register_scaduta", "oauth_refresh_reuse", "oauth_clients_persist_error",
               "link_scarica", "link_carica", "nb1777_inoltro_denied", "admin_login_occupato",
-              "conferme_denied"}
+              "conferme_denied", "conferma_troppe", "conferma_senza_telegram", "conferma_codice_no",
+              "conferma_chiesta_oltre"}
     assert attesi <= audit._ANONIMI
 
 

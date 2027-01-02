@@ -159,6 +159,8 @@ _ANONIMI = frozenset({"proxy_secret_mismatch", "proxy_internal_blocked", "proxy_
                       "oauth_clients_persist_error", "link_scarica", "link_carica",
                       "proxy_scoperta_servizio", "nb1777_inoltro_denied",
                       "admin_login_occupato", "conferme_denied",
+                      # con la conferma su Telegram accesa, chi ha solo la password è ancora fuori
+                      "conferma_troppe", "conferma_senza_telegram", "conferma_codice_no", "conferma_chiesta_oltre",
                       # non è un anonimo, ma il gettone di chi non è più il proprietario vale ancora un'ora
                       "miniapp_bearer_not_owner"})
 # Il TRAFFICO: le righe che un connettore autorizzato può scrivere quante volte vuole, chiamando, rinnovando il gettone,

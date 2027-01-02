@@ -48,6 +48,11 @@ ATTESA_MASSIMA_S = 8.0       # sotto i 10 s che Docker concede allo spegnimento
 registro = conferma.Registro()
 _APERTURE = ratelimit.RateLimiter(max_calls=5, window_s=900)
 _CODICI = ratelimit.RateLimiter(max_calls=10, window_s=900)
+# Una richiesta d'ingresso dice che qualcuno ha la password: resta nella storia del registro. Ma chi ha la password può
+# farne migliaia al giorno cambiando indirizzo: oltre queste, ogni ora, le righe vanno con quelle degli anonimi.
+# Dieci all'ora per 90 giorni sono al più 2,8 MB, e alla storia ne spettano 4 dopo un taglio: sopra 14 non basterebbe più.
+CHIESTE_IN_STORIA = 10
+_CHIESTE = ratelimit.RateLimiter(max_calls=CHIESTE_IN_STORIA, window_s=3600)
 
 
 def _stato_file() -> Path:
@@ -186,7 +191,10 @@ def _apri(request: Request, tipo: str, *, dettagli: list[tuple[str, str]] | None
         return None, ("Due richieste di fila sono state rifiutate dal telefono: per un quarto d'ora non ne partono "
                       "altre." if registro.in_pausa() else
                       "Ci sono già troppe richieste in attesa: riprova fra tre minuti.")
-    audit({"event": "conferma_chiesta", "ip": ip, "reason": tipo})
+    if tipo == INGRESSO and not _CHIESTE.allow("tutte", time.time()):
+        audit({"event": "conferma_chiesta_oltre", "ip": ip, "reason": tipo})
+    else:
+        audit({"event": "conferma_chiesta", "ip": ip, "reason": tipo})
     return r, ""
 
 

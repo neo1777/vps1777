@@ -57,6 +57,7 @@ def banco(tmp_path, monkeypatch):
     monkeypatch.setattr(accesso, "ATTESA_MASSIMA_S", 0.0)
     for nome in ("_APERTURE", "_CODICI"):
         monkeypatch.setattr(accesso, nome, ratelimit.RateLimiter(20, 900))
+    monkeypatch.setattr(accesso, "_CHIESTE", ratelimit.RateLimiter(accesso.CHIESTE_IN_STORIA, 3600))
     monkeypatch.setattr(miniapp, "_AUTH_LIMIT", ratelimit.RateLimiter(50, 300))
     pubblica = CHIAVE.public_key().public_bytes_raw().hex()
     vera = miniapp_core.firmata_da_telegram
