@@ -15,3 +15,10 @@ def _senza_profilo_google(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path_factory.mktemp("home-senza-profilo")))
     for nome in ("NOTEBOOKLM_MCP_CLI_PATH", "NOTEBOOKLM_COOKIES", "NLM_PROFILE", "NLM_AUTH_STORAGE", "XDG_CONFIG_HOME"):
         monkeypatch.delenv(nome, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _riletture_senza_attese(monkeypatch):
+    """Dopo una rinomina o una cancellazione si rilegge fino a tre volte, con qualche secondo in mezzo. Qui senza secondi."""
+    from app import core
+    monkeypatch.setattr(core, "_PAUSE_RILETTURA", (0.0,) * len(core._PAUSE_RILETTURA))

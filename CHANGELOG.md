@@ -14,8 +14,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   `speaker`; con `speaker` i vettori di chi parla stavano già in memoria.
 
 ### Corretto
+- **La prima ricerca dopo un riavvio non lascia più fuori l'archivio principale.** I vettori delle parole del proprietario si
+  caricano all'avvio, e gli archivi si guardano dal più grande: in ordine di nome, se il tempo finiva, restava fuori lui.
 - **Fermare a mano il lavoro degli indici non manda più un falso avviso di guasto su Telegram.** Se il tempo scade o il lavoro
   finisce con un errore, l'avviso arriva come prima.
+- **nb1777 dice «cancellato» e «rinominato» solo dopo aver riletto.** Per fonti, note e artefatti bastava che il comando uscisse
+  bene (per i notebook la rilettura c'era già). Se l'elenco di NotebookLM è in ritardo rilegge fino a tre volte, in meno di cinque secondi.
 
 ## [0.98.76] — 2027-01-02
 
