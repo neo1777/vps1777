@@ -736,3 +736,23 @@ def test_un_identificativo_non_perde_nemmeno_un_suo_pezzo() -> None:
     for campo, valore in (("source", f"telegram/{_SHA}/12"), ("project", f"lavoro {_FINTO}")):
         fuori = redazione.maschera([{campo: valore}, {"content": f"secret={_SHA} token={_FINTO}"}])
         assert fuori[0][campo] == valore
+
+
+def test_un_messaggio_non_cambia_niente_fuori_dai_testi() -> None:
+    """La regola che riassume le prove qui sopra, su risposte a caso: chi scrive un messaggio può ricopiarci qualunque campo,
+    intero o mozzo, con qualunque cosa attaccata, accanto a un nome da segreto. I campi restano come sarebbero senza di lui."""
+    caso = random.Random(11)
+    sha = lambda: "".join(caso.choice("0123456789abcdef") for _ in range(40))      # noqa: E731
+    attacchi = ("", "x", "-zz9", "_", "/", "=", ".", "+", "a1b2c3d4e5f6", "\\n", "…")
+    for _ in range(400):
+        campi = {"uuid": sha(), "parent_uuid": sha(), "ids": [sha(), sha()], "project": "progetto-" + sha()[:12],
+                 "db_name": f"casella-{sha()[:12]}-20260811", "ts": "2026-12-27T10:00:00Z", "speaker": "assistant",
+                 "sender": "telegram-gruppo", "voice": "unknown", "stirpe": sha(), "sessionId": sha(),
+                 "source": f"telegram/{sha()}/12"}
+        quale = caso.choice([v if isinstance(v, str) else v[0] for v in campi.values()])
+        pezzo = caso.choice([quale, quale[:caso.randint(8, 30)], quale[-caso.randint(8, 30):]])
+        ostile = f"secret={caso.choice(attacchi)}{pezzo}{caso.choice(attacchi)} api_key: {pezzo}{caso.choice(attacchi)}9z8y7x6w5v4u"
+        riga = {**campi, "content": "ciao", "snippet": "un testo"}
+        fuori = redazione.maschera([riga, {"content": ostile}])[0]
+        senza = redazione.maschera([riga])[0]
+        assert fuori == senza, (ostile, {k: (senza[k], fuori[k]) for k in fuori if fuori[k] != senza[k]})
