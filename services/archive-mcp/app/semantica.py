@@ -532,60 +532,63 @@ def knn_pezzi(conn: Any, blob: bytes, *, topn: int, k_chunk: int = 400,
     return ordine
 
 
+def _distanze_dai_blocchi(conn: Any, domande: list[Any], alias: str, tabella: str) -> tuple[Any, list[Any]] | None:
+    """(rowid di ogni pezzo, per ogni domanda le sue distanze) leggendo i blocchi della vec0 una volta; None se non sono
+    fatti come li conosciamo: per ogni blocco i posti occupati (un bit l'uno), i rowid, e i vettori in fila."""
+    import numpy as np
+    rowid: list[Any] = [np.empty(0, dtype="<i8")]
+    distanze: list[list[Any]] = [[np.empty(0, dtype="<f4")] for _ in domande]
+    # ⚠️ niente ORDER BY: SQLite ordinerebbe i blocchi interi in un file temporaneo, grande come l'indice, e nel contenitore
+    # non c'è posto («database or disk is full» su cinque archivi, alla prima prova sulla VPS). L'ordine lo fa chi chiama
+    for validi, ids, vettori in conn.execute(
+            f"SELECT c.validity, c.rowids, v.vectors FROM {alias}.{tabella}_chunks c "
+            f"CROSS JOIN {alias}.{tabella}_vector_chunks00 v ON v.rowid = c.chunk_id"):
+        posti = len(ids) // 8
+        if not posti or len(validi) * 8 != posti or len(vettori) != posti * DIM * 4:
+            return None
+        pieni = np.unpackbits(np.frombuffer(validi, dtype=np.uint8), bitorder="little").astype(bool)
+        m = np.frombuffer(vettori, dtype="<f4").reshape(posti, DIM)[pieni]
+        rowid.append(np.frombuffer(ids, dtype="<i8")[pieni])
+        for q, sue in zip(domande, distanze, strict=True):
+            sue.append(((m - q) ** 2).sum(axis=1))
+    return np.concatenate(rowid), [np.sqrt(np.concatenate(sue)) for sue in distanze]
+
+
+def _messaggi_dei_pezzi(conn: Any, pezzi_: list[int], alias: str, tabella: str) -> dict[int, int]:
+    messaggio: dict[int, int] = {}
+    for da in range(0, len(pezzi_), 500):
+        gruppo = pezzi_[da:da + 500]
+        messaggio.update(conn.execute(f"SELECT rowid, msg_rowid FROM {alias}.{tabella} "
+                                      f"WHERE rowid IN ({','.join('?' * len(gruppo))})", gruppo).fetchall())
+    return messaggio
+
+
 def knn_insieme(conn: Any, blobs: list[bytes], *, topn: int, k_chunk: int = 400,
                 alias: str = "vec", tabella: str = TABELLA) -> list[list[tuple[int, float, int]]] | None:
     """`knn_pezzi` per più domande con UNA lettura dell'indice; None se i blocchi della vec0 non sono come li conosciamo.
 
-    La vec0 risponde a una domanda per volta, e per ognuna rilegge tutti i vettori. Su un indice che non sta nella memoria della
-    macchina vuol dire dal disco: con tre formulazioni, sui due archivi più grandi, 6 secondi ciascuna per tre volte; così
-    7 in tutto, con gli stessi pezzi (02/01/2027). I blocchi sono le tabelle ombra di sqlite-vec: per ogni blocco i posti
-    occupati (un bit l'uno), i rowid e i vettori in fila."""
+    La vec0 risponde a una domanda per volta, e per ognuna rilegge tutti i vettori. Su un indice che non sta nella memoria
+    della macchina vuol dire dal disco: con tre formulazioni, sui due archivi più grandi, 33 secondi; così 17, con gli
+    stessi pezzi (02/01/2027)."""
     import numpy as np
-    domande = [np.frombuffer(b, dtype="<f4") for b in blobs]
-    rowid: list[Any] = []
-    distanze: list[list[Any]] = [[] for _ in blobs]
     try:
-        # ⚠️ niente ORDER BY: SQLite ordinerebbe i blocchi interi in un file temporaneo, grande come l'indice, e nel contenitore
-        # non c'è posto («database or disk is full» su cinque archivi, alla prima prova sulla VPS). L'ordine si fa sotto
-        blocchi = conn.execute(f"SELECT c.validity, c.rowids, v.vectors FROM {alias}.{tabella}_chunks c "
-                               f"CROSS JOIN {alias}.{tabella}_vector_chunks00 v ON v.rowid = c.chunk_id")
-        for validi, ids, vettori in blocchi:
-            posti = len(ids) // 8
-            if not posti or len(validi) * 8 != posti or len(vettori) != posti * DIM * 4:
-                log.warning("blocchi dell'indice di una forma che non conosco: una domanda per volta")
-                return None
-            pieni = np.unpackbits(np.frombuffer(validi, dtype=np.uint8), bitorder="little").astype(bool)
-            m = np.frombuffer(vettori, dtype="<f4").reshape(posti, DIM)[pieni]
-            rowid.append(np.frombuffer(ids, dtype="<i8")[pieni])
-            for k, q in enumerate(domande):
-                distanze[k].append(((m - q) ** 2).sum(axis=1))
+        letti = _distanze_dai_blocchi(conn, [np.frombuffer(b, dtype="<f4") for b in blobs], alias, tabella)
     except sqlite3.OperationalError as exc:
         if "no such" not in str(exc):
             raise
-        log.warning("indice senza i blocchi che conosco (%s): una domanda per volta", exc)
+        letti = None
+    if letti is None:
+        log.warning("i blocchi dell'indice non sono come li conosco: cerco una domanda per volta")
         return None
-    if not rowid:
-        return [[] for _ in blobs]
-    tutti = np.concatenate(rowid)
-    primi = []
-    for d in distanze:
-        distanza = np.sqrt(np.concatenate(d))
-        primi.append([(int(tutti[i]), float(distanza[i])) for i in np.lexsort((tutti, distanza))[:k_chunk]])
-    servono = sorted({r for lista in primi for r, _ in lista})
-    messaggio: dict[int, int] = {}
-    for da in range(0, len(servono), 500):
-        gruppo = servono[da:da + 500]
-        messaggio.update(conn.execute(f"SELECT rowid, msg_rowid FROM {alias}.{tabella} "
-                                      f"WHERE rowid IN ({','.join('?' * len(gruppo))})", gruppo).fetchall())
+    rowid, distanze = letti
+    primi = [[(int(rowid[i]), float(d[i])) for i in np.lexsort((rowid, d))[:k_chunk]] for d in distanze]
+    messaggio = _messaggi_dei_pezzi(conn, sorted({pezzo for lista in primi for pezzo, _ in lista}), alias, tabella)
     fuori = []
     for lista in primi:
         ordine: dict[int, tuple[int, float, int]] = {}
         for pezzo, distanza in lista:
-            rid = messaggio[pezzo]
-            ordine.setdefault(rid, (rid, distanza, pezzo))
-            if len(ordine) >= topn:
-                break
-        fuori.append(list(ordine.values()))
+            ordine.setdefault(messaggio[pezzo], (messaggio[pezzo], distanza, pezzo))
+        fuori.append(list(ordine.values())[:topn])
     return fuori
 
 
