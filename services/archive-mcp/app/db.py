@@ -1458,13 +1458,15 @@ def _snippet_dal_pezzo(righe: list[dict[str, Any]], connessioni: dict[str, sqlit
         seg = ",".join("?" * len(rowids))
         try:
             testi = {rid: semantica.testo_indicizzabile(c, a, t) for rid, c, a, t in conn.execute(
-                f"SELECT rowid, content, attachments, tools FROM messages WHERE rowid IN ({seg})",
-                rowids)}
+                f"SELECT rowid, content, attachments, tools FROM messages WHERE rowid IN ({seg}) AND "
+                "coalesce(length(content), 0) + coalesce(length(attachments), 0) + coalesce(length(tools), 0) <= ?",
+                [*rowids, semantica.TESTO_ENORME])}
         except sqlite3.OperationalError as exc:     # DB v1: niente attachments/tools
             if not fts._manca(exc, "attachments", "tools"):
                 raise
             testi = {rid: semantica.testo_indicizzabile(c, None, None) for rid, c in conn.execute(
-                f"SELECT rowid, content FROM messages WHERE rowid IN ({seg})", rowids)}
+                f"SELECT rowid, content FROM messages WHERE rowid IN ({seg}) AND coalesce(length(content), 0) <= ?",
+                [*rowids, semantica.TESTO_ENORME])}
         for r in lista:
             rid, pezzo = pezzo_di[(name, r["uuid"])]
             k, del_pezzo = _testo_del_pezzo(registro.get(rid), testi.get(rid), pezzo)

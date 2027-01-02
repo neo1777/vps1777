@@ -5,6 +5,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 ## [Non rilasciato]
 
 ### Corretto
+- **Un messaggio enorme non blocca più l'indice per senso del suo archivio.** Un file intero finito in un messaggio, per
+  esempio un registro da cento milioni di caratteri, faceva superare al lavoro il suo tetto di memoria, ogni notte allo
+  stesso punto. Anche il server non lo carica più intero per mostrarne un pezzo: nei risultati se ne vede l'inizio.
 - **La disinstallazione toglie anche i volumi degli overlay.** Con i comandi della guida restavano sulla macchina le chiavi
   dei certificati di Caddy, gli utenti di Portainer e i file temporanei del backup. Se hai già disinstallato:
   `docker volume ls -q --filter label=com.docker.compose.project=vps1777 | xargs -r docker volume rm`.
