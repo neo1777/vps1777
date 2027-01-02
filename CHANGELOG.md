@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.76] — 2027-01-02
+
 ### Cambiato
 - **Cercare per senso le parole di una persona ora le trova davvero.** `search_ibrida` con `speaker` prendeva i pezzi più
   vicini fra quelli di tutti, e solo dopo scartava gli altri: in un archivio dove una persona ha scritto l'1% dei pezzi, dei
