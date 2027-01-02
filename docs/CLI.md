@@ -349,8 +349,9 @@ oggi gli output degli strumenti di Claude Code scritti `human` da un indexer
 precedente alla 0.52.0 diventano `speaker='tool'`, e i turni del programma
 (notifiche, output di comandi locali, compattazioni) scritti `human` prima della
 0.53.0 diventano `speaker='system'` ([ARCHIVE.md](ARCHIVE.md)). Crea anche, dove
-manca, l'indice per etichetta di progetto (`idx_project`). Il
-testo non cambia: FTS e indice semantico restano validi. **A secco di default**:
+mancano, l'indice per etichetta di progetto (`idx_project`) e quello per voce
+(`idx_voce`): col secondo una ricerca filtrata su chi parla non apre più ogni
+messaggio trovato. Il testo non cambia: FTS e indice semantico restano validi. **A secco di default**:
 misura il delta su una transazione vera, la annulla e non tocca i dati; scrive solo
 con `--scrivi`. I `.vec.db` (indici semantici) non sono archivi e vengono saltati. Anche
 a secco prende, DB per DB, il lucchetto dell'archivio (come `archive-retag`).

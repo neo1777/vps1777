@@ -1265,6 +1265,7 @@ def _ensure_v3(conn: sqlite3.Connection) -> bool:
     for col, decl in mancanti:
         conn.execute(f"ALTER TABLE messages ADD COLUMN {col} {decl}")
     popola_speaker(conn)
+    _ensure_indice_voce(conn)     # qui e non nello _SCHEMA: su un DB v2 le colonne nascono adesso
     return bool(mancanti)
 
 
@@ -1375,10 +1376,22 @@ def _ensure_indice_project(conn: sqlite3.Connection) -> bool:
     return True
 
 
+def _ensure_indice_voce(conn: sqlite3.Connection) -> bool:
+    """Crea `idx_voce` se manca: chi parla e di chi è la voce, senza aprire i messaggi. True se l'ha creato.
+
+    Una ricerca filtrata su chi parla apriva ogni riga trovata per leggerne una colonna: sull'archivio più grande 85.000
+    messaggi e 13,6 s a cache fredda, 1 s con questo indice, con gli stessi risultati (02/01/2027). Le tre colonne sono
+    quelle dei filtri di archive-mcp (`fts._filtri_voce`), che lo usa solo se c'è."""
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_voce'").fetchone():
+        return False
+    conn.execute("CREATE INDEX idx_voce ON messages(speaker, voice, quoted_share)")
+    return True
+
+
 def migra_derivate(db_path: Union[str, Path], *, scrivi: bool = False) -> dict:
     """Applica a un DB esistente, SENZA ingest, le migrazioni delle colonne derivate
-    (oggi: gli output degli strumenti e i turni del programma), crea l'indice per
-    etichetta se manca, e riporta il delta di `speaker`.
+    (oggi: gli output degli strumenti e i turni del programma), crea gli indici per
+    etichetta e per voce se mancano, e riporta il delta di `speaker`.
 
     Serve per i DB che nessun ingest riaprirà: l'aggancio in `write_rows` cura solo
     quelli in cui si scrive ancora. 🛡️ A SECCO per default, come `--retag`: il delta
@@ -1399,13 +1412,13 @@ def migra_derivate(db_path: Union[str, Path], *, scrivi: bool = False) -> dict:
         try:
             n = _ensure_speaker_strumenti(conn)
             n_sistema = _ensure_speaker_sistema(conn)
-            indice = _ensure_indice_project(conn)
+            indice, indice_voce = _ensure_indice_project(conn), _ensure_indice_voce(conn)
             dopo = _conta()
             conn.execute("COMMIT" if scrivi else "ROLLBACK")
         except BaseException:
             conn.execute("ROLLBACK")
             raise
-        return {"strumenti": n, "sistema": n_sistema, "indice_project": indice,
+        return {"strumenti": n, "sistema": n_sistema, "indice_project": indice, "indice_voce": indice_voce,
                 "speaker_prima": prima, "speaker_dopo": dopo, "scritto": bool(scrivi)}
     finally:
         conn.close()

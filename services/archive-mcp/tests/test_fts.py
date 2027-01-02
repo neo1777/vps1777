@@ -503,6 +503,28 @@ def test_filtro_speaker_e_voice_senza_toccare_l_indice():
     assert fts.count_conn(conn, "memoria", voice="pasted_ai") == 1
 
 
+@pytest.mark.parametrize("filtro", [{"speaker": "human"}, {"speaker": "assistant", "voice": "own"}, {"voice": "own"}, {"voice": "none"},
+                                    {"voice": "direct"}, {"voice": "quoted"}, {"speaker": "human", "since": "2026-01-03"},
+                                    {"speaker": "human", "project": "p"}, {"speaker": "tool"}])
+def test_con_l_indice_per_voce_le_righe_sono_le_stesse_e_i_messaggi_non_si_aprono(filtro):
+    """Il filtro su chi parla apriva ogni riga trovata: 13,6 s a cache fredda su un archivio vero, 1 s con l'indice."""
+    righe = [(f"{u}-{i}", p, ts, f"{testo} {'memoria ' * (i % 4)}", sp, v, q) for i in range(12) for u, p, ts, testo, sp, v, q in _ROWS_V3]
+    conn = _db_v3(righe)
+    def tutto():
+        return ([[r["uuid"] for r in fts.search_conn(conn, "memoria", sort=s, limit=n, **filtro)]
+                 for s in ("rank", "oldest", "newest") for n in (3, 99)], fts.count_conn(conn, "memoria", **filtro))
+    prima = tutto()
+    assert fts._solo_chi(conn, " AND m.speaker = ?") == (fts._JOIN_MSG, " AND m.speaker = ?")
+    conn.execute("CREATE INDEX idx_voce ON messages(speaker, voice, quoted_share)")
+    assert tutto() == prima and (prima[1] or filtro == {"speaker": "tool"})
+    w, e = fts._filtri_voce(filtro.get("speaker", ""), filtro.get("voice", ""))
+    join, dove = fts._solo_chi(conn, w)
+    piano = [r[3] for r in conn.execute(f"EXPLAIN QUERY PLAN SELECT f.rowid FROM messages_fts f{join} WHERE messages_fts MATCH ?{dove}", ["memoria", *e])]
+    assert any("COVERING INDEX idx_voce" in x for x in piano), piano
+    sola = conn.execute("EXPLAIN QUERY PLAN SELECT f.rowid FROM messages_fts f WHERE messages_fts MATCH ?", ["memoria"]).fetchone()[3]
+    assert sola in piano, f"l'elenco non va passato a FTS5, che ripeterebbe la ricerca per ogni riga: {piano}"
+
+
 def test_own_da_solo_NON_e_le_parole_di_una_persona():
     """Il filtro conferma il rilievo invece di nasconderlo.
 

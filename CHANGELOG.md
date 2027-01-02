@@ -4,6 +4,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Cambiato
+- **Cercare solo le parole di una persona è molto più veloce sugli archivi grandi**: su uno da 330.000 messaggi, a memoria
+  vuota, da 13,6 secondi a 1, con gli stessi risultati. Così `search_ibrida` e `precedenti` saltano meno archivi per
+  mancanza di tempo. I DB nuovi, e quelli in cui si carica ancora, lo prendono da soli. Per gli altri basta una volta
+  `vps1777 archive-migra --scrivi`.
+
 ### Corretto
 - **La disinstallazione toglie anche i volumi degli overlay.** Con i comandi della guida restavano sulla macchina le chiavi
   dei certificati di Caddy, gli utenti di Portainer e i file temporanei del backup. Se hai già disinstallato:

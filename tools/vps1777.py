@@ -7263,12 +7263,14 @@ def _db_archivio(repo: Path, cc: list[str], solo: str | None) -> list[str]:
 
 
 def _migra_dici(nome: str, esito: dict) -> None:
-    """Il referto di un DB migrato: l'indice per etichetta, e quante righe cambiano mittente."""
-    if esito.get("indice_project"):
-        verbo_i = "creerei" if not esito.get("scritto") else "creato"
-        log(f"  {nome}: indice per etichetta {verbo_i} (idx_project)")
+    """Il referto di un DB migrato: gli indici creati, e quante righe cambiano mittente."""
+    verbo_i = "creerei" if not esito.get("scritto") else "creato"
+    indici = [(che, nome_i) for campo, che, nome_i in (("indice_project", "etichetta", "idx_project"),
+                                                       ("indice_voce", "voce", "idx_voce")) if esito.get(campo)]
+    for che, nome_i in indici:
+        log(f"  {nome}: indice per {che} {verbo_i} ({nome_i})")
     if not (esito.get("strumenti") or esito.get("sistema")):
-        if not esito.get("indice_project"):
+        if not indici:
             log(f"  {nome}: niente da migrare")
         return
     verbo = "diventerebbero" if not esito.get("scritto") else "diventate"
