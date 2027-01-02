@@ -14,8 +14,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
   `speaker`; con `speaker` i vettori di chi parla stavano già in memoria.
 
 ### Corretto
-- **La prima ricerca dopo un riavvio non lascia più fuori l'archivio principale.** I vettori delle parole del proprietario si
-  caricano all'avvio, e gli archivi si guardano dal più grande: in ordine di nome, se il tempo finiva, restava fuori lui.
+- **`precedenti`, e ogni ricerca delle parole di una persona con una data, non perde più archivi per strada.** La data si
+  controllava prima di chi parla, e per farlo si apriva ogni messaggio trovato: un archivio senza una parola del proprietario
+  costava 9 secondi a formulazione, e il tempo finiva. Su 14 archivi e tre formulazioni, a memoria fredda: prima 6 guardati
+  in 30 secondi, ora tutti in 19.
+- **La prima ricerca dopo un riavvio è più veloce**: i vettori delle parole del proprietario si caricano all'avvio. E gli
+  archivi si guardano dal più grande: se il tempo finisce, non resta fuori il principale.
 - **Fermare a mano il lavoro degli indici non manda più un falso avviso di guasto su Telegram.** Se il tempo scade o il lavoro
   finisce con un errore, l'avviso arriva come prima.
 - **nb1777 dice «cancellato» e «rinominato» solo dopo aver riletto.** Per fonti, note e artefatti bastava che il comando uscisse
