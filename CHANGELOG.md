@@ -4,6 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+## [0.98.75] — 2027-01-02
+
 ### Sicurezza
 - **Il registro tiene meglio la sua storia quando la conferma su Telegram è accesa.** Anche i tentativi d'accesso ripetuti
   che si fermano alla conferma hanno ora un tetto.
