@@ -93,3 +93,30 @@ def test_le_lettere_che_la_classe_prende_senza_essere_ascii():
     Unicode, non solo sul tratto da cui è stato calcolato."""
     tutte = {c for c in map(chr, range(0x110000)) if re.match(r"(?i)[A-Za-z0-9_]", c)}
     assert tutte == r._IN_PAROLA_ASCII and len(tutte) == 63 + 4
+
+
+def test_molti_segreti_diversi_non_costano_il_loro_numero_per_il_testo():
+    """Quanti valori ricordare lo decide chi scrive il testo: con un'espressione che li contiene tutti il costo è il prodotto."""
+    def testo(n):
+        valori = [f"a1B2c3D4e5F6{i:06d}" for i in range(n)]
+        return "".join(f"secret={v}\n" for v in valori) + "\n".join(v + "x" for v in valori)
+    assert len(r.segreti_visti(testo(4_000)).valori) == 4_000
+    assert _tempo(testo(4_000), 2.5) < 2.5
+
+
+def test_corse_lunghe_di_bordi_e_di_uguali():
+    for seme in ("=", "./=", "a1b2c3d4e5f6g7h8=", "/a1b2c3d4e5f6g7h8"):
+        assert _tempo("secret=a1b2c3d4e5f6g7h8i9\n" + (seme * 160_000)[:160_000], 2.5) < 2.5, seme
+
+
+def test_molti_segreti_con_lo_stesso_inizio_e_uno_lunghissimo():
+    uguali = "".join(f"secret=a/b1B2c3D4e5F6{i:06d}\n" for i in range(3_000)) + "a/x " * 20_000
+    a_pezzi = "secret=" + "a1b2c3d4e5f6/" * 6_000 + "\n" + "a1b2c3d4e5f6/" * 6_000
+    for testo in (uguali, a_pezzi):
+        assert _tempo(testo, 2.5) < 2.5
+
+
+def test_un_valore_lunghissimo_fatto_di_pezzi_non_si_ricorda():
+    """Confrontarlo da ogni suo pezzo costerebbe pezzi per lunghezza. Uno lungo ma intero si confronta una volta, e resta."""
+    assert not r._da_ricordare("a1b2c3d4e5f6/" * 100) and r._da_ricordare("a1b2c3d4e5f6/" * 3 + "x")
+    assert r._da_ricordare("a1b2c3d4e5f6" * 100)
