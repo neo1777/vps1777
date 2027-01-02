@@ -1036,3 +1036,46 @@ def test_a_tempo_finito_i_vicini_gia_trovati_non_si_buttano(archivio, monkeypatc
     monkeypatch.setattr(modulo, "_ibrida_accogli_vicini", lambda r, d, i, *a: (viste.append(i), accogli(r, d, i, *a))[1])
     r = modulo.search_ibrida("zzz", db="arch", limit=10, riformulazioni=["yyy", "xxx"])
     assert {1, 2} <= set(viste) and r["righe"] and r["parziale"] is True
+
+
+# ── la prima ricerca dopo un riavvio (02/01/2027, misurata dalla Madre) ─────────
+
+@vec
+def test_i_vettori_scaldati_all_avvio_servono_alla_prima_ricerca(archivio, monkeypatch):
+    modulo, db, umani = _pochi_umani(archivio, monkeypatch)
+    sem = modulo.semantica
+    monkeypatch.setattr(sem, "_VETTORI", {})
+    modulo.riscalda_vettori()
+    (pronti,) = sem._VETTORI.values()
+    assert len(pronti[0]) == len(umani) == 5
+    # un'altra connessione, come quella del thread di una ricerca: non rifà nemmeno l'elenco dei pezzi
+    monkeypatch.setattr(sem, "pezzi_di_chi", lambda *a, **k: pytest.fail("l'elenco non serviva"))
+    r = modulo.search_ibrida("zzz", db="arch", limit=3, speaker="human")
+    assert r["righe"] and {x["speaker"] for x in r["righe"]} == {"human"}
+
+
+@vec
+def test_all_avvio_non_si_scalda_un_riservato_e_un_guasto_non_ferma_gli_altri(archivio, monkeypatch):
+    modulo, _, _ = _pochi_umani(archivio, monkeypatch)
+    aperti = []
+    monkeypatch.setattr(modulo, "_ibrida_bersagli", lambda db, ruoli: (aperti.append((db, ruoli)) or
+                                                                      {"rotto": Path("/x"), "senza": None, "arch": Path("/y")}, []))
+
+    def apri(name, idx):
+        aperti.append(name)
+        raise sqlite3.DatabaseError("rotto")
+    monkeypatch.setattr(modulo, "_open_con_indice", apri)
+    modulo.riscalda_vettori()
+    assert aperti == [("", ""), "rotto", "arch"], "il perimetro di default, che i riservati non li contiene"
+
+
+def test_gli_archivi_piu_grandi_si_guardano_per_primi(monkeypatch, tmp_path):
+    from app import db as modulo
+    indici = {}
+    for nome, peso in (("a", 10), ("b", 5_000), ("c", 300)):
+        indici[nome] = tmp_path / f"{nome}.vec.db"
+        indici[nome].write_bytes(b"x" * peso)
+    indici["d"] = tmp_path / "sparito.vec.db"
+    monkeypatch.setattr(modulo, "_indici_disponibili", lambda: indici)
+    monkeypatch.setattr(modulo, "_perimetro", lambda db, ruoli: (["a", "b", "c", "d", "senza"], []))
+    assert list(modulo._ibrida_bersagli("", "")[0]) == ["b", "c", "a", "d", "senza"]

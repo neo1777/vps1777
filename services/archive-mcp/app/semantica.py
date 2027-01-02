@@ -474,14 +474,19 @@ _VETTORI: dict[tuple, tuple[Any, Any, Any]] = {}
 _VETTORI_LOCK = threading.Lock()
 
 
+def vettori_ricordati(chiave: tuple) -> tuple[Any, Any, Any] | None:
+    with _VETTORI_LOCK:
+        if chiave in _VETTORI:
+            _VETTORI[chiave] = _VETTORI.pop(chiave)          # usato adesso: in fondo alla fila di chi esce
+        return _VETTORI.get(chiave)
+
+
 def vettori_di_chi(conn: Any, solo: str, chiave: tuple, alias: str = "vec", tabella: str = TABELLA) -> tuple[Any, Any, Any] | None:
     """(rowid dei pezzi, rowid dei messaggi, vettori) della tabella `solo`; None se sono troppi per tenerli in memoria.
 
     `chiave` è (file, com'era sul disco, chi parla): a file cambiato i vettori di prima non si usano più e si tolgono."""
-    with _VETTORI_LOCK:
-        if chiave in _VETTORI:
-            _VETTORI[chiave] = _VETTORI.pop(chiave)          # usato adesso: in fondo alla fila di chi esce
-            return _VETTORI[chiave]
+    if (pronti := vettori_ricordati(chiave)) is not None:
+        return pronti
     if conn.execute(f"SELECT count(*) FROM (SELECT 1 FROM {solo} LIMIT {PEZZI_IN_MEMORIA + 1})").fetchone()[0] > PEZZI_IN_MEMORIA:
         return None
     import numpy as np                                   # arriva con onnxruntime: dove ci sono i vettori c'è

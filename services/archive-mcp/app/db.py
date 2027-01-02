@@ -1054,16 +1054,40 @@ def _ibrida_accogli_vicini(r: _Ibrida, d: _IbridaDb, i: int,
             r.pezzo_di[chiave] = (rid, pezzo_vinto)
 
 
+def _di_chi_parla(name: str, conn: sqlite3.Connection, speaker: str) -> tuple[Any, str | None]:
+    """(i vettori di chi parla in memoria, o None; l'elenco dei suoi pezzi, o None). L'elenco serve solo se i vettori non ci
+    sono ancora: rifarlo per ogni connessione nuova apriva due indici a ogni archivio, per poi non usarlo."""
+    firma = getattr(conn, "_firma", None)
+    chiave = (str(_DBS[name]), firma, speaker) if firma and name in _DBS else None
+    vettori = semantica.vettori_ricordati(chiave) if chiave else None
+    if vettori is not None:
+        return vettori, None
+    solo = semantica.pezzi_di_chi(conn, speaker)
+    return (semantica.vettori_di_chi(conn, solo, chiave) if solo and chiave else None), solo
+
+
+def riscalda_vettori(speaker: str = "human") -> None:
+    """All'avvio, dopo il modello: i vettori delle parole del proprietario, negli archivi che una ricerca guarda da sé (i
+    riservati no). Se no li legge dal disco la prima ricerca dopo ogni riavvio, e il suo tempo finisce prima degli archivi."""
+    for name, idx in _ibrida_bersagli("", "")[0].items():
+        if idx is None:
+            continue
+        try:
+            vettori, _ = _di_chi_parla(name, _open_con_indice(name, idx), speaker)
+            log.info("vettori di %s in %s: %s", speaker, name, "non in memoria" if vettori is None else f"{len(vettori[0])} pezzi")
+        except Exception as exc:                        # noqa: BLE001 — thread di avvio
+            log.warning("vettori di %s non scaldati: %s", name, exc)
+
+
 def _ibrida_ramo_vettori(r: _Ibrida, d: _IbridaDb, i: int, blob: bytes) -> None:
     """② La lista vettoriale del testo `i` su questo DB."""
     try:
-        solo = semantica.pezzi_di_chi(d.conn, r.speaker) if r.speaker else None
+        vettori, solo = _di_chi_parla(d.name, d.conn, r.speaker) if r.speaker else (None, None)
+        suoi = vettori is not None or bool(solo)
         # senza l'elenco, o con una finestra di date, molti vicini si scartano dopo: se ne chiedono di più
-        tanti = (r.speaker and not solo) or r.since or r.until
-        quanti, firma = r.quota * (10 if tanti else 3), getattr(d.conn, "_firma", None)
-        vettori = (semantica.vettori_di_chi(d.conn, solo, (str(_DBS[d.name]), firma, r.speaker))
-                   if solo and firma and d.name in _DBS else None)
-        if i == 0 and len(r.blobs) > 1 and not solo:
+        tanti = (r.speaker and not suoi) or r.since or r.until
+        quanti = r.quota * (10 if tanti else 3)
+        if i == 0 and len(r.blobs) > 1 and not suoi:
             d.insieme = semantica.knn_insieme(d.conn, r.blobs, topn=quanti)
         if d.insieme is not None:
             vicini = d.insieme[i]
@@ -1332,17 +1356,26 @@ def _ibrida_passaggi(scelta: _Scelta, connessioni: dict[str, sqlite3.Connection]
                                                       termini, passaggio)
 
 
+def _grandezza(percorso: Path) -> int:
+    try:
+        return percorso.stat().st_size
+    except OSError:             # tolto proprio adesso: lo dirà chi prova ad aprirlo
+        return 0
+
+
 def _ibrida_bersagli(db: str, ruoli: str) -> tuple[dict[str, Path | None], list[str]]:
     """({DB del perimetro: il suo indice, o None}, DB fuori perimetro).
 
     11/10/2026: i DB senza indice per senso non entravano nella ricerca, e prima non lo diceva
     nessuno: dal vivo `precedenti` cercava in 5 DB su 8, e il primario di claude.ai non c'era.
     Dal 22/12/2026 ci entrano, cercati per parole. Vengono dopo quelli con l'indice: se il budget
-    finisce, si perde ciò che prima non si guardava, non ciò che si trovava già.
+    finisce, si perde ciò che prima non si guardava, non ciò che si trovava già. E fra quelli con
+    l'indice prima i più grandi: in ordine di nome, a tempo finito restava fuori il principale
+    (02/01/2027, alla prima ricerca dopo un riavvio: sei archivi guardati su quattordici).
     """
     indici = _indici_disponibili()
     nel_perimetro, fuori_perimetro = _perimetro(db, ruoli)
-    con = [n for n in nel_perimetro if n in indici]
+    con = sorted((n for n in nel_perimetro if n in indici), key=lambda n: -_grandezza(indici[n]))
     senza = [n for n in nel_perimetro if n not in indici]
     return {n: indici.get(n) for n in con + senza}, fuori_perimetro
 
