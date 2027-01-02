@@ -44,7 +44,7 @@ TERZO MECCANISMO (27/09/2026): le CREDENZIALI in formato riconoscibile (prefissi
 fornitori: GitHub, Anthropic/OpenAI, AWS, Google, Slack, Telegram, Tailscale, age, JWT,
 blocchi di chiave privata) e il percorso degli URL trycloudflare. Dal 30/09/2026 anche
 due segreti senza prefisso: il valore assegnato a un nome da segreto (ASSEGNAZIONE,
-`RESULT_SECRET=…`) e il segmento segreto nell'URL del connettore (URL_CONNETTORE, con o
+`RESULT_SECRET=…`, e dal 02/01/2027 lo stesso valore dovunque ricompaia nella risposta) e il segmento segreto nell'URL del connettore (URL_CONNETTORE, con o
 senza schema). Stesso limite dei pattern: un segreto senza formato e senza un nome da
 segreto davanti (una password scritta a mano dentro una frase) resta scoperto.
 
@@ -59,6 +59,7 @@ ripara, e ripeterlo qui sarebbe grottesco:
 """
 from __future__ import annotations
 
+import bisect
 import functools
 import logging
 import os
@@ -344,6 +345,128 @@ def _trova_assegnazioni(s: str) -> "Iterator[re.Match[str]]":
             yield m
 
 
+# LO STESSO SEGRETO, PIÙ IN LÀ (02/01/2027). «export NOME=valore» era coperto, e la riga che il terminale stampa dopo un
+# `echo $NOME` no: lì il valore è solo, senza il nome accanto. Un valore riconosciuto una volta si toglie in tutta la
+# RISPOSTA, non nel solo messaggio: il comando e la sua uscita sono spesso due messaggi. Lo stesso per il segmento segreto
+# nell'URL del connettore.
+# Si ricorda solo ciò che ha l'aria di un segreto: una corsa di 10 o più lettere e cifre mescolate. Un percorso, un nome di
+# file («client_secret_2024.json») o un uuid accanto a un nome da segreto restano coperti lì, e leggibili altrove.
+# ⚠️ E non si ricorda ciò che nella risposta è un IDENTIFICATIVO (l'id di un messaggio, il nome di un archivio): un id può
+# essere uno sha1, che ha la forma di un segreto, e a chi scrive in un gruppo basterebbe «secret=<id>» per renderlo
+# irraggiungibile (rilievo di chi ha riletto la cura).
+_PEZZO = re.compile(r"[A-Za-z0-9_+-]+")
+_MESCOLATA = re.compile(r"[A-Za-z0-9]{10,}")
+_TRATTO = re.compile(r".+", re.S)
+_COLORE = re.compile(r"[0-9]{1,3}m")
+_BORDI = "./=_"
+_CAMPI_ID = re.compile(r"(?i)uuid|^(?:id|ids|db|db_name|name|project|source|sessione|session_?id|stirpe|stirpi_dichiarate|mancanti)$")
+_STESSO_INIZIO = 8          # quanti valori con lo stesso primo pezzo si provano: è ciò che tiene lineare il tempo
+_LUNGO = 1_000              # oltre, un valore fatto di più pezzi non si ricorda: nessun segreto è così
+_TAGLIATO = 8               # quanti caratteri di un valore ricordato bastano, al bordo del testo, per dire che è lui
+_FORSE_TAGLIATO = 380       # il ramo vettoriale taglia a 400 caratteri senza segno; un po' meno, perché i «» qui non ci sono più
+
+
+class Ricordati:
+    """I segreti visti in una risposta, pronti per essere cercati altrove leggendo ogni carattere un numero fisso di volte:
+    quanti sono lo decide chi ha scritto il testo."""
+
+    def __init__(self, valori: "set[str] | frozenset[str]" = frozenset()) -> None:
+        self.valori = frozenset(valori)
+        self.per_pezzo: dict[str, list[str]] = {}
+        for v in sorted(self.valori, key=lambda x: (-len(x), x)):
+            stessi = self.per_pezzo.setdefault(_PEZZO.match(v).group(0).rstrip("_"), [])     # type: ignore[union-attr]
+            if len(stessi) < _STESSO_INIZIO:
+                stessi.append(v)
+        self.dritti = sorted(self.valori)
+        self.rovesci = sorted(v[::-1] for v in self.valori)
+
+    def __bool__(self) -> bool:
+        return bool(self.valori)
+
+    @staticmethod
+    def _comincia(ordinati: list[str], pezzo: str) -> bool:
+        i = bisect.bisect_left(ordinati, pezzo)
+        return len(pezzo) >= _TAGLIATO and i < len(ordinati) and ordinati[i].startswith(pezzo)
+
+    def trova(self, s: str) -> "Iterator[re.Match[str]]":
+        fine = 0
+        # Solo un testo che può essere stato tagliato: se no un campo corto intero (un id, un nome, chi parla) sarebbe sempre
+        # «al bordo», e a chi scrive basterebbe `secret=<quel campo>x` per farlo sparire
+        in_testa = 1 if s.startswith("…") else -1
+        in_coda = len(s) - 1 if s.endswith("…") else len(s) if len(s) >= _FORSE_TAGLIATO else -1
+        for m in _PEZZO.finditer(s):
+            if m.start() < fine:
+                continue
+            for i, f in self._tagli(s, *m.span()):
+                fino = self._fin_dove(s, i, f)
+                # al bordo del testo il valore può essere tagliato: la finestra comincia e finisce dove capita
+                if not fino and (m.end() == in_coda and self._comincia(self.dritti, s[i:f])
+                                 or m.start() == in_testa and self._comincia(self.rovesci, s[i:f][::-1])):
+                    fino = f
+                if fino:
+                    fine = fino
+                    yield _TRATTO.match(s, i, fino)         # type: ignore[misc]
+                    break
+
+    @staticmethod
+    def _tagli(s: str, i: int, f: int) -> "Iterator[tuple[int, int]]":
+        """Le letture di un pezzo: com'è, senza i segni ai bordi (una riga di diff), e senza ciò che un terminale o un JSON
+        gli attaccano davanti (un a capo scritto, un colore)."""
+        inizi = [i]
+        if s[i - 1:i] == "\\" and s[i] in "ntr":
+            inizi.append(i + 1)
+        elif s[i - 1:i] in ("[", ";") and (colore := _COLORE.match(s, i, f)):
+            inizi.append(colore.end())
+        for a in inizi:
+            for bordi in ("_", "_+-"):
+                b = a
+                while b < f and s[b] in bordi:
+                    b += 1
+                c = f
+                while c > b and s[c - 1] in bordi:
+                    c -= 1
+                if b < c and (bordi == "_" or s[a] in "+-_" or s[f - 1] in "+-_"):
+                    yield b, c
+
+    def _fin_dove(self, s: str, i: int, f: int) -> int:
+        """Dove finisce il segreto ricordato che comincia in `i`; 0 se non ce n'è uno."""
+        pezzo = s[i:f]
+        for v in self.per_pezzo.get(pezzo, ()):
+            e = i + len(v)
+            if s.startswith(v, i) and not (s[e:e + 1].isascii() and s[e:e + 1].isalnum()):
+                return e
+        return f if pezzo in self.valori else 0
+
+
+def _da_ricordare(valore: str) -> bool:
+    if len(valore) < 16 or not _PEZZO.match(valore) or _UUID.fullmatch(valore):
+        return False
+    if len(valore) > _LUNGO and not _PEZZO.fullmatch(valore):
+        return False
+    return any(not m.group(0).isalpha() and not m.group(0).isdigit() for m in _MESCOLATA.finditer(valore))
+
+
+def segreti_visti(oggetto: Any, intatti: frozenset[str] = frozenset()) -> Ricordati:
+    """I valori scritti accanto a un nome da segreto, o nell'URL del connettore, in tutte le stringhe di `oggetto`."""
+    visti: set[str] = set()
+    identificativi = set(intatti)
+    da_guardare: list[tuple[Any, bool]] = [(oggetto, False)]
+    while da_guardare:
+        o, e_un_id = da_guardare.pop()
+        if isinstance(o, dict):
+            da_guardare.extend((v, isinstance(k, str) and bool(_CAMPI_ID.search(k))) for k, v in o.items())
+        elif isinstance(o, (list, tuple)):
+            da_guardare.extend((v, e_un_id) for v in o)
+        elif isinstance(o, str):
+            if e_un_id:
+                identificativi.add(o)
+            pulito = o.replace("«", "").replace("»", "")
+            valori = [m.group(0)[len(m.group(1)):] for m in _trova_assegnazioni(pulito)]
+            valori += [m.group(0)[1:-len(m.group(2))] for m in URL_CONNETTORE.finditer(pulito)]
+            visti.update(v.rstrip(_BORDI).lstrip("=_") for v in valori if not v.startswith("."))
+    return Ricordati({v for v in visti if _da_ricordare(v) and v not in identificativi})
+
+
 _CHIAVE_INIZIO = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")
 _CHIAVE_FINE = re.compile(r"-----END [A-Z ]*PRIVATE KEY-----")
 _JWT_INIZIO = re.compile(r"\beyJ")
@@ -492,11 +615,13 @@ def _pattern_intatti(intatti: frozenset[str]) -> "re.Pattern[str] | None":
 
 
 def maschera_testo(s: str, noti: set[str] | None = None,
-                   intatti: frozenset[str] = frozenset()) -> str:
+                   intatti: frozenset[str] = frozenset(), segreti: Ricordati | None = None) -> str:
     """Redige credenziali, email, telefoni e i valori noti dentro una stringa.
-    `intatti`: i nomi dei database caricati, che i pattern non devono storpiare."""
+    `intatti`: i nomi dei database caricati, che i pattern non devono storpiare.
+    `segreti`: quelli di `segreti_visti`; se mancano si cercano in `s`."""
     if not s:
         return s
+    segreti = segreti_visti(s, intatti) if segreti is None else segreti
     # I valori noti PRIMA dei pattern: così un'email dell'anagrafica esce come
     # «[dato personale redatto]» e non come «[email redatta]» — due segnaposti diversi
     # direbbero a chi legge quale dei due meccanismi l'ha presa, che è un'informazione
@@ -506,22 +631,22 @@ def maschera_testo(s: str, noti: set[str] | None = None,
                                  lambda m: SEGNAPOSTO_VALORE)
     protetti = _pattern_intatti(intatti) if intatti else None
     if protetti is None:
-        return _formati(s)
+        return _formati(s, segreti)
     parti, i = [], 0
     for m in protetti.finditer(s):
-        parti.append(_formati(s[i:m.start()]))
+        parti.append(_formati(s[i:m.start()], segreti))
         parti.append(m.group(0))
         i = m.end()
-    parti.append(_formati(s[i:]))
+    parti.append(_formati(s[i:], segreti))
     return "".join(parti)
 
 
-def _formati(s: str) -> str:
+def _formati(s: str, segreti: Ricordati | None = None) -> str:
     """Ciò che si riconosce dalla FORMA: credenziali, percorsi segreti, email, telefoni."""
-    return _telefoni(_formati_senza_telefoni(s)) if s else s
+    return _telefoni(_formati_senza_telefoni(s, segreti)) if s else s
 
 
-def _formati_senza_telefoni(s: str) -> str:
+def _formati_senza_telefoni(s: str, segreti: Ricordati | None = None) -> str:
     s = _senza_evidenziatori(_Cerca(_trova_credenziali), s, lambda m: SEGNAPOSTO_CREDENZIALE)
     s = _senza_evidenziatori(_Cerca(_trova_assegnazioni), s, lambda m: m.group(1) + SEGNAPOSTO_CREDENZIALE)
     s = _senza_evidenziatori(URL_CONNETTORE, s,
@@ -531,11 +656,16 @@ def _formati_senza_telefoni(s: str) -> str:
     s = _senza_evidenziatori(_TESTA, s, lambda m: "…" + SEGNAPOSTO_CREDENZIALE)
     s = _senza_evidenziatori(TRYCLOUDFLARE, s,
                              lambda m: m.group(1) + SEGNAPOSTO_PERCORSO)
-    return _senza_evidenziatori(_Cerca(_trova_email), s, lambda m: SEGNAPOSTO_EMAIL)
+    s = _senza_evidenziatori(_Cerca(_trova_email), s, lambda m: SEGNAPOSTO_EMAIL)
+    if not segreti:
+        return s
+    # I segreti ricordati DOPO tutto ciò che ha una forma: messi prima, spezzavano una credenziale più grande che ne contiene
+    # uno (un JWT, un tunnel, un'email), e il resto usciva in chiaro. E prima dei telefoni, che ne spezzerebbero uno loro.
+    return _senza_evidenziatori(_Cerca(segreti.trova), s, lambda m: SEGNAPOSTO_CREDENZIALE)
 
 
 def maschera(oggetto: Any, noti: set[str] | None = None,
-             intatti: frozenset[str] = frozenset()) -> Any:
+             intatti: frozenset[str] = frozenset(), segreti: Ricordati | None = None) -> Any:
     """Applica la redazione ricorsivamente a stringhe dentro dict/list/tuple.
 
     Ricorsiva e non «sui campi che so»: un campo nuovo in una riga di risultato
@@ -544,11 +674,14 @@ def maschera(oggetto: Any, noti: set[str] | None = None,
     """
     if not ATTIVA:
         return oggetto
+    segreti = segreti_visti(oggetto, intatti) if segreti is None else segreti
     if isinstance(oggetto, str):
-        return maschera_testo(oggetto, noti, intatti)
+        return maschera_testo(oggetto, noti, intatti, segreti)
     if isinstance(oggetto, dict):
-        return {k: maschera(v, noti, intatti) for k, v in oggetto.items()}
+        # un identificativo non passa mai dai ricordati: chi scrive un messaggio non decide che cosa si può richiamare
+        return {k: maschera(v, noti, intatti, Ricordati() if isinstance(k, str) and _CAMPI_ID.search(k) else segreti)
+                for k, v in oggetto.items()}
     if isinstance(oggetto, (list, tuple)):
         tipo = type(oggetto)
-        return tipo(maschera(v, noti, intatti) for v in oggetto)
+        return tipo(maschera(v, noti, intatti, segreti) for v in oggetto)
     return oggetto

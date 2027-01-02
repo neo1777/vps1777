@@ -266,6 +266,24 @@ def _run_match(conn: sqlite3.Connection, match: str, *, where_extra: str,
     return [dict(r) for r in cur]
 
 
+def _filtri(conn: sqlite3.Connection, since: str, until: str, project: str, speaker: str,
+            voice: str) -> tuple[str, str, list[Any]]:
+    """(join, condizioni, parametri) di `search_conn` e `count_conn`, che devono guardare la stessa popolazione.
+
+    ⚠️ Chi parla viene PRIMA di data e progetto, e l'ordine conta: SQLite prova le condizioni in fila. Chi parla si sa da un
+    indice; `f.ts` e `f.project` stanno nel messaggio, che va aperto. Con la data davanti, in un archivio senza una parola del
+    proprietario, si aprivano tutti i messaggi trovati per poi scartarli: 8,8 secondi contro 0,1 (02/01/2027). E `precedenti`
+    una data la passa sempre."""
+    w_voce, e_voce = _filtri_voce(speaker, voice)
+    join, where = _solo_chi(conn, w_voce)
+    extra: list[Any] = list(e_voce)
+    for colonna, valore in (("f.ts >= ?", since), ("f.ts <= ?", until), ("f.project = ?", project)):
+        if valore:
+            where += f" AND {colonna}"
+            extra.append(valore)
+    return join, where, extra
+
+
 def search_conn(conn: sqlite3.Connection, query: str, *, limit: int = 20,
                 raw: bool = False, sort: str = "rank",
                 since: str = "", until: str = "", project: str = "",
@@ -279,21 +297,7 @@ def search_conn(conn: sqlite3.Connection, query: str, *, limit: int = 20,
     if sort and sort not in _SORTS:
         raise ValueError(f"sort={sort!r} non esiste: i valori sono {', '.join(_SORTS)}.")
     order = _SORTS.get(sort, _SORTS["rank"])
-    where = ""
-    extra: list = []
-    if since:
-        where += " AND f.ts >= ?"
-        extra.append(since)
-    if until:
-        where += " AND f.ts <= ?"
-        extra.append(until)
-    if project:
-        where += " AND f.project = ?"
-        extra.append(project)
-    w_voce, e_voce = _filtri_voce(speaker, voice)
-    join, w_voce = _solo_chi(conn, w_voce)
-    where += w_voce
-    extra += e_voce
+    join, where, extra = _filtri(conn, since, until, project, speaker, voice)
 
     con_campi(query, campi)          # un valore sbagliato si dice PRIMA di cercare
     candidates = [query] if raw else [sanitize_query(query), query]
@@ -326,21 +330,7 @@ def count_conn(conn: sqlite3.Connection, query: str, *, raw: bool = False,
     già fatto fare più volte, con due numeri veri e nessuno confrontabile.
     """
     _tetto_query(query)
-    where = ""
-    extra: list = []
-    if since:
-        where += " AND f.ts >= ?"
-        extra.append(since)
-    if until:
-        where += " AND f.ts <= ?"
-        extra.append(until)
-    if project:
-        where += " AND f.project = ?"
-        extra.append(project)
-    w_voce, e_voce = _filtri_voce(speaker, voice)
-    join, w_voce = _solo_chi(conn, w_voce)
-    where += w_voce
-    extra += e_voce
+    join, where, extra = _filtri(conn, since, until, project, speaker, voice)
     sql = (f"SELECT count(*) FROM messages_fts f{join} "
            f"WHERE messages_fts MATCH ?{where}")
     con_campi(query, campi)

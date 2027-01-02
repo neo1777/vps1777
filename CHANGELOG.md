@@ -4,6 +4,27 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **Un segreto coperto una volta è coperto in tutta la risposta dell'archivio.** `export NOME=valore` era già mascherato; la
+  riga stampata dopo un `echo $NOME` no, perché lì il valore è senza il suo nome accanto.
+
+### Cambiato
+- **Cercare per senso con più formulazioni legge ogni indice una volta sola**, e non una per formulazione. Sui due archivi più
+  grandi, tre formulazioni insieme costano 17 secondi invece di 33, con gli stessi risultati. Vale per le ricerche senza
+  `speaker`; con `speaker` i vettori di chi parla stavano già in memoria.
+
+### Corretto
+- **`precedenti`, e ogni ricerca delle parole di una persona con una data, non perde più archivi per strada.** La data si
+  controllava prima di chi parla, e per farlo si apriva ogni messaggio trovato: un archivio senza una parola del proprietario
+  costava 9 secondi a formulazione, e il tempo finiva. Su 14 archivi e tre formulazioni, a memoria fredda: prima 6 guardati
+  in 30 secondi, ora tutti in 19.
+- **La prima ricerca dopo un riavvio è più veloce**: i vettori delle parole del proprietario si caricano all'avvio. E gli
+  archivi si guardano dal più grande: se il tempo finisce, non resta fuori il principale.
+- **Fermare a mano il lavoro degli indici non manda più un falso avviso di guasto su Telegram.** Se il tempo scade o il lavoro
+  finisce con un errore, l'avviso arriva come prima.
+- **nb1777 dice «cancellato» e «rinominato» solo dopo aver riletto.** Per fonti, note e artefatti bastava che il comando uscisse
+  bene (per i notebook la rilettura c'era già). Se l'elenco di NotebookLM è in ritardo rilegge fino a tre volte, in meno di cinque secondi.
+
 ## [0.98.76] — 2027-01-02
 
 ### Cambiato

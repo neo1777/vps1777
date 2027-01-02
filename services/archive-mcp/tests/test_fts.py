@@ -688,3 +688,25 @@ def test_un_filtro_scritto_male_e_un_errore_non_uno_zero():
     for v in ("own", "pasted_transcript", "pasted_ai", "character", "mixed", "unknown",
               "direct", "quoted", "none"):
         fts._filtri_voce("", v)
+
+
+def test_chi_parla_si_guarda_prima_della_data_e_del_progetto():
+    """La data e il progetto stanno nel messaggio, che va aperto; chi parla sta in un indice. Con la data davanti, un archivio
+    senza una parola del proprietario costava 8,8 secondi a ogni formulazione di `precedenti` (02/01/2027)."""
+    c = sqlite3.connect(":memory:")
+    c.row_factory = sqlite3.Row
+    c.execute("CREATE TABLE messages(uuid TEXT, project TEXT, ts TEXT, content TEXT, speaker TEXT, voice TEXT, quoted_share REAL)")
+    c.execute("CREATE INDEX idx_voce ON messages(speaker, voice, quoted_share)")
+    c.execute("CREATE VIRTUAL TABLE messages_fts USING fts5(uuid UNINDEXED, project UNINDEXED, ts UNINDEXED, content)")
+    for i, (chi, ts) in enumerate((("human", "2026-01-01"), ("human", "2026-09-01"), ("assistant", "2026-01-01")), 1):
+        c.execute("INSERT INTO messages VALUES (?,?,?,?,?,'own',0)", (f"u{i}", "p", ts, "parola", chi))
+        c.execute("INSERT INTO messages_fts(rowid, uuid, project, ts, content) VALUES (?,?,?,?,?)", (i, f"u{i}", "p", ts, "parola"))
+    chieste: list[str] = []
+    c.set_trace_callback(chieste.append)
+    come = dict(since="2025-01-01", until="2026-06-01", project="p", speaker="human", voice="own")
+    assert [r["uuid"] for r in fts.search_conn(c, "parola", **come)] == ["u1"]
+    assert fts.count_conn(c, "parola", **come) == 1
+    cercate = [q for q in chieste if "messages_fts MATCH" in q]
+    assert len(cercate) >= 2
+    for q in cercate:
+        assert q.index("+f.rowid IN") < min(q.index("f.ts >="), q.index("f.ts <="), q.index("f.project =")), q

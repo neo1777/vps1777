@@ -31,10 +31,11 @@ def main() -> None:
     # qui, in avvio, senza bloccare né il server né l'healthcheck.
     # P2 (11/10/2026): il modello di embedding si carica qui, se c'è un indice che lo userà,
     # e il log dice quanto ci ha messo. Prima lo pagava la prima search_ibrida.
-    threading.Thread(
-        target=lambda: semantica.riscalda_modello(Path(s.archive_model_dir),
-                                                  indici=len(db._indici_disponibili())),
-        name="modello-warmup", daemon=True).start()
+    # Poi, nello stesso thread, i vettori di chi possiede l'archivio (02/01/2027).
+    def scalda() -> None:
+        semantica.riscalda_modello(Path(s.archive_model_dir), indici=len(db._indici_disponibili()))
+        db.riscalda_vettori()
+    threading.Thread(target=scalda, name="modello-warmup", daemon=True).start()
     threading.Thread(target=db.describe, name="describe-warmup", daemon=True).start()
 
     # host/port/stateless sono già nel costruttore FastMCP (server.py)

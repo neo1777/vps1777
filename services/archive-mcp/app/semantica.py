@@ -474,14 +474,19 @@ _VETTORI: dict[tuple, tuple[Any, Any, Any]] = {}
 _VETTORI_LOCK = threading.Lock()
 
 
+def vettori_ricordati(chiave: tuple) -> tuple[Any, Any, Any] | None:
+    with _VETTORI_LOCK:
+        if chiave in _VETTORI:
+            _VETTORI[chiave] = _VETTORI.pop(chiave)          # usato adesso: in fondo alla fila di chi esce
+        return _VETTORI.get(chiave)
+
+
 def vettori_di_chi(conn: Any, solo: str, chiave: tuple, alias: str = "vec", tabella: str = TABELLA) -> tuple[Any, Any, Any] | None:
     """(rowid dei pezzi, rowid dei messaggi, vettori) della tabella `solo`; None se sono troppi per tenerli in memoria.
 
     `chiave` è (file, com'era sul disco, chi parla): a file cambiato i vettori di prima non si usano più e si tolgono."""
-    with _VETTORI_LOCK:
-        if chiave in _VETTORI:
-            _VETTORI[chiave] = _VETTORI.pop(chiave)          # usato adesso: in fondo alla fila di chi esce
-            return _VETTORI[chiave]
+    if (pronti := vettori_ricordati(chiave)) is not None:
+        return pronti
     if conn.execute(f"SELECT count(*) FROM (SELECT 1 FROM {solo} LIMIT {PEZZI_IN_MEMORIA + 1})").fetchone()[0] > PEZZI_IN_MEMORIA:
         return None
     import numpy as np                                   # arriva con onnxruntime: dove ci sono i vettori c'è
@@ -530,6 +535,66 @@ def knn_pezzi(conn: Any, blob: bytes, *, topn: int, k_chunk: int = 400,
         if len(ordine) >= topn:
             break
     return ordine
+
+
+def _distanze_dai_blocchi(conn: Any, domande: list[Any], alias: str, tabella: str) -> tuple[Any, list[Any]] | None:
+    """(rowid di ogni pezzo, per ogni domanda le sue distanze) leggendo i blocchi della vec0 una volta; None se non sono
+    fatti come li conosciamo: per ogni blocco i posti occupati (un bit l'uno), i rowid, e i vettori in fila."""
+    import numpy as np
+    rowid: list[Any] = [np.empty(0, dtype="<i8")]
+    distanze: list[list[Any]] = [[np.empty(0, dtype="<f4")] for _ in domande]
+    # ⚠️ niente ORDER BY: SQLite ordinerebbe i blocchi interi in un file temporaneo, grande come l'indice, e nel contenitore
+    # non c'è posto («database or disk is full» su cinque archivi, alla prima prova sulla VPS). L'ordine lo fa chi chiama
+    for validi, ids, vettori in conn.execute(
+            f"SELECT c.validity, c.rowids, v.vectors FROM {alias}.{tabella}_chunks c "
+            f"CROSS JOIN {alias}.{tabella}_vector_chunks00 v ON v.rowid = c.chunk_id"):
+        posti = len(ids) // 8
+        if not posti or len(validi) * 8 != posti or len(vettori) != posti * DIM * 4:
+            return None
+        pieni = np.unpackbits(np.frombuffer(validi, dtype=np.uint8), bitorder="little").astype(bool)
+        m = np.frombuffer(vettori, dtype="<f4").reshape(posti, DIM)[pieni]
+        rowid.append(np.frombuffer(ids, dtype="<i8")[pieni])
+        for q, sue in zip(domande, distanze, strict=True):
+            sue.append(((m - q) ** 2).sum(axis=1))
+    return np.concatenate(rowid), [np.sqrt(np.concatenate(sue)) for sue in distanze]
+
+
+def _messaggi_dei_pezzi(conn: Any, pezzi_: list[int], alias: str, tabella: str) -> dict[int, int]:
+    messaggio: dict[int, int] = {}
+    for da in range(0, len(pezzi_), 500):
+        gruppo = pezzi_[da:da + 500]
+        messaggio.update(conn.execute(f"SELECT rowid, msg_rowid FROM {alias}.{tabella} "
+                                      f"WHERE rowid IN ({','.join('?' * len(gruppo))})", gruppo).fetchall())
+    return messaggio
+
+
+def knn_insieme(conn: Any, blobs: list[bytes], *, topn: int, k_chunk: int = 400,
+                alias: str = "vec", tabella: str = TABELLA) -> list[list[tuple[int, float, int]]] | None:
+    """`knn_pezzi` per più domande con UNA lettura dell'indice; None se i blocchi della vec0 non sono come li conosciamo.
+
+    La vec0 risponde a una domanda per volta, e per ognuna rilegge tutti i vettori. Su un indice che non sta nella memoria
+    della macchina vuol dire dal disco: con tre formulazioni, sui due archivi più grandi, 33 secondi; così 17, con gli
+    stessi pezzi (02/01/2027)."""
+    import numpy as np
+    try:
+        letti = _distanze_dai_blocchi(conn, [np.frombuffer(b, dtype="<f4") for b in blobs], alias, tabella)
+    except sqlite3.OperationalError as exc:
+        if "no such" not in str(exc):
+            raise
+        letti = None
+    if letti is None:
+        log.warning("i blocchi dell'indice non sono come li conosco: cerco una domanda per volta")
+        return None
+    rowid, distanze = letti
+    primi = [[(int(rowid[i]), float(d[i])) for i in np.lexsort((rowid, d))[:k_chunk]] for d in distanze]
+    messaggio = _messaggi_dei_pezzi(conn, sorted({pezzo for lista in primi for pezzo, _ in lista}), alias, tabella)
+    fuori = []
+    for lista in primi:
+        ordine: dict[int, tuple[int, float, int]] = {}
+        for pezzo, distanza in lista:
+            ordine.setdefault(messaggio[pezzo], (messaggio[pezzo], distanza, pezzo))
+        fuori.append(list(ordine.values())[:topn])
+    return fuori
 
 
 def registro_pezzi(conn: Any, rowids: list[int], alias: str = "vec") -> dict[int, tuple[int, str]]:

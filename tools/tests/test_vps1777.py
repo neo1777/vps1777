@@ -2272,6 +2272,8 @@ def test_indice_notturno_registrato_e_timer_non_acceso_dagli_installer():
     unit = (_ROOT / "systemd" / "vps1777-indice-notturno.service").read_text()
     assert "ExecStart=/usr/local/bin/vps1777 indice-notturno" in unit
     assert "OnFailure=vps1777-avvisa-fallimento@%n.service" in unit
+    # fermarlo a mano non è un guasto, essere ucciso per la memoria sì
+    assert re.findall(r"^SuccessExitStatus=(.*)$", unit, re.M) == ["SIGTERM"]
     for f in ("setup.sh", "deploy.sh", "installer/engine.py"):
         assert "indice-notturno" not in (_ROOT / f).read_text(), f"{f}: opt-in, non acceso"
 

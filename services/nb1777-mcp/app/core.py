@@ -40,6 +40,7 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from collections.abc import Callable
 from typing import Optional, Union
 
 # H41 — contenuti personali fuori da argv/errori.
@@ -418,21 +419,47 @@ def nb_create(title: str) -> str:
     raise NLMError(f"notebook create: ID non trovato:\n{p.stdout}\n{p.stderr}")
 
 
+# «Fatto» lo dice NotebookLM, non il fatto che il comando sia uscito 0: dopo una rinomina o una cancellazione si rilegge.
+# L'elenco può essere in ritardo di poco, e una rilettura sola direbbe «non risulta» di una cosa fatta: si guarda tre volte.
+_PAUSE_RILETTURA = (0.0, 1.5, 3.0)
+
+
+def _risulta(vero: Callable[[], bool]) -> bool:
+    for pausa in _PAUSE_RILETTURA:
+        time.sleep(pausa)
+        if vero():
+            return True
+    return False
+
+
+def _rinominata(voci: Callable[[], list[dict]], id_di: Callable[[dict], str], cercata: str, titolo: str) -> None:
+    letto: list[str] = []
+
+    def vero() -> bool:
+        letto[:] = [str(v.get("title") or "").strip() for v in voci() if id_di(v) == cercata]
+        return letto == [titolo.strip()]
+    if not _risulta(vero):
+        raise NLMError(f"la rinomina non risulta: rileggendo, il titolo è «{letto[0]}»" if letto
+                       else "la rinomina non risulta: rileggendo, quell'id non c'è nell'elenco")
+
+
+def _sparita(ids: Callable[[], set[str]], cercata: str, che: str, dove: str) -> None:
+    if not _risulta(lambda: cercata not in ids()):
+        raise NLMError(f"la cancellazione non risulta: {che} è ancora nell'elenco ({dove}). Riguarda fra poco prima di riprovare")
+
+
 def nb_rename(nb_id: str, new_title: str) -> None:
     """Rinomina un notebook, e RILEGGE il titolo: «rinominato» lo dice NotebookLM, non
     il fatto che il comando sia uscito 0."""
     _run(["notebook", "rename", _P(nb_id), _P(new_title)])
-    letto = (nb_get(nb_id).get("title") or "").strip()
-    if letto != new_title.strip():
-        raise NLMError(f"la rinomina non risulta: rileggendo, il titolo è «{letto}»")
+    _rinominata(lambda: [{**nb_get(nb_id), "id": nb_id}], lambda n: n["id"], nb_id, new_title)
 
 
 def nb_delete(nb_id: str) -> None:
     """Cancella un notebook in modo permanente (passa --confirm), e controlla nell'elenco
     che non ci sia più."""
     _run(["notebook", "delete", _P(nb_id), "--confirm"])
-    if any((nb.get("id") or nb.get("notebook_id")) == nb_id for nb in nb_list()):
-        raise NLMError("la cancellazione non risulta: il notebook è ancora nell'elenco")
+    _sparita(lambda: {str(nb.get("id") or nb.get("notebook_id")) for nb in nb_list()}, nb_id, "il notebook", "nb_list")
 
 
 def nb_describe(nb_id: str) -> str:
@@ -567,8 +594,8 @@ def source_add_drive(nb_id: str, document_id: str, *,
     return _add_and_resolve_id(nb_id, args, timeout=timeout)
 
 
-def source_delete(nb_id: str, source_id: str) -> None:  # noqa: ARG001 (nb_id tenuto per firma MCP)
-    """Elimina una fonte (irreversibile).
+def source_delete(nb_id: str, source_id: str) -> None:
+    """Elimina una fonte (irreversibile), e controlla nell'elenco del notebook che non ci sia più.
 
     nlm (0.7.7 → 0.12.0): `source delete SOURCE_IDS... [--confirm]` — la fonte è
     identificata dal solo source_id (globale), NON dal notebook. Passare nb_id
@@ -576,6 +603,7 @@ def source_delete(nb_id: str, source_id: str) -> None:  # noqa: ARG001 (nb_id te
     cancellare → "Failed to delete sources".
     """
     _run(["source", "delete", _P(source_id), "--confirm"])
+    _sparita(lambda: _source_ids(nb_id), source_id, "la fonte", "source_list")
 
 
 def source_get_content(nb_id: str, source_id: str) -> str:  # noqa: ARG001 (nb_id tenuto per firma MCP)
@@ -674,13 +702,14 @@ def censisci(notebook_ids: Optional[list[str]], *, descrizioni: bool = False,
 
 
 def source_rename(nb_id: str, source_id: str, new_title: str) -> None:
-    """Rinomina una fonte.
+    """Rinomina una fonte, e rilegge il titolo.
 
     nlm (0.7.7 → 0.12.0): `source rename -n NOTEBOOK SOURCE_ID TITLE` — il notebook è
     un'opzione OBBLIGATORIA `-n/--notebook`, non un posizionale. Passarlo
     posizionale → "Missing option --notebook".
     """
     _run(["source", "rename", "-n", nb_id, _P(source_id), _P(new_title)])
+    _rinominata(lambda: source_list(nb_id), _source_id_of, source_id, new_title)
 
 
 # ── P20 (11/10/2026): la fedeltà delle scritture ─────────────────────────────────────────
@@ -1277,17 +1306,19 @@ def studio_wait(nb_id: str, artifact_id: str, *,
 
 
 def studio_delete(nb_id: str, artifact_id: str) -> None:
-    """Cancella un artefatto studio (irreversibile)."""
+    """Cancella un artefatto studio (irreversibile), e controlla nell'elenco che non ci sia più."""
     _run(["studio", "delete", _P(nb_id), _P(artifact_id), "--confirm"])
+    _sparita(lambda: _artifact_ids(nb_id), artifact_id, "l'artefatto", "studio_list")
 
 
-def studio_rename(nb_id: str, artifact_id: str, new_title: str) -> None:  # noqa: ARG001 (nb_id tenuto per firma MCP)
+def studio_rename(nb_id: str, artifact_id: str, new_title: str) -> None:
     # nlm (0.7 → 0.12): `studio rename ARTIFACT_ID NEW_TITLE` — l'artifact id è globale,
     # niente notebook (a differenza di `studio delete`, che invece lo vuole).
-    # nb_id resta nella firma MCP per coerenza ma NON si inoltra alla CLI: prima
+    # nb_id serve a rileggere il titolo ma NON si inoltra alla CLI: prima
     # veniva passato come posizionale e slittava gli argomenti (studio_rename era
     # inutilizzabile — "unexpected extra argument").
     _run(["studio", "rename", _P(artifact_id), _P(new_title)])
+    _rinominata(lambda: studio_list(nb_id, verbose=True), _artifact_id_of, artifact_id, new_title)
 
 
 # ============================================================
@@ -1591,7 +1622,9 @@ def note_update(nb_id: str, note_id: str, *, content: Optional[str] = None,
 
 
 def note_delete(nb_id: str, note_id: str) -> None:
+    """Cancella una nota (irreversibile), e controlla nell'elenco che non ci sia più."""
     _run(["note", "delete", _P(nb_id), _P(note_id), "-y"], timeout=60)
+    _sparita(lambda: {str(n.get("id")) for n in note_list(nb_id)}, note_id, "la nota", "note_list")
 
 
 def _tronca(testo: object, max_chars: int) -> object:
