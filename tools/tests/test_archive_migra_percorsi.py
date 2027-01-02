@@ -85,6 +85,12 @@ def test_solo_l_indice_o_niente_da_migrare(monkeypatch):
                        "  b: niente da migrare"]
 
 
+def test_i_messaggi_ridati_a_chi_scrive_si_dicono(monkeypatch):
+    b = Banco(monkeypatch, ["/data/a.db"], [_ok(ridate=9)])
+    _lancia(scrivi=False)
+    assert any("9 messaggi tornerebbero di chi scrive" in x for x in b.detto) and not any("niente da migrare" in x for x in b.detto)
+
+
 def test_un_db_saltato_dall_indexer_non_e_un_fallimento(monkeypatch):
     b = Banco(monkeypatch, ["/data/vecchio.db"],
               [SimpleNamespace(returncode=2, stdout="", stderr="schema precedente al voice-tagging\n")])

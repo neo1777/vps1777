@@ -4,6 +4,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- **Un messaggio con davanti l'avviso dell'ora torna a chi l'ha scritto.** L'archivio lo dava al programma, e chi cercava
+  solo le proprie parole non lo trovava. I DB già caricati si correggono con `vps1777 archive-migra --scrivi`.
+
 ## [0.98.75] — 2027-01-02
 
 ### Sicurezza

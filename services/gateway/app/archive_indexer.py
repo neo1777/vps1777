@@ -500,6 +500,7 @@ def _apri_schema(conn: sqlite3.Connection) -> None:
     _ensure_sessioni_filoni(conn)  # `sessioni` con la chiave vecchia → (sessionId, file)
     _ensure_speaker_strumenti(conn)  # tool_result scritti `user` da un indexer di prima
     _ensure_speaker_sistema(conn)    # turni del programma scritti `user` (#293)
+    _ensure_parole_dopo_l_ora(conn)  # e il contrario: parole di chi scrive dietro un avviso con l'ora
 
 
 def _tupla_del_record(row: _Record, ingest_date: str) -> tuple:
@@ -1365,6 +1366,23 @@ def _ensure_speaker_sistema(conn: sqlite3.Connection) -> int:
     return len(da_cambiare)
 
 
+def _ensure_parole_dopo_l_ora(conn: sqlite3.Connection) -> int:
+    """Ridà a chi scrive i messaggi che la regola di prima dava al programma perché cominciavano con l'avviso dell'ora
+    («<system-reminder>Message sent at …»). Solo quella forma: un altro avviso seguito da testo può venire da un record che
+    il programma marcava, e nel DB quel campo non c'è più. Ritorna quante; idempotente."""
+    have = {r[1] for r in conn.execute("PRAGMA table_info(messages)")}
+    if not {"speaker", "sender", "voice"} <= have:
+        return 0
+    righe = [(rid, testo, project) for rid, testo, project in conn.execute(
+        "SELECT rowid, content, project FROM messages WHERE speaker='system' AND sender='sistema' "
+        "AND content LIKE '<system-reminder>Message sent at %'") if not _forma_del_programma(testo)]
+    for rid, testo, project in righe:
+        v, quota, conf, flags = classify_voice(testo, "user", project or "")
+        conn.execute("UPDATE messages SET sender='user', speaker=?, voice=?, quoted_share=?, voice_conf=?, content_flags=? "
+                     "WHERE rowid=?", (speaker_da_sender("user"), v, quota, conf, json.dumps(flags or []), rid))
+    return len(righe)
+
+
 def _ensure_indice_project(conn: sqlite3.Connection) -> bool:
     """Crea `idx_project` sui DB nati prima che lo _SCHEMA lo dichiarasse. True se l'ha
     creato. (Un ingest lo crea da sé, perché esegue lo _SCHEMA; questo serve ai DB in cui
@@ -1412,13 +1430,15 @@ def migra_derivate(db_path: Union[str, Path], *, scrivi: bool = False) -> dict:
         try:
             n = _ensure_speaker_strumenti(conn)
             n_sistema = _ensure_speaker_sistema(conn)
+            ridate = _ensure_parole_dopo_l_ora(conn)
             indice, indice_voce = _ensure_indice_project(conn), _ensure_indice_voce(conn)
             dopo = _conta()
             conn.execute("COMMIT" if scrivi else "ROLLBACK")
         except BaseException:
             conn.execute("ROLLBACK")
             raise
-        return {"strumenti": n, "sistema": n_sistema, "indice_project": indice, "indice_voce": indice_voce,
+        return {"strumenti": n, "sistema": n_sistema, "ridate": ridate,
+                "indice_project": indice, "indice_voce": indice_voce,
                 "speaker_prima": prima, "speaker_dopo": dopo, "scritto": bool(scrivi)}
     finally:
         conn.close()
@@ -1910,8 +1930,16 @@ _FORME_DEL_PROGRAMMA = (
 )
 
 
+# Claude Code può mettere un avviso davanti alle parole di chi scrive, per esempio l'ora del messaggio: il turno resta suo.
+_RE_AVVISI = re.compile(r"(?:\s*<system-reminder>.*?</system-reminder>)+\s*", re.S)
+
+
 def _forma_del_programma(testo: str) -> bool:
-    """True se il testo comincia con una forma che solo il programma scrive."""
+    """True se il testo comincia con una forma che solo il programma scrive. Gli avvisi in testa non contano se dopo c'è
+    altro: decide ciò che segue (02/01/2027: nove messaggi di chi scrive, in ogni DB che li aveva, risultavano del programma)."""
+    avvisi = _RE_AVVISI.match(testo)
+    if avvisi and avvisi.end() < len(testo):
+        testo = testo[avvisi.end():]
     return testo.lstrip().startswith(_FORME_DEL_PROGRAMMA)
 
 
