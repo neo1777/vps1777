@@ -4,6 +4,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- **nb1777 dice «cancellato» e «rinominato» solo dopo aver riletto.** Per fonti, note e artefatti bastava che il comando uscisse
+  bene, come prima per i notebook. Se l'elenco di NotebookLM è in ritardo rilegge fino a tre volte, in meno di cinque secondi.
+
 ## [0.98.76] — 2027-01-02
 
 ### Cambiato

@@ -145,3 +145,60 @@ def test_il_sync_senza_niente_da_fare_non_chiama_nlm(monkeypatch, senza_auth):
                                                                  "indietro": False}])
     monkeypatch.setattr(core, "source_sync_drive", lambda *a: pytest.fail("non doveva"))
     assert _chiama(server.source_sync_drive, "nb")["chieste"] == 0
+
+
+# ── dopo una rinomina o una cancellazione si rilegge (02/01/2027) ─────────────────────────
+
+_ELENCHI = {"fonte": "source_list", "nota": "note_list", "artefatto": "studio_list", "notebook": "nb_list"}
+_CANCELLA = {"fonte": lambda: core.source_delete("nb", "x"), "nota": lambda: core.note_delete("nb", "x"),
+             "artefatto": lambda: core.studio_delete("nb", "x"), "notebook": lambda: core.nb_delete("x")}
+_RINOMINA = {"fonte": lambda: core.source_rename("nb", "x", " Nuovo "), "artefatto": lambda: core.studio_rename("nb", "x", " Nuovo "),
+             "notebook": lambda: core.nb_rename("x", " Nuovo ")}
+
+
+def _nlm_finto(monkeypatch, che: str, elenchi: list[list[dict]]) -> list[int]:
+    """Il comando esce sempre bene; l'elenco, a ogni lettura, è il prossimo di `elenchi` (poi sempre l'ultimo)."""
+    letture = [0]
+
+    def elenco(*a, **k):
+        letture[0] += 1
+        return elenchi[min(letture[0], len(elenchi)) - 1]
+    monkeypatch.setattr(core, "_run", lambda *a, **k: None)
+    monkeypatch.setattr(core, _ELENCHI[che], elenco)
+    if che == "notebook":
+        monkeypatch.setattr(core, "nb_get", lambda nb_id: elenco()[0])
+    return letture
+
+
+@pytest.mark.parametrize("che", sorted(_CANCELLA))
+def test_una_cancellazione_si_rilegge_e_un_elenco_in_ritardo_si_aspetta(monkeypatch, che):
+    c_e, altro = [{"id": "x", "title": "t"}, {"id": "y", "title": "u"}], [{"id": "y", "title": "u"}]
+    letture = _nlm_finto(monkeypatch, che, [altro])
+    _CANCELLA[che]()
+    assert letture == [1], "se l'elenco è già giusto non si rilegge altre volte"
+    letture = _nlm_finto(monkeypatch, che, [c_e, c_e, altro])
+    _CANCELLA[che]()
+    assert letture == [3]
+    letture = _nlm_finto(monkeypatch, che, [c_e])
+    with pytest.raises(core.NLMError, match="non risulta"):
+        _CANCELLA[che]()
+    assert letture == [len(core._PAUSE_RILETTURA)]
+
+
+@pytest.mark.parametrize("che", sorted(_RINOMINA))
+def test_una_rinomina_si_rilegge_e_un_elenco_in_ritardo_si_aspetta(monkeypatch, che):
+    prima, dopo = [{"id": "x", "title": "Vecchio"}], [{"id": "x", "title": "Nuovo"}]
+    assert _nlm_finto(monkeypatch, che, [dopo]) == [0]
+    _RINOMINA[che]()
+    letture = _nlm_finto(monkeypatch, che, [prima, dopo])
+    _RINOMINA[che]()
+    assert letture == [2]
+    _nlm_finto(monkeypatch, che, [prima])
+    with pytest.raises(core.NLMError, match="il titolo è «Vecchio»"):
+        _RINOMINA[che]()
+
+
+def test_rinominare_cio_che_non_c_e_lo_dice(monkeypatch):
+    _nlm_finto(monkeypatch, "fonte", [[{"id": "y", "title": "Nuovo"}]])
+    with pytest.raises(core.NLMError, match="non c'è nell'elenco"):
+        _RINOMINA["fonte"]()
