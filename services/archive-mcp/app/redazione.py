@@ -363,6 +363,7 @@ _CAMPI_ID = re.compile(r"(?i)uuid|^(?:id|ids|db|db_name|name|project|source|sess
 _STESSO_INIZIO = 8          # quanti valori con lo stesso primo pezzo si provano: è ciò che tiene lineare il tempo
 _LUNGO = 1_000              # oltre, un valore fatto di più pezzi non si ricorda: nessun segreto è così
 _TAGLIATO = 8               # quanti caratteri di un valore ricordato bastano, al bordo del testo, per dire che è lui
+_FORSE_TAGLIATO = 380       # il ramo vettoriale taglia a 400 caratteri senza segno; un po' meno, perché i «» qui non ci sono più
 
 
 class Ricordati:
@@ -389,15 +390,18 @@ class Ricordati:
 
     def trova(self, s: str) -> "Iterator[re.Match[str]]":
         fine = 0
-        lungo = len(s) - s.endswith("…")
+        # Solo un testo che può essere stato tagliato: se no un campo corto intero (un id, un nome, chi parla) sarebbe sempre
+        # «al bordo», e a chi scrive basterebbe `secret=<quel campo>x` per farlo sparire
+        in_testa = 1 if s.startswith("…") else -1
+        in_coda = len(s) - 1 if s.endswith("…") else len(s) if len(s) >= _FORSE_TAGLIATO else -1
         for m in _PEZZO.finditer(s):
             if m.start() < fine:
                 continue
             for i, f in self._tagli(s, *m.span()):
                 fino = self._fin_dove(s, i, f)
                 # al bordo del testo il valore può essere tagliato: la finestra comincia e finisce dove capita
-                if not fino and (m.end() == lungo and self._comincia(self.dritti, s[i:f])
-                                 or m.start() == s.startswith("…") and self._comincia(self.rovesci, s[i:f][::-1])):
+                if not fino and (m.end() == in_coda and self._comincia(self.dritti, s[i:f])
+                                 or m.start() == in_testa and self._comincia(self.rovesci, s[i:f][::-1])):
                     fino = f
                 if fino:
                     fine = fino
@@ -674,7 +678,9 @@ def maschera(oggetto: Any, noti: set[str] | None = None,
     if isinstance(oggetto, str):
         return maschera_testo(oggetto, noti, intatti, segreti)
     if isinstance(oggetto, dict):
-        return {k: maschera(v, noti, intatti, segreti) for k, v in oggetto.items()}
+        # un identificativo non passa mai dai ricordati: chi scrive un messaggio non decide che cosa si può richiamare
+        return {k: maschera(v, noti, intatti, Ricordati() if isinstance(k, str) and _CAMPI_ID.search(k) else segreti)
+                for k, v in oggetto.items()}
     if isinstance(oggetto, (list, tuple)):
         tipo = type(oggetto)
         return tipo(maschera(v, noti, intatti, segreti) for v in oggetto)

@@ -656,8 +656,8 @@ def test_il_segmento_del_connettore_si_ricorda_come_gli_altri() -> None:
 
 
 @pytest.mark.parametrize("nome,riga", [
-    ("in fondo", f"uscita: {_FINTO[:17]}"), ("in fondo con i puntini", f"uscita: {_FINTO[:9]}…"),
-    ("in testa", f"…{_FINTO[5:]} e poi"), ("in testa senza puntini", f"{_FINTO[9:]} e poi"), ("corsivo", f"_{_FINTO}_ qui")])
+    ("in fondo con i puntini", f"uscita: {_FINTO[:9]}…"),
+    ("in testa", f"…{_FINTO[5:]} e poi"), ("a 400 caratteri", "parola " * 55 + _FINTO[:15]), ("corsivo", f"_{_FINTO}_ qui")])
 def test_tagliato_dal_bordo_o_in_corsivo(nome, riga) -> None:
     fuori = redazione.maschera([f"_api_token={_FINTO}_", riga])
     assert _MASCHERATO in fuori[1] and _FINTO[9:16] not in fuori[1] and _FINTO[:8] not in fuori[1], (nome, fuori)
@@ -716,3 +716,23 @@ def test_una_parola_dopo_un_a_capo_scritto_non_cambia() -> None:
 def test_i_campi_che_servono_a_richiamare_restano(campo) -> None:
     fuori = redazione.maschera([{campo: [_SHA]}, {"snippet": f"secret={_SHA}"}])
     assert fuori[0][campo] == [_SHA]
+
+
+@pytest.mark.parametrize("campo,valore", [
+    ("uuid", _SHA), ("uuid", "01234567-89ab-4cde-8f01-23456789abcd"), ("db_name", "casella-a1b2c3d4e5f6-20260811"),
+    ("db", "claude-ai"), ("project", "progetto-di-prova"), ("speaker", "assistant"), ("sender", "telegram-gruppo"),
+    ("ts", "2026-12-27T10:00:00Z")])
+@pytest.mark.parametrize("davanti,dietro", [("", ""), ("", "x"), ("", "-zz9"), ("", "a1b2c3d4e5f6"), ("zz", ""), ("a1b2c3d4e5f6", ""),
+                                            ("a1b2c3d4e5f6-", "-a1b2c3d4e5f6")])
+def test_chi_scrive_non_fa_sparire_un_campo_con_qualcosa_attaccato(campo, valore, davanti, dietro) -> None:
+    """Un campo corto sta sempre «al bordo» del suo testo: con `secret=<id>x` il taglio lo prendeva per un pezzo di quel
+    segreto. Bastavano otto caratteri indovinabili, e spariva un archivio o chi parla in ogni riga (rilettura di Sagoma)."""
+    senza = redazione.maschera({campo: valore})
+    assert redazione.maschera([{campo: valore}, {"content": f"secret={davanti}{valore}{dietro}"}])[0] == senza
+
+
+def test_un_identificativo_non_perde_nemmeno_un_suo_pezzo() -> None:
+    """Il segreto ricordato può essere una PARTE dell'identificativo: basta a renderlo inservibile."""
+    for campo, valore in (("source", f"telegram/{_SHA}/12"), ("project", f"lavoro {_FINTO}")):
+        fuori = redazione.maschera([{campo: valore}, {"content": f"secret={_SHA} token={_FINTO}"}])
+        assert fuori[0][campo] == valore

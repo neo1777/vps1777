@@ -54,7 +54,8 @@ copre:
   caratteri. Percorsi, nomi di file, uuid, gli id dei messaggi e i nomi degli archivi restano leggibili altrove: se no
   basterebbe scrivere `secret=<id>` per rendere irraggiungibile un messaggio. Restano scoperti: il valore di cui nella
   risposta non c'è mai il nome; lo stesso valore scritto in un'altra forma (codificato per un indirizzo, in maiuscolo,
-  spezzato su due righe, attaccato ad altre lettere); un valore con `/`, `=` o punti tagliato dal bordo del testo.
+  spezzato su due righe, attaccato ad altre lettere); un valore con `/`, `=` o punti tagliato dal bordo del testo; un
+  segreto che è per intero il nome di un archivio, di un progetto o un altro campo che serve a richiamare.
 
 Tutto questo vale anche dentro gli **snippet**, che sono il punto delicato. Lo snippet di
 FTS5 evidenzia il termine cercato con `«»` (dalla 0.62.2 la redazione guarda il testo come

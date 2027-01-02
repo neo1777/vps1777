@@ -56,7 +56,8 @@ step that covers:
   least 8 characters are left. Paths, file names, uuids, message ids and archive names stay readable elsewhere: otherwise
   writing `secret=<id>` would be enough to make a message unreachable. Not covered: a value whose name never appears in
   the response; the same value written in another form (URL-encoded, upper-cased, split over two lines, glued to other
-  letters); a value with `/`, `=` or dots cut by the edge of the text.
+  letters); a value with `/`, `=` or dots cut by the edge of the text; a secret that is, as a whole, the name
+  of an archive, of a project, or another field used to look things up.
 
 All of this also holds inside **snippets**, which are the delicate spot. The FTS5 snippet
 highlights the searched term with `«»` (since 0.62.2 the redaction reads the text as if the
