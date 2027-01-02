@@ -545,8 +545,10 @@ def knn_insieme(conn: Any, blobs: list[bytes], *, topn: int, k_chunk: int = 400,
     rowid: list[Any] = []
     distanze: list[list[Any]] = [[] for _ in blobs]
     try:
+        # ⚠️ niente ORDER BY: SQLite ordinerebbe i blocchi interi in un file temporaneo, grande come l'indice, e nel contenitore
+        # non c'è posto («database or disk is full» su cinque archivi, alla prima prova sulla VPS). L'ordine si fa sotto
         blocchi = conn.execute(f"SELECT c.validity, c.rowids, v.vectors FROM {alias}.{tabella}_chunks c "
-                               f"JOIN {alias}.{tabella}_vector_chunks00 v ON v.rowid = c.chunk_id ORDER BY c.chunk_id")
+                               f"CROSS JOIN {alias}.{tabella}_vector_chunks00 v ON v.rowid = c.chunk_id")
         for validi, ids, vettori in blocchi:
             posti = len(ids) // 8
             if not posti or len(validi) * 8 != posti or len(vettori) != posti * DIM * 4:

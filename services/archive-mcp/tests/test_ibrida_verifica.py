@@ -965,6 +965,13 @@ def test_una_lettura_sola_trova_gli_stessi_vicini_della_vec0(archivio):
     _, conn, tci = _tanti_con_buchi(archivio)
     assert conn.execute(f"SELECT count(*) FROM vec.{semantica.TABELLA}_chunks").fetchone()[0] > 1
     blobs = [tci.vettore(f"domanda {k}") for k in range(4)]
+    chieste: list[str] = []
+    conn.set_trace_callback(chieste.append)
+    semantica.knn_insieme(conn, blobs, topn=40)
+    conn.set_trace_callback(None)
+    (blocchi,) = [q for q in chieste if "_vector_chunks00 v" in q]
+    piano = " ".join(r[3] for r in conn.execute("EXPLAIN QUERY PLAN " + blocchi))
+    assert "TEMP" not in piano, f"ordinare i blocchi vuole un file temporaneo grande come l'indice: {piano}"
     for topn in (40, 400):
         insieme = semantica.knn_insieme(conn, blobs, topn=topn)
         for blob, a in zip(blobs, insieme, strict=True):
