@@ -13,6 +13,7 @@ Stdlib. Il tempo è finto dove serve (`db._adesso`), vero nel test del progress 
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 import sys
 import time
@@ -149,14 +150,14 @@ def test_il_progress_handler_interrompe_una_query_lunga(db):
     assert conn.execute("SELECT 1").fetchone() == (1,)
 
 
-def test_search_ibrida_ha_un_budget_suo_piu_corto():
-    """La ricerca dei vicini di sqlite-vec è codice C in una tabella virtuale: il progress
-    handler non la interrompe a metà (dal vivo, 11/10: 8 s per una sola ricerca su 452.000
-    vettori, e una search_ibrida da 69 s con `parziale: true`). Il budget di search_ibrida
-    lascia spazio a una ricerca che non si ferma e al lavoro dopo la fusione."""
+def test_il_budget_di_search_ibrida_lascia_un_margine_al_gateway():
+    """Il gateway chiude la lettura a 60 s, e dopo il budget ci sono ancora la fusione, gli snippet e le voci, a memoria
+    fredda. Fino alla 0.98.77 erano 30: la ricerca dei vicini non si poteva fermare a metà (11/10: una search_ibrida da 69 s)."""
     sys.path.insert(0, str(_SERVIZIO))
     from app import db as modulo
-    assert modulo.BUDGET_IBRIDA_S <= 30.0 < modulo.BUDGET_S
+    proxy = (_SERVIZIO.parent / "gateway" / "app" / "proxy.py").read_text(encoding="utf-8")
+    (chiude,) = re.findall(r"httpx\.Timeout\((\d+)\.0, connect=5\.0\), follow_redirects=False", proxy)
+    assert modulo.BUDGET_IBRIDA_S <= int(chiude) - 15 and modulo.BUDGET_S <= int(chiude) - 15
 
 
 def test_a_budget_finito_la_ricerca_dei_vicini_non_parte(db, monkeypatch):
@@ -181,6 +182,7 @@ def test_a_budget_finito_la_ricerca_dei_vicini_non_parte(db, monkeypatch):
     monkeypatch.setattr(db.fts, "search_conn", lambda *a, **k: [])
     vicini = []
     monkeypatch.setattr(db.semantica, "knn_pezzi", lambda *a, **k: vicini.append(1) or [])
+    monkeypatch.setattr(db.semantica, "knn_insieme", lambda c, b, **k: vicini.append(1) or [[] for _ in b])
     r = db.search_ibrida("memoria piano", "a", limit=5)
     assert vicini == [], "la ricerca dei vicini è partita a budget finito"
     assert ("a", "budget") in {(s["db"], s["ramo"]) for s in r["saltati"]}

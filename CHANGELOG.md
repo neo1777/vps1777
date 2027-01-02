@@ -4,6 +4,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Cambiato
+- **Cercare per senso in tutto l'archivio guarda tutti gli archivi anche a memoria fredda.** L'indice si legge a blocchi e si può
+  fermare fra uno e l'altro, quindi il limite di tempo di `search_ibrida` passa da 30 a 45 secondi senza rischiare la chiusura
+  del gateway. Su 14 archivi e 2,2 GB di indici: 33 secondi con una domanda, 45 con tre formulazioni, nessuno saltato.
+
 ## [0.98.77] — 2027-01-02
 
 ### Sicurezza

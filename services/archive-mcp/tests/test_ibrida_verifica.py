@@ -615,7 +615,7 @@ def test_un_indice_che_non_risponde_lascia_la_meta_fts_e_lo_dice(archivio, monke
     def rotto(*a, **k):
         raise sqlite3.OperationalError("no such table: vec.vettori")
 
-    monkeypatch.setattr(modulo.semantica, "knn_pezzi", rotto)          # P4: è lei che si chiama
+    monkeypatch.setattr(modulo.semantica, "knn_insieme", rotto)        # è lei che si chiama
     monkeypatch.setattr(modulo.semantica, "knn_dedup_distanze", rotto)
     monkeypatch.setattr(modulo.semantica, "knn_dedup", rotto)
     _rw(db, ("CREATE VIRTUAL TABLE messages_fts USING fts5(uuid, project, ts, content, "
@@ -815,6 +815,7 @@ def test_il_budget_che_finisce_fra_due_testi_tiene_cio_che_c_e(archivio, monkeyp
     modulo, _, _ = _pronto(archivio, monkeypatch)
     monkeypatch.setattr(modulo, "BUDGET_IBRIDA_S", 40.0)
     _orologio(monkeypatch, modulo, 15.0)
+    monkeypatch.setattr(modulo.semantica, "knn_insieme", lambda *a, **k: None)     # una domanda per volta, come con una vec0 ignota
     r = modulo.search_ibrida("x", db="arch", limit=3, riformulazioni=["y"])
     assert r["righe"] and r["righe"][0]["uuid"] == "u2", "il primo testo aveva già risposto"
     assert r["parziale"] is True
@@ -859,7 +860,7 @@ def test_indice_rotto_al_primo_testo_il_secondo_non_ritenta_i_vicini(archivio, m
 @vec
 def test_nessun_vicino_non_e_un_errore(archivio, monkeypatch):
     modulo, _, _ = _pronto(archivio, monkeypatch)
-    monkeypatch.setattr(modulo.semantica, "knn_pezzi", lambda *a, **k: [])
+    monkeypatch.setattr(modulo.semantica, "knn_insieme", lambda conn, blobs, **k: [[] for _ in blobs])
     r = modulo.search_ibrida("x", db="arch", limit=3)
     assert r["righe"] == [] and "saltati" not in r
     assert r["indici"][0]["verifica"]["candidati"] == 0
@@ -875,7 +876,7 @@ def test_i_vicini_interrotti_dal_budget_sono_budget_non_guasto(archivio, monkeyp
 
     def interrotto(*a, **k):
         raise sqlite3.OperationalError("interrupted")
-    monkeypatch.setattr(modulo.semantica, "knn_pezzi", interrotto)
+    monkeypatch.setattr(modulo.semantica, "knn_insieme", interrotto)
     r = modulo.search_ibrida("x", db="arch", limit=3)
     assert [(s["db"], s["ramo"]) for s in r["saltati"]] == [("arch", "budget")]
     assert "prima di" in r["saltati"][0]["motivo"] and r["parziale"] is True
@@ -996,11 +997,11 @@ def test_con_le_riformulazioni_l_indice_si_legge_una_volta(archivio, monkeypatch
     con = modulo.search_ibrida("zzz", db="arch", limit=10, riformulazioni=["yyy", "xxx"])
     assert lette == {"una": 0, "insieme": 1}
     modulo.search_ibrida("zzz", db="arch", limit=10)
-    assert lette == {"una": 1, "insieme": 1}
+    assert lette == {"una": 0, "insieme": 2}, "anche una domanda sola: la lettura a blocchi si può fermare, la vec0 no"
     # e se i blocchi non sono quelli che conosco: una domanda per volta, stessa risposta
     monkeypatch.setattr(sem, "knn_insieme", lambda *a, **k: None)
     senza = modulo.search_ibrida("zzz", db="arch", limit=10, riformulazioni=["yyy", "xxx"])
-    assert lette["una"] == 4 and [r["uuid"] for r in con["righe"]] == [r["uuid"] for r in senza["righe"]] and con["righe"]
+    assert lette["una"] == 3 and [r["uuid"] for r in con["righe"]] == [r["uuid"] for r in senza["righe"]] and con["righe"]
 
 
 @vec
@@ -1079,3 +1080,32 @@ def test_gli_archivi_piu_grandi_si_guardano_per_primi(monkeypatch, tmp_path):
     monkeypatch.setattr(modulo, "_indici_disponibili", lambda: indici)
     monkeypatch.setattr(modulo, "_perimetro", lambda db, ruoli: (["a", "b", "c", "d", "senza"], []))
     assert list(modulo._ibrida_bersagli("", "")[0]) == ["b", "c", "a", "d", "senza"]
+
+
+@vec
+def test_la_lettura_dell_indice_si_ferma_a_meta(archivio):
+    """La vec0 non si ferma: una ricerca su un indice grande finiva 8 secondi oltre il limite, e il gateway chiude a 60."""
+    _, conn, tci = _tanti_con_buchi(archivio)
+    blocchi = conn.execute(f"SELECT count(*) FROM vec.{semantica.TABELLA}_chunks").fetchone()[0]
+    guardate: list[int] = []
+    with pytest.raises(sqlite3.OperationalError, match="interrupted"):
+        semantica.knn_insieme(conn, [tci.vettore("x")], topn=5, basta=lambda: guardate.append(1) or len(guardate) == 2)
+    assert len(guardate) == 2 <= blocchi
+
+
+@vec
+def test_a_tempo_finito_dentro_l_indice_resta_la_meta_per_parole(archivio, monkeypatch):
+    modulo, db, _ = _pronto(archivio, monkeypatch)
+    _con_fts(db)
+    modulo._maybe_reload()
+    finito = {"ora": False}
+    vera = modulo.semantica._distanze_dai_blocchi
+
+    def a_meta(*a):
+        finito["ora"] = True
+        return vera(*a)
+    monkeypatch.setattr(modulo.semantica, "_distanze_dai_blocchi", a_meta)
+    monkeypatch.setattr(modulo._Budget, "finito", lambda self: finito["ora"])
+    r = modulo.search_ibrida("messaggio sintetico abbastanza", db="arch", limit=3)
+    assert r["righe"] and {x["origine"] for x in r["righe"]} == {"fts"}
+    assert [(s["db"], s["ramo"]) for s in r["saltati"]] == [("arch", "budget")] and r["parziale"] is True

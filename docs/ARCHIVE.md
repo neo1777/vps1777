@@ -599,7 +599,7 @@ silenzio.** Il campo `ruolo` la rende leggibile.
 
 > **Il budget di tempo (dalla 0.81.0, P3).** Il proxy del gateway chiude la lettura a 60 s,
 > e il 10/10 `count` ha impiegato 41 s a cache fredda (0,7 s a cache calda sugli stessi DB).
-> `count` e `check_term` si fermano a **40 s**, `search_ibrida` a **30 s**: un
+> `count` e `check_term` si fermano a **40 s**, `search_ibrida` a **45 s** (30 fino alla 0.98.77): un
 > `progress_handler` di SQLite interrompe anche una query full-text sola, i DB non guardati
 > vanno in `saltati` con
 > `ramo: "budget"` e il `db_name` per rilanciare, e il risultato porta **`parziale: true`**.
@@ -608,10 +608,9 @@ silenzio.** Il campo `ruolo` la rende leggibile.
 > `anche_fuori_perche` (`{db: motivo}`) dice di ognuno quale dei due: «budget… rilancia con
 > db_name=…», «non si legge: …», in scrittura adesso, o il ruolo che non si è potuto leggere. `search` non ha budget:
 > misurata al massimo a 3,6 s, e la sua lista non avrebbe dove dire «parziale». La ricerca
-> dei vicini di sqlite-vec invece **non** si interrompe a metà (è codice C in una tabella
-> virtuale: 8 s per una ricerca su 452.000 vettori, misurato l'11/10), per questo
-> `search_ibrida` ha un budget più corto e controlla l'ora prima di ogni ricerca, non solo
-> fra un DB e l'altro (dalla 0.81.1). Un file
+> dei vicini di sqlite-vec **non** si interrompe a metà (è codice C in una tabella virtuale: 8 s per
+> una ricerca su 452.000 vettori, misurato l'11/10): per questo `search_ibrida` legge l'indice da sé, a
+> blocchi, e guarda l'ora a ogni blocco. Un file
 > `.db` illeggibile nella cartella (SQLite: «file is not a database») non rompe più la
 > ricerca per tutti: gli altri rispondono. `count`, `check_term` e `search_ibrida` lo dicono
 > in `saltati`; `search` lo salta e lo scrive solo nel log del server.

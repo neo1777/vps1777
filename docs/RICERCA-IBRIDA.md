@@ -43,9 +43,9 @@ stesso messaggio in più DB compare una volta, con gli altri in `anche_in`. Se q
 si perde per strada, un DB sparito, un ramo full-text inutilizzabile o un indice che non
 risponde, la risposta ha un campo `saltati` (`db`, `ramo`, `motivo`). Senza perdite il
 campo non c'è. Un indice che non risponde non toglie più il DB: resta la sua metà
-full-text. La ricerca ha anche un budget di tempo (dalla 0.81.0; dalla 0.81.1 è di 30 s,
-perché la ricerca dei vicini di sqlite-vec non si interrompe a metà e il proxy chiude a
-60): i DB non guardati in tempo finiscono in `saltati` col ramo `budget` e la risposta
+full-text. La ricerca ha anche un budget di tempo (dalla 0.81.0) di 45 s, perché il proxy chiude a 60. Fino alla 0.98.77 erano 30: la
+ricerca dei vicini di sqlite-vec non si interrompe a metà; ora l'indice si legge a blocchi e
+a tempo finito ci si ferma lì: i DB non guardati in tempo finiscono in `saltati` col ramo `budget` e la risposta
 porta `parziale: true`. Su quei DB si rilancia con `db_name`. Un `saltati` di ramo
 `decorazione` (dalla 0.98.43) dice un'altra cosa: le righe ci sono, ma di quel DB non si è potuto
 leggere chi parla (`speaker`, `voice`) o la finestra di testo, di solito perché era occupato in
