@@ -1045,7 +1045,8 @@ Claude Code injects them in a record of type `user`. Now they go in as `sender='
    writes (`<task-notification`, `<local-command-…`, "This session is being
    continued…", "Base directory for this skill:", "Another Claude session sent a
    message", `<system-reminder>`…; the list is `_FORME_DEL_PROGRAMMA` in the indexer),
-   anchored at the start of the text.
+   anchored at the start of the text. A leading `<system-reminder>` notice (the message
+   time, for instance) does not count if something follows it: what follows decides.
 
 **Slash commands** (`<command-name>`) and commands run with `!` (`<bash-input>`) stay
 `human`: they are gestures of whoever writes. Prompts that a script sends to a headless

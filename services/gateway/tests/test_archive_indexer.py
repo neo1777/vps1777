@@ -3074,6 +3074,13 @@ def test_turni_del_programma_sono_system() -> None:
         _cc_user("f5", "Base directory for this skill: /x/skills/y"),
         _cc_user("f6", "<system-reminder>promemoria</system-reminder>"),
         _cc_user("f7", "<bash-stdout>total 8</bash-stdout>"),
+        _cc_user("f8", "<system-reminder>a</system-reminder>\n<system-reminder>b</system-reminder>\n"),
+        _cc_user("f9", "<system-reminder>a</system-reminder>\n<task-notification>\n<task-id>z</task-id>"),
+        _cc_user("f10", "<system-reminder>mai chiuso, e poi testo"),
+        # un avviso del programma davanti alle parole di chi scrive
+        _cc_user("u5", "<system-reminder>Message sent at Mon 2026-06-15 06:49:45 UTC.</system-reminder>\nparole vere"),
+        _cc_user("u6", "<system-reminder>a</system-reminder><system-reminder>b</system-reminder> parole vere"),
+        _cc_user("u7", "<system-reminder>a</system-reminder>\n<command-name>/compact</command-name>"),
         # restano human: gesti e parole di chi scrive
         _cc_user("u1", "<command-name>/compact</command-name>"),
         _cc_user("u2", "<bash-input>ls</bash-input>"),
@@ -3083,9 +3090,9 @@ def test_turni_del_programma_sono_system() -> None:
     rows = [r for r in archive_indexer._iter_claude_code(_io.StringIO(righe), "p")
             if not isinstance(r, archive_indexer._Skip)]
     sender = {r[0]: r[4] for r in rows}
-    sistema = {"o1", "o2", "o3", "o4", "f1", "f2", "f3", "f4", "f5", "f6", "f7"}
+    sistema = {"o1", "o2", "o3", "o4", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10"}
     assert {u for u, s in sender.items() if s == "sistema"} == sistema
-    assert {u for u, s in sender.items() if s == "user"} == {"h1", "u1", "u2", "u3", "u4"}
+    assert {u for u, s in sender.items() if s == "user"} == {"h1", "u1", "u2", "u3", "u4", "u5", "u6", "u7"}
     assert archive_indexer.speaker_da_sender("sistema") == "system"
 
 
@@ -3117,6 +3124,40 @@ def test_migrazione_sistema_retroattiva_e_idempotente(tmp_path: Path) -> None:
         assert archive_indexer._ensure_speaker_sistema(c) == 0, "idempotente"
     esito = archive_indexer.migra_derivate(db)
     assert esito["sistema"] == 0 and esito["strumenti"] == 0
+
+
+def test_le_parole_dietro_l_avviso_dell_ora_tornano_a_chi_le_ha_scritte(tmp_path: Path) -> None:
+    """Un DB caricato con la regola di prima le ha come del programma: la migrazione le ridà, e solo quelle."""
+    import io as _io
+    db, ora = tmp_path / "vecchio.db", "<system-reminder>Message sent at Mon 2026-06-15 06:49:45 UTC.</system-reminder>"
+    righe = "\n".join([_cc_user("m1", ora + "\nsono parole mie"), _cc_user("m2", ora), _cc_user("m3", ora + "\n<task-notification>x"),
+                       _cc_user("m4", "<system-reminder>altro</system-reminder>\ntesto"), _cc_user("m5", "parola vera")])
+    archive_indexer.write_rows(db, archive_indexer._iter_claude_code(_io.StringIO(righe), "p"))
+    def stato():
+        with sqlite3.connect(db) as c:
+            return dict(c.execute("SELECT uuid, sender || '/' || speaker || '/' || voice FROM messages"))
+    giusto = stato()
+    assert giusto["m1"] == "user/human/own" and giusto["m2"].startswith("sistema/system/")
+    with sqlite3.connect(db) as c:
+        c.execute("UPDATE messages SET sender='sistema', speaker='system', voice='unknown' WHERE uuid IN ('m1','m2','m3','m4')")
+    assert archive_indexer.migra_derivate(db)["ridate"] == 1 and stato()["m1"] == "sistema/system/unknown", "a secco non scrive"
+    esito = archive_indexer.migra_derivate(db, scrivi=True)
+    assert (esito["ridate"], esito["sistema"]) == (1, 0)
+    assert stato()["m1"] == "user/human/own"
+    assert all(stato()[u] == "sistema/system/unknown" for u in ("m2", "m3", "m4")) and stato()["m5"] == giusto["m5"]
+    assert archive_indexer.migra_derivate(db, scrivi=True)["ridate"] == 0
+
+
+def test_cercare_gli_avvisi_in_testa_cresce_con_la_lunghezza() -> None:
+    import time as _t
+    def quanto(n):
+        casi = ["<system-reminder>" * n, "<system-reminder>a</system-reminder>" * n, " " * n * 20, "<system-reminder>" + " " * n * 20]
+        t = _t.perf_counter()
+        for x in casi:
+            archive_indexer._forma_del_programma(x)
+        return _t.perf_counter() - t
+    quanto(2000)
+    assert min(quanto(16000) for _ in range(3)) < 12 * min(quanto(4000) for _ in range(3)) + 0.02
 
 
 def test_indice_per_etichetta_e_migrazione(tmp_path: Path) -> None:
