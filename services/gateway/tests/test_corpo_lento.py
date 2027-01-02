@@ -3,6 +3,7 @@ client e un'app finti. Col server vero: tests_runtime/test_corpo_lento_col_serve
 from __future__ import annotations
 
 import asyncio
+import time
 import sys
 from pathlib import Path
 
@@ -152,12 +153,15 @@ def test_aspettare_la_fine_di_un_corpo_chiede_un_posto_e_ha_una_scadenza_fissa()
         gocce = [(0.01, b"x", True)] * 200                      # due secondi di gocce
         corse = [_richiesta("/inventato", pezzi=gocce, app=_rifiuta) for _ in range(4)]
         tutte = asyncio.gather(*(c for c, _ in corse))
-        await asyncio.sleep(0.035)
-        durante = dict(a._lente)
-        await asyncio.wait_for(tutte, 1)
-        return durante, [_chiude(u) for _, u in corse]
-    durante, chiuse = asyncio.run(giro())
-    assert durante == {"203.0.113.7": 2} and all(chiuse) and a._lente == {}
+        # si guarda a ogni giro del ciclo, non a un istante: a 35 ms esatti, su un PC carico, si arrivava tardi
+        posti, da = [0], time.monotonic()
+        while not tutte.done():
+            posti.append(a._lente.get("203.0.113.7", 0))
+            await asyncio.sleep(0)
+        return max(posti), time.monotonic() - da, [_chiude(u) for _, u in corse]
+    posti, durata, chiuse = asyncio.run(giro())
+    assert posti == 2 and all(chiuse) and a._lente == {}
+    assert durata < 1.5, "le gocce durano due secondi: la scadenza le deve fermare prima"
 
 
 def test_la_risposta_parte_prima_di_buttare_il_resto_e_finisce_dopo():
