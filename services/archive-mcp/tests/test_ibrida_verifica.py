@@ -847,6 +847,7 @@ def test_indice_rotto_al_primo_testo_il_secondo_non_ritenta_i_vicini(archivio, m
         chiamate.append(1)
         raise sqlite3.OperationalError("no such table: vec.vettori")
     monkeypatch.setattr(modulo.semantica, "knn_pezzi", rotto)
+    monkeypatch.setattr(modulo.semantica, "knn_insieme", rotto)         # con più testi si chiama lei
     r = modulo.search_ibrida("messaggio sintetico abbastanza", db="arch", limit=3,
                              riformulazioni=["indice vettoriale lungo"])
     assert len(chiamate) == 1, "dopo il guasto i vicini non si richiedono per ogni testo"
@@ -931,3 +932,100 @@ def test_col_passaggio_una_riga_senza_testo_tiene_lo_snippet_che_aveva(archivio,
     riga = next(x for x in r["righe"] if x["uuid"] == "u2")
     assert riga["snippet"] == "", "non c'è testo da cui prendere il passaggio"
     assert any(x["snippet"] for x in r["righe"] if x["uuid"] != "u2")
+
+
+# ── una lettura sola dell'indice per tutte le formulazioni (02/01/2027) ─────────
+
+def _tanti_con_buchi(archivio, quanti=1_300):
+    """Più di un blocco da 1.024 vettori, messaggi da più pezzi, e dei posti vuoti lasciati da chi è stato tolto."""
+    import random
+
+    import sqlite_vec
+    modulo, db, tci = archivio
+    import costruisci_indice as ci
+    caso = random.Random(4)
+    _rw(db, ("DELETE FROM messages",), *[
+        ("INSERT INTO messages(uuid, project, ts, content, tools, attachments) VALUES (?,?,?,?,?,?)",
+         (f"m{i}", "p", "2026-05-12", " ".join(f"{FRASE} {i} {caso.random()}" for _ in range(40 if i % 50 == 0 else 1)), "", ""))
+        for i in range(quanti)])
+    ci.costruisci(db, tci.Finto(), ci.Perimetro(tutto=True))
+    c = sqlite3.connect(semantica.percorso_indice(db))
+    c.enable_load_extension(True)
+    sqlite_vec.load(c)
+    c.executemany(f"DELETE FROM {semantica.TABELLA} WHERE rowid = ?",
+                  [(r,) for r, in c.execute(f"SELECT rowid FROM {semantica.TABELLA}").fetchall()[::9]])
+    c.commit()
+    c.close()
+    modulo._maybe_reload()
+    return modulo, modulo._open_con_indice("arch", semantica.percorso_indice(db)), tci
+
+
+@vec
+def test_una_lettura_sola_trova_gli_stessi_vicini_della_vec0(archivio):
+    _, conn, tci = _tanti_con_buchi(archivio)
+    assert conn.execute(f"SELECT count(*) FROM vec.{semantica.TABELLA}_chunks").fetchone()[0] > 1
+    blobs = [tci.vettore(f"domanda {k}") for k in range(4)]
+    for topn in (40, 400):
+        insieme = semantica.knn_insieme(conn, blobs, topn=topn)
+        for blob, a in zip(blobs, insieme, strict=True):
+            b = semantica.knn_pezzi(conn, blob, topn=topn)
+            # a parità di distanza l'ordine della vec0 non è promesso: si confrontano le distanze in fila e chi c'è dentro
+            assert all(abs(x - y) < 1e-5 for (_, x, _), (_, y, _) in zip(a, b, strict=True))
+            lontano = b[-1][1] - 1e-5
+            assert {(m, p) for m, d, p in a if d < lontano} == {(m, p) for m, d, p in b if d < lontano}
+
+
+@vec
+def test_con_le_riformulazioni_l_indice_si_legge_una_volta(archivio, monkeypatch):
+    modulo, _, tci = _tanti_con_buchi(archivio, 300)
+    sem = modulo.semantica
+    monkeypatch.setattr(sem, "embed_query", lambda t, d: tci.vettore(t))
+    monkeypatch.setattr(sem, "impronta_in_uso", lambda: None)
+    monkeypatch.setattr(sem, "altro_spazio", lambda m, i: None)
+    lette = {"una": 0, "insieme": 0}
+    for nome, f in (("una", "knn_pezzi"), ("insieme", "knn_insieme")):
+        vera = getattr(sem, f)
+        monkeypatch.setattr(sem, f, lambda *a, _v=vera, _n=nome, **k: (lette.__setitem__(_n, lette[_n] + 1), _v(*a, **k))[1])
+    con = modulo.search_ibrida("zzz", db="arch", limit=10, riformulazioni=["yyy", "xxx"])
+    assert lette == {"una": 0, "insieme": 1}
+    modulo.search_ibrida("zzz", db="arch", limit=10)
+    assert lette == {"una": 1, "insieme": 1}
+    # e se i blocchi non sono quelli che conosco: una domanda per volta, stessa risposta
+    monkeypatch.setattr(sem, "knn_insieme", lambda *a, **k: None)
+    senza = modulo.search_ibrida("zzz", db="arch", limit=10, riformulazioni=["yyy", "xxx"])
+    assert lette["una"] == 4 and [r["uuid"] for r in con["righe"]] == [r["uuid"] for r in senza["righe"]] and con["righe"]
+
+
+@vec
+@pytest.mark.parametrize("guasto", ["DROP TABLE {t}_vector_chunks00", "UPDATE {t}_chunks SET validity = x'00'",
+                                    "UPDATE {t}_vector_chunks00 SET vectors = x'00'"])
+def test_blocchi_di_una_forma_sconosciuta_si_lasciano_alla_vec0(tmp_path, guasto):
+    c = sqlite3.connect(":memory:")
+    c.execute("ATTACH ':memory:' AS vec")
+    t = f"vec.{semantica.TABELLA}"
+    c.execute(f"CREATE TABLE {t}_chunks(chunk_id INTEGER PRIMARY KEY, size INT, validity BLOB, rowids BLOB)")
+    c.execute(f"CREATE TABLE {t}_vector_chunks00(rowid INTEGER PRIMARY KEY, vectors BLOB)")
+    c.execute(f"INSERT INTO {t}_chunks VALUES (1, 1024, zeroblob(128), zeroblob(8192))")
+    c.execute(f"INSERT INTO {t}_vector_chunks00 VALUES (1, zeroblob({1024 * 384 * 4}))")
+    assert semantica.knn_insieme(c, [b"\x00" * 1536] * 2, topn=5) == [[], []]       # la forma giusta, tutta vuota
+    c.execute(guasto.format(t=t))
+    assert semantica.knn_insieme(c, [b"\x00" * 1536] * 2, topn=5) is None
+
+
+@vec
+def test_a_tempo_finito_i_vicini_gia_trovati_non_si_buttano(archivio, monkeypatch):
+    modulo, _, tci = _tanti_con_buchi(archivio, 300)
+    sem = modulo.semantica
+    monkeypatch.setattr(sem, "embed_query", lambda t, d: tci.vettore(t))
+    monkeypatch.setattr(sem, "altro_spazio", lambda m, i: None)
+    finito = {"ora": False}
+    vera = sem.knn_insieme
+    monkeypatch.setattr(sem, "knn_insieme", lambda *a, **k: (vera(*a, **k), finito.__setitem__("ora", True))[0])
+    monkeypatch.setattr(modulo, "_PASSI_HANDLER", 1)        # così anche la lettura più corta se ne accorge
+    monkeypatch.setattr(modulo._Budget, "finito", lambda self: finito["ora"])
+    monkeypatch.setattr(modulo._Budget, "_gestore", lambda self: int(finito["ora"]))
+    viste = []
+    accogli = modulo._ibrida_accogli_vicini
+    monkeypatch.setattr(modulo, "_ibrida_accogli_vicini", lambda r, d, i, *a: (viste.append(i), accogli(r, d, i, *a))[1])
+    r = modulo.search_ibrida("zzz", db="arch", limit=10, riformulazioni=["yyy", "xxx"])
+    assert {1, 2} <= set(viste) and r["righe"] and r["parziale"] is True

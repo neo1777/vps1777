@@ -532,6 +532,61 @@ def knn_pezzi(conn: Any, blob: bytes, *, topn: int, k_chunk: int = 400,
     return ordine
 
 
+def knn_insieme(conn: Any, blobs: list[bytes], *, topn: int, k_chunk: int = 400,
+                alias: str = "vec", tabella: str = TABELLA) -> list[list[tuple[int, float, int]]] | None:
+    """`knn_pezzi` per più domande con UNA lettura dell'indice; None se i blocchi della vec0 non sono come li conosciamo.
+
+    La vec0 risponde a una domanda per volta, e per ognuna rilegge tutti i vettori. Su un indice che non sta nella memoria della
+    macchina vuol dire dal disco: con tre formulazioni, sui due archivi più grandi, 6 secondi ciascuna per tre volte; così
+    7 in tutto, con gli stessi pezzi (02/01/2027). I blocchi sono le tabelle ombra di sqlite-vec: per ogni blocco i posti
+    occupati (un bit l'uno), i rowid e i vettori in fila."""
+    import numpy as np
+    domande = [np.frombuffer(b, dtype="<f4") for b in blobs]
+    rowid: list[Any] = []
+    distanze: list[list[Any]] = [[] for _ in blobs]
+    try:
+        blocchi = conn.execute(f"SELECT c.validity, c.rowids, v.vectors FROM {alias}.{tabella}_chunks c "
+                               f"JOIN {alias}.{tabella}_vector_chunks00 v ON v.rowid = c.chunk_id ORDER BY c.chunk_id")
+        for validi, ids, vettori in blocchi:
+            posti = len(ids) // 8
+            if not posti or len(validi) * 8 != posti or len(vettori) != posti * DIM * 4:
+                log.warning("blocchi dell'indice di una forma che non conosco: una domanda per volta")
+                return None
+            pieni = np.unpackbits(np.frombuffer(validi, dtype=np.uint8), bitorder="little").astype(bool)
+            m = np.frombuffer(vettori, dtype="<f4").reshape(posti, DIM)[pieni]
+            rowid.append(np.frombuffer(ids, dtype="<i8")[pieni])
+            for k, q in enumerate(domande):
+                distanze[k].append(((m - q) ** 2).sum(axis=1))
+    except sqlite3.OperationalError as exc:
+        if "no such" not in str(exc):
+            raise
+        log.warning("indice senza i blocchi che conosco (%s): una domanda per volta", exc)
+        return None
+    if not rowid:
+        return [[] for _ in blobs]
+    tutti = np.concatenate(rowid)
+    primi = []
+    for d in distanze:
+        distanza = np.sqrt(np.concatenate(d))
+        primi.append([(int(tutti[i]), float(distanza[i])) for i in np.lexsort((tutti, distanza))[:k_chunk]])
+    servono = sorted({r for lista in primi for r, _ in lista})
+    messaggio: dict[int, int] = {}
+    for da in range(0, len(servono), 500):
+        gruppo = servono[da:da + 500]
+        messaggio.update(conn.execute(f"SELECT rowid, msg_rowid FROM {alias}.{tabella} "
+                                      f"WHERE rowid IN ({','.join('?' * len(gruppo))})", gruppo).fetchall())
+    fuori = []
+    for lista in primi:
+        ordine: dict[int, tuple[int, float, int]] = {}
+        for pezzo, distanza in lista:
+            rid = messaggio[pezzo]
+            ordine.setdefault(rid, (rid, distanza, pezzo))
+            if len(ordine) >= topn:
+                break
+        fuori.append(list(ordine.values()))
+    return fuori
+
+
 def registro_pezzi(conn: Any, rowids: list[int], alias: str = "vec") -> dict[int, tuple[int, str]]:
     """{msg_rowid: (primo_chunk, impronta)} dal registro del costruttore; {} se manca."""
     if not rowids:

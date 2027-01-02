@@ -941,6 +941,8 @@ class _IbridaDb:
     altro_spazio: str | None = None
     # le liste davvero lette su questo DB: «parole» (FTS5), «senso» (vettori)
     lette: set[str] = dataclasses.field(default_factory=set)
+    # i vicini di tutti i testi, trovati con una lettura sola dell'indice
+    insieme: list[list[tuple[int, float, int]]] | None = None
 
 
 def _ibrida_apri(r: _Ibrida, name: str, idx: Path | None) -> sqlite3.Connection | None:
@@ -1061,8 +1063,13 @@ def _ibrida_ramo_vettori(r: _Ibrida, d: _IbridaDb, i: int, blob: bytes) -> None:
         quanti, firma = r.quota * (10 if tanti else 3), getattr(d.conn, "_firma", None)
         vettori = (semantica.vettori_di_chi(d.conn, solo, (str(_DBS[d.name]), firma, r.speaker))
                    if solo and firma and d.name in _DBS else None)
-        vicini = (semantica.knn_in_memoria(vettori, blob, topn=quanti) if vettori is not None
-                  else semantica.knn_pezzi(d.conn, blob, topn=quanti, solo=solo))
+        if i == 0 and len(r.blobs) > 1 and not solo:
+            d.insieme = semantica.knn_insieme(d.conn, r.blobs, topn=quanti)
+        if d.insieme is not None:
+            vicini = d.insieme[i]
+        else:
+            vicini = (semantica.knn_in_memoria(vettori, blob, topn=quanti) if vettori is not None
+                      else semantica.knn_pezzi(d.conn, blob, topn=quanti, solo=solo))
         rowids = [rid for rid, _, _ in vicini]
         registro = semantica.uuid_registrati(d.conn, rowids)
         d.registro_ok = d.registro_ok and registro is not None
@@ -1174,11 +1181,16 @@ def _ibrida_leggi_liste(r: _Ibrida, d: _IbridaDb) -> None:
         if i and r.budget.finito():
             # fra un testo e l'altro (le riformulazioni): ciò che c'è resta
             r.budget_finito_su(name, a_meta=True)
+            if d.insieme is not None:       # i vicini degli altri testi ci sono già: restano poche righe da leggere per nome
+                d.conn.set_progress_handler(None, 0)
+                for j in range(i, len(r.testi)):
+                    _ibrida_ramo_vettori(r, d, j, r.blobs[j])
+                r.budget.attacca(d.conn)
             break
         _ibrida_ramo_fts(r, d, i, testo)
         if not d.vettori_ok:
             continue
-        if r.budget.finito():
+        if r.budget.finito() and d.insieme is None:
             # la ricerca dei vicini non si ferma a metà: a budget finito non parte
             r.budget_finito_su(name, a_meta=True)
             break
