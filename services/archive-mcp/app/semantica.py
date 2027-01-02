@@ -100,6 +100,9 @@ CHUNK_CAR = 1400
 CHUNK_OVERLAP = 200
 CHUNK_MAX = 12
 TESTO_MIN = 40               # sotto, un messaggio non porta senso da cercare
+# Un archivio può contenere un file intero incollato in un messaggio: visto un registro da 115 milioni di caratteri, che in
+# Python sono fino a 460 MB. Sopra questa misura il server non lo carica per mostrarne il pezzo che ha colpito.
+TESTO_ENORME = 1_000_000
 
 
 # ── il testo di un messaggio (anche per il costruttore) ─────────────────────────────────────────────────
@@ -156,7 +159,11 @@ def pezzi(testo: str) -> list[str]:
 
 
 def impronta_testo(testo: str) -> str:
-    return hashlib.sha256(testo.encode("utf-8", "surrogatepass")).hexdigest()[:32]
+    # a tratti: la codifica intera di un testo enorme ne sarebbe una seconda copia in memoria
+    h, tratto = hashlib.sha256(), 1 << 20
+    for i in range(0, len(testo), tratto):
+        h.update(testo[i:i + tratto].encode("utf-8", "surrogatepass"))
+    return h.hexdigest()[:32]
 
 
 def finestra_del_pezzo(testo: str, k: int) -> str:

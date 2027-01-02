@@ -103,6 +103,10 @@ CHUNK_DICHIARATO = f"{CHUNK_CAR}/overlap {CHUNK_OVERLAP}/cap {CHUNK_MAX}"
 
 LOTTO = 96                   # pezzi per chiamata al modello (e per transazione)
 _PAGINA_SQL = 500            # rowid per `IN (...)`: sotto il limite di SQLite
+# Di un testo si indicizzano solo i primi pezzi (`semantica.CHUNK_MAX`). Quelli di un testo più lungo di così li prepara
+# l'analisi, che legge un messaggio alla volta e prima del modello: riletto dopo, intero e insieme ai vicini di pagina, un
+# solo messaggio da 115 milioni di caratteri faceva uccidere il lavoro dal tetto di memoria, ogni notte allo stesso punto.
+TESTO_GRANDE = 100_000
 
 _SCHEMA_REGISTRO = """
 CREATE TABLE IF NOT EXISTS indice_righe(
@@ -273,6 +277,7 @@ class Bersaglio:
     db_righe: int
     db_max_rowid: int
     indicizzabili: int = 0              # quante erano `righe`, che si svuota prima di aprire il modello
+    grandi: dict[int, tuple[str, str, list[str]]] = field(default_factory=dict)   # rowid → (uuid, impronta, pezzi)
 
 
 def apri_sorgente(db: Path) -> sqlite3.Connection:
@@ -311,6 +316,7 @@ def analizza(src: sqlite3.Connection, perim: Perimetro) -> Bersaglio:
                 "  --senza-ts escludi    restano fuori, contate in `indice_meta.perimetro`")
     w, p = perim.where()
     righe: dict[int, tuple[str, str]] = {}
+    grandi: dict[int, tuple[str, str, list[str]]] = {}
     nel = corti = 0
     for rid, uuid, c, a, t in src.execute(
             f"SELECT rowid, uuid, content, attachments, tools FROM messages WHERE {w}", p):
@@ -320,8 +326,10 @@ def analizza(src: sqlite3.Connection, perim: Perimetro) -> Bersaglio:
             corti += 1
             continue
         righe[rid] = (uuid, impronta_testo(testo))
+        if len(testo) > TESTO_GRANDE:
+            grandi[rid] = (*righe[rid], pezzi(testo))
     db_righe, db_max = src.execute("SELECT count(*), coalesce(max(rowid), 0) FROM messages").fetchone()
-    return Bersaglio(righe, nel, corti, n_senza_ts, db_righe, db_max, len(righe))
+    return Bersaglio(righe, nel, corti, n_senza_ts, db_righe, db_max, len(righe), grandi)
 
 
 def testi_per_rowid(src: sqlite3.Connection, rowids: list[int]) -> Iterator[tuple[int, str, str]]:
@@ -336,6 +344,17 @@ def testi_per_rowid(src: sqlite3.Connection, rowids: list[int]) -> Iterator[tupl
             r = per.get(rid)
             if r is not None:
                 yield rid, r[1], testo_indicizzabile(r[2], r[3], r[4])
+
+
+def pezzi_per_rowid(src: sqlite3.Connection, rowids: list[int], grandi: dict[int, tuple[str, str, list[str]]],
+                    ) -> Iterator[tuple[int, str, str, list[str]]]:
+    """(rowid, uuid, impronta, pezzi), nell'ordine dato. Un testo grande non si rilegge: i suoi pezzi li ha l'analisi."""
+    for grande, gruppo in itertools.groupby(rowids, key=grandi.__contains__):
+        if grande:
+            yield from ((rid, *grandi[rid]) for rid in gruppo)
+        else:
+            for rid, uuid, testo in testi_per_rowid(src, list(gruppo)):
+                yield rid, uuid, impronta_testo(testo), pezzi(testo)
 
 
 # ── l'indice ─────────────────────────────────────────────────────────────────
@@ -530,7 +549,7 @@ def _scaduta(fine: float | None) -> bool:
 
 
 def _aggiungi(conn: sqlite3.Connection, src: sqlite3.Connection, rowids: list[int],
-              embed: Embedder, *, lotto: int, progresso: Callable[[int, int, int], None] | None,
+              grandi: dict[int, tuple[str, str, list[str]]], embed: Embedder, *, lotto: int, progresso: Callable[[int, int, int], None] | None,
               fine: float | None = None) -> tuple[int, bool]:
     """Indicizza i rowid dati, un lotto per transazione: il registro e i vettori
     di un messaggio entrano INSIEME, quindi un'interruzione lascia un indice
@@ -568,11 +587,10 @@ def _aggiungi(conn: sqlite3.Connection, src: sqlite3.Connection, rowids: list[in
         aggiunti += len(righe_vec)
         buf, n_buf = [], 0
 
-    for rid, uuid, testo in testi_per_rowid(src, rowids):
-        ps = pezzi(testo)
+    for rid, uuid, imp, ps in pezzi_per_rowid(src, rowids, grandi):
         if not ps:
             continue
-        buf.append((rid, uuid, impronta_testo(testo), ps))
+        buf.append((rid, uuid, imp, ps))
         n_buf += len(ps)
         fatti += 1
         if n_buf >= lotto:
@@ -650,14 +668,14 @@ COSENO_MINIMO = 0.995
 
 
 def _torna(donatore: sqlite3.Connection, campione: list[tuple[str, int, int]], src: sqlite3.Connection,
-           mancano: dict[str, list[tuple[int, str]]], embed: Embedder) -> bool:
+           mancano: dict[str, list[tuple[int, str]]], grandi: dict[int, tuple[str, str, list[str]]],
+           embed: Embedder) -> bool:
     """I vettori del donatore sono proprio quelli dei suoi testi? Se ne ricalcolano alcuni a caso e si confrontano.
     La norma non basta: vale 1 anche per il vettore di un altro testo. Senza questo, un indice sbagliato passerebbe
     il suo errore a tutti quelli che copiano da lui, e rifarlo lo riprenderebbe indietro."""
     for impronta, primo, n in campione:
         blobs = _vettori_di(donatore, primo, n)
-        testo = next((x for _, _, x in testi_per_rowid(src, [mancano[impronta][0][0]])), "")
-        ps = pezzi(testo)
+        ps = next((x for *_, x in pezzi_per_rowid(src, [mancano[impronta][0][0]], grandi)), [])
         if blobs is None or len(ps) != n:
             return False
         k = random.randrange(n)
@@ -693,12 +711,13 @@ def _copia_da(conn: sqlite3.Connection, donatore: sqlite3.Connection, trovati: I
 
 
 def _riusa(conn: sqlite3.Connection, src: sqlite3.Connection, f: Path, donatore: sqlite3.Connection,
-           mancano: dict[str, list[tuple[int, str]]], embed: Embedder, fine: float | None, note: list[str]) -> int:
+           mancano: dict[str, list[tuple[int, str]]], grandi: dict[int, tuple[str, str, list[str]]],
+           embed: Embedder, fine: float | None, note: list[str]) -> int:
     """Ciò che si può prendere da un altro indice, dopo averlo provato."""
     campione = _campione(_in_comune(donatore, mancano))
     if not campione:
         return 0
-    if not _torna(donatore, campione, src, mancano, embed):
+    if not _torna(donatore, campione, src, mancano, grandi, embed):
         # quell'indice intanto serve le ricerche, e chi se n'è accorto è solo questo lavoro: si dice a chi lo lancia
         note.append(f"{f.name} ha vettori che non sono quelli dei suoi testi: non ne ho copiati, e le ricerche per "
                     "senso su quel DB non sono affidabili. Va rifatto, sulla VPS con vps1777 indice-notturno --accoda "
@@ -735,10 +754,11 @@ def _riempi(conn: sqlite3.Connection, src: sqlite3.Connection, da_fare: list[int
     for f, donatore in _donatori(out, metro) if riuso else ():
         if not mancano or _scaduta(fine):
             break
-        riusati += _riusa(conn, src, f, donatore, mancano, embed, fine, note)
+        riusati += _riusa(conn, src, f, donatore, mancano, bers.grandi, embed, fine, note)
     primi = sorted(righe[0][0] for righe in mancano.values())
     gemelli = {i: righe[1:] for i, righe in mancano.items() if len(righe) > 1}
-    calcolati, completo = _aggiungi(conn, src, primi, embed, lotto=lotto, progresso=progresso, fine=fine)
+    mancano.clear()          # da qui lavora il modello: su mezzo milione di messaggi sono altre decine di MB che non servono più
+    calcolati, completo = _aggiungi(conn, src, primi, bers.grandi, embed, lotto=lotto, progresso=progresso, fine=fine)
     riusati += _da_se(conn, gemelli, None if completo else fine)
     return calcolati + riusati, riusati, completo
 
