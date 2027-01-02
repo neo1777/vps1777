@@ -583,7 +583,10 @@ def knn_insieme(conn: Any, blobs: list[bytes], *, topn: int, k_chunk: int = 400,
 
     E si può fermare: `basta` si guarda a ogni blocco (1,5 MB). La ricerca della vec0 è codice C che non ascolta nessuno, e una
     sola su un indice grande vale 8 secondi oltre il limite."""
-    import numpy as np
+    try:
+        import numpy as np
+    except ImportError:                                 # senza, resta la vec0, che non lo vuole
+        return None
     try:
         letti = _distanze_dai_blocchi(conn, [np.frombuffer(b, dtype="<f4") for b in blobs], alias, tabella, basta)
     except sqlite3.OperationalError as exc:

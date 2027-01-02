@@ -1109,3 +1109,8 @@ def test_a_tempo_finito_dentro_l_indice_resta_la_meta_per_parole(archivio, monke
     r = modulo.search_ibrida("messaggio sintetico abbastanza", db="arch", limit=3)
     assert r["righe"] and {x["origine"] for x in r["righe"]} == {"fts"}
     assert [(s["db"], s["ramo"]) for s in r["saltati"]] == [("arch", "budget")] and r["parziale"] is True
+
+
+def test_senza_numpy_si_torna_alla_vec0(monkeypatch):
+    monkeypatch.setitem(sys.modules, "numpy", None)
+    assert semantica.knn_insieme(None, [b""], topn=5) is None
