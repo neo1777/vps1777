@@ -8,7 +8,16 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 - **Il registro tiene meglio la sua storia quando la conferma su Telegram è accesa.** Anche i tentativi d'accesso ripetuti
   che si fermano alla conferma hanno ora un tetto.
 
+### Cambiato
+- **Cercare solo le parole di una persona è molto più veloce sugli archivi grandi**: su uno da 330.000 messaggi, a memoria
+  vuota, da 13,6 secondi a 1, con gli stessi risultati. Così `search_ibrida` e `precedenti` saltano meno archivi per
+  mancanza di tempo. I DB nuovi, e quelli in cui si carica ancora, lo prendono da soli. Per gli altri basta una volta
+  `vps1777 archive-migra --scrivi`.
+
 ### Corretto
+- **Un messaggio enorme non blocca più l'indice per senso del suo archivio.** Un file intero finito in un messaggio, per
+  esempio un registro da cento milioni di caratteri, faceva superare al lavoro il suo tetto di memoria, ogni notte allo
+  stesso punto. Anche il server non lo carica più intero per mostrarne un pezzo: nei risultati se ne vede l'inizio.
 - **La disinstallazione toglie anche i volumi degli overlay.** Con i comandi della guida restavano sulla macchina le chiavi
   dei certificati di Caddy, gli utenti di Portainer e i file temporanei del backup. Se hai già disinstallato:
   `docker volume ls -q --filter label=com.docker.compose.project=vps1777 | xargs -r docker volume rm`.

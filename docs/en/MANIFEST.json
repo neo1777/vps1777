@@ -13,13 +13,13 @@
     },
     "docs/en/ARCHITECTURE.md": {
       "sorgente": "docs/ARCHITECTURE.md",
-      "sorgente_sha256": "04a25b1115dc873403d60dd359bc78ffe3dd7b9d615742ff4b15b1991ed1c906",
-      "traduzione_sha256": "25ff4a3ccebc17c61a4ae78b30f0378635b42afe3f0c3c5d3d4021981c83c285"
+      "sorgente_sha256": "68f6bebd733c285b22af3e6ab1024e4b4497672213f9c3d25d8954f380027c9e",
+      "traduzione_sha256": "e91c576ac88db73c6aaf11fa1cd33276123b6c81f136bf409b6707e3959f0d00"
     },
     "docs/en/ARCHIVE.md": {
       "sorgente": "docs/ARCHIVE.md",
-      "sorgente_sha256": "1496bf5d22ecae1f04555558feade1d24da6ad091d58385e87fd288bb21b7ef7",
-      "traduzione_sha256": "ad0df1967b2fe05e8b1c432ab0fd906468d448c271552d7eefca11ecdfc09a71"
+      "sorgente_sha256": "e8e7e752ca48b79bd953f71a99a7cca9c25cbf9843f58a732c9be64e356984da",
+      "traduzione_sha256": "65caf0feb40eeda313bed41a6e1598031db700dba9479ded356db50a6c9e9685"
     },
     "docs/en/INSTALL.md": {
       "sorgente": "docs/INSTALL.md",
@@ -38,8 +38,8 @@
     },
     "docs/en/CLI.md": {
       "sorgente": "docs/CLI.md",
-      "sorgente_sha256": "083bf3d79be679011f2e2631f45dc96d57a5985d8450d3a97e64166d35c93e75",
-      "traduzione_sha256": "f61999e58b3743aa4e65bd6d8ba32c4afd06a86260ae7a1494a36fc63cdada13"
+      "sorgente_sha256": "121414673ecfbcf2680e75816946845882af3fff7908fc022f9ee093da34af0e",
+      "traduzione_sha256": "ae2faad4df699de8839bef7107030e9ff07697b093a43cb1263c5a729fe3dc1c"
     },
     "docs/en/MEMORIA-1777.md": {
       "sorgente": "docs/MEMORIA-1777.md",

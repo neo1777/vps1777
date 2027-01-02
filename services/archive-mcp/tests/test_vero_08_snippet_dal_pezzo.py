@@ -128,6 +128,21 @@ def test_testo_cambiato_dopo_l_indice_resta_l_inizio(archivio):
     assert "pezzo" not in r and r["snippet"] == nuovo[:400]
 
 
+@pytest.mark.parametrize("senza_allegati", [False, True])
+def test_un_testo_enorme_si_trova_ma_il_server_non_lo_carica(archivio, monkeypatch, senza_allegati):
+    """Un messaggio può essere un file da 115 milioni di caratteri: per mostrarne un pezzo il server lo leggeva intero."""
+    db, semantica, percorso = archivio
+    if senza_allegati:
+        _scrivi(percorso, ("ALTER TABLE messages DROP COLUMN attachments",))
+    monkeypatch.setattr(semantica, "TESTO_ENORME", len(LUNGO))
+    assert _riga(db)["pezzo"] == 2
+    monkeypatch.setattr(semantica, "TESTO_ENORME", len(LUNGO) - 1)
+    letti = []
+    monkeypatch.setattr(semantica, "testo_indicizzabile", lambda *a: letti.append(a))
+    r = _riga(db)
+    assert "pezzo" not in r and r["snippet"] == LUNGO[:400] and not letti
+
+
 def test_senza_registro_resta_l_inizio(archivio):
     db, semantica, percorso = archivio
     _scrivi(semantica.percorso_indice(percorso), ("DROP TABLE indice_righe",))

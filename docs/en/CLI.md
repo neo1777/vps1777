@@ -356,9 +356,10 @@ Brings the migrations of the derived columns to the DBs **already loaded**, with
 an ingest: today, Claude Code tool outputs written as `human` by an indexer older
 than 0.52.0 become `speaker='tool'`, and the program's turns (notifications,
 local command outputs, compactions) written as `human` before 0.53.0 become
-`speaker='system'` ([ARCHIVE.md](ARCHIVE.md)). Where it is missing, it also creates
-the project-label index (`idx_project`). The text doesn't
-change: FTS and semantic index stay valid. **Dry-run by default**: it measures the
+`speaker='system'` ([ARCHIVE.md](ARCHIVE.md)). Where they are missing, it also creates
+the project-label index (`idx_project`) and the voice index (`idx_voce`): with the
+latter, a search filtered on who is speaking no longer opens every message found.
+The text doesn't change: FTS and semantic index stay valid. **Dry-run by default**: it measures the
 delta on a real transaction, rolls it back and doesn't touch the data; it writes
 only with `--scrivi`. The `.vec.db` files (semantic indexes) are not archives and
 are skipped. Even in dry-run it takes the archive lock, DB by DB (like `archive-retag`).

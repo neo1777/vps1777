@@ -3144,6 +3144,30 @@ def test_indice_per_etichetta_e_migrazione(tmp_path: Path) -> None:
     assert archive_indexer.migra_derivate(db, scrivi=True)["indice_project"] is False
 
 
+def test_indice_per_voce_sui_db_nuovi_sui_vecchi_e_su_quelli_senza_colonne(tmp_path: Path) -> None:
+    """La ricerca filtrata su chi parla lo usa se c'è: nasce con l'ingest, e sui DB fermi con `migra_derivate`."""
+    import io as _io
+    db = tmp_path / "vecchio.db"
+    def scrivi(u):
+        archive_indexer.write_rows(db, archive_indexer._iter_claude_code(_io.StringIO(_cc_user(u, "parola vera")), "p"))
+    def c_e():
+        with sqlite3.connect(db) as c:
+            return bool(c.execute("SELECT 1 FROM sqlite_master WHERE name='idx_voce'").fetchone())
+    scrivi("u1")
+    assert c_e(), "un DB nuovo nasce con l'indice"
+    with sqlite3.connect(db) as c:
+        c.execute("DROP INDEX idx_voce")
+    assert archive_indexer.migra_derivate(db)["indice_voce"] is True and not c_e(), "a secco non resta niente"
+    assert archive_indexer.migra_derivate(db, scrivi=True)["indice_voce"] is True and c_e()
+    assert archive_indexer.migra_derivate(db, scrivi=True)["indice_voce"] is False
+    with sqlite3.connect(db) as c:                          # un DB di prima delle voci: le colonne le aggiunge l'ingest
+        c.execute("DROP INDEX idx_voce")
+        for col in ("speaker", "voice", "quoted_share", "voice_conf", "content_flags"):
+            c.execute(f"ALTER TABLE messages DROP COLUMN {col}")
+    scrivi("u2")
+    assert c_e()
+
+
 # ── A5: la catena parent_uuid salta i record non tenuti (27/09/2026) ─────────
 # Misurato sul PC il 27/09: in 47 sessioni Claude Code il genitore mancava nel 40,3% delle
 # righe tenute (sul primario della VPS il 32%). Il genitore di un messaggio è spesso un

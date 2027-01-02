@@ -79,9 +79,10 @@ def test_con_scrivi_il_comando_lo_porta_e_il_referto_cambia_verbo(monkeypatch):
 
 
 def test_solo_l_indice_o_niente_da_migrare(monkeypatch):
-    b = Banco(monkeypatch, ["/data/a.db", "/data/b.db"], [_ok(indice_project=True), _ok()])
+    b = Banco(monkeypatch, ["/data/a.db", "/data/b.db"], [_ok(indice_project=True, indice_voce=True), _ok()])
     assert _lancia(scrivi=True) == 0
-    assert b.detto == ["  a: indice per etichetta creerei (idx_project)", "  b: niente da migrare"]
+    assert b.detto == ["  a: indice per etichetta creerei (idx_project)", "  a: indice per voce creerei (idx_voce)",
+                       "  b: niente da migrare"]
 
 
 def test_un_db_saltato_dall_indexer_non_e_un_fallimento(monkeypatch):
