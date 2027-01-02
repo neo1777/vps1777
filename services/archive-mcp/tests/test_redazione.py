@@ -12,6 +12,8 @@ import sqlite3
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import redazione  # noqa: E402
@@ -574,3 +576,55 @@ def test_il_server_passa_alla_redazione_i_nomi_dei_database() -> None:
     """Il filo: senza questo, le prove qui sopra resterebbero verdi su una cura non collegata."""
     sorgente = _SERVER.read_text(encoding="utf-8")
     assert "redazione.maschera(risultato, noti, frozenset(db.available_dbs()))" in sorgente
+
+
+# LO STESSO SEGRETO, PIÙ IN LÀ (02/01/2027): finto e composto a pezzi, come tutti quelli di questo file
+_FINTO = "q7Rk2" + "Lm9Zx" + "4Tn8Wb" + "3Vc6"
+_MASCHERATO = redazione.SEGNAPOSTO_CREDENZIALE
+
+
+def test_l_uscita_di_echo_non_ridice_il_segreto_appena_coperto() -> None:
+    testo = f"$ export BANCO_API_KEY={_FINTO}\n$ echo $BANCO_API_KEY\n{_FINTO}\n"
+    assert redazione.maschera_testo(testo) == testo.replace(_FINTO, _MASCHERATO)
+
+
+def test_il_segreto_si_toglie_anche_dagli_altri_messaggi_della_risposta() -> None:
+    """Il comando e la sua uscita sono due messaggi, e l'ordine non conta: la ricerca li rende come capita."""
+    risposta = {"righe": [{"snippet": f"uscita: {_FINTO}"}, {"snippet": f"DB_PASSWORD='{_FINTO}'"}], "altro": (_FINTO,)}
+    fuori = redazione.maschera(risposta)
+    assert _FINTO not in repr(fuori) and repr(fuori).count(_MASCHERATO) == 3
+    assert redazione.maschera({"righe": [{"snippet": f"uscita: {_FINTO}"}]})["righe"][0]["snippet"] == f"uscita: {_FINTO}"
+
+
+@pytest.mark.parametrize("prima,dopo", [
+    ("https://example.invalid/?key=", "&x=1"), ("https://example.invalid/", "/avanti"), ("Bearer ", "."), ("«", "» e poi"),
+    ("x=", "="), ("(", ")"), ('{"v":"', '"}'), ("nome.", ".json"), ("", "")])
+def test_si_riconosce_in_ogni_compagnia(prima, dopo) -> None:
+    fuori = redazione.maschera_testo(f"SERVICE_TOKEN={_FINTO}\n{prima}{_FINTO}{dopo}")
+    assert _FINTO not in fuori and fuori.count(_MASCHERATO) == 2, fuori
+
+
+def test_un_segreto_con_barre_e_uguali_in_coda() -> None:
+    b64 = "aB3/" + _FINTO + "+/9x" + "=="
+    for riga in (b64, "chiave=" + b64, f"'{b64}'"):
+        fuori = redazione.maschera_testo(f"client_secret: {b64}\n{riga}")
+        assert _FINTO not in fuori, fuori
+
+
+@pytest.mark.parametrize("valore", [
+    "/home/prova/chiavi/segreti2026", "client_secret_2024.json", "vault01.example.invalid",
+    "01234567-89ab-4cde-8f01-23456789abcd", "recupero-20260811-v2", "settings.tokenv2.nome"])
+def test_cio_che_non_ha_l_aria_di_un_segreto_resta_leggibile_altrove(valore) -> None:
+    fuori = redazione.maschera_testo(f"TOKEN_FILE={valore}\nvedi {valore} nel deposito")
+    assert f"vedi {valore} nel deposito" in fuori, fuori
+
+
+def test_un_altra_parola_che_contiene_il_segreto_non_si_tocca_a_meta() -> None:
+    altra = _FINTO + "AltreLettere"
+    assert altra in redazione.maschera_testo(f"API_KEY={_FINTO}\n{altra}")
+
+
+def test_il_segreto_evidenziato_dalla_ricerca_si_ricorda_lo_stesso() -> None:
+    """Chi cerca proprio quella parola la riceve fra «»: accanto al nome e più in là."""
+    fuori = redazione.maschera([f"SERVICE_TOKEN=«{_FINTO}»", f"uscita: {_FINTO}", f"e «{_FINTO}»"])
+    assert _FINTO not in repr(fuori), fuori

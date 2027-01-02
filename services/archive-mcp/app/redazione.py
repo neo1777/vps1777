@@ -44,7 +44,7 @@ TERZO MECCANISMO (27/09/2026): le CREDENZIALI in formato riconoscibile (prefissi
 fornitori: GitHub, Anthropic/OpenAI, AWS, Google, Slack, Telegram, Tailscale, age, JWT,
 blocchi di chiave privata) e il percorso degli URL trycloudflare. Dal 30/09/2026 anche
 due segreti senza prefisso: il valore assegnato a un nome da segreto (ASSEGNAZIONE,
-`RESULT_SECRET=…`) e il segmento segreto nell'URL del connettore (URL_CONNETTORE, con o
+`RESULT_SECRET=…`, e dal 02/01/2027 lo stesso valore dovunque ricompaia nella risposta) e il segmento segreto nell'URL del connettore (URL_CONNETTORE, con o
 senza schema). Stesso limite dei pattern: un segreto senza formato e senza un nome da
 segreto davanti (una password scritta a mano dentro una frase) resta scoperto.
 
@@ -344,6 +344,59 @@ def _trova_assegnazioni(s: str) -> "Iterator[re.Match[str]]":
             yield m
 
 
+# LO STESSO SEGRETO, PIÙ IN LÀ (02/01/2027). «export NOME=valore» era coperto, e la riga che il terminale stampa dopo un
+# `echo $NOME` no: lì il valore è solo, senza il nome accanto. Un valore riconosciuto una volta si toglie in tutta la
+# RISPOSTA, non nel solo messaggio: il comando e la sua uscita sono spesso due messaggi. Si confrontano corse di caratteri
+# con un insieme, e non un'espressione con dentro tutti i valori: quanti sono lo decide chi ha scritto il testo.
+# Solo ciò che ha l'aria di un segreto: una corsa di 10 o più lettere e cifre mescolate. Un percorso, un nome di file
+# («client_secret_2024.json») o un uuid accanto a un nome da segreto restano coperti lì, e leggibili altrove.
+_CORSA = re.compile(r"[A-Za-z0-9_+/=.-]{16,}")
+_CORSA_SEMPLICE = re.compile(r"[A-Za-z0-9_+-]{16,}")
+_MESCOLATA = re.compile(r"[A-Za-z0-9]{10,}")
+_BORDI = "./="
+
+
+def _da_ricordare(valore: str) -> bool:
+    return not (len(valore) < 16 or _UUID.fullmatch(valore)) and any(
+        not m.group(0).isalpha() and not m.group(0).isdigit() for m in _MESCOLATA.finditer(valore))
+
+
+def segreti_visti(oggetto: Any) -> frozenset[str]:
+    """I valori scritti accanto a un nome da segreto, in tutte le stringhe di `oggetto`."""
+    visti: set[str] = set()
+    da_guardare = [oggetto]
+    while da_guardare:
+        o = da_guardare.pop()
+        if isinstance(o, dict):
+            da_guardare.extend(o.values())
+        elif isinstance(o, (list, tuple)):
+            da_guardare.extend(o)
+        elif isinstance(o, str):
+            for m in _trova_assegnazioni(o.replace("«", "").replace("»", "")):
+                valore = m.group(0)[len(m.group(1)):]
+                if not valore.startswith(("/", "./", "../")) and _da_ricordare(valore.strip(_BORDI)):
+                    visti.add(valore.strip(_BORDI))
+    return frozenset(visti)
+
+
+def _trova_ripetuti(segreti: frozenset[str], s: str) -> "Iterator[re.Match[str]]":
+    """Di ogni corsa si provano tre tagli: intera, dopo il primo `=` (`?key=…`), e i pezzi fra `/`, `=` e punti."""
+    for corsa in _CORSA.finditer(s):
+        i, f = corsa.span()
+        uguale = s.find("=", i, f)
+        for da in (i, uguale + 1) if uguale >= 0 else (i,):
+            a = f
+            while da < a and s[da] in _BORDI:
+                da += 1
+            while a > da and s[a - 1] in _BORDI:
+                a -= 1
+            if s[da:a] in segreti:
+                yield _CORSA.match(s, da, a)            # type: ignore[misc]
+                break
+        else:
+            yield from (m for m in _CORSA_SEMPLICE.finditer(s, i, f) if m.group(0) in segreti)
+
+
 _CHIAVE_INIZIO = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")
 _CHIAVE_FINE = re.compile(r"-----END [A-Z ]*PRIVATE KEY-----")
 _JWT_INIZIO = re.compile(r"\beyJ")
@@ -492,11 +545,15 @@ def _pattern_intatti(intatti: frozenset[str]) -> "re.Pattern[str] | None":
 
 
 def maschera_testo(s: str, noti: set[str] | None = None,
-                   intatti: frozenset[str] = frozenset()) -> str:
+                   intatti: frozenset[str] = frozenset(), segreti: frozenset[str] | None = None) -> str:
     """Redige credenziali, email, telefoni e i valori noti dentro una stringa.
-    `intatti`: i nomi dei database caricati, che i pattern non devono storpiare."""
+    `intatti`: i nomi dei database caricati, che i pattern non devono storpiare.
+    `segreti`: quelli di `segreti_visti`; se mancano si cercano in `s`."""
     if not s:
         return s
+    segreti = segreti_visti(s) if segreti is None else segreti
+    if segreti:
+        s = _senza_evidenziatori(_Cerca(functools.partial(_trova_ripetuti, segreti)), s, lambda m: SEGNAPOSTO_CREDENZIALE)
     # I valori noti PRIMA dei pattern: così un'email dell'anagrafica esce come
     # «[dato personale redatto]» e non come «[email redatta]» — due segnaposti diversi
     # direbbero a chi legge quale dei due meccanismi l'ha presa, che è un'informazione
@@ -535,7 +592,7 @@ def _formati_senza_telefoni(s: str) -> str:
 
 
 def maschera(oggetto: Any, noti: set[str] | None = None,
-             intatti: frozenset[str] = frozenset()) -> Any:
+             intatti: frozenset[str] = frozenset(), segreti: frozenset[str] | None = None) -> Any:
     """Applica la redazione ricorsivamente a stringhe dentro dict/list/tuple.
 
     Ricorsiva e non «sui campi che so»: un campo nuovo in una riga di risultato
@@ -544,11 +601,12 @@ def maschera(oggetto: Any, noti: set[str] | None = None,
     """
     if not ATTIVA:
         return oggetto
+    segreti = segreti_visti(oggetto) if segreti is None else segreti
     if isinstance(oggetto, str):
-        return maschera_testo(oggetto, noti, intatti)
+        return maschera_testo(oggetto, noti, intatti, segreti)
     if isinstance(oggetto, dict):
-        return {k: maschera(v, noti, intatti) for k, v in oggetto.items()}
+        return {k: maschera(v, noti, intatti, segreti) for k, v in oggetto.items()}
     if isinstance(oggetto, (list, tuple)):
         tipo = type(oggetto)
-        return tipo(maschera(v, noti, intatti) for v in oggetto)
+        return tipo(maschera(v, noti, intatti, segreti) for v in oggetto)
     return oggetto

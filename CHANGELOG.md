@@ -4,6 +4,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Sicurezza
+- **Un segreto coperto una volta è coperto in tutta la risposta dell'archivio.** `export NOME=valore` era già mascherato; la
+  riga stampata dopo un `echo $NOME` no, perché lì il valore è senza il suo nome accanto.
+
 ## [0.98.76] — 2027-01-02
 
 ### Cambiato
