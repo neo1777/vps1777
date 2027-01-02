@@ -97,6 +97,11 @@ wins on vectors alone.
 | `passaggio` | 120 (since 0.90.0; 0 before) | a number of words, up to 400 (0 = the snippet): replaces the snippet with the window of that many words where the question's terms are densest, taken from the **whole** text (below) |
 | `riformulazioni` | none | up to 3 other ways of asking the question. Each one brings its own two lists, the fusion stays single and the `limit` the same (below). Empty ones and duplicates are dropped, more than 3 is an error; `query_fts` applies to the question only |
 
+With `speaker`, on DBs that have `idx_voce` (since 0.98.76) neighbours are searched **only among that
+person's chunks**: before, the nearest of everyone were taken and the others discarded, so where
+someone wrote little their words hardly came out. Their vectors are read once and stay in memory
+(up to 30,000 chunks per DB, 128 MB overall); beyond that, the search runs on the `vec0`.
+
 With a filter (`speaker`, `since`, `until`) the vector branch asks the knn for more
 neighbours (10 times `max(limit, 40)` instead of 3, within the 400 chunks the knn returns
 at most), so that after the discards a real list

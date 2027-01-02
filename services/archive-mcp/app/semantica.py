@@ -46,6 +46,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 import struct
 import threading
 import time
@@ -437,13 +438,88 @@ def knn_dedup_distanze(conn: Any, blob: bytes, *, topn: int, k_chunk: int = 400,
         conn, blob, topn=topn, k_chunk=k_chunk, alias=alias, tabella=tabella)]
 
 
+def pezzi_di_chi(conn: Any, speaker: str, alias: str = "vec") -> str | None:
+    """La tabella temporanea coi rowid dei pezzi scritti da `speaker`, da dare a `knn_pezzi` come `solo`; None se non si può
+    fare (un DB senza `idx_voce`, un indice senza registro). Vive con la connessione: la si prepara una volta.
+
+    Senza, i 400 pezzi più vicini si prendevano fra quelli di TUTTI e poi si scartavano gli altri. Su un archivio dove chi
+    scrive è l'1% dei pezzi, dei suoi 20 messaggi più vicini se ne vedevano 5, 2, 0, 0, 0, 0 in sei prove; così tutti,
+    e in metà tempo (02/01/2027)."""
+    nome = f"pezzi_{speaker}"
+    if conn.execute("SELECT 1 FROM temp.sqlite_master WHERE name = ?", (nome,)).fetchone():
+        return f"temp.{nome}"
+    quanti = ",".join(f"({k})" for k in range(CHUNK_MAX))
+    try:
+        conn.execute(f"CREATE TEMP TABLE {nome}(r INTEGER PRIMARY KEY)")
+        # l'ordine è fissato: le righe di chi parla dall'indice, poi il loro posto nel registro. Il contrario aprirebbe ogni messaggio
+        conn.execute(f"INSERT OR IGNORE INTO temp.{nome} WITH n(k) AS (VALUES {quanti}) "
+                     "SELECT g.primo_chunk + n.k FROM main.messages m INDEXED BY idx_voce "
+                     f"CROSS JOIN {alias}.indice_righe g ON g.msg_rowid = m.rowid CROSS JOIN n ON n.k < g.n_chunk "
+                     "WHERE m.speaker = ?", (speaker,))
+        conn.commit()           # una transazione lasciata aperta terrebbe il DB in lettura, e chi scrive aspetterebbe
+    except sqlite3.DatabaseError as exc:
+        log.info("elenco dei pezzi di %s non disponibile: %s", speaker, exc)
+        conn.rollback()
+        conn.execute(f"DROP TABLE IF EXISTS temp.{nome}")
+        conn.commit()
+        return None
+    return f"temp.{nome}"
+
+
+# Chi scrive ha pochi pezzi (32 MB su tutti gli archivi dove è stato misurato, contro 2,3 GB di indici): si leggono una volta e si
+# confrontano in memoria. Ogni ricerca sulla vec0 li rileggeva dal disco, e una domanda con tre formulazioni tre volte.
+PEZZI_IN_MEMORIA = 30_000
+MEMORIA_MAX = 128 * 1024 * 1024
+_VETTORI: dict[tuple, tuple[Any, Any, Any]] = {}
+_VETTORI_LOCK = threading.Lock()
+
+
+def vettori_di_chi(conn: Any, solo: str, chiave: tuple, alias: str = "vec", tabella: str = TABELLA) -> tuple[Any, Any, Any] | None:
+    """(rowid dei pezzi, rowid dei messaggi, vettori) della tabella `solo`; None se sono troppi per tenerli in memoria.
+
+    `chiave` è (file, com'era sul disco, chi parla): a file cambiato i vettori di prima non si usano più e si tolgono."""
+    with _VETTORI_LOCK:
+        if chiave in _VETTORI:
+            _VETTORI[chiave] = _VETTORI.pop(chiave)          # usato adesso: in fondo alla fila di chi esce
+            return _VETTORI[chiave]
+    if conn.execute(f"SELECT count(*) FROM (SELECT 1 FROM {solo} LIMIT {PEZZI_IN_MEMORIA + 1})").fetchone()[0] > PEZZI_IN_MEMORIA:
+        return None
+    import numpy as np                                   # arriva con onnxruntime: dove ci sono i vettori c'è
+    righe = conn.execute(f"SELECT rowid, msg_rowid, embedding FROM {alias}.{tabella} "
+                         f"WHERE rowid IN (SELECT r FROM {solo}) ORDER BY rowid").fetchall()
+    v = (np.array([r[0] for r in righe], dtype=np.int64), np.array([r[1] for r in righe], dtype=np.int64),
+         np.frombuffer(b"".join(r[2] for r in righe), dtype="<f4").reshape(len(righe), DIM))
+    with _VETTORI_LOCK:
+        for k in [k for k in _VETTORI if k[0] == chiave[0] and k[1] != chiave[1]]:
+            del _VETTORI[k]
+        _VETTORI[chiave] = v
+        while sum(x[2].nbytes for x in _VETTORI.values()) > MEMORIA_MAX and len(_VETTORI) > 1:
+            del _VETTORI[next(iter(_VETTORI))]
+    return v
+
+
+def knn_in_memoria(v: tuple[Any, Any, Any], blob: bytes, *, topn: int, k_chunk: int = 400) -> list[tuple[int, float, int]]:
+    """Come `knn_pezzi`, sui vettori di `vettori_di_chi`: la stessa distanza della vec0 (euclidea), a parità il rowid minore."""
+    import numpy as np
+    pezzi_, messaggi, vettori = v
+    distanze = np.sqrt(((vettori - np.frombuffer(blob, dtype="<f4")) ** 2).sum(axis=1))
+    ordine: dict[int, tuple[int, float, int]] = {}
+    for i in np.argsort(distanze, kind="stable")[:k_chunk]:
+        ordine.setdefault(int(messaggi[i]), (int(messaggi[i]), float(distanze[i]), int(pezzi_[i])))
+        if len(ordine) >= topn:
+            break
+    return list(ordine.values())
+
+
 def knn_pezzi(conn: Any, blob: bytes, *, topn: int, k_chunk: int = 400,
-              alias: str = "vec", tabella: str = TABELLA) -> list[tuple[int, float, int]]:
+              alias: str = "vec", tabella: str = TABELLA, solo: str | None = None) -> list[tuple[int, float, int]]:
     """Come `knn_dedup_distanze`, con il rowid del PEZZO migliore di ogni messaggio (P4):
-    con `primo_chunk` del registro dice quale finestra del testo ha colpito."""
+    con `primo_chunk` del registro dice quale finestra del testo ha colpito. `solo` è la
+    tabella di `pezzi_di_chi`: i vicini si cercano solo lì dentro."""
+    dentro = f"AND rowid IN (SELECT r FROM {solo}) " if solo else ""
     cur = conn.execute(
         f"SELECT msg_rowid, distance, rowid FROM {alias}.{tabella} "
-        "WHERE embedding MATCH ? AND k = ? ORDER BY distance", (blob, int(k_chunk)))
+        f"WHERE embedding MATCH ? AND k = ? {dentro}ORDER BY distance", (blob, int(k_chunk)))
     visti: set[int] = set()
     ordine: list[tuple[int, float, int]] = []
     for rid, dist, pezzo in cur:

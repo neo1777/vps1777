@@ -89,6 +89,11 @@ modello che vinca sui soli vettori.
 | `passaggio` | 120 (dalla 0.90.0; prima 0) | un numero di parole, fino a 400 (0 = lo snippet): sostituisce lo snippet con la finestra di quel numero di parole dove i termini della domanda sono più fitti, presa dal testo **intero** (sotto) |
 | `riformulazioni` | nessuna | fino a 3 altri modi di dire la domanda. Ognuno porta le sue due liste, la fusione resta una e il `limit` lo stesso (sotto). Vuote e doppioni si scartano, più di 3 è un errore; `query_fts` vale solo per la domanda |
 
+Con `speaker`, sui DB che hanno `idx_voce` (dalla 0.98.76) i vicini si cercano **solo fra i pezzi di
+quella persona**: prima si prendevano i più vicini di tutti e si scartavano gli altri, e dove una
+persona ha scritto poco le sue parole quasi non uscivano. I suoi vettori si leggono una volta e
+restano in memoria (fino a 30.000 pezzi per DB, 128 MB in tutto); oltre, si cercano sulla `vec0`.
+
 Con un filtro (`speaker`, `since`, `until`) il ramo vettoriale chiede al knn più
 vicini (10 volte `max(limit, 40)` invece di 3, entro i 400 pezzi che il knn restituisce al
 più), perché dopo gli scarti resti una lista vera
