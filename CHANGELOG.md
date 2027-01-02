@@ -4,6 +4,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioning [Se
 
 ## [Non rilasciato]
 
+### Corretto
+- **Una ricerca non cade più se l'archivio cambia mentre cerca.** Bastava che il lavoro notturno pubblicasse un indice, o che un
+  caricamento finisse, durante una `search_ibrida` su più archivi: falliva intera con «Cannot operate on a closed database».
+
 ## [0.98.75] — 2027-01-02
 
 ### Sicurezza

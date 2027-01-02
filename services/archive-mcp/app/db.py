@@ -330,7 +330,8 @@ class _Persistente(sqlite3.Connection):
     visto negli altri otto — *un difetto che non dà errore subito, ma alla richiesta
     dopo, in un punto lontano da chi l'ha causato.* Qui invece il close resta scritto
     dove tutti se lo aspettano e semplicemente non fa danno.
-    📌 La cache chiude davvero con `_chiudi_davvero()`. Chi vuole una connessione usa e
+    📌 La cache LASCIA una connessione vecchia, non la chiude: se la ricerca in corso la sta ancora
+       usando resta aperta, e si chiude quando nessuno la tiene più. Chi vuole una connessione usa e
        getta non passa da `_open()`: apre con `sqlite3.connect` (è ciò che fa
        `integrita.verifica()`, e deve continuare a farlo — vedi `_open`).
     """
@@ -340,6 +341,10 @@ class _Persistente(sqlite3.Connection):
 
     def _chiudi_davvero(self) -> None:
         super().close()
+
+    def __del__(self) -> None:
+        with contextlib.suppress(sqlite3.Error):      # già chiusa, o finita in un altro thread
+            super().close()
 
 
 # 🔑 PER-THREAD, non globale: `sqlite3` rifiuta una connessione usata da un thread diverso
@@ -352,24 +357,35 @@ class _Persistente(sqlite3.Connection):
 _LOCALE = threading.local()
 
 
+def _firma_di(percorso: Path) -> tuple:
+    """Il DB e il suo indice come sono adesso sul disco: se cambiano, la connessione aperta è vecchia."""
+    firma: list[tuple[int, int, int] | None] = []
+    for p in (percorso, semantica.percorso_indice(percorso)):
+        try:
+            st = p.stat()
+            firma.append((st.st_ino, st.st_mtime_ns, st.st_size))
+        except OSError:
+            firma.append(None)
+    return tuple(firma)
+
+
 def _cache_conn() -> dict[str, sqlite3.Connection]:
-    """Le connessioni di QUESTO thread, svuotate se la dir DB è cambiata.
+    """Le connessioni di QUESTO thread, senza quelle dei DB che sono cambiati.
 
     Invalidare sulla firma non è prudenza: un DB rigenerato (ingest, restore) è un file
     NUOVO, e una connessione aperta sul vecchio inode continuerebbe a rispondere — con i
     dati di prima, senza errore. *Sarebbe la peggiore delle risposte: fresca all'aspetto
-    e vecchia nei fatti.* È la stessa firma su cui si invalida `_ANAGRAFICA` poco sopra.
+    e vecchia nei fatti.*
+
+    Si lasciano SOLO quelle dei file cambiati, e senza chiuderle. Prima un cambio qualunque nella dir le chiudeva
+    tutte, comprese quelle che la ricerca in corso teneva in mano: bastava che il lavoro notturno pubblicasse un
+    indice durante una `search_ibrida`, e cadeva con «Cannot operate on a closed database» (visto il 02/01/2027).
     """
     sig = _dir_sig()
     conns: dict[str, sqlite3.Connection] | None = getattr(_LOCALE, "conns", None)
     if conns is None or getattr(_LOCALE, "sig", None) != sig:
-        for c in (conns or {}).values():
-            try:
-                c._chiudi_davvero()      # type: ignore[attr-defined]  # metodo di _Persistente
-            except sqlite3.Error as exc:
-                # una connessione già morta non si chiude: non è un guasto, ma si annota
-                log.debug("chiusura di una connessione in cache fallita: %s", exc)
-        conns = {}
+        conns = {n: c for n, c in (conns or {}).items()
+                 if n in _DBS and c._firma == _firma_di(Path(_DBS[n]))}      # type: ignore[attr-defined]
         _LOCALE.conns = conns
         _LOCALE.sig = sig
     return conns
@@ -398,6 +414,10 @@ def _open(name: str) -> sqlite3.Connection:
         raise ArchivioSporco(integrita.messaggio_sporco(name, sporco))
     conns = _cache_conn()
     conn = conns.get(name)
+    firma = _firma_di(percorso)
+    if conn is not None and conn._firma != firma:        # type: ignore[attr-defined]
+        conns.pop(name, None)            # il file è cambiato fra la firma della dir e adesso
+        conn = None
     if conn is not None:
         try:
             conn.execute("select 1")     # è ancora viva? costa microsecondi
@@ -408,6 +428,7 @@ def _open(name: str) -> sqlite3.Connection:
             # tornare a costare quanto costava prima, mai far fallire una richiesta.*
             conns.pop(name, None)
     conn = sqlite3.connect(f"file:{percorso}?mode=ro", uri=True, factory=_Persistente)
+    conn._firma = firma                  # type: ignore[attr-defined]
     conn.row_factory = sqlite3.Row
     conns[name] = conn
     return conn
