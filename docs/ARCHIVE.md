@@ -1032,7 +1032,8 @@ di altre sessioni. Li inietta Claude Code in un record di tipo `user`. Ora entra
    programma scrive (`<task-notification`, `<local-command-…`, «This session is being
    continued…», «Base directory for this skill:», «Another Claude session sent a
    message», `<system-reminder>`…; l'elenco è `_FORME_DEL_PROGRAMMA` nell'indexer),
-   ancorate all'inizio del testo.
+   ancorate all'inizio del testo. Un avviso `<system-reminder>` in testa (per esempio l'ora del
+   messaggio) non conta se dopo c'è altro: decide ciò che segue.
 
 Restano `human` gli **slash command** (`<command-name>`) e i comandi lanciati con `!`
 (`<bash-input>`): sono gesti di chi scrive. Restano `human` anche i prompt che uno

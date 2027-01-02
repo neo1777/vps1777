@@ -7269,8 +7269,11 @@ def _migra_dici(nome: str, esito: dict) -> None:
                                                        ("indice_voce", "voce", "idx_voce")) if esito.get(campo)]
     for che, nome_i in indici:
         log(f"  {nome}: indice per {che} {verbo_i} ({nome_i})")
+    ridate = esito.get("ridate", 0)
+    if ridate:
+        log(f"  {nome}: {ridate} messaggi {'tornano' if esito.get('scritto') else 'tornerebbero'} di chi scrive (avevano davanti l'avviso dell'ora)")
     if not (esito.get("strumenti") or esito.get("sistema")):
-        if not indici:
+        if not (indici or ridate):
             log(f"  {nome}: niente da migrare")
         return
     verbo = "diventerebbero" if not esito.get("scritto") else "diventate"
